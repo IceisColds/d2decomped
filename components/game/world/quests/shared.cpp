@@ -457,6 +457,8 @@ auto World::hire_offers(int list_act) const -> std::vector<d2d::rules::MercOffer
         for (const auto& entry : hire_lists[std::size_t(list_act)])
             if (d2d::rules::for_hire(entry))
                 if (auto offer = d2d::rules::merc_offer(game_data->rules, actor->character.expansion, list_act, actor->character.header.active_difficulty(), clvl, entry)) offers.push_back(*offer);
+        if (paladin_companion && actor->character.expansion && !actor->companion.hired)
+            offers.insert(offers.begin(), d2d::rules::companion_offer(clvl));
         return offers;
     }
 

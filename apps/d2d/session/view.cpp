@@ -281,8 +281,13 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
         if (unit.rate_pct != 0 && mode != "GH" && mode != "KB" && mode != "DT") drawn.rate = float(100 + unit.rate_pct) / 100.f;
     };
     if (view.merc) {
-        out.push_back({ view.merc->unit.x, view.merc->unit.y, &scene.npc_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
+        const int paladin_mode = view.merc->mode == "WL" ? kModeWL : view.merc->mode == "RN" ? kModeRN : view.merc->mode == "A1" ? kModeA1
+            : view.merc->mode == "GH" ? kModeGH : (view.merc->mode == "DT" || view.merc->mode == "DD") ? kModeDT : kModeNU;
+        const auto* paladin_anim = view.merc->paladin ? &scene.composite(d2d::d2s::kPaladin, paladin_mode, view.merc->gfx) : nullptr;
+        out.push_back({ view.merc->unit.x, view.merc->unit.y,
+                        paladin_anim ? paladin_anim : &scene.npc_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
                         view.merc->mode == "DT" ? nullptr : merc_label, view.merc->unit.mode_ms, -2 });
+        if (view.merc->paladin) out.back().overlay_class = 1;
         out.back().hold = view.merc->mode == "DT";
         play_rate(out.back(), view.merc->unit, view.merc->mode);
         if (view.merc->mode == "GH") out.back().get_hit_rate = std::uint16_t(d2d::rules::get_hit_rate(int(out.back().anim->speed ? out.back().anim->speed : out.back().anim->cof_speed), view.merc->fhr));

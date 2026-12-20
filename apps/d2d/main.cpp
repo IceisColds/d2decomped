@@ -426,6 +426,7 @@ static bool        g_dismiss_effects = false;   // host opt-in for effect dismis
 static bool        g_click_keys = true;   // Configure Controls' Attack / Use and Right-hand Skill keys (deviations.md); off: --toggle click_keys=off
 static keys::Clicks g_click_bindings = keys::kNoClicks;   // d2d.cfg click_attack / click_skill
 static bool        g_coop_lobby = true;   // the title's "SINGLE PLAYER / COOP" and character select's co-op lobby; off: --toggle coop_lobby=off // Configure Controls' gamepad page (deviations.md); off: --toggle pad_controls=off
+static bool        g_paladin_companion = true;   // Paladin hireling companion; off: --toggle paladin_companion=off
 static int         g_master_volume = 100, g_music_volume = 50;   // d2d.cfg master_volume / music_volume (the game menu sets them)
 static int         g_sound_mixer = 0, g_positional_bias = 50;     // d2d.cfg sound_mixer (0 or 1) / positional_bias (FUN_00514b60's defaults)
 static int         g_gamma = 155, g_contrast = 100;   // d2d.cfg gamma / contrast (DirectDraw FUN_006be190; 100 is the flat ramp)
@@ -868,6 +869,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     session.world.autoloot_gold = g_autoloot;
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
+    session.world.paladin_companion = g_paladin_companion;
     if (!g_no_save) {
         session.cfg_file = g_user_dir / "d2d.cfg";
         d2d::userdir::Config cfg;
@@ -2386,6 +2388,7 @@ int main(int argc, char** argv) try {
             { "splash_centre", &g_splash_centre }, // rain splashes and mud bubbles centred on their water
             { "unit_slide", &g_unit_slide },       // units slide between ticks, not step at 25 Hz
             { "hwcursor", &g_hw_cursor },          // the gauntlet as the OS cursor, not drawn into the frame
+            { "paladin_companion", &g_paladin_companion },   // Paladin hireling companion
             { "touch_classic_hud", &d2d::client::touch::g_touch_classic_hud },   // touch: keep the PC bottom bar on the field
         };
         if (const auto mode = scale_mode_named(cfg["scalemode"])) g_scale_mode = *mode;
@@ -2403,7 +2406,7 @@ int main(int argc, char** argv) try {
             }
             const auto toggle = std::ranges::find(kToggles, name, &std::pair<std::string_view, bool*>::first);
             if (toggle == std::end(kToggles) || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, direct_casts, dismiss_effects, touch_classic_hud; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
+                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
                 continue;
             }
             *toggle->second = value == "on";

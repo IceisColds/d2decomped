@@ -23,6 +23,7 @@ add_library(rules STATIC
     combat/shatter.cpp
     combat/skills.cpp
     combat/state_death.cpp
+    companion/companion.cpp
     items/ammo.cpp
     items/ammo_alert.cpp
     items/belt_column.cpp
@@ -75,6 +76,7 @@ add_library(rules STATIC
 target_include_directories(rules PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/ai
     ${CMAKE_CURRENT_SOURCE_DIR}/combat
+    ${CMAKE_CURRENT_SOURCE_DIR}/companion
     ${CMAKE_CURRENT_SOURCE_DIR}/items
     ${CMAKE_CURRENT_SOURCE_DIR}/monsters
     ${CMAKE_CURRENT_SOURCE_DIR}/quests

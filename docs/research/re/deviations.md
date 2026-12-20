@@ -104,6 +104,8 @@ the ones a player could notice or a test could trip on.
 
 Optional touch effect dismissal (`--toggle dismiss_effects=on`, off by default) lets a player remove an allowlisted self buff or positive shrine effect. The host validates the acting player, current instance, expiry and eligibility, then recomputes derived stats. It does not permit removing curses, transformation states or another player's effects. This is d2d UX, not a traced game.exe behavior. Native LAN peers require protocol version 15 for the effect-instance payload; D2GS has no dismissal command.
 
+Paladin companion (`--toggle paladin_companion=off` to disable; on by default in this fork): a hireable, revivable Paladin hireling with PA player models, full gear, a backpack, a skill tree, pickup/combat AI, and a `<name>.companion` sidecar beside the `.d2s`. See `docs/companions.md`.
+
 ## How to add one
 
 Add a row when d2d does something differently from game.exe on purpose:

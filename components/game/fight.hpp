@@ -14,6 +14,7 @@
 
 #include <chat_commands.hpp>
 #include <combat.hpp>
+#include <companion/companion.hpp>
 #include <d2s_items.hpp>
 #include <hire.hpp>
 #include <hit_records.hpp>
@@ -113,6 +114,8 @@ struct Fight {
         UnitState player;                  // DS1 cells (x.5 = a cell centre)
         std::optional<Monster> merc;       // the save's mercenary, a monster on the player's side (merc_turn)
         const Npc* merc_npc = nullptr;
+        d2d::rules::Companion companion;   // the Paladin hireling (sidecar, not the .d2s)
+        bool companion_unit = false;       // `merc` is that Paladin: companion_turn, not merc_turn
         int list_serial = 0, merc_listed = 0;   // when each pet entered the player's list (FUN_005b1900): the merc on hire, join and revive (spawn_merc), a summon where it is made
         // The player's / merc's curse from a monster (do 30, FUN_005c37c0: one
         // at a time, the newest): a Cursed boss's Amplify Damage, the

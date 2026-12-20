@@ -22,6 +22,7 @@
 #include "netgame.hpp"
 #include "panels/automap_reveal.hpp"
 #include "panels/belt_popup.hpp"
+#include "panels/companion.hpp"
 #include "panels/controls.hpp"
 #include "panels/gamemenu.hpp"
 #include "panels/help.hpp"
@@ -577,6 +578,7 @@ struct ClientSession {
     ScrollPanel scroll;                           // UI 0x10: the Scroll of Inifuss read
     bool scroll_sound = false;                    // a symbol came last draw: Sounds.txt 0xa6f, played by update
     HirelingPanel hireling;                       // UI 0x24
+    CompanionPanel companion_panel;               // Paladin companion gear / skills
     PartyPanel party;                             // UI 0x16 (a joined game's)
     std::vector<PartyPanel::Row> party_preview;   // devctl `debug party on`: rows to show without a joined game
     [[nodiscard]] std::vector<PartyPanel::Row> party_rows() const;

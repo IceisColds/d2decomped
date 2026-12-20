@@ -186,6 +186,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             merc_hovered = over && !held && frame_ms - merc_hover_at >= 700;
             if (over && mouse.rpress_this_frame && character.expansion && view.merc_sheet) {
                 hireling.open = true;
+                companion_panel.open = view.companion.has_value();
                 char_open = stash_open = cube_open = quest_log.open = false;
                 mouse.rpress_this_frame = false;
             }
@@ -194,7 +195,16 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // The Hireling screen's clicks: its close button, an item on or off the merc (0x61).
         if (hireling.open && !help.open && !controls.open && !game_menu.open) {
             if (!view.merc_sheet) hireling.open = false;
-            else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
+            else if (view.companion) {
+                companion_panel.open = true;
+                const auto asked = companion_panel.input(*scene, mouse, held.has_value(), *view.companion);
+                if (asked.kind == CompanionAsk::Kind::close) hireling.open = false;
+                else if (asked.kind == CompanionAsk::Kind::merc_item) send(cmd::MercItem{ asked.slot });
+                else if (asked.kind == CompanionAsk::Kind::bag) send(cmd::CompanionBag{ asked.column, asked.row });
+                else if (asked.kind == CompanionAsk::Kind::skill) send(cmd::CompanionSkill{ asked.skill });
+                else if (asked.kind == CompanionAsk::Kind::pin) send(cmd::CompanionPin{ asked.skill, asked.aura });
+                if (asked.kind != CompanionAsk::Kind::none) mouse.press_this_frame = mouse.release_this_frame = false;
+            } else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
                 send(cmd::MercItem{ asked });
                 mouse.press_this_frame = mouse.release_this_frame = false;
             }
@@ -361,6 +371,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             if (fires(keys::kParty) && (net_game || lan_game() || coop_hud_hidden())) toggle_party();
             // 0x469170: UI 0x24, an expansion game with a merc; a left-hand panel.
             if (fires(keys::kHireling) && character.expansion && view.merc_sheet && (hireling.open || !npc_dialog_refuses(kUiHireling, npc_menu.npc >= 0 || speech.npc >= 0))) {
+                companion_panel.open = view.companion.has_value();
                 hireling.open = !hireling.open;
                 if (hireling.open) char_open = stash_open = cube_open = quest_log.open = party.open = false;
             }   // 0x468980: UI 0x18, which 1.14d never draws

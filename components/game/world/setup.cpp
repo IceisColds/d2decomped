@@ -7,6 +7,7 @@
 #include "ai.hpp"
 #include "ai/units.hpp"
 #include "character.hpp"
+#include "companion.hpp"
 #include "cues.hpp"
 #include "fight.hpp"
 #include "gamedata.hpp"
@@ -309,6 +310,7 @@ auto World::take_character(const Character& entering) -> void {
         actor->character.appearance = entering.appearance; actor->character.items = entering.items; actor->character.stats = entering.stats; actor->character.panel = entering.panel;
         actor->character.expansion = entering.expansion; actor->character.header = entering.header; actor->character.merc_items = entering.merc_items;
         actor->character.fresh = entering.fresh;
+        companion_load(*this);
         actor->sent_log = {};
         actor->sent_log_joined = false;
         for (auto& quest_bits : actor->character.header.quests) d2d::rules::quest_bits_loaded(quest_bits);   // the save loader's FUN_0065c4d0(.., 1)
@@ -606,6 +608,11 @@ auto World::new_game() -> void {
 
 auto World::spawn_merc(bool from_save) -> void {
         actor->merc.reset();
+        actor->companion_unit = false;
+        if (paladin_companion && actor->companion.hired && !actor->companion.dead) {
+            companion_spawn(*this);
+            return;
+        }
         const auto& header = actor->character.header;
         if (const auto found = game_data->mercs.find(header.merc_type); header.merc_seed && !header.merc_dead && found != game_data->mercs.end()) {
             actor->merc = Monster{};
