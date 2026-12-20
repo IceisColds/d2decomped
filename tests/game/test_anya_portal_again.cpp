@@ -5,7 +5,8 @@
 // opens her red portal to Nihlathak's Temple again (FUN_0058bc80), once, at
 // her second think: the first (2 frames after her room comes up) only homes
 // her and stands 20 frames (FUN_005e6800). With the waypoint, or out of
-// act 5, it stays shut. No game data.
+// act 5, it stays shut. She's made in town as her marker's room comes up,
+// however late that is after the join (InitFn 66). No game data.
 #include <ai.hpp>
 #include <ai/units.hpp>
 #include <ds1.hpp>
@@ -16,6 +17,7 @@
 #include <quests_act5.hpp>
 #include <world.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -89,6 +91,27 @@ int main() try {
     assert(away.betrayal.portal_again);
     away.act5_update(kInTown + kSecondThink);
     assert(!away.betrayal.portal_again && away.portal[World::kTemplePortal].level == &harrogath);
+    // Anya home from an earlier game, her marker's room not up at the join.
+    GameData peopled;
+    peopled.mon_bin.assign(std::size_t(BetrayalQuest::kAnya) + 1, 0);
+    peopled.mon_npc.emplace_back();
+    peopled.mon_npc[0].hc_idx = BetrayalQuest::kAnya;
+    peopled.mon_npc[0].code = "0J";
+    Level town;
+    plain(town, d2d::rules::level_ids::kHarrogath);
+    World joined(&peopled, -1, -1);
+    joined.level = &town;
+    d2d::rules::quest::set(joined.quests(), d2d::rules::PrisonQuest::kQuest, 0);
+    joined.act5_join();
+    const auto anyas = [&] { return std::ranges::count(town.npcs, BetrayalQuest::kAnya, &Npc::hc_idx); };
+    joined.act5_update(kTickMs);
+    assert(anyas() == 0);
+    auto& marker = town.npcs.emplace_back();
+    marker.object_id = d2d::rules::PrisonQuest::kAnyaMarker;
+    marker.x = 4; marker.y = 4;
+    joined.act5_update(2 * kTickMs);
+    joined.act5_update(3 * kTickMs);
+    assert(anyas() == 1);
     std::puts("OK: a done Betrayal without the Halls of Pain waypoint opens Anya's portal again at her second think");
     return 0;
 } catch (const std::exception& error) {

@@ -396,23 +396,28 @@ auto World::rescue_update(std::uint32_t now_ms) -> void {
         }
     }
 
+namespace {
+
+// Anya in town (InitFn 66, FUN_0058eac0 / FUN_005891d0): within 1 of her
+// marker (459) once +0x84 is 2. The marker comes with its room, so every
+// tick looks for it; made in the tick, her first think is filed with it.
+void anya_home(const GameData& game_data, const Level& town) {
+    if (town.id != d2d::rules::level_ids::kHarrogath || std::ranges::contains(town.npcs, d2d::rules::PrisonQuest::kAnya, &Npc::hc_idx)) return;
+    const auto marker = std::ranges::find(town.npcs, d2d::rules::PrisonQuest::kAnyaMarker, &Npc::object_id);
+    if (marker == town.npcs.end()) return;
+    auto npc = game_data.mon_npc[std::size_t(game_data.mon_bin[std::size_t(d2d::rules::PrisonQuest::kAnya)])];
+    if (npc.code.empty()) return;
+    std::tie(npc.x, npc.y) = town.nearest_free(marker->x, marker->y);
+    const_cast<Level&>(town).npcs.push_back(std::move(npc));   // GameData owns its levels mutable (gamedata.cpp)
+}
+
+}  // namespace
+
 // Who's gone, as each level comes up: Harrogath's Nihlathak once the record's
 // +0x88 is set (FUN_005893e0 -> FUN_00589340: unit flag 1); fana once she's
 // thawed (removed, FUN_0064c370); drehyaiced once Anya's home (FUN_005890b0);
-// Anya's frozen till then (not in town: InitFn 66 makes her at +0x84 2).
+// Anya's frozen till then (not in town: anya_home makes her).
 auto World::act5_hide() -> void {
-        // Anya in town (InitFn 66, FUN_0058eac0 / FUN_005891d0): within 1 of her
-        // marker (459) once +0x84 is 2.
-        if (const Level* town = game_data->level(d2d::rules::level_ids::kHarrogath); town && prison.anya == 2
-            && std::ranges::none_of(town->npcs, [](const Npc& npc) { return npc.hc_idx == d2d::rules::PrisonQuest::kAnya; })) {
-            const auto marker = std::ranges::find(town->npcs, d2d::rules::PrisonQuest::kAnyaMarker, &Npc::object_id);
-            const auto& anya = game_data->mon_npc[std::size_t(game_data->mon_bin[std::size_t(d2d::rules::PrisonQuest::kAnya)])];
-            if (marker != town->npcs.end() && !anya.code.empty()) {
-                auto npc = anya;
-                std::tie(npc.x, npc.y) = town->nearest_free(marker->x, marker->y);
-                const_cast<Level&>(*town).npcs.push_back(std::move(npc));   // GameData owns its levels mutable (gamedata.cpp)
-            }
-        }
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
             const auto& npc = level->npcs[i];
             if (level->id == d2d::rules::level_ids::kHarrogath && npc.hc_idx == d2d::rules::act5_detail::kNihlathak) npc_states[i].hidden = prison.town_left;
@@ -658,6 +663,7 @@ auto World::act5_update(std::uint32_t now_ms) -> void {
         for (auto& monster : fight.monsters)
             if (std::exchange(monster.quest_think, false) && !hosted_quests) betrayal.nihlathak_think();
         if (hosted_quests) return;
+        if (prison.anya == 2) anya_home(*game_data, *level);
         // Anya's think (Npc AI FUN_005e7130, class 0x200 at 0x5e72a8 -> FUN_0058bc80,
         // EDX her unit): a portal to try again from the join, in act 5, her portal
         // again; data +0x89 cleared once made (+0x88 not looked at). Her first think
