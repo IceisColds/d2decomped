@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include <exception>
+#include <utility>
 #include <variant>
 
 int main() try {
@@ -47,7 +48,7 @@ int main() try {
     snap.max_life = 50;
     ItemView tome;
     tome.code = "tbk";
-    snap.items.push_back(tome);
+    snap.items.push_back(std::move(tome));
     auto chicken = brain.tick(snap);
     assert(chicken.status.chickens >= 1);
     bool saw_portal = false;

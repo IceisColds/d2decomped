@@ -71,8 +71,8 @@ struct RunewordNeed {
 
 class Brain {
 public:
-    void set_enabled(bool on);
-    void set_paused(bool on);
+    void set_enabled(bool enabled);
+    void set_paused(bool paused);
     void set_mode(Mode mode);
     void set_farm_target(std::string_view key);
     void toggle();
@@ -90,13 +90,11 @@ private:
     Phase phase_ = Phase::idle;
     int stuck_ticks_ = 0;
     int recoveries_ = 0;
-    int town_step_ = 0;
     int last_level_ = -1;
     float last_x_ = 0, last_y_ = 0;
     bool was_dead_ = false;
     bool farm_cleared_ = false;
     int farm_ticks_ = 0;
-    int command_gap_ = 0;
 };
 
 }  // namespace d2d::autopilot

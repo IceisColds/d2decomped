@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include <exception>
+#include <utility>
 
 int main() try {
     using namespace d2d::autopilot;
@@ -34,7 +35,7 @@ int main() try {
     belt.code = "hp2";
     belt.location = d2d::d2s::item_location::kBelt;
     belt.slot = 1;
-    snap.items.push_back(belt);
+    snap.items.push_back(std::move(belt));
     assert(potion_count(snap, true) == 1);
     assert(belt_slot_for(snap, true, false, false) == 1);
     ItemView worn;

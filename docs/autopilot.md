@@ -50,8 +50,8 @@ hotkeys, and applies a save-and-restart when a farm run or a failed
 unstuck ends.
 
 The World already pathfinds a `Move`, walks to an `Interact`, and
-applies trade / stash / waypoint packets. The bot never writes the
-player's position itself.
+applies trade / stash / waypoint packets. The bot issues those
+commands and leaves the player's position to the World.
 
 Phases: town, travel, combat, loot, quest, chicken, recover, farm,
 restart.
@@ -76,7 +76,7 @@ chosen farm, town-trips as needed, then saves and starts a new game.
 
 ## Classes and builds
 
-All seven classes have a leveling plan and an endgame plan
+Each of the seven classes has a leveling plan and an endgame plan
 (`builds.cpp`). Skills are named as Skills.txt names the rest of the
 repo uses (`Fire Bolt`, `Might`, `Blessed Hammer`, `Teleport`, …) and
 resolved through `GameData` when it is loaded.

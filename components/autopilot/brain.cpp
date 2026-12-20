@@ -95,16 +95,16 @@ int body_slot_for(std::string_view code) {
 
 }  // namespace
 
-void Brain::set_enabled(bool on) {
-    status_.enabled = on;
-    if (!on) {
+void Brain::set_enabled(bool enabled) {
+    status_.enabled = enabled;
+    if (!enabled) {
         status_.paused = false;
         phase_ = Phase::idle;
         status_.objective = "Off";
     }
 }
 
-void Brain::set_paused(bool on) { status_.paused = on; }
+void Brain::set_paused(bool paused) { status_.paused = paused; }
 void Brain::set_mode(Mode mode) { status_.mode = mode; }
 void Brain::set_farm_target(std::string_view key) {
     for (const auto known : farm_targets()) {
@@ -148,8 +148,6 @@ Decision Brain::tick(const Snapshot& snap) {
         return decision;
     }
     was_dead_ = false;
-
-    if (command_gap_ > 0) --command_gap_;
 
     // Stuck: position barely moved while we wanted to travel.
     if (distance_cells(snap.x, snap.y, last_x_, last_y_) < 0.15f && snap.level_id == last_level_)
