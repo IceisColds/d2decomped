@@ -11,7 +11,7 @@ Off by default. Manual play is unchanged until you turn it on.
 
 | Action | How |
 |---|---|
-| Toggle on / off | **F10**, `--toggle autopilot=on`, `--autopilot`, or devctl `autopilot on` |
+| Toggle on / off | **F10**, `--toggle autopilot=on`, `--autopilot`, or devctl `autopilot on`. F10 is Fade Automap in the default key table; the autopilot takes the key while a game is up. |
 | Pause / resume | **F11**, HUD **Pause**, or `autopilot pause` / `resume` |
 | Leveling ↔ Farming | **F9**, HUD mode button, or `autopilot leveling` / `farming` |
 | Next farming target | **F12**, HUD **Next farm**, or `autopilot farm <target>` |
@@ -96,7 +96,9 @@ In town the bot heals, buys potions and TP/ID tomes, repairs, asks
 Cain to identify, stashes runes / gems / uniques / sets / good rares /
 charms / socketed bases, sells junk, and hires or resurrects a
 mercenary when the hire NPC is one `monster_ids.hpp` names (Kashya in
-Act 1).
+Act 1). Each chore runs once per visit. The vendor window stays open
+until shopping finishes, then closes once. If the store stays shut or
+a buy stops adding items, the visit gives up and leaves town.
 
 Item fates are in `items.cpp`. Early runewords it knows by rune code
 read in this repo: Steel (`r03`+`r01`) and Spirit (`r07`+`r10`+`r09`+`r11`).
