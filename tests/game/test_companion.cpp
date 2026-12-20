@@ -108,6 +108,10 @@ int main() try {
     assert(world.hire_offers(0).empty());
     world.paladin_companion = true;
 
+    // The client can offer a companion before Kashya opens her regular roster.
+    const auto early = world.view().hire_offers;
+    assert(!early.empty() && early.front().id == d2d::rules::kPaladinOfferId && early.front().name == d2d::rules::kPaladinHireName);
+
     // The save's own hireling steps aside with his gear, untouched.
     hero.character.header.merc_seed = 77;
     hero.character.header.merc_type = 6;
@@ -179,6 +183,12 @@ int main() try {
     assert(hero.companion_unit && hero.merc && hero.merc->hit_points == 9 && wears(hero, "cap") && wears(hero, "ssd"));
     assert(hero.companion.skills[0] == 1 && hero.stock_merc_items.size() == 1 && hero.companion.items.empty());
 
+    hero.character.expansion = false;
+    companion_load(world);
+    assert(!hero.companion.hired && !companion_for_hire(world));
+    hero.character.expansion = true;
+    reload();
+
     // Dead: saved dead, never the save's hireling instead, and back only for gold.
     hero.merc->hit_points = 0;
     why = companion_store(world);
@@ -186,6 +196,8 @@ int main() try {
     reload();
     assert(hero.companion.dead && !hero.companion_unit && !hero.merc && world.view().companion->companion.dead);
     assert(!companion_hire(world) && world.hire_offers(0).empty());
+    world.apply(cmd::CompanionPin{ 96 }, 5900);
+    assert(hero.companion.pinned_skill == 96);
     const auto cost = d2d::rules::companion_resurrect_cost(hero.companion.level);
     auto& gold = hero.character.stats.values[d2d::d2s::kGold];
     gold = cost - 1;
@@ -200,7 +212,29 @@ int main() try {
     const auto file = d2d::rules::companion_path(dir, "Tester");
     std::ofstream(file) << "junk";
     reload();
-    assert(!hero.companion.hired && std::filesystem::exists(file.string() + ".bak"));
+    const auto backup = file.string() + ".bak";
+    assert(!hero.companion.hired && std::filesystem::exists(backup) && companion_for_hire(world));
+    reload();
+    assert(!std::filesystem::exists(backup + ".1") && companion_for_hire(world));
+    std::ofstream(file) << "truncated";
+    reload();
+    std::string first, second;
+    std::ifstream(backup) >> first;
+    std::ifstream(backup + ".1") >> second;
+    assert(first == "junk" && second == "truncated" && companion_for_hire(world));
+
+    // A blocked backup path must leave the damaged original safe from a new hire.
+    std::filesystem::create_directory(backup + ".2");
+    std::ofstream(file) << "damaged";
+    reload();
+    const bool replaced = companion_hire(world);
+    assert(!replaced && !companion_for_hire(world));
+    std::string original;
+    std::ifstream(file) >> original;
+    assert(original == "damaged");
+    std::filesystem::remove(file);
+    reload();
+    assert(companion_for_hire(world));
     std::filesystem::remove_all(dir);
 
     std::printf("OK: Paladin companion hire, gear, pickup, skills, revive and sidecar in the World\n");

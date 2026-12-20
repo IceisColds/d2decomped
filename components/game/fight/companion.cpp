@@ -72,6 +72,10 @@ auto Fight::companion_level_stats() -> void {
         ready(kAttackSlot, hero.companion.pinned_skill);
         ready(kAuraSlot, hero.companion.pinned_aura);
         ready(kShieldSlot, d2d::rules::kHolyShield);
+        if (!hero.merc_levels[kShieldSlot] || !merc_gear().shield) {
+            if (hero.merc_buff.skill == d2d::rules::kHolyShield) hero.merc_buff = {};
+            if (hero.merc && hero.merc_skill == d2d::rules::kHolyShield) hero.merc->struck = true;
+        }
         // His aura runs all the time, as a player's does: no pick of his AI's starts it.
         const int aura = hero.merc_levels[kAuraSlot] > 0 ? hero.merc_ids[kAuraSlot] : -1;
         if (hero.merc_aura != aura) hero.merc_aura_next = 0;
@@ -155,7 +159,7 @@ auto Fight::companion_attack(const d2d::rules::MercFightView& view, const Monste
         const bool cast = skill && skill->srvdofunc != ServerDoFunction::kAttack && missile_skill(*skill);
         // Holy Bolt only hurts the undead.
         const bool bolt = cast && skill->srvdofunc != ServerDoFunction::kBlessedHammer && skill->srvdofunc != ServerDoFunction::kFistOfTheHeavens;
-        if (bolt && !game_data->monsters.types[std::size_t(target.type)].undead) skill = nullptr;
+        if (bolt && (std::size_t(target.type) >= game_data->monsters.types.size() || !game_data->monsters.types[std::size_t(target.type)].undead)) skill = nullptr;
         if (skill && cast && view.gap <= (skill->srvdofunc == ServerDoFunction::kBlessedHammer ? kHammerReach : kCastReach)) {
             const int wait = d2d::rules::eval_calc(game_data->skills, skill->delay, merc_calc_env(), skill->id, view.levels[kAttackSlot]);
             actor->companion_skill_ready = now_ms + std::uint32_t(std::max(wait, 0)) * 40;

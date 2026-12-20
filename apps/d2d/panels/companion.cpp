@@ -119,6 +119,23 @@ void words(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Box
                       box.top + glyph_top(*font, (box.height + int(font->sheet().frame(0, 0).height)) / 2), text, colour[0], colour[1], colour[2]);
 }
 
+// Cover the player's weapon switches and purse baked into the inventory art.
+void gear_labels(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Scene::InvLayout& layout, const d2d::rules::Wearer& wearer) {
+    const auto label = [&](const Box& box, const std::string& text) {
+        each_pixel(framebuffer, box, [](std::uint8_t* pixel, int, int) { std::fill_n(pixel, 3, std::uint8_t(9)); });
+        frame_box(framebuffer, box, 1, kGold);
+        words(framebuffer, scene, box, text, kGold);
+    };
+    const auto hand = [&](int slot, const std::string& text) {
+        const auto& box = layout.slots[std::size_t(slot)];
+        label({ box[0] - 4, box[1] - 23, box[2] + 8, 22 }, text);
+    };
+    hand(d2d::d2s::body_location::kRightArm, "Right");
+    hand(d2d::d2s::body_location::kLeftArm, "Left");
+    label({ layout.panel_x + 72, layout.panel_y + 388, 214, 26 },
+          "Strength " + std::to_string(wearer.str) + "    Dexterity " + std::to_string(wearer.dex));
+}
+
 // The class skill under the mouse on the shown tab, -1 none.
 int tree_skill(const Scene& scene, int tree_tab, int x, int y) { return skill_at(scene, d2d::rules::kPaladinClass, tree_tab, x, y, kRight); }
 
@@ -140,7 +157,7 @@ CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const
     if (mouse.press_this_frame)
         for (int index = 0; index < 3; ++index)
             if (page_button(index).holds(mouse.x, mouse.y)) { page = Page(index); return {}; }
-    if (page == Page::gear && mouse.press_this_frame) {
+    if (page == Page::gear && !sheet.companion.dead && mouse.press_this_frame) {
         const auto layout = gear_layout(scene);
         if (const int slot = slot_at(layout, mouse.x, mouse.y); slot > 0) return { .kind = Kind::merc_item, .slot = slot };
         if (const auto [column, row] = cell_at(scene, layout, held, mouse.x, mouse.y); column >= 0) return { .kind = Kind::bag, .column = column, .row = row };
@@ -148,9 +165,11 @@ CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const
     if (page == Page::skills && !held) {
         if (const int tab = mouse.press_this_frame ? skill_tab_at(mouse.x, mouse.y, kRight) : 0; tab > 0) { tree_tab = tab; return {}; }
         const int index = mouse.press_this_frame || mouse.rpress_this_frame ? tree_skill(scene, tree_tab, mouse.x, mouse.y) : -1;
-        if (index < 0) return {};
+        if (index < 0 || sheet.companion.dead) return {};
         if (mouse.press_this_frame && d2d::rules::companion_can_learn(scene.rules, sheet.companion, index)) return { .kind = Kind::skill, .skill = index };
-        return { .kind = Kind::pin, .skill = d2d::rules::companion_skill_id(index) };
+        const int skill = d2d::rules::companion_skill_id(index);
+        if (mouse.rpress_this_frame && skill >= 0 && skill != d2d::rules::kHolyShield && sheet.companion.skills[std::size_t(index)] > 0)
+            return { .kind = Kind::pin, .skill = skill };
     }
     return {};
 }
@@ -188,6 +207,7 @@ void CompanionPanel::draw(std::vector<std::uint8_t>& framebuffer, const Scene& s
         const auto wearer = d2d::rules::companion_wearer(companion);
         KeptHover tip;                                          // over the close button, as the player's
         draw_inventory(framebuffer, scene, layout, companion.items, over_x, over_y, &wearer, nullptr, false, nullptr, false, &tip);
+        gear_labels(framebuffer, scene, layout, wearer);
         draw_close();
         if (held) {
             if (const int slot = slot_at(layout, mouse_x, mouse_y); slot > 0) {

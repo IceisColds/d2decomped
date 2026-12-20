@@ -10,6 +10,8 @@ Your `.d2s` stays a normal save: he lives in `<name>.companion` beside it.
 
 1. Talk to **Kashya**, Greiz, Asheara, Tyrael or Qual-Kehk in an expansion
    game and open Hire. The first row is **Paladin**, cost 0, at your level.
+   Before level 8 Kashya offers only the Paladin. Tyrael and Qual-Kehk
+   also offer him even when they have no regular hire list.
 2. A mercenary you already had steps aside with his gear; both stay in the
    `.d2s` as they were. While the Paladin is hired no other is offered.
 3. When he dies, the same NPCs resurrect him for gold (a mercenary's price).
@@ -57,8 +59,11 @@ potions, quest items, plain spares and anything you put down.
 `.d2s` holds it, so sockets, affixes, sets, runewords and durability survive.
 It's written with the save, to a temporary file first. An item line that
 can't be read stays in the file; a file that can't be read at all is copied
-to `.companion.bak` before anything replaces it. Files of the first format
-still load; those never held more than an item's plain fields.
+to `.companion.bak` before anything replaces it. Later recoveries use
+`.bak.1` through `.bak.9` and reuse an identical backup. If the file is
+inaccessible or a backup cannot be made, hiring a Paladin is disabled for
+that character until the file is recovered or moved and the game reloaded.
+Files of the first format still load; those never held more than an item's plain fields.
 
 ## Tests
 
@@ -76,5 +81,4 @@ death, the client's view and a real item's bits.
 - Charge is a faster run and then its blow, not the player's one moving skill.
 - On a LAN, only the host's own Paladin is there: a joiner's sidecar is on
   their machine, and the host has no copy.
-- His skill tips count no mana and his gear page shows the player's weapon
-  swap tabs and gold box, which do nothing.
+- His skill tips count no mana.

@@ -84,6 +84,7 @@ std::string hex(std::span<const std::byte> bytes) {
 std::vector<std::byte> unhex(std::string_view text) {
     const auto digit = [](char letter) {
         if (letter >= '0' && letter <= '9') return letter - '0';
+        if (letter >= 'A' && letter <= 'F') return letter - 'A' + 10;
         return letter >= 'a' && letter <= 'f' ? letter - 'a' + 10 : -1;
     };
     std::vector<std::byte> out;
@@ -200,7 +201,7 @@ bool hire_companion(Companion& companion, int player_level) {
 }
 
 int companion_resurrect_cost(int level) {
-    const int paid = std::max(level, 1);
+    const int paid = std::clamp(level, 1, kMaxLevel);
     return std::min(paid * paid / 2 * 15, 50000);
 }
 
@@ -226,11 +227,14 @@ Wearer companion_wearer(const Companion& companion) {
 }
 
 bool companion_can_wear(const Tables& tables, const Companion& companion, const d2d::d2s::Item& item, int slot, int required_level) {
-    return suits(tables, item) && can_wear(tables, item, slot, companion_wearer(companion), required_level);
+    auto trial = companion;
+    std::optional<d2d::d2s::Item> held = item;
+    return companion_wear(tables, trial, held, slot, required_level);
 }
 
 bool companion_wear(const Tables& tables, Companion& companion, std::optional<d2d::d2s::Item>& held, int slot, int required_level) {
-    if (!companion.hired || companion.dead || !held || !suits(tables, *held)) return false;
+    if (!companion.hired || companion.dead || !held || quest_item(tables, *held) || !suits(tables, *held)) return false;
+    const auto flags = held->flags;
     unmark(*held);
     const auto wearer = companion_wearer(companion);
     if (slot == 0) {                                    // anywhere on him: a free place, else its own
@@ -241,17 +245,24 @@ bool companion_wear(const Tables& tables, Companion& companion, std::optional<d2
             slot = type != tables.types.end() ? type->second.body[0] : 0;
         }
     }
-    if (slot < body::kFirst || slot > body::kLast) return false;
-    if (!equip(tables, companion.items, held, slot, wearer, required_level, kCompanionBagCols, kCompanionBagRows)) return false;
+    if (slot < body::kFirst || slot > body::kLast ||
+        !equip(tables, companion.items, held, slot, wearer, required_level, kCompanionBagCols, kCompanionBagRows)) {
+        held->flags = flags;
+        return false;
+    }
     if (held) held = into_hand(*std::move(held));
     return true;
 }
 
 bool companion_stow(const Tables& tables, Companion& companion, std::optional<d2d::d2s::Item>& held, int column, int row) {
     if (!companion.hired || companion.dead || !held || quest_item(tables, *held) || held->code == "box") return false;   // the Cube holds its own items
+    const auto flags = held->flags;
     unmark(*held);
     if (column < 0) std::tie(column, row) = bag_spot(tables, companion.items, *held);
-    return put_in_grid(tables, companion.items, held, d2d::d2s::item_panel::kInventory, kCompanionBagCols, kCompanionBagRows, column, row);
+    if (column < kCompanionBagCols && row < kCompanionBagRows &&
+        put_in_grid(tables, companion.items, held, d2d::d2s::item_panel::kInventory, kCompanionBagCols, kCompanionBagRows, column, row)) return true;
+    held->flags = flags;
+    return false;
 }
 
 std::optional<d2d::d2s::Item> companion_take_slot(const Tables& tables, Companion& companion, int slot) {
@@ -293,12 +304,13 @@ int companion_skill_id(int skill_index) {
 }
 
 int companion_skill_index(int skill_id) {
+    if (skill_id < kPaladinFirstSkill) return -1;
     const int index = skill_id - kPaladinFirstSkill;
     return index >= 0 && index < kCompanionSkillCount ? index : -1;
 }
 
 bool companion_can_learn(const Tables& tables, const Companion& companion, int skill_index) {
-    if (!companion.hired || companion.skill_points <= 0 || companion_skill_id(skill_index) < 0) return false;
+    if (!companion.hired || companion.dead || companion.skill_points <= 0 || companion_skill_id(skill_index) < 0) return false;
     const auto stats = companion_stats(companion.level);
     return can_learn(tables, kPaladinClass, skill_index, companion.skills, companion.level, { stats.str, 0, stats.dex, 0 });
 }
@@ -312,7 +324,7 @@ bool companion_learn(const Tables& tables, Companion& companion, int skill_index
 
 bool companion_pin(Companion& companion, int skill_id, bool aura) {
     const int index = companion_skill_index(skill_id);
-    if (index < 0 || companion.skills[std::size_t(index)] == 0) return false;
+    if (!companion.hired || companion.dead || skill_id == kHolyShield || index < 0 || companion.skills[std::size_t(index)] == 0) return false;
     int& pin = aura ? companion.pinned_aura : companion.pinned_skill;
     pin = pin == skill_id ? -1 : skill_id;
     return true;
@@ -358,21 +370,27 @@ std::optional<Companion> companion_read(std::string_view text, const d2d::d2s::I
     std::string line;
     if (!std::getline(input, line)) return std::nullopt;
     if (const auto version = trim(line); version != "D2DCOMPANION 1" && version != "D2DCOMPANION 2") return std::nullopt;
+    bool saw_hired = false, saw_level = false;
     bool item_open = false;                             // a "prop" line belongs to the item just read
     while (std::getline(input, line)) {
         std::istringstream row(line);
         std::string key;
         if (!(row >> key)) continue;
         if (key != "prop") item_open = false;
-        if (key == "hired") { int value = 0; row >> value; companion.hired = value != 0; }
+        if (key == "hired") {
+            int value = 0;
+            if (saw_hired || !(row >> value) || (value != 0 && value != 1)) return std::nullopt;
+            saw_hired = true;
+            companion.hired = value != 0;
+        }
         else if (key == "dead") { int value = 0; row >> value; companion.dead = value != 0; }
         else if (key == "name") { std::getline(row, companion.name); companion.name = trim(companion.name); }
-        else if (key == "level") row >> companion.level;
+        else if (key == "level") { row >> companion.level; saw_level = true; }
         else if (key == "exp") row >> companion.exp;
         else if (key == "life") row >> companion.life;
-        else if (key == "skillpts") row >> companion.skill_points;
-        else if (key == "aura") row >> companion.pinned_aura;
-        else if (key == "skill") row >> companion.pinned_skill;
+        else if (key == "skillpts" || key == "skill_points") row >> companion.skill_points;
+        else if (key == "aura" || key == "pinned_aura") row >> companion.pinned_aura;
+        else if (key == "skill" || key == "pinned_skill") row >> companion.pinned_skill;
         else if (key == "skills") {
             for (auto& level : companion.skills) { int value = 0; row >> value; level = std::uint8_t(std::clamp(value, 0, 20)); }
         } else if (key == "itemhex") {
@@ -383,11 +401,18 @@ std::optional<Companion> companion_read(std::string_view text, const d2d::d2s::I
         } else if (key == "item") {
             if (auto item = plain_item(row)) { companion.items.push_back(*std::move(item)); item_open = true; }
             else companion.unread.push_back(trim(line));
-        } else if (key == "prop" && item_open) {
+            continue;  // A damaged legacy item and its properties stay together.
+        } else if (key == "prop") {
+            if (!item_open) {
+                companion.unread.push_back(trim(line));
+                continue;
+            }
             d2d::d2s::ItemProp prop;
             if (row >> prop.stat >> prop.param >> prop.value) companion.items.back().props.push_back(prop);
         }
+        if (row.fail() && key != "itemhex") return std::nullopt;
     }
+    if (!saw_hired || (companion.hired && !saw_level)) return std::nullopt;
     settle(companion);
     return companion;
 }

@@ -199,7 +199,18 @@ int main() try {
     fight.companion_level_stats();
     for (int frame = 0; frame < 300 && hero.merc_buff.skill != d2d::rules::kHolyShield; ++frame, now += 40) fight.world(true, now, 0.04f, crowd);
     assert(hero.merc_buff.skill == d2d::rules::kHolyShield && fight.merc_fighter().block > bare);
-    std::puts("OK: Holy Shield goes up and blocks more");
+    companion_merc_item(world, slots::kLeftArm, now);
+    assert(hero.held && !fight.merc_gear().shield && hero.merc_buff.skill < 0);
+    companion_merc_item(world, slots::kLeftArm, now);
+    assert(!hero.held && fight.merc_gear().shield);
+    // Removing the shield during a cast must also cancel its pending action frame.
+    hero.merc_skill = d2d::rules::kHolyShield;
+    hero.merc->struck = false;
+    companion_merc_item(world, slots::kLeftArm, now);
+    assert(hero.held && hero.merc->struck && hero.merc_buff.skill < 0);
+    companion_merc_item(world, slots::kLeftArm, now);
+    assert(!hero.held && fight.merc_gear().shield);
+    std::puts("OK: Holy Shield improves block and ends on unequip");
 
     // Death by the fight: dead till he's paid for, no header touched.
     const auto header_dead = hero.character.header.merc_dead;

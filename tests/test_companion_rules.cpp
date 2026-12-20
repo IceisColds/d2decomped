@@ -35,7 +35,7 @@ Tables made_up_tables() {
     tables.types["shie"] = { .body = { body::kRightArm, body::kLeftArm } };
     tables.types["ring"] = { .body = { body::kRightRing, body::kLeftRing } };
     tables.types["hpot"] = {};
-    tables.types["ques"] = {};
+    tables.types["ques"] = { .body = { body::kRightArm, body::kLeftArm } };
     tables.types["misc"] = {};
     auto& skills = tables.class_skills[kPaladinClass];
     skills.resize(std::size_t(kCompanionSkillCount));
@@ -81,6 +81,11 @@ void gear_and_backpack(const Tables& tables) {
     // The player was too weak for it: no mark of his to wear.
     std::optional<d2d::d2s::Item> marked = made("ssd");
     marked->flags = 0x4000;
+    const bool wrong_slot = companion_wear(tables, companion, marked, body::kHead, 0);
+    assert(!wrong_slot && marked && marked->flags == 0x4000);
+    const bool outside = companion_stow(tables, companion, marked, 10, 0);
+    assert(!outside && marked && marked->flags == 0x4000);
+    assert(companion_can_wear(tables, companion, *marked, body::kRightArm, 0));
     assert(companion_wear(tables, companion, marked, 0, 0) && wears(companion, body::kRightArm, "ssd"));
     assert(std::ranges::none_of(companion.items, [](const auto& item) { return (item.flags & 0x4000) != 0; }));
 
@@ -95,6 +100,9 @@ void gear_and_backpack(const Tables& tables) {
         std::optional<d2d::d2s::Item> refused = made(code);
         assert(!companion_stow(tables, companion, refused, 0, 0) && refused);
     }
+    std::optional<d2d::d2s::Item> quest = made("leg");
+    const bool equipped = companion_wear(tables, companion, quest, body::kRightArm, 0);
+    assert(!equipped && quest && wears(companion, body::kRightArm, "ssd"));
     auto none = Companion{};
     assert(!companion_stow(tables, none, held, 0, 0) && held);                      // not hired: nothing is lost
     const auto taken = companion_take_slot(tables, companion, body::kHead);
@@ -145,6 +153,12 @@ void sidecar(const Tables& tables) {
     assert(wears(*back, body::kHead, "cap") && companion_write(*back, nullptr) == text);
 
     assert(!companion_read("not one", nullptr) && !companion_read("", nullptr));
+    assert(!companion_read("D2DCOMPANION 2\n", nullptr));
+    assert(!companion_read("D2DCOMPANION 2\nhired 1\nlevel invalid\n", nullptr));
+    assert(!companion_read("D2DCOMPANION 2\nhired 1\nlevel 4\nskills 1 2\n", nullptr));
+    const auto legacy = companion_read("D2DCOMPANION 1\nhired 1\nlevel 4\nlife 14 91\nitem broken\nprop 0 0 5\n", nullptr);
+    assert(legacy && legacy->life == 14 && legacy->unread.size() == 2);
+    assert(companion_write(*legacy, nullptr).contains("item broken\nprop 0 0 5\n"));
     const auto wild = companion_read("D2DCOMPANION 1\nhired 1\nlevel 5000\nskill_points -4\npinned_aura 9999\npinned_skill 96\n", nullptr);
     assert(wild && wild->level == 99 && wild->skill_points == 0 && wild->pinned_aura == -1 && wild->pinned_skill == -1);
     // An item line that can't be read stays in the file.

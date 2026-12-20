@@ -100,6 +100,22 @@ void pick_up_near(World& world, std::uint32_t now_ms) {
     if (changed) world.fight.companion_level_stats();
 }
 
+// Preserve earlier recoveries and reuse an identical backup on later loads.
+bool keep_sidecar(const std::filesystem::path& path, const std::string& text) {
+    for (int number = 0; number < 10; ++number) {
+        auto backup = path;
+        backup += ".bak";
+        if (number) backup += "." + std::to_string(number);
+        std::error_code error;
+        if (std::filesystem::copy_file(path, backup, std::filesystem::copy_options::none, error)) return true;
+        if (error != std::errc::file_exists) return false;
+        if (!std::filesystem::is_regular_file(backup, error) || std::filesystem::equivalent(path, backup, error) || error) return false;
+        std::ifstream existing(backup, std::ios::binary);
+        if (existing && std::string(std::istreambuf_iterator<char>(existing), {}) == text) return true;
+    }
+    return false;
+}
+
 // A skill he uses on his own: Holy Shield goes up by itself while he holds a shield.
 bool attack_skill(const d2d::rules::Skill* skill) { return !skill || (!skill->aura && !self_cast(*skill)); }
 
@@ -129,31 +145,51 @@ d2d::rules::Companion companion_whole(const Fight::Hero& hero) {
 void companion_load(World& world) {
     auto& hero = *world.actor;
     hero.companion = {};
+    hero.companion_blocked = false;
     hero.companion_unit = false;
     hero.stock_merc_items.clear();
-    if (!world.paladin_companion || !world.characters || world.actor->own_screen || hero.character.name.empty()) return;
+    if (!world.paladin_companion || !world.characters || !hero.character.expansion || hero.own_screen || hero.character.name.empty()) return;
     const auto path = d2d::rules::companion_path(world.characters->dir, hero.character.name);
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return;
-    const std::string text{ std::istreambuf_iterator<char>(file), {} };
+    std::error_code error;
+    if (!std::filesystem::exists(path, error) && !error) return;
+    hero.companion_blocked = true;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        d2d::log::warn("companion: sidecar inaccessible, hiring disabled");
+        return;
+    }
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (size < 0 || !file.seekg(0)) {
+        d2d::log::warn("companion: cannot open sidecar, hiring disabled");
+        return;
+    }
+    std::string text(std::size_t(size), '\0');
+    if (!file.read(text.data(), std::streamsize(text.size()))) {
+        d2d::log::warn("companion: incomplete read, hiring disabled");
+        return;
+    }
     file.close();
     const auto* item_tables = world.game_data->item_tables ? &*world.game_data->item_tables : nullptr;
     auto loaded = d2d::rules::companion_read(text, item_tables);
-    if (!loaded) {                                              // the next hire writes over it
-        std::error_code error;
-        std::filesystem::copy_file(path, path.string() + ".bak", std::filesystem::copy_options::overwrite_existing, error);
-        d2d::log::warn("companion: {} can't be read; a copy is kept as .bak", path.string());
+    if (!loaded) {
+        hero.companion_blocked = !keep_sidecar(path, text);
+        if (hero.companion_blocked) d2d::log::warn("companion: failed to back up damaged sidecar, hiring disabled");
+        else d2d::log::warn("companion: backed up damaged sidecar");
         return;
     }
+    hero.companion_blocked = false;
     if (!loaded->unread.empty()) d2d::log::warn("companion: {} items in {} can't be read; they stay in the file", loaded->unread.size(), path.string());
     if (!loaded->hired) return;
+    if (const auto* aura = world.game_data->skills.get(loaded->pinned_aura); aura && !aura->aura) loaded->pinned_aura = -1;
+    if (!attack_skill(world.game_data->skills.get(loaded->pinned_skill)) || loaded->pinned_skill == d2d::rules::kHolyShield)
+        loaded->pinned_skill = -1;
     hero.companion = *std::move(loaded);
     take_place(hero);
 }
 
 std::string companion_store(World& world) {
     const auto& hero = *world.actor;
-    if (!world.paladin_companion || !world.characters || hero.character.name.empty() || !hero.companion.hired) return {};
+    if (!world.paladin_companion || !world.characters || !hero.character.expansion || hero.own_screen || hero.character.name.empty() || !hero.companion.hired) return {};
     const auto path = d2d::rules::companion_path(world.characters->dir, hero.character.name);
     return d2d::rules::companion_save_file(path, companion_whole(hero), world.game_data->item_tables ? &*world.game_data->item_tables : nullptr);
 }
@@ -186,7 +222,7 @@ void companion_turn(World& world, std::uint32_t now_ms) {
 
 bool companion_for_hire(const World& world) {
     const auto& hero = *world.actor;
-    return world.paladin_companion && hero.character.expansion && !hero.own_screen && !hero.companion.hired;
+    return world.paladin_companion && hero.character.expansion && !hero.own_screen && !hero.companion_blocked && !hero.companion.hired;
 }
 
 bool companion_hire(World& world) {
@@ -240,6 +276,7 @@ bool companion_command(World& world, const Command& command, std::uint32_t now_m
     auto& hero = *world.actor;
     const auto& tables = world.game_data->rules;
     if (const auto* learn = std::get_if<cmd::CompanionSkill>(&command)) {
+        if (!here(hero) || world.fight.dead()) return true;
         auto& companion = hero.companion;
         if (!d2d::rules::companion_learn(tables, companion, learn->skill)) return true;
         const int id = d2d::rules::companion_skill_id(learn->skill);
@@ -252,6 +289,7 @@ bool companion_command(World& world, const Command& command, std::uint32_t now_m
         return true;
     }
     if (const auto* pin = std::get_if<cmd::CompanionPin>(&command)) {
+        if (!here(hero) || world.fight.dead()) return true;
         const auto* skill = world.game_data->skills.get(pin->skill);
         const bool aura = skill && skill->aura;
         if (aura || attack_skill(skill)) d2d::rules::companion_pin(hero.companion, pin->skill, aura);

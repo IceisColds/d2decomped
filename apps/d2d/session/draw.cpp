@@ -31,6 +31,7 @@
 
 #include <ammo_alert.hpp>
 #include <combat.hpp>
+#include <companion/companion.hpp>
 #include <cues.hpp>
 #include <d2s_items.hpp>
 #include <durability_alert.hpp>
@@ -104,7 +105,9 @@ auto ClientSession::open_menu(int npc) -> void {
             : character.header.merc_seed != 0 && character.header.merc_dead
                 ? resurrect_line(*scene, character.header.merc_type, character.header.merc_name,
                                  d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(scene->rules, character.header.merc_type, character.header.merc_exp).level))
-                : std::string());
+                : std::string(),
+            view.companion ? CompanionHire::hired
+                : !hire_offers.empty() && hire_offers.front().id == d2d::rules::kPaladinOfferId ? CompanionHire::offered : CompanionHire::unavailable);
         if (touch_enabled) layout_npc_menu_touch(*scene, npc_menu);
     }
 

@@ -32,6 +32,7 @@
 
 #include <ansi.hpp>
 #include <chat_commands.hpp>
+#include <companion/companion.hpp>
 #include <cues.hpp>
 #include <d2gs/c2s.hpp>
 #include <d2s.hpp>
@@ -459,7 +460,8 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // The game menu takes every click while it's up; Exit saves and goes
         // to the roster. Its volumes go to d2d.cfg.
         bool hud_click = false;
-        if (!game_menu.open && mouse.press_this_frame && autopilot.enabled())
+        if (hireling.open) autopilot_hud.close();
+        else if (!game_menu.open && mouse.press_this_frame && autopilot.enabled())
             hud_click = autopilot_hud.press(mouse.x, mouse.y, autopilot);
         mini.party = net_game != nullptr || lan_game();  // a multiplayer game (game type 9; a d2d LAN game's too): the wide mini-panel with Party (FUN_0047f0c0)
         if (game_menu.open) {
@@ -1032,7 +1034,12 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             const int screen_y = kViewY + int(std::lround((dx + dy) * (kIsoH / 2)));
             npc_menu = {};
             if (action == NpcMenuState::kHire) {
-                net.send(cmd::OpenHire{ who });             // Kashya's list: the World rolls it
+                // Keep the usual level and NPC restrictions on the stock roster.
+                if (npc_menu_arg == d2d::rules::kPaladinHireName) {
+                    if (!hire_offers.empty() && hire_offers.front().id == d2d::rules::kPaladinOfferId)
+                        npc_menu = open_hire_menu(*scene, who, { hire_offers.front() },
+                            character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank));
+                } else net.send(cmd::OpenHire{ who });
             } else if (action == NpcMenuState::kIdentify) {
                 net.send(cmd::Identify{});
             } else if (action == NpcMenuState::kGamble || action == NpcMenuState::kTrade) {
