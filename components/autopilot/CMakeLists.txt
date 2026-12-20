@@ -2,6 +2,7 @@
 # Native autopilot: reads the World, issues the same commands a client
 # would. No SDL, no screen scrape. docs/autopilot.md.
 add_library(autopilot STATIC
+    assist.cpp
     brain.cpp
     builds.cpp
     errands.cpp

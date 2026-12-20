@@ -23,7 +23,7 @@ constexpr int kAsideTicks = 10;
 constexpr int kReplans = 4;             // other paths tried before giving up
 
 float off_player(const World& world, float spot_x, float spot_y) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     return std::hypot(spot_x - float(player.x), spot_y - float(player.y));
 }
 
@@ -56,7 +56,7 @@ float Walker::left() const {
 }
 
 Walker::State Walker::to(World& world, std::vector<Command>& commands, float goal_x, float goal_y, float radius) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     const bool same = level_ == world.level && neighbour_ < 0 && warp_ < 0 && radius == radius_ && std::hypot(goal_x - goal_x_, goal_y - goal_y_) < 1.f;
     if (!same) {
         reset();
@@ -69,7 +69,7 @@ Walker::State Walker::to(World& world, std::vector<Command>& commands, float goa
 }
 
 Walker::State Walker::over(World& world, std::vector<Command>& commands, int neighbour, int onward) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     if (level_ != world.level || neighbour_ != neighbour) {
         reset();
         level_ = world.level;
@@ -83,14 +83,14 @@ Walker::State Walker::over(World& world, std::vector<Command>& commands, int nei
     if (state != State::arrived) return state;
     // At the edge and still on this level: straight over it, a few times.
     if (edge_tries_ > 5 * kMoveTicks) return State::stuck;
-    if (world.lead().pmode < 0 && edge_tries_++ % kMoveTicks == 0) commands.emplace_back(cmd::Move{ path_.points.back().first, path_.points.back().second, true });
+    if (world.actor->pmode < 0 && edge_tries_++ % kMoveTicks == 0) commands.emplace_back(cmd::Move{ path_.points.back().first, path_.points.back().second, true });
     return State::walking;
 }
 
 Walker::State Walker::through(World& world, std::vector<Command>& commands, int index) {
     if (index < 0 || std::size_t(index) >= world.level->warps.size()) return State::stuck;
     const auto& warp = world.level->warps[std::size_t(index)];
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     if (level_ != world.level || warp_ != index) {
         reset();
         level_ = world.level;
@@ -103,7 +103,7 @@ Walker::State Walker::through(World& world, std::vector<Command>& commands, int 
         if (state != State::arrived) return state;
         if (!path_.reached && off_player(world, warp.unit_x, warp.unit_y) > 6.f) return State::stuck;
     }
-    if (world.lead().pmode >= 0 || warp_tries_++ % kMoveTicks != 0) return State::walking;
+    if (world.actor->pmode >= 0 || warp_tries_++ % kMoveTicks != 0) return State::walking;
     if (warp_tries_ > 12 * kMoveTicks) return State::stuck;
     if (World::warp_has_click_box(warp)) {
         const auto [spot_x, spot_y] = World::warp_click_spot(warp);
@@ -131,7 +131,7 @@ bool Walker::open_door(World& world, std::vector<Command>& commands) {
         if (door < 0) continue;
         // The game goes straight at a door, and opens it from two subtiles off (rules::object_reach):
         // up to it along the path first, and a step nearer when it didn't hear.
-        if (gap_to(world.level->npcs[std::size_t(door)], float(world.lead().player.x), float(world.lead().player.y)) > (door_asks_ > 2 ? 1 : 2)) break;
+        if (gap_to(world.level->npcs[std::size_t(door)], float(world.actor->player.x), float(world.actor->player.y)) > (door_asks_ > 2 ? 1 : 2)) break;
         if (door_wait_ > 0) { --door_wait_; return true; }
         ++door_asks_;
         door_wait_ = 25;
@@ -147,7 +147,7 @@ bool Walker::open_door(World& world, std::vector<Command>& commands) {
 // game's walk won't push through: a step to each side in turn, till one goes.
 bool Walker::step_aside(World& world, std::vector<Command>& commands) {
     if (no_headway_ < kHeldTicks) { held_x_ = held_y_ = -1; return false; }
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     if (held_x_ < 0) { held_x_ = float(player.x); held_y_ = float(player.y); }
     if (off_player(world, held_x_, held_y_) > 0.7f) {           // out: on from here
         no_headway_ = kNoHeadwayTicks + 1;
@@ -164,7 +164,7 @@ bool Walker::step_aside(World& world, std::vector<Command>& commands) {
 }
 
 Walker::State Walker::follow(World& world, std::vector<Command>& commands, int keep_off_warps_but) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     if (path_.points.empty()) return State::arrived;
     // Where on the path the player is: its nearest point from the last one on.
     float nearest = std::numeric_limits<float>::max();
@@ -188,7 +188,7 @@ Walker::State Walker::follow(World& world, std::vector<Command>& commands, int k
         if (path_.points.empty()) return neighbour_ >= 0 ? State::stuck : State::arrived;
     }
     ++since_sent_;
-    if (world.lead().pmode >= 0) return State::walking;
+    if (world.actor->pmode >= 0) return State::walking;
     if (open_door(world, commands) || step_aside(world, commands)) return State::walking;
     // Straight on as far as no wall's in the way, off the warps' click boxes.
     std::size_t ahead = std::min(next_ + 36, path_.points.size() - 1);

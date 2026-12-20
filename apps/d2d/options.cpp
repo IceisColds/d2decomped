@@ -62,6 +62,7 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
     // --toggle trans_roof=off,... Names in kToggles.
     app.add_option("--toggle", options.toggles, "Turn d2d's deviations on/off: name=on|off[,...] (trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot); scalemode=pixelart|nearest|linear");
     // --toggle trans_roof=off,... Names in kToggles. autopilot is off unless asked.
+    app.add_flag("--offline-party", options.offline_party, "Start or resume the local Sorceress party in its own save directory");
     app.add_flag("--autopilot", options.autopilot, "Start with the native autopilot on (same as --toggle autopilot=on)");
     app.add_flag  ("--no-video", options.no_video, "Skip the startup cinematics");
     app.add_option("--fps-cap", options.fps_cap, "Frames a second at most, 0 = the display's refresh (also `fps_cap =` in d2d.cfg)")

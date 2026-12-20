@@ -31,14 +31,14 @@ int skill_named(const World& world, std::string_view name) {
 }
 
 bool learned(const World& world, int skill) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto& ids = world.game_data->skills.class_ids[std::size_t(std::clamp(lead.character.character_class, 0, 6))];
     const auto found = std::ranges::find(ids, skill);
     return found != ids.end() && lead.character.stats.skills[std::size_t(found - ids.begin())] > 0;
 }
 
 float off_player(const World& world, const Monster& monster) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     return float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
 }
 
@@ -75,14 +75,14 @@ int Fighter::hostiles(const World& world, float radius) const {
 }
 
 int Fighter::in_sight(const World& world, float radius) const {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     return int(std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
         return hostile(world, monster) && !ignores(monster.id) && off_player(world, monster) <= radius
             && clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask); }));
 }
 
 int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bool leveling) const {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     int best = -1;
     float best_score = std::numeric_limits<float>::max();
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
@@ -112,7 +112,7 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     const auto now_ms = world.now;
     const Attack* fallback = nullptr;
     int fallback_skill = 0;
-    for (const auto& attack : attacks_of(world.lead().character.character_class)) {
+    for (const auto& attack : attacks_of(world.actor->character.character_class)) {
         const int found = skill_named(world, attack.name);
         if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
         if (resists[std::size_t(attack.resist)] >= 100) continue;
@@ -140,7 +140,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         return false;
     }
     const auto& monster = world.fight.monsters[std::size_t(index)];
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto& player = lead.player;
     const float distance = off_player(world, monster);
     if (monster.id != target_) {
@@ -209,7 +209,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
 }
 
 bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
     if (const int aura = aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && int(lead.character.header.right_skill) != aura) {
         aura_at_ = now_;

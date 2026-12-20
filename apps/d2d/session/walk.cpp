@@ -525,7 +525,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
         bool ticked = false;
         lan_cue_from = 0;                                   // the frame's cues (publish takes them after its ticks): each turn sends from where the last left off
         // A game menu opened this frame stops it now: the clock's pause starts with the next frame.
-        const bool paused = !net_game && !lan_host && (game_menu.open || controls.open);
+        const bool paused = !net_game && !lan_host && (game_menu.open || controls.open || offline_party.open);
         for (int ticks = 0; !paused && frame_ms - world_ms >= kTickMs && ticks < 5; ++ticks) {
             prev_x = view.player.x; prev_y = view.player.y;
             std::vector<Order> orders;
@@ -534,6 +534,8 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             for (auto& command : net.receive()) orders.push_back({ focus_id(), std::move(command) });   // the screen's player's
             for (auto& command : lead_orders) orders.push_back({ hero.id, std::move(command) });       // the first player's field play meanwhile
             lead_orders.clear();
+            if (offline_party.enabled && !lan_client && !lan_host && !net_game && !autopilot.paused())
+                offline_party.tick(world, orders);
             for (auto& coop_player : coop) {                // the other co-op players' (their pads')
                 for (auto& command : coop_player.orders) orders.push_back({ coop_player.id, std::move(command) });
                 coop_player.orders.clear();
@@ -567,6 +569,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             const auto said = std::exchange(other->events, {});
             for (const auto& event : said)
                 if (std::holds_alternative<ev::MusicCue>(event)) handle(event, audio, frame_ms);
+            if (offline_party.enabled) continue;   // Automated purchases never take the leader's focus.
             const auto opens = std::ranges::find_if(said, [](const Event& event) { return std::holds_alternative<ev::OpenUI>(event); });
             if (opens == said.end()) continue;
             if (!focus_free()) {

@@ -45,7 +45,7 @@ Snapshot snapshot_from(d2d::game::World& world) {
     snap.world = &world;
     snap.game_data = world.game_data;
     if (!world.level || world.players.empty()) return snap;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto& stats = lead.character.stats;
     snap.character_class = std::clamp(lead.character.character_class, 0, 6);
     snap.level = int(stats.get(d2d::d2s::kLevel));

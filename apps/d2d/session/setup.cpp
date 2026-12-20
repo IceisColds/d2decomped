@@ -243,6 +243,7 @@ auto ClientSession::enter() -> void {
         tree_close_down = false;
         panel_tohit_class = panel_behit_class = 0x13;   // FUN_00467a00: a new game's
         world.enter(character);
+        if (offline_party.enabled && !net_game && !lan_client && !lan_host) offline_party.enter(*this);
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle
         // (0x7a0660) from the registry's "Always Run", 0 when there's none. A
         // joined LAN game's player is the host's: it's told.
@@ -269,13 +270,18 @@ auto ClientSession::save() -> std::string {
         if (scene && level) save_automap(automap, automap_dir(world), character.name, scene->map_seed, level->layer);
         if (lan_client) { lan_leave(); return ""; }      // a joined game: the host's Save is ours
         for (auto& lan_player : lan_players) lan_send_save(lan_player);
+        std::string partner_error;
         for (const auto& other : world.players) {         // the other co-op players' characters too, whatever level they're on
             if (other.get() == &hero || other->own_screen) continue;   // a LAN joiner's is on their machine
             world.act_as(*other);
-            if (const auto why = world.save(); !why.empty()) d2d::log::warn("{}: {}", other->character.name, why);
+            if (const auto why = world.save(); !why.empty()) {
+                d2d::log::warn("{}: {}", other->character.name, why);
+                if (offline_party.enabled) partner_error = other->character.name + ": " + why;
+            }
         }
         world.act_as(hero);
-        return world.save();
+        if (auto error = world.save(); !error.empty()) return error;
+        return partner_error;
     }
 
 auto ClientSession::operate(int npc_index, std::uint32_t frame_ms, int force ) -> void { world.operate(npc_index, frame_ms, force); }

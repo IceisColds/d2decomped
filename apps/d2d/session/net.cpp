@@ -185,10 +185,22 @@ void ClientSession::net_step_missiles() {
 // NPC talk and trade stay local (the host's gold and items don't follow);
 // belt, item moves, stat and skill points aren't sent: net-join-plan.md M9.
 auto ClientSession::drive_autopilot() -> void {
+        // Wait for the local rescue instead of leaving the body behind or
+        // treating a co-op revival as a solo respawn and restarting.
+        if (offline_party.enabled && world.shared_screen()) {
+            if (world.fight.dead() && world.anyone_alive()) return;
+            for (const auto& teammate : world.players)
+                if (teammate->body && teammate->body->raisers > 0 && !hero.ghost) return;
+        }
         const auto decision = autopilot.tick(d2d::autopilot::snapshot_from(world));
         for (const auto& command : decision.commands) send(command);
         if (decision.action == d2d::autopilot::ClientAction::none) return;
-        save();
+        if (const auto error = save(); offline_party.enabled && !error.empty()) {
+            offline_party.message = "Save failed. Restart cancelled.";
+            offline_party.open = true;
+            autopilot.set_paused(true);
+            return;
+        }
         const int difficulty = world.lead().character.header.active_difficulty()
             + (decision.action == d2d::autopilot::ClientAction::next_difficulty ? 1 : decision.action == d2d::autopilot::ClientAction::previous_difficulty ? -1 : 0);
         static_cast<Character&>(character) = d2d::autopilot::rejoining(world, difficulty);

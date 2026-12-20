@@ -6,6 +6,7 @@
 
 #include "audio/audio.hpp"
 #include "autopilot/hud.hpp"
+#include "autopilot/offline.hpp"
 #include "common.hpp"
 #include "frontend/roster.hpp"
 #include "input/gamepad_map.hpp"
@@ -845,9 +846,10 @@ struct ClientSession {
     // keeps the client's tab and buttons.
     void publish();
     void send(const Command& command);    // to the World, and to a joined host
-    bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client; }
+    bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client && !lan_host; }
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
     AutopilotHud autopilot_hud;
+    OfflineParty offline_party;
     void buy_stock(int index, bool fill = false);   // the open tab's stock item `index`, by its unit id (C->S 0x32)
     bool net_items(const Command& command);   // a joined game: our item moves and uses to the host; false: not sent (no host id)
     const NetGame::Unit* net_npc(int index) const;   // the host's NPC for d2d's NPC index

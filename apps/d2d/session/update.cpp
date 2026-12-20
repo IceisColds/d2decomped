@@ -92,7 +92,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         wall_ms = frame_ms;
         last_ms = clock.game_ms;
         // A local game stops under the game menu or the controls (FUN_0044efa0); a hosted or joined one goes on.
-        frame_ms = clock.advance(frame_ms, !net_game && !lan_host && !lan_client && (game_menu.open || controls.open));
+        frame_ms = clock.advance(frame_ms, !net_game && !lan_host && !lan_client && (game_menu.open || controls.open || offline_party.open));
         if (last_ms == 0) last_ms = frame_ms;
         now_ms = frame_ms;
         pad_show_items = false;
@@ -106,6 +106,19 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         keys_this_frame.insert(keys_this_frame.end(), focus_keys.begin(), focus_keys.end());
         focus_keys.clear();
         Mouse mouse = frame_mouse;             // the menu / mini-panel take their clicks from the rest
+        if (offline_party.enabled && !net_game && !lan_client && !lan_host && !game_menu.open && !controls.open && !gold_box && !chat_typing) {
+            const bool party_button = !offline_party.open && !hireling.open && !left_panel_open() && mouse.press_this_frame &&
+                mouse.x >= 80 && mouse.x < 235 && mouse.y >= 46 && mouse.y < 69;
+            const bool toggle = party_button || std::ranges::contains(keys_this_frame, SDLK_F8);
+            if (toggle || offline_party.open) {
+                if (toggle) offline_party.open = !offline_party.open;
+                else if (std::ranges::contains(keys_this_frame, SDLK_ESCAPE)) offline_party.open = false;
+                else if (mouse.press_this_frame) offline_party.click(*this, mouse.x, mouse.y);
+                autopilot_hud.close();
+                keys_this_frame.clear();
+                mouse = {};
+            }
+        }
         // The gold box takes the keys and clicks while it's up: digits and
         // Backspace edit the amount (at most the gold it's from), the spinner
         // steps it, OK or Enter does the box's mode (0x454080), Cancel closes.

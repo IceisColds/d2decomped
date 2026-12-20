@@ -229,7 +229,7 @@ const std::vector<Buff>& buffs_of(int character_class) {
 }
 
 int aura_for(const d2d::game::World& world, bool fighting) {
-    const auto& character = world.lead().character;
+    const auto& character = world.actor->character;
     if (character.character_class != d2d::d2s::kPaladin) return -1;
     const auto& skills = world.game_data->skills;
     const auto& ids = skills.class_ids[std::size_t(d2d::d2s::kPaladin)];

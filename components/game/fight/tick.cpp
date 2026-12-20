@@ -1887,9 +1887,15 @@ auto Fight::enter(const Level* destination) -> void {
         mon_level = destination;
         missiles.clear();
         kept_missiles.erase(destination);   // what a turn of its own left in flight (take_turn): nothing follows here either
-        actor->attack_mon = actor->merc_target = -1;
-        actor->hit_records.drop_self(player_key());   // FUN_00553570 -> FUN_0057c980: drop records on area change
-        for (auto& pet : actor->pets) { pet.target = -1; pet.target_hero = -1; }
+        // The whole local party crosses together. A partner can still be mid-swing
+        // when the mover takes a portal and replaces the level's monster list.
+        const auto leave_targets = [](Hero& hero) {
+            hero.attack_mon = hero.merc_target = -1;
+            hero.hit_records.drop_self({ 0, hero.id });   // FUN_00553570 -> FUN_0057c980
+            for (auto& pet : hero.pets) { pet.target = -1; pet.target_hero = -1; }
+        };
+        leave_targets(*actor);
+        for (auto* partner : heroes) if (partner != actor) leave_targets(*partner);
     }
 
 auto Fight::take_turn(const Level* destination) -> void {

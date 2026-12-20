@@ -18,6 +18,10 @@ namespace d2d::autopilot {
 [[nodiscard]] bool casts_spells(const d2d::game::World& world);
 // How many healing and mana potions to carry: a spell build lives on mana.
 [[nodiscard]] int potions_wanted(const d2d::game::World& world, bool healing);
+// Early runners keep a small supply in their belt or backpack.
+[[nodiscard]] int stamina_needed(const d2d::game::World& world);
+[[nodiscard]] int stamina_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
+void drink_stamina(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the lead player, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
 // The bag's identified item that improves most on what's worn, -1 none.

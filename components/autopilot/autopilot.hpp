@@ -126,6 +126,8 @@ public:
     [[nodiscard]] bool paused() const { return status_.paused; }
     [[nodiscard]] const Status& status() const { return status_; }
     [[nodiscard]] Decision tick(const Snapshot& snap);
+    // One local teammate's turn. Only the leader may change areas or restart.
+    void assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders);
 
 private:
     struct Explored { std::vector<bool> rooms; int target = -1; };

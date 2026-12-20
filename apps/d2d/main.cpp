@@ -422,6 +422,7 @@ static pad::Config g_pad_config;          // d2d.cfg pad_* (gamepad_map.hpp load
 static std::array<int, 6> g_automap_options{ 0, 0, 1, 1, 1, 0 };   // d2d.cfg automap_mode/fade/center/party/names/left (game.exe's registry)
 static bool        g_pad_controls = true;
 static bool        g_direct_casts = false;    // host opt-in for touch/controller location casts
+static bool        g_offline_party = false;
 static bool        g_autopilot = false;       // native autopilot; off by default (--toggle autopilot=on, --autopilot)
 static bool        g_dismiss_effects = false;   // host opt-in for effect dismissal
 static bool        g_click_keys = true;   // Configure Controls' Attack / Use and Right-hand Skill keys (deviations.md); off: --toggle click_keys=off
@@ -871,6 +872,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
     session.world.paladin_companion = g_paladin_companion;
+    session.offline_party.enabled = g_offline_party;
     session.autopilot.set_enabled(g_autopilot);
     if (!g_no_save) {
         session.cfg_file = g_user_dir / "d2d.cfg";
@@ -900,7 +902,9 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     if (screen == Screen::InGame && scene) {
         // --start-screen ingame: a new character of the class and name given,
         // made as char-create's OK makes one (unsaved until the game saves).
-        static_cast<Character&>(character) = made_character(*scene, kUiToSaveClass[std::size_t(std::max(character.selected, 0))],
+        static_cast<Character&>(character) = g_offline_party
+            ? OfflineParty::load(*scene, save_dir, "Lyra", d2d::d2s::kSorceress, session.rng)
+            : made_character(*scene, kUiToSaveClass[std::size_t(std::max(character.selected, 0))],
                                                             character.name.empty() ? std::string("Tester") : character.name, character.hardcore, character.expansion, session.rng);
         set_map_seed(*scene, game_seed(character.header), character.header.active_difficulty());
         session.enter();
@@ -2207,7 +2211,7 @@ int main(int argc, char** argv) try {
     // Per-user dir, thirdeye layout (components/userdir): d2d.cfg, save/,
     // screenshots/. Config loads global -> ./ -> user, later wins.
     const fs::path user_dir = d2d::userdir::user_dir("d2d");
-    const fs::path save_dir = user_dir / "save";
+    fs::path save_dir = user_dir / "save";
     const fs::path shot_dir = user_dir / "screenshots";
     std::error_code mk_ec;
     fs::create_directories(save_dir, mk_ec);
@@ -2234,6 +2238,19 @@ int main(int argc, char** argv) try {
     options.touch_controls = g_touch_controls;
     if (const auto exit_code = parse_options(argc, argv, options)) return *exit_code;
     g_touch_controls = options.touch_controls;
+    if (options.offline_party) {
+        if (!options.join_host.empty() || options.lan_host_port || options.start_hardcore || options.start_classic || options.no_save) {
+            d2d::log::warn("--offline-party requires a local softcore expansion game with saving enabled");
+            return 1;
+        }
+        save_dir = user_dir / "offline-party";
+        fs::create_directories(save_dir);
+        g_offline_party = true;
+        options.start_screen = "ingame";
+        options.start_class = 4;
+        options.start_name = "Lyra";
+        options.autopilot = true;
+    }
     if (options.autopilot) g_autopilot = true;
     std::string devctl_path = std::move(options.devctl_path);
     fs::path    data_dir;

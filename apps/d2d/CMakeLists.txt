@@ -291,6 +291,7 @@ target_sources(d2d PRIVATE
     # split over several files keeps them in its own directory (audio/, devctl/,
     # frontend/, input/ (touch/ in it), items/, panels/, render/, session/, skills/).
     autopilot/hud.cpp
+    autopilot/offline.cpp
     common.cpp
     devctl/debug.cpp
     devctl/debug_fight.cpp

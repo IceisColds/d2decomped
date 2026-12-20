@@ -349,6 +349,7 @@ Decision Brain::tick(const Snapshot& snap) {
         return done();
     }
     survive(snap, decision);
+    if (decision.action == ClientAction::none) drink_stamina(snap, decision);
     if (decision.action != ClientAction::none) return done();
     spend_points(snap, decision);
     if (!snap.running && ticks_ % 25 == 1) decision.commands.emplace_back(cmd::Run{ true });

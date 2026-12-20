@@ -2,6 +2,22 @@
 
 Autopilot is experimental and off by default. Use a separate D2D_USER_DIR with disposable characters. The bot spends gold and skill points, sells equipment, can respec, and can restart the game. Its emergency restart cannot guarantee survival. Avoid hardcore characters.
 
+## Offline party
+
+Launch `d2d --offline-party` to start or resume a softcore expansion team in one window. Supply your usual data path and local patch settings. This mode starts autopilot and uses `offline-party/` inside the d2d user directory. It keeps a separate .d2s for each hero and a roster.txt for F8 choices. Your usual `save/` directory is separate. Only run one game per party directory.
+
+Lyra (Sorceress) leads Galen (Paladin), Rurik (Barbarian), Nox (Necromancer) and Kira (Amazon). Rowan (Druid), Vex (Assassin) and Ember (Sorceress) start on the bench. The roster uses fixed names and classes. Start the game again with the same flag and user directory to resume.
+
+- **F8** or the Party button opens the roster and pauses the game. Click a build to cycle Auto and the two native class plans. Choices guide future points. A build change does not refund spent points.
+- **Join** and **Bench** work in town. Benching saves the character. **F8** or **Escape** resumes play.
+- **F10** toggles control of Lyra. With autopilot off, lead the party yourself. **F11** pauses bot decisions while autopilot is enabled. Use F8 to freeze the world.
+- Only the leader clicks level entrances. Followers skip moves that would click a return warp.
+- Before level 18, runners collect up to three stamina potions each. Nearby followers buy from the leader's vendor with their own gold. Outside town, a moving runner drinks at 25% stamina or lower unless a stamina potion or shrine is already active.
+- The leader sets the route, shops, handles quest items and controls game restarts. Allies follow, fight, spend points, manage equipment and potions, and raise nearby ghosts. They rotate priority for nearby useful drops. Shared XP, gold and quest credit follow the local co-op rules, including range and quest eligibility.
+- This mode is for local play. It requires saving and cannot start with a network join, LAN hosting, classic or hardcore. Use Save and Exit before closing the game.
+
+For an in-memory check with game data, run `ctest --test-dir build -R test_offline_party --output-on-failure`. Run `build/tests/test_offline_party.exe --extended` for a longer diagnostic up to the first game restart.
+
 ## Controls
 
 In a local single-player game, press F10 to toggle the bot or launch with `--autopilot` or `--toggle autopilot=on`. The session sends no bot commands in joined or hosted network games.

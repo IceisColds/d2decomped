@@ -509,6 +509,7 @@ auto ClientSession::pad_walk(PadPlayer& player_pad, const UnitState& unit, bool 
     }
 
 auto ClientSession::coop_seat(int seat, int colour, const pad::Sample& pad_now) -> void {
+        if (offline_party.enabled) return;
         if (!scene || std::ranges::contains(coop, seat, &CoopPlayer::seat)) return;
         std::vector<std::string> playing;
         for (const auto& in_game : world.players) playing.push_back(in_game->character.name);

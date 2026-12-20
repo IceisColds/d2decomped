@@ -1491,6 +1491,10 @@ auto Fight::hit(std::uint32_t now_ms, float reach ) -> void {
             if (actor->attack_player >= 0) hit_player(now_ms, reach);
             return;
         }
+        if (std::size_t(actor->attack_mon) >= monsters.size()) {
+            actor->attack_mon = -1;
+            return;
+        }
         auto& target_monster = monsters[std::size_t(actor->attack_mon)];
         const auto* skill = game_data->skills.get(actor->swing_skill);
         std::optional<Hero::BuiltBlow> built;

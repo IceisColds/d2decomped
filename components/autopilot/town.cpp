@@ -198,6 +198,10 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             return;
         }
     } else {
+        if (snap.world && may_buy && potion_count(snap, true) >= 2) {
+            const int stamina = stamina_purchase(*snap.world, snap.world->actor->store);
+            if (stamina >= 0) { commands.emplace_back(cmd::Buy{ stamina, false }); return; }
+        }
         if (const auto* want = shop_want(snap); want && may_buy) { commands.emplace_back(cmd::Buy{ want->id, true }); return; }
         if (shop.smith && !town.repaired) {
             town.repaired = true;
@@ -241,7 +245,7 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
     }
     while (std::size_t(town.vendor) < shops.size()) {
         const auto& shop = shops[std::size_t(town.vendor)];
-        const bool supplies = potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
+        const bool supplies = (snap.world && stamina_needed(*snap.world) > 0) || potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
             || short_of(snap, "tbk", "tsc") || short_of(snap, "ibk", "isc");
         const auto spot = whereabouts(snap, shop.npc);
         if (!spot || (!town.opened && !worth_a_visit(snap, shop, supplies))) { next_shop(town); continue; }
@@ -398,7 +402,7 @@ bool town_has_code(const Snapshot& snap, std::string_view code) {
 bool tidy_bags(const Snapshot& snap, Decision& decision) {
     if (!snap.world) return false;
     auto& world = *snap.world;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     auto& commands = decision.commands;
     if (lead.held) {
         const auto [column, row] = room_in(world, panel::kInventory, *lead.held);

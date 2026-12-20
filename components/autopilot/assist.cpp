@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Local party members act under their own World identity. Their leader chooses the route.
+#include "autopilot.hpp"
+
+#include "gear.hpp"
+
+#include <d2s_items.hpp>
+#include <level.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+namespace d2d::autopilot {
+
+void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders) {
+    using namespace d2d::game;
+    if (!world.level || &member == &world.lead() || member.own_screen || world.split_levels) return;
+    struct Restore {
+        World& world;
+        World::Player& previous;
+        ~Restore() { world.act_as(previous); }
+    } restore{ world, *world.actor };
+    world.act_as(member);
+    ++ticks_;
+    fighter_.tick();
+    const auto& leader = world.lead();
+    const float distance = std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y);
+    // A fresh Move is a click. The leader's arrival spot can still be
+    // inside the return warp, so only the leader may click a warp.
+    const auto issue = [&](Command command) {
+        if (const auto* move = std::get_if<cmd::Move>(&command); move && move->fresh)
+            for (const auto& warp : world.level->warps)
+                if (World::warp_clicked(warp, move->x, move->y)) return;
+        orders.push_back({ member.id, std::move(command) });
+    };
+    const auto follow = [&] {
+        if (member.player.walking && ticks_ % 6 != 1) return;
+        // Spread the party around the leader, closing ranks in narrow passages.
+        static constexpr std::array<std::pair<float, float>, 8> offsets{{
+            { 0.f, -1.f }, { 1.f, 0.f }, { -1.f, 0.f }, { 0.f, 1.f },
+            { 0.8f, 0.8f }, { -0.8f, 0.8f }, { 0.8f, -0.8f }, { -0.8f, -0.8f }
+        }};
+        const auto [across, down] = offsets[std::size_t(member.id) % offsets.size()];
+        auto [goal_x, goal_y] = world.level->nearest_free(leader.player.x + across, leader.player.y + down);
+        if (leader.player.walking || distance > 2.5f || std::hypot(goal_x - leader.player.x, goal_y - leader.player.y) > 1.6f) {
+            goal_x = leader.player.x;
+            goal_y = leader.player.y;
+        }
+        if (std::hypot(goal_x - member.player.x, goal_y - member.player.y) > 0.75f)
+            issue(cmd::Move{ goal_x, goal_y, true });
+    };
+    if (member.ghost) { follow(); return; }
+    if (world.fight.dead()) return;
+    if (member.raising >= 0) {
+        const auto* fallen = world.player_by_id(member.raising);
+        if (!fallen || !fallen->body || (ticks_ % 125 == 0 && fallen->body->raised == 0))
+            issue(cmd::Move{ leader.player.x, leader.player.y, true });
+        return;
+    }
+    // Use the leader's current stock but each member's own purse. Bound
+    // attempts per visit even if the vendor refuses a purchase.
+    if (leader.store.npc < 0) town_.wait_ticks = 0;
+    if (leader.store.npc >= 0 && town_.wait_ticks < 3 && distance <= 2.5f && in_town(world.level)) {
+        if (const int potion = stamina_purchase(world, leader.store); potion >= 0) {
+            issue(cmd::OpenTrade{ leader.store.npc, false });
+            issue(cmd::Buy{ potion, false });
+            issue(cmd::CloseTrade{});
+            ++town_.wait_ticks;
+        }
+    }
+    if (ticks_ % 3 != 1) return;
+
+    const auto snap = snapshot_from(world);
+    Decision decision;
+    auto& commands = decision.commands;
+    if (!member.running) commands.emplace_back(cmd::Run{ true });
+    spend_points(snap, decision);
+    drink_stamina(snap, decision);
+    const auto finish = [&] {
+        for (auto& command : commands) issue(std::move(command));
+    };
+    const bool hurt = snap.max_life > 0 && snap.life * 2 < snap.max_life;
+    const bool low_mana = snap.max_mana > 0 && snap.mana * 4 < snap.max_mana;
+    if ((hurt || low_mana) && ticks_ - heal_at_ >= 35) {
+        if (const int slot = belt_slot_for(snap, hurt, !hurt && low_mana, hurt); slot >= 0) {
+            commands.emplace_back(cmd::UseBelt{ slot, false });
+            heal_at_ = ticks_;
+        }
+    }
+    // Use the co-op resurrection channel. One partner raises, the others defend.
+    for (const auto& fallen : world.players) {
+        if (!fallen->body || fallen->body->level != world.level || fallen->character.header.hardcore()) continue;
+        if (std::hypot(fallen->body->x - leader.player.x, fallen->body->y - leader.player.y) > 4.f) continue;
+        if (std::hypot(fallen->body->x - member.player.x, fallen->body->y - member.player.y) > 5.f) continue;
+        if (std::ranges::any_of(world.players, [&](const auto& other) { return other->raising == fallen->id; })) continue;
+        if (std::ranges::any_of(orders, [&](const Order& order) {
+            const auto* use = std::get_if<cmd::UseSkill>(&order.command);
+            return use && use->skill == kResurrectSkill && use->unit == fallen->id;
+        })) continue;
+        commands.emplace_back(cmd::UseSkill{ kResurrectSkill, fallen->body->x, fallen->body->y, fallen->id });
+        finish();
+        return;
+    }
+    if (distance > 2.8f || (leader.player.walking && distance > 1.6f)) {
+        finish();
+        follow();
+        return;
+    }
+    if (member.held && tidy_bags(snap, decision)) { finish(); return; }
+    if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, 4.f))) {
+        finish();
+        return;
+    }
+    if (ticks_ % 15 == 1 && tidy_bags(snap, decision)) { finish(); return; }
+    if (!snap.in_town && !member.held && world.loot.ground_level == world.level && member.pick_item < 0) {
+        for (const auto& drop : world.loot.ground) {
+            if (drop.put_down || (drop.owner && drop.owner != member.id) || drop.gold > 0) continue;
+            if (std::hypot(drop.x - snap.x, drop.y - snap.y) > 1.6f || !worth_picking(world, drop.item)) continue;
+            if (std::ranges::any_of(orders, [&](const Order& order) {
+                const auto* taken = std::get_if<cmd::Pickup>(&order.command);
+                return taken && taken->item == drop.id;
+            })) continue;
+            commands.emplace_back(cmd::Pickup{ drop.id, false });
+            finish();
+            return;
+        }
+    }
+    finish();
+    follow();
+}
+
+}  // namespace d2d::autopilot

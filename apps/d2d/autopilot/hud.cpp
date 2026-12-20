@@ -27,6 +27,8 @@ constexpr int kButton = kWidth / 4, kRow = 21;
 constexpr int kButtons = kTop + 65, kMenu = kButtons + kRow;
 constexpr Build kBuilds[] = { Build::automatic, Build::leveling, Build::endgame };
 
+}  // namespace
+
 std::string_view build_name(Build build, int character_class) {
     constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Firestorm", "Fire Blast" };
     constexpr std::string_view endgame[] = { "Charged Strike", "Frozen Orb", "Bone Spear", "Blessed Hammer", "Concentrate", "Tornado", "Lightning Sentry" };
@@ -34,8 +36,6 @@ std::string_view build_name(Build build, int character_class) {
     if (character_class < 0 || character_class >= int(std::size(leveling))) return "Unknown";
     return build == Build::leveling ? leveling[character_class] : endgame[character_class];
 }
-
-}  // namespace
 
 void AutopilotHud::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene,
                         const d2d::autopilot::Status& status, int character_class) const {

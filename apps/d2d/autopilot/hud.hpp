@@ -5,11 +5,14 @@
 #include <autopilot.hpp>
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace d2d::client {
 
 struct Scene;
+
+[[nodiscard]] std::string_view build_name(d2d::autopilot::Build build, int character_class);
 
 class AutopilotHud {
     enum class Menu { none, farm, build };
