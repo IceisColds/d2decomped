@@ -69,6 +69,30 @@ struct RunewordNeed {
 [[nodiscard]] std::string_view next_farm_target(std::string_view key);
 [[nodiscard]] std::vector<std::string_view> farm_targets();
 
+// One stay in town: each chore runs once, and a vendor window stays
+// open until shopping is done so it cannot flash open and closed.
+struct TownMemory {
+    bool in_visit = false;
+    bool healed = false;
+    bool shopped = false;
+    bool identified = false;
+    bool stashed = false;
+    bool repaired = false;
+    bool sold = false;
+    bool hired = false;
+    bool respecced = false;
+    bool shop_failed = false;
+    int shop_opens = 0;
+    int wait_ticks = 0;
+    int last_item_count = -1;
+    int buys_without_gain = 0;
+};
+
+void reset_town(TownMemory& town);
+[[nodiscard]] bool town_has_code(const Snapshot& snap, std::string_view code);
+// True when the visit's chores are done and the brain may leave town.
+[[nodiscard]] bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision);
+
 class Brain {
 public:
     void set_enabled(bool enabled);
@@ -95,6 +119,8 @@ private:
     bool was_dead_ = false;
     bool farm_cleared_ = false;
     int farm_ticks_ = 0;
+    TownMemory town_{};
+    bool shop_failed_outing_ = false;
 };
 
 }  // namespace d2d::autopilot

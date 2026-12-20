@@ -3,11 +3,8 @@
 #include "autopilot.hpp"
 
 #include <d2s_items.hpp>
-#include <level_ids.hpp>
-#include <monster_ids.hpp>
 #include <object_ids.hpp>
 #include <protocol.hpp>
-#include <quests.hpp>
 #include <quests_act5.hpp>
 
 #include <algorithm>
@@ -20,27 +17,17 @@ namespace d2d::autopilot {
 namespace {
 
 using d2d::game::Command;
-using d2d::game::cmd::Buy;
 using d2d::game::cmd::Chat;
-using d2d::game::cmd::CloseTrade;
-using d2d::game::cmd::Identify;
 using d2d::game::cmd::Interact;
 using d2d::game::cmd::Move;
-using d2d::game::cmd::OpenHire;
-using d2d::game::cmd::OpenTrade;
 using d2d::game::cmd::Pickup;
-using d2d::game::cmd::Repair;
-using d2d::game::cmd::Respec;
 using d2d::game::cmd::Resurrect;
-using d2d::game::cmd::ResurrectMerc;
 using d2d::game::cmd::Run;
 using d2d::game::cmd::SelectSkill;
-using d2d::game::cmd::Sell;
 using d2d::game::cmd::SkillPoint;
 using d2d::game::cmd::StatPoint;
 using d2d::game::cmd::ToBody;
 using d2d::game::cmd::ToCursor;
-using d2d::game::cmd::ToGrid;
 using d2d::game::cmd::UseBelt;
 using d2d::game::cmd::UseSkill;
 using d2d::game::cmd::Waypoint;
@@ -101,6 +88,8 @@ void Brain::set_enabled(bool enabled) {
         status_.paused = false;
         phase_ = Phase::idle;
         status_.objective = "Off";
+        reset_town(town_);
+        shop_failed_outing_ = false;
     }
 }
 
@@ -116,7 +105,13 @@ void Brain::toggle() { set_enabled(!status_.enabled); }
 void Brain::toggle_pause() { if (status_.enabled) status_.paused = !status_.paused; }
 void Brain::cycle_mode() { status_.mode = status_.mode == Mode::leveling ? Mode::farming : Mode::leveling; }
 void Brain::cycle_farm_target() { status_.farm_target = std::string(next_farm_target(status_.farm_target)); }
-void Brain::note_run() { ++status_.runs; farm_cleared_ = false; farm_ticks_ = 0; }
+void Brain::note_run() {
+    ++status_.runs;
+    farm_cleared_ = false;
+    farm_ticks_ = 0;
+    reset_town(town_);
+    shop_failed_outing_ = false;
+}
 
 Decision Brain::tick(const Snapshot& snap) {
     Decision decision;
@@ -217,7 +212,8 @@ Decision Brain::tick(const Snapshot& snap) {
         }
     }
 
-    const bool town_needed = snap.in_town || needs_town(snap) || snap.dead;
+    if (!snap.in_town) reset_town(town_);
+    const bool town_needed = snap.in_town || ((needs_town(snap) || snap.dead) && !shop_failed_outing_);
     if (town_needed && !snap.in_town) {
         phase_ = Phase::town;
         status_.objective = "Town";
@@ -239,155 +235,14 @@ Decision Brain::tick(const Snapshot& snap) {
 
     if (snap.in_town) {
         phase_ = Phase::town;
-        if (snap.store_open) {
-            // Buy potions / tomes, sell junk, repair, then close.
-            for (const auto& good : snap.store) {
-                if ((is_healing(good.code) && potion_count(snap, true) < 8)
-                    || (is_mana(good.code) && potion_count(snap, false) < 6)
-                    || good.code == "tbk" || good.code == "ibk" || good.code == "tsc" || good.code == "isc") {
-                    add(decision.commands, Buy{ good.id, true });
-                    break;
-                }
-            }
-            for (const auto& item : snap.items) {
-                if (item.location != d2d::d2s::item_location::kStored) continue;
-                if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-                if (item_fate(item, snap.level) == ItemFate::sell) {
-                    add(decision.commands, Sell{ item.id });
-                    break;
-                }
-            }
-            add(decision.commands, Repair{ -1 });
-            add(decision.commands, CloseTrade{});
-            status_.objective = "Town trade";
+        if (!tick_town(town_, snap, status_, decision)) {
+            if (town_.shop_failed) shop_failed_outing_ = true;
             decision.status = status_;
             decision.status.phase = phase_;
             return decision;
         }
-
-        if (life_percent(snap) < 90) {
-            if (const auto* healer = find_npc(snap, healer_npc(snap.act))) {
-                status_.objective = "Heal";
-                add(decision.commands, Interact{ healer->index });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        if (potion_count(snap, true) < 6 || potion_count(snap, false) < 4) {
-            if (const auto* vendor = find_npc(snap, potion_npc(snap.act))) {
-                status_.objective = "Buy potions";
-                add(decision.commands, Interact{ vendor->index });
-                add(decision.commands, OpenTrade{ vendor->index, false });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        bool unidentified = false;
-        for (const auto& item : snap.items)
-            if (item_fate(item, snap.level) == ItemFate::identify) unidentified = true;
-        if (unidentified) {
-            if (const auto* cain = find_npc(snap, identify_npc(snap.act))) {
-                status_.objective = "Identify";
-                add(decision.commands, Interact{ cain->index });
-                add(decision.commands, Identify{});
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-            for (const auto& item : snap.items) {
-                if (item.code == "ibk" || item.code == "isc") {
-                    add(decision.commands, d2d::game::cmd::UseItem{ item.id });
-                    break;
-                }
-            }
-        }
-        if (const auto* stash = find_operate(snap, d2d::rules::operate_fn::kStash)) {
-            for (const auto& item : snap.items) {
-                if (item.location != d2d::d2s::item_location::kStored) continue;
-                if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-                if (item_fate(item, snap.level) != ItemFate::stash) continue;
-                status_.objective = "Stash";
-                add(decision.commands, Interact{ stash->index });
-                add(decision.commands, ToCursor{ item.id });
-                add(decision.commands, ToGrid{ d2d::d2s::item_panel::kStash, 0, 0 });
-                ++status_.notable_stashed;
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        bool damaged = false;
-        for (const auto& item : snap.items)
-            if (item.location == d2d::d2s::item_location::kEquipped && item.max_durability > 0
-                && item.durability * 2 < item.max_durability)
-                damaged = true;
-        if (damaged) {
-            if (const auto* smith = find_npc(snap, repair_npc(snap.act))) {
-                status_.objective = "Repair";
-                add(decision.commands, Interact{ smith->index });
-                add(decision.commands, OpenTrade{ smith->index, false });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        bool junk = false;
-        for (const auto& item : snap.items)
-            if (item.location == d2d::d2s::item_location::kStored
-                && item.panel == d2d::d2s::item_panel::kInventory
-                && item_fate(item, snap.level) == ItemFate::sell)
-                junk = true;
-        if (junk) {
-            if (const auto* vendor = find_npc(snap, repair_npc(snap.act))) {
-                status_.objective = "Sell junk";
-                add(decision.commands, Interact{ vendor->index });
-                add(decision.commands, OpenTrade{ vendor->index, false });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        if (snap.merc_hired && snap.merc_dead) {
-            if (const auto* hire = find_npc(snap, hire_npc(snap.act) >= 0 ? hire_npc(snap.act) : healer_npc(snap.act))) {
-                status_.objective = "Resurrect mercenary";
-                add(decision.commands, Interact{ hire->index });
-                add(decision.commands, ResurrectMerc{ hire->index });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
-        if (!snap.merc_hired && snap.gold >= 1000) {
-            if (const int hire = hire_npc(snap.act); hire >= 0) {
-                if (const auto* npc = find_npc(snap, hire)) {
-                    status_.objective = "Hire mercenary";
-                    add(decision.commands, Interact{ npc->index });
-                    add(decision.commands, OpenHire{ npc->index });
-                    decision.status = status_;
-                    decision.status.phase = phase_;
-                    return decision;
-                }
-            }
-        }
-        // Akara respec when moving from early leveling into the mid build.
-        if (snap.act == 0 && snap.level >= 24 && quest_done(snap.quests, d2d::rules::DenQuest::kQuest)
-            && !endgame_build) {
-            // endgame_build is already true at 24; keep the hook for a later
-            // planner that tracks whether the respec was used (quest 41).
-        }
-        if (snap.act == 0 && snap.level >= 24
-            && !d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 0)) {
-            if (const auto* akara = find_npc(snap, d2d::rules::monster_ids::kAkara)) {
-                status_.objective = "Akara respec";
-                add(decision.commands, Interact{ akara->index });
-                add(decision.commands, Respec{ akara->index });
-                decision.status = status_;
-                decision.status.phase = phase_;
-                return decision;
-            }
-        }
+        if (town_.shop_failed) shop_failed_outing_ = true;
+        else if (potion_count(snap, true) >= 2) shop_failed_outing_ = false;
 
         // Leave town toward the objective.
         int target_level = 0;
