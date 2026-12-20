@@ -30,6 +30,7 @@ Or use [the launcher](../launcher/README.md), which finds them for you.
 | Don't touch your saves | `--no-save` |
 | A txt mod unpacked into the game folder (`data\global\excel\*.txt`), read before the MPQs as game.exe's `-direct -txt` | `--direct --txt` (or `-direct -txt`); without `--txt` each table is read from its `.bin`, as game.exe does |
 | Turn a d2d extra off | `--toggle autoloot=off,trans_roof=off,autoparty=off` |
+| Native autopilot (off by default; F10 in game) | `--autopilot` or `--toggle autopilot=on` ([docs/autopilot.md](../../docs/autopilot.md)) |
 | Draw the hand into the frame, as game.exe (not the OS cursor) | `--toggle hwcursor=off` |
 | Attack or cast from a mouse's extra buttons | Configure Controls' first two rows, Attack / Use and Right-hand Skill (`--toggle click_keys=off` hides them) |
 | Cap the frame rate (default: the display's refresh; 60 where no refresh is known) | `--fps-cap 60` (or `fps_cap = 60` in `d2d.cfg`) |

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Native autopilot: reads the World, issues the same commands a client
+# would. No SDL, no screen scrape. docs/autopilot.md.
+add_library(autopilot STATIC
+    brain.cpp
+    builds.cpp
+    combat.cpp
+    farm.cpp
+    items.cpp
+    nav.cpp
+    planner.cpp
+    snapshot.cpp
+    town.cpp
+)
+target_include_directories(autopilot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(autopilot PUBLIC game)
+target_compile_features(autopilot PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
+d2d_check_headers(autopilot_headers LINK autopilot)

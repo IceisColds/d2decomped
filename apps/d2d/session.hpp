@@ -5,6 +5,7 @@
 #pragma once
 
 #include "audio/audio.hpp"
+#include "autopilot/hud.hpp"
 #include "common.hpp"
 #include "frontend/roster.hpp"
 #include "input/gamepad_map.hpp"
@@ -44,6 +45,7 @@
 #include "ui.hpp"
 
 #include <ambient_dip.hpp>
+#include <autopilot.hpp>
 #include <client_sparks.hpp>
 #include <critters.hpp>
 #include <d2s_items.hpp>
@@ -828,6 +830,7 @@ struct ClientSession {
     GameMenu game_menu;                    // Esc's menu (UI 9)
     d2d::rules::LightQuality light_quality;    // the Video Options row and the frame rate (FUN_00475780)
     MiniPanel mini;                        // the mini-panel (UI 0x15) and the HUD's button for it
+    d2d::autopilot::Brain autopilot;       // native autopilot (docs/autopilot.md); off until toggled
     std::filesystem::path cfg_file;        // where the menu's volumes are kept (d2d.cfg; empty: not kept)
 
     ClientSession(const Scene* game_scene, CharCreateUI& player_character, int start_x = -1, int start_y = -1)
@@ -842,6 +845,8 @@ struct ClientSession {
     // keeps the client's tab and buttons.
     void publish();
     void send(const Command& command);    // to the World, and to a joined host
+    void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
+    void apply_autopilot_hud(AutopilotHudHit hit);
     void buy_stock(int index, bool fill = false);   // the open tab's stock item `index`, by its unit id (C->S 0x32)
     bool net_items(const Command& command);   // a joined game: our item moves and uses to the host; false: not sent (no host id)
     const NetGame::Unit* net_npc(int index) const;   // the host's NPC for d2d's NPC index
