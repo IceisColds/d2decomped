@@ -271,6 +271,7 @@ auto World::congrats() -> std::uint64_t& { return actor->character.header.congra
 auto World::item_ids() -> void {
         for (auto& item : actor->character.items) if (item.id < 0) item.id = loot.next_id++;
         if (actor->held && actor->held->id < 0) actor->held->id = loot.next_id++;
+        for (auto& item : actor->companion.items) if (item.id < 0) item.id = loot.next_id++;
         for (auto& item : actor->character.merc_items) if (item.id < 0) item.id = loot.next_id++;   // units too: its gear auras key by them
     }
 
@@ -609,10 +610,7 @@ auto World::new_game() -> void {
 auto World::spawn_merc(bool from_save) -> void {
         actor->merc.reset();
         actor->companion_unit = false;
-        if (paladin_companion && actor->companion.hired && !actor->companion.dead) {
-            companion_spawn(*this);
-            return;
-        }
+        if (actor->companion.hired) { companion_spawn(*this, from_save); return; }
         const auto& header = actor->character.header;
         if (const auto found = game_data->mercs.find(header.merc_type); header.merc_seed && !header.merc_dead && found != game_data->mercs.end()) {
             actor->merc = Monster{};

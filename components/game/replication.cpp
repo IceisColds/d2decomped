@@ -3,6 +3,7 @@
 // the header (in ~120 files) with their visits over every event and section.
 #include "replication.hpp"
 
+#include "companion.hpp"
 #include "gamedata.hpp"
 #include "inventory.hpp"
 #include "level.hpp"
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -60,9 +62,13 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
         for (const auto look_byte : view.gfx) chunk.u8(look_byte);
         std::string merc_type;
         if (view.merc) for (const auto& [merc_key, merc] : game_data.mercs) if (&merc.npc == view.merc->npc) merc_type = std::to_string(merc_key);
-        chunk.u8(view.merc && !merc_type.empty());
-        if (view.merc && !merc_type.empty()) {
-            chunk.str(merc_type).str(view.merc->mode); wire::unit(chunk, view.merc->unit); chunk.i32(view.merc->fhr).i32(view.merc->id).i32(view.merc->type); wire::one_shots(chunk, view.merc->one_shots);
+        // The Paladin companion is no Hireling.txt row: an empty type, then his look.
+        const bool companion = view.merc && view.merc->npc && view.merc->npc->player_class >= 0;
+        chunk.u8(view.merc && (companion || !merc_type.empty()));
+        if (view.merc && (companion || !merc_type.empty())) {
+            chunk.str(merc_type);
+            if (companion) for (const auto look_byte : view.merc->npc->player_gfx) chunk.u8(look_byte);
+            chunk.str(view.merc->mode); wire::unit(chunk, view.merc->unit); chunk.i32(view.merc->fhr).i32(view.merc->id).i32(view.merc->type); wire::one_shots(chunk, view.merc->one_shots);
             chunk.u16(int(view.merc->states.size()));
             for (const auto state : view.merc->states) chunk.str(state);
         }
@@ -202,6 +208,15 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
                 for (const auto& perm_code : store.perm) chunk.str(perm_code);
                 for (const auto& tab : store.tabs) wire::items(chunk, tab, *game_data.item_tables);
             }
+            // The Paladin companion's panel; his life and experience are the merc sheet's.
+            chunk.u8(view.companion.has_value());
+            if (view.companion) {
+                const auto& his = view.companion->companion;
+                chunk.u8(his.dead).str(his.name).i32(his.level).i32(his.skill_points).i32(his.pinned_aura).i32(his.pinned_skill);
+                for (const auto points : his.skills) chunk.u8(points);
+                for (const auto skill_level : view.companion->levels) chunk.u8(skill_level);
+                wire::items(chunk, his.items, *game_data.item_tables);
+            }
         }
         wire::section(out, enc.section[6], std::move(chunk.bytes));
     }
@@ -320,6 +335,12 @@ bool apply_view(const GameData& game_data, std::span<const std::uint8_t> bytes, 
         view.merc.reset();
         if (byte()) {
             const auto type = input.str();
+            view.companion_npc.reset();
+            if (type.empty()) {
+                auto look = companion_look(game_data);
+                for (auto& look_byte : look.player_gfx) look_byte = std::uint8_t(byte());
+                view.companion_npc = std::make_shared<const Npc>(std::move(look));
+            }
             const auto mode = wire::intern(input.str());
             const auto unit = wire::unit(input);
             const int fhr = i32();   // its faster hit recovery: its get-hit's drawn frames (session/view.cpp)
@@ -327,7 +348,9 @@ bool apply_view(const GameData& game_data, std::span<const std::uint8_t> bytes, 
             auto shots = wire::one_shots(input);
             std::vector<std::string_view> states;
             for (int count = u16(); count > 0 && input.ok; --count) states.push_back(wire::intern(input.str()));
-            if (const auto found = game_data.mercs.find(std::atoi(type.c_str())); found != game_data.mercs.end())
+            if (view.companion_npc)
+                view.merc = View::Merc{ unit, view.companion_npc.get(), mode, fhr, std::move(shots), std::move(states), merc_id, merc_type };
+            else if (const auto found = game_data.mercs.find(std::atoi(type.c_str())); found != game_data.mercs.end())
                 view.merc = View::Merc{ unit, &found->second.npc, mode, fhr, std::move(shots), std::move(states), merc_id, merc_type };
         }
         view.merc_sheet.reset();
@@ -498,6 +521,16 @@ bool apply_view(const GameData& game_data, std::span<const std::uint8_t> bytes, 
             for (auto& tab : store.tabs) tab = wire::items(input, *game_data.item_tables);
             store.header = view.header;
             view.store = std::move(store);
+        }
+        view.companion.reset();
+        if (byte()) {
+            auto& sheet = view.companion.emplace();
+            auto& his = sheet.companion;
+            his.hired = true;
+            his.dead = byte() != 0; his.name = input.str(); his.level = i32(); his.skill_points = i32(); his.pinned_aura = i32(); his.pinned_skill = i32();
+            for (auto& points : his.skills) points = std::uint8_t(byte());
+            for (auto& skill_level : sheet.levels) skill_level = std::uint8_t(byte());
+            his.items = wire::items(input, *game_data.item_tables);
         }
     });
     body([&] {

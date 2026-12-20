@@ -149,7 +149,7 @@ struct Waypoint { int npc = -1, level = 0; };
 struct EquipFromBag { int item = -1; };
 // d2d only: Paladin companion skill point, pin, backpack.
 struct CompanionSkill { int skill = 0; };
-struct CompanionPin { int skill = 0; bool aura = false; };
+struct CompanionPin { int skill = 0; };   // use it, or stop using it
 struct CompanionBag { int column = -1, row = -1; };
 // d2d only: the host checks the active player, policy, instance and expiry.
 struct DismissEffect { int kind = 0; std::uint64_t instance = 0; };

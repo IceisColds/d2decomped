@@ -176,9 +176,9 @@ struct View {
     GameData::Appearance gfx{};               // what the character wears
     // fhr: its faster hit recovery (merc_fighter), for its get-hit's drawn frame; states: its aura states (Fight::aura_states_on)
     // id: its Monster::id; type: its MonStats row (the client's searches, input.cpp)
-    struct Merc { UnitState unit; const Npc* npc = nullptr; std::string_view mode; int fhr = 0; d2d::rules::OneShots one_shots; std::vector<std::string_view> states; int id = -1, type = -1;
-                  bool paladin = false; GameData::Appearance gfx{}; };
+    struct Merc { UnitState unit; const Npc* npc = nullptr; std::string_view mode; int fhr = 0; d2d::rules::OneShots one_shots; std::vector<std::string_view> states; int id = -1, type = -1; };
     std::optional<Merc> merc;
+    std::shared_ptr<const Npc> companion_npc;   // a client's: what `merc` points at for the Paladin companion
     // The Hireling screen's numbers (FUN_0048a990): level, experience and the
     // next level's, strength, dexterity, damage, defense, the resistances
     // (fire, lightning, cold, poison), life now and its most; its MonStats row.
@@ -190,8 +190,8 @@ struct View {
     std::optional<MercSheet> merc_sheet;
     // The Paladin companion's sheet, gear and skill tree (O / hireling panel).
     struct CompanionSheet {
-        d2d::rules::Companion companion;
-        GameData::Appearance gfx{};
+        d2d::rules::Companion companion;       // with what he wears
+        std::array<std::uint8_t, d2d::rules::kCompanionSkillCount> levels{};   // his skills with his gear's bonus
     };
     std::optional<CompanionSheet> companion;
     // pettype: its skill's Skills.txt pettype (PetType.txt row); life: percent.
@@ -639,6 +639,7 @@ struct World {
     // again once none is left for hire) and its offers, entry order.
     std::vector<d2d::rules::HireEntry>& hire_list(int list_act);
     [[nodiscard]] std::vector<d2d::rules::MercOffer> hire_offers(int list_act) const;
+    [[nodiscard]] std::vector<d2d::rules::MercOffer> stock_hire_offers(int list_act) const;   // without the Paladin companion
     // The player's act (0-based): the act of the level they're on.
     [[nodiscard]] int act() const { return level_act(level); }
     d2d::rules::QuestClock quest_clock;    // the quest timers' clock: a step every 20 frames (FUN_0052d870)

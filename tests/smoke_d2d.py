@@ -391,12 +391,13 @@ try:
         press("lefttrigger"); frames(2)
         assert state()["wset"] == wset and sword_slot() == "4", "the left trigger didn't switch back"
 
-        # Hire at Kashya: the list, then a rogue follows.
+        # Hire at Kashya: the list, then a rogue follows. The first row is the Paladin companion (docs/companions.md).
         near("Kashya")
         pick("hire")
         rows = [l.split("\t") for l in cmd("menu").splitlines() if " - " in l]
         assert len(rows) == 7, f"hire list: {len(rows)} rows shown, not the list box's seven (ten offered)"
-        cmd(f"move {rows[0][1]} {rows[0][2]}"); frames(2); cmd(f"click {rows[0][1]} {rows[0][2]}"); frames(6)
+        assert rows[0][0].startswith("Paladin"), f"the Paladin isn't offered first: {rows[0][0]}"
+        cmd(f"move {rows[1][1]} {rows[1][2]}"); frames(2); cmd(f"click {rows[1][1]} {rows[1][2]}"); frames(6)
         assert state()["merc"].endswith(":RG"), "hired rogue missing"
         # The Hireling screen (O): its panel opens with a merc, Esc shuts it.
         cmd("key o"); frames(3)

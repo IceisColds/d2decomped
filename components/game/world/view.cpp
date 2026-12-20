@@ -108,14 +108,12 @@ auto World::view() const -> View {
         };
         if (actor->companion.hired) {
             View::CompanionSheet sheet;
-            sheet.companion = actor->companion;
-            if (game_data) sheet.gfx = game_data->look_of(actor->companion.items);
-            view.companion = sheet;
+            sheet.companion = companion_whole(*actor);
+            sheet.levels = actor->companion_unit ? actor->companion_levels : actor->companion.skills;
+            view.companion = std::move(sheet);
         }
         if (actor->merc && actor->merc_npc) {
             view.merc = View::Merc{ actor->merc->unit, actor->merc_npc, actor->merc->mode, 0, actor->merc->one_shots, {}, actor->merc->id, actor->merc->type };
-            view.merc->paladin = actor->companion_unit;
-            if (actor->companion_unit && game_data) view.merc->gfx = game_data->look_of(actor->companion.items);
             if (actor->merc->alive() && actor->merc->mode != "DT")   // its own aura runs while it lives (Fight::auras_at)
                 view.merc->states = states_over(actor->merc->unit.x, actor->merc->unit.y, actor->merc_aura, *actor, &*actor->merc, false, 1);
             const auto fighter = fight.merc_fighter();
@@ -127,22 +125,16 @@ auto World::view() const -> View {
             sheet.str = int(stats.str + gear.sum[std::size_t(d2d::d2s::kStr)]);
             sheet.dex = int(stats.dex + gear.sum[std::size_t(d2d::d2s::kDex)]);
             sheet.min = fighter.min; sheet.max = fighter.max; sheet.defense = fighter.defense; sheet.res = fighter.res;
-            sheet.life = actor->merc->hit_points; sheet.max_life = actor->companion_unit ? actor->companion.max_life : fight.merc_max_life();
+            sheet.life = actor->merc->hit_points; sheet.max_life = fight.merc_max_life();
             sheet.exp = actor->companion_unit ? std::int64_t(actor->companion.exp) : actor->character.header.merc_exp;
-            if (actor->companion_unit) {
-                const auto companion_sheet = d2d::rules::companion_stats(actor->companion);
-                sheet.level = companion_sheet.level; sheet.str = companion_sheet.str; sheet.dex = companion_sheet.dex;
-                sheet.min = companion_sheet.dmg_min; sheet.max = companion_sheet.dmg_max; sheet.defense = companion_sheet.defense;
-                sheet.next = std::int64_t(d2d::rules::companion_exp_for_level(companion_sheet.level + 1));
+            if (actor->companion_unit) sheet.next = std::int64_t(d2d::rules::companion_exp_for_level(stats.level + 1));
+            else if (const auto* row = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), 1)) {
+                sheet.next = std::int64_t(stats.level + 2) * row->exp_per_level * (stats.level + 1) * (stats.level + 1);   // the merc_stats level rule's next step
+                if (const auto* at_level = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), stats.level)) sheet.cls = at_level->cls;
             }
-            if (!actor->companion_unit)
-                if (const auto* row = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), 1)) {
-                    sheet.next = std::int64_t(stats.level + 2) * row->exp_per_level * (stats.level + 1) * (stats.level + 1);   // the merc_stats level rule's next step
-                    if (const auto* at_level = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), stats.level)) sheet.cls = at_level->cls;
-                }
             view.merc_sheet = sheet;
         } else if (actor->companion.hired) {
-            const auto stats = d2d::rules::companion_stats(actor->companion);
+            const auto stats = d2d::rules::companion_stats(actor->companion.level);
             View::MercSheet sheet;
             sheet.level = stats.level; sheet.str = stats.str; sheet.dex = stats.dex;
             sheet.min = stats.dmg_min; sheet.max = stats.dmg_max; sheet.defense = stats.defense;
@@ -385,7 +377,7 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
         actor->held = std::move(held);
         try {
             auto out = d2d::d2s::write_save(raw, header, fight.own_stats(), items, *game_data->item_tables,
-                                            saved_corpse(), &actor->character.merc_items);
+                                            saved_corpse(), actor->companion.hired ? &actor->stock_merc_items : &actor->character.merc_items);
             actor->character.header.last_played = header.last_played;
             return out;
         } catch (const std::exception& error) {
@@ -399,10 +391,11 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
 auto World::save() -> std::string {
         if (!characters) return "no character store";
         const auto header = save_header();
-        const auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(), &actor->character.merc_items);
+        auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(),
+                                    actor->companion.hired ? &actor->stock_merc_items : &actor->character.merc_items);
         if (err.empty()) {
             actor->character.header.last_played = header.last_played;
-            companion_store(*this);
+            if (const auto why = companion_store(*this); !why.empty()) err = "companion: " + why;
         }
         d2d::log::info("save {}: {}", header.name, err.empty() ? "written" : err);
         return err;

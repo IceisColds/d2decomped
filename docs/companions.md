@@ -1,67 +1,80 @@
 # Paladin companion
 
-This fork can hire a Paladin hireling who fights beside you, wears player
-gear, and keeps his own backpack and skill tree. Vanilla `.d2s` files stay
-unchanged: the companion lives in `<name>.companion` beside the save.
+This fork can hire a Paladin who fights beside you with the game's own
+Paladin skills, wears player gear, and keeps his own backpack and skill tree.
+Your `.d2s` stays a normal save: he lives in `<name>.companion` beside it.
 
-`--toggle paladin_companion=off` turns the feature off and leaves the stock
-mercenaries as they are.
+`--toggle paladin_companion=off` turns the feature off. The file is kept.
 
 ## Hire and revive
 
-1. Start an expansion game and go to the Rogue Encampment.
-2. Talk to **Kashya** and open Hire.
-3. The first row is **Paladin**, cost 0, so a new character can hire him at once.
-4. The same Paladin row is offered by the other merc sellers (Greiz, Asheara,
-   Tyrael, Qual-Kehk) while you have no companion.
-5. If he dies, talk to one of those NPCs and resurrect him, as with a merc.
+1. Talk to **Kashya**, Greiz, Asheara, Tyrael or Qual-Kehk in an expansion
+   game and open Hire. The first row is **Paladin**, cost 0, at your level.
+2. A mercenary you already had steps aside with his gear; both stay in the
+   `.d2s` as they were. While the Paladin is hired no other is offered.
+3. When he dies, the same NPCs resurrect him for gold (a mercenary's price).
 
-A stock rogue / guard / wolf / barbarian can still be hired when the Paladin
-is not hired. Hiring the Paladin while a stock merc is alive is refused.
+## The panel (O)
 
-## Gear, backpack, skills
+Also a right-click on his portrait. Three pages:
 
-Press **O** (Hireling screen) after he is hired.
+- **Gear:** ten body places and a 10×4 backpack, as your own inventory.
+  Click to take, click with an item in hand to give; a place goes green
+  where the item fits, red where it doesn't. A potion goes to his life.
+- **Skills:** the Paladin's tree. Left-click learns a skill, a point a
+  level. Right-click uses a learned one, or stops using it: one attack
+  (gold frame) and one aura (blue frame). Your first of each is used at
+  once. Holy Shield needs no pick: he raises it when he holds a shield.
+- **Stats:** the Hireling screen, with his real numbers.
 
-- **Gear:** helm, armor, amulet, weapon, shield, gloves, belt, boots, both rings.
-  Click a slot with an item on the cursor to give it; click a filled slot with
-  an empty cursor to take it.
-- **Backpack:** his own 10×4 grid under the gear. Click a cell to give or take.
-- **Skills:** Combat, Offense, Defense. `+` spends a skill point. Click a
-  learned skill to pin it as his combat skill (Combat tab) or aura (the other
-  tabs). A pinned skill is marked `*`.
+## How he fights
 
-He earns a skill point each time he levels. Nearby ground items he can wear
-go onto him; anything else goes into the backpack. Gold goes to your purse.
+He takes the hireling's turn (`components/game/fight/merc.cpp`): the same
+follow, path, foe search, swing timing, to-hit, resistances, death and
+experience. Where a hireling picks a Hireling.txt skill,
+`Fight::companion_attack` (`fight/companion.cpp`) picks his own:
 
-## Look and combat
+| Skill | What runs |
+|---|---|
+| Auras | the hireling's aura slot: on him, you, your party and foes, with their pulses |
+| Sacrifice, Smite, Vengeance, Zeal, Conversion | the player's swing for that skill, at his levels and synergies; Zeal's run of hits |
+| Holy Bolt, Blessed Hammer, Fist of the Heavens | the skill's own missiles, from where they reach, with its casting delay |
+| Holy Shield | its state: defence, block, Smite's damage |
 
-He is drawn with the Paladin (`PA`) player composite, so helm, armor, weapon
-and shield show. He follows you, teleports when left far behind, picks up
-nearby drops, and attacks nearby monsters with his gear and pinned skill/aura.
+Like a hireling he pays no mana. He earns experience as one: none while he's
+at your level, never past it.
 
-## Persistence
+## What he picks up
 
-On save, d2d writes `<save folder>/<name>.companion` with hired/dead state,
-level, experience, life, attributes, skill points, skill levels, pinned
-aura/skill, worn items and backpack. Loading the character reads that file.
-The `.d2s` is not extended.
+Outside town, items that drop within 3 cells, a second after they land:
+gear for a free place he can wear at once, else magic or better items, gems,
+runes and jewels into the backpack. Gold goes to your purse. He leaves
+potions, quest items, plain spares and anything you put down.
+
+## The sidecar file
+
+`<name>.companion` is text. Each `itemhex` line is an item exactly as a
+`.d2s` holds it, so sockets, affixes, sets, runewords and durability survive.
+It's written with the save, to a temporary file first. An item line that
+can't be read stays in the file; a file that can't be read at all is copied
+to `.companion.bak` before anything replaces it. Files of the first format
+still load; those never held more than an item's plain fields.
 
 ## Tests
 
 ```sh
-cmake --build build --target test_companion_rules test_companion
-./build/tests/test_companion_rules
-./build/tests/game/test_companion
+ctest --test-dir build -R test_companion
 ```
 
-`test_companion_rules` covers hire, gear, pickup, skills and the sidecar text.
-`test_companion` covers World hire/spawn, giving gear, pickup, skill
-allocation/pin, combat, death/revive and sidecar load.
+`test_companion_rules` (gear, backpack, pickup, skills, the file) and
+`test_companion` (the World: hire, revive, save) use made-up rows.
+`test_companion_fight` needs the game data: each combat skill, the auras,
+death, the client's view and a real item's bits.
 
 ## Gaps
 
-- LAN view replication does not yet send the companion sheet; local play does.
-- Combat uses the companion's own turn (follow, pickup, melee plus pinned
-  skill/aura bonuses), not a full port of every Paladin skill function.
-- The gear panel is a compact d2d layout, not the stock NPCInv merc art.
+- Charge is a faster run and then its blow, not the player's one moving skill.
+- On a LAN, only the host's own Paladin is there: a joiner's sidecar is on
+  their machine, and the host has no copy.
+- His skill tips count no mana and his gear page shows the player's weapon
+  swap tabs and gold box, which do nothing.

@@ -945,7 +945,7 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                 try { pets_turn(now_ms, elapsed, crowd); } catch (...) { monsters = std::move(elsewhere); throw; }
                 monsters = std::move(elsewhere);
             }
-            if (actor->merc && actor->merc_npc && !actor->companion_unit) merc_turn(now_ms, elapsed, crowd, !in_moor);
+            if (actor->merc && actor->merc_npc) merc_turn(now_ms, elapsed, crowd, !in_moor);
         }
         act_as(acting);
     }

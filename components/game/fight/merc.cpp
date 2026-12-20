@@ -12,6 +12,7 @@
 #include "spawning.hpp"
 
 #include <combat.hpp>
+#include <cube.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <merc.hpp>
@@ -56,9 +57,7 @@ auto aura_passives(const GameData& game_data, const d2d::rules::Skill& skill, in
     return entries;
 }
 
-auto merc_env(const Fight::Hero& hero) -> d2d::rules::CalcEnv {
-    return { [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, hero.merc_st.level, nullptr };
-}
+auto merc_env(const Fight::Hero& hero) -> d2d::rules::CalcEnv { return hireling_env(hero, nullptr); }
 
 // The merc's enemy auras, its gear's (FUN_0056fe40 -> FUN_0056f7f0, the merc the caster) and its own Hireling.txt
 // one its AI runs (an Act 2 merc's Holy Freeze), pulse through FUN_005cf3a0 (0x5cf46d..0x5cf4f5: Holy Fire, Holy
@@ -180,6 +179,9 @@ auto Fight::merc_fighter() const -> d2d::rules::Fighter {
         if (weapon_info != game_data->rules.item_info.end() && weapon_info->second.two_handed) {
             sum[kSecondaryMinDamage] += actor->merc_st.dmg_min;                  // stats 0x17 / 0x18 (make_fighter reads them, FUN_0057b420)
             sum[kSecondaryMaxDamage] += actor->merc_st.dmg_max;
+        } else if (actor->companion_unit) {                                  // the Paladin fights one-handed too
+            sum[kMinDamage] += actor->merc_st.dmg_min;
+            sum[kMaxDamage] += actor->merc_st.dmg_max;
         }
         sum[kToHit] += actor->merc_st.attack_rating;
         merc_state_stats(sum);
@@ -189,12 +191,15 @@ auto Fight::merc_fighter() const -> d2d::rules::Fighter {
         stats.values[kDex] = actor->merc_st.dex;
         d2d::rules::ClassGains gains;
         gains.to_hit = 35;                                                // make_fighter's (dex - 7) x 5: a monster's dex x 5
+        if (actor->companion_unit) gains.block = game_data->class_gains[std::size_t(d2d::rules::kPaladinClass)].block;
         std::int64_t defense = actor->merc_st.def + item_def + sum[kArmorClass] + per_level * actor->merc_st.level / 8 + (actor->merc_st.dex + sum[kDex]) / 4;
         if (const auto* skill = actor->merc_buff.skill >= 0 ? game_data->skills.get(actor->merc_buff.skill) : nullptr) {
-            const d2d::rules::CalcEnv env{ [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, actor->merc_st.level, nullptr };
-            for (std::size_t k = 0; k < skill->aurastat.size(); ++k)
-                if (skill->aurastat[k] == kSkillArmorPercent)
-                    defense += defense * d2d::rules::eval_calc(game_data->skills, skill->aura_calc[k], env, skill->id, actor->merc_buff.level) / 100;
+            const auto env = merc_env(*actor);
+            for (std::size_t k = 0; k < skill->aurastat.size(); ++k) {
+                const int value = d2d::rules::eval_calc(game_data->skills, skill->aura_calc[k], env, skill->id, actor->merc_buff.level);
+                if (skill->aurastat[k] == kSkillArmorPercent) defense += defense * value / 100;
+                if (skill->aurastat[k] == kToBlock) sum[kToBlock] += value;           // Holy Shield's, the Paladin's
+            }
         }
         defense += defense * (merc_cry_stat(kSkillArmorPercent) + sum[kSkillArmorPercent]) / 100;   // Shout's, Defiance's
         const int difficulty = std::clamp(actor->character.header.active_difficulty(), 0, 2);
@@ -223,14 +228,23 @@ auto Fight::merc_fighter() const -> d2d::rules::Fighter {
         // player attacker only (type 0); a hireling is type 1 (rules::target_defense).
         fighter.ignore_target_def = fighter.target_def_pct = fighter.demon_tohit = fighter.undead_tohit = 0;
         fighter.sias = int(sum[kAttackRate]);                              // stat 68 from its gear's properties, its curse, its potions and the auras on it
-        fighter.block = 0;
-        if (const auto found = shield && actor->merc_npc && actor->merc_npc->hc_idx != 0x167 ? game_data->rules.item_base.find(shield->code) : game_data->rules.item_base.end();
+        if (!actor->companion_unit) fighter.block = 0;                       // the Paladin's is a player's (make_fighter)
+        if (const auto found = shield && !actor->companion_unit && actor->merc_npc && actor->merc_npc->hc_idx != 0x167 ? game_data->rules.item_base.find(shield->code) : game_data->rules.item_base.end();
             found != game_data->rules.item_base.end())
             fighter.block = int(std::clamp<std::int64_t>(found->second.block + sum[kToBlock], 0, 75));
         return fighter;
     }
 
-auto Fight::merc_gear(const Hero& hero) const -> MercGear { return worn_gear(hero.character.merc_items, hero.merc_st.level); }
+auto Fight::merc_gear(const Hero& hero) const -> MercGear {
+        auto gear = worn_gear(hero.character.merc_items, hero.merc_st.level);
+        if (hero.companion_unit && !gear.shield) {                           // a Buckler blocks nothing, but the Paladin can Smite with it
+            const auto found = std::ranges::find_if(hero.character.merc_items, [&](const auto& item) {
+                return item.location == d2d::d2s::item_location::kEquipped && d2d::rules::item_of_type(game_data->rules, item.code, "shld");
+            });
+            if (found != hero.character.merc_items.end()) gear.shield = &*found;
+        }
+        return gear;
+    }
 
 // A monster unit's worn items (a merc's, a Shadow's). FUN_00623c80 turns a two-handed class's swinging weapon's list
 // on and the other's off (FUN_00627910) as an attack mode starts: `hands` keeps only `swinging` of the hands' weapons,
@@ -470,7 +484,10 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
                         if (!retained) retained = std::make_shared<d2d::rules::Rng>(actor->merc->seed);
                         missile.owner_unit_seed = retained;
                     }
-                actor->merc.reset(); actor->character.header.merc_dead = true; d2d::log::info("the merc died");
+                actor->merc.reset();
+                if (actor->companion_unit) { actor->companion.dead = true; actor->companion.life = 0; actor->companion_unit = false; }
+                else actor->character.header.merc_dead = true;   // the save's: a stock hireling's alone
+                d2d::log::info("the merc died");
             }
             return;
         }
@@ -529,9 +546,17 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
                     // its hit as the player's do (skill_swing) at the merc's skill
                     // level. act2hire's Jab plays seq_act2guardjab above, a hit at
                     // each of its two event-1 rows.
-                    const auto swing_with = skill ? skill_swing(*skill, std::max(actor->merc_skill_level, 1), merc_calc_env(), false) : d2d::rules::Swing{};
+                    const auto swing_with = !skill ? d2d::rules::Swing{} : actor->companion_unit ? companion_swing(*skill, std::max(actor->merc_skill_level, 1))
+                                                                         : skill_swing(*skill, std::max(actor->merc_skill_level, 1), merc_calc_env(), false);
                     merc_strike(std::size_t(actor->merc_target), swing_with, now_ms);
                 }
+                }
+                if (actor->companion_unit && companion_next_hit()) {
+                    const auto& next = monsters[std::size_t(actor->merc_target)].unit;
+                    turn_to(unit, next.x.subtile(), next.y.subtile());
+                    set(std::string(actor->merc->mode));
+                    actor->merc->struck = false;
+                    return;
                 }
             }
             if (now_ms < actor->merc->mode_until) return;
@@ -647,7 +672,9 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
                 return true;
             };
             using AttackKind = d2d::rules::MercAttack::Kind;
-            const auto attack = d2d::rules::merc_attack(fight_view, actor->merc_growth, merc_x, merc_y, foe_x, foe_y, actor->merc->seed, move);
+            const d2d::rules::MercAttack attack = actor->companion_unit
+                ? companion_attack(fight_view, target, now_ms, [&] { return move(2, foe_x, foe_y); })
+                : d2d::rules::merc_attack(fight_view, actor->merc_growth, merc_x, merc_y, foe_x, foe_y, actor->merc->seed, move);
             if (attack.kind == AttackKind::failed) actor->merc->next_act = now_ms + std::uint32_t(aidel) * 40;
             else if (attack.kind == AttackKind::stand) actor->merc->next_act = now_ms + std::uint32_t(attack.frames) * 40;
             else if (attack.kind == AttackKind::aura) {

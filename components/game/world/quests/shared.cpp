@@ -6,6 +6,7 @@
 #include "ai.hpp"
 #include "ai/units.hpp"
 #include "character.hpp"
+#include "companion.hpp"
 #include "cues.hpp"
 #include "fight.hpp"
 #include "gamedata.hpp"
@@ -451,14 +452,20 @@ auto World::hire_list(int list_act) -> std::vector<d2d::rules::HireEntry>& {
         return entries;
     }
 
-auto World::hire_offers(int list_act) const -> std::vector<d2d::rules::MercOffer> {
+auto World::stock_hire_offers(int list_act) const -> std::vector<d2d::rules::MercOffer> {
         std::vector<d2d::rules::MercOffer> offers;
         const int clvl = int(actor->character.stats.get(d2d::d2s::kLevel));
         for (const auto& entry : hire_lists[std::size_t(list_act)])
             if (d2d::rules::for_hire(entry))
                 if (auto offer = d2d::rules::merc_offer(game_data->rules, actor->character.expansion, list_act, actor->character.header.active_difficulty(), clvl, entry)) offers.push_back(*offer);
-        if (paladin_companion && actor->character.expansion && !actor->companion.hired)
-            offers.insert(offers.begin(), d2d::rules::companion_offer(clvl));
+        return offers;
+    }
+
+// With the Paladin companion hired the save's hireling is set aside: no one else to hire.
+auto World::hire_offers(int list_act) const -> std::vector<d2d::rules::MercOffer> {
+        if (actor->companion.hired) return {};
+        auto offers = stock_hire_offers(list_act);
+        if (companion_for_hire(*this)) offers.insert(offers.begin(), d2d::rules::companion_offer(int(actor->character.stats.get(d2d::d2s::kLevel))));
         return offers;
     }
 
@@ -471,14 +478,14 @@ auto World::kashya_merc() -> void {
         const auto& header = actor->character.header;
         if (header.merc_seed && (actor->character.expansion || !header.merc_dead)) return;
         auto& entries = hire_list(0);
-        const auto offers = hire_offers(0);
+        const auto offers = stock_hire_offers(0);
         const auto first = std::ranges::find_if(entries, d2d::rules::for_hire);
         if (offers.empty() || first == entries.end()) return;
         auto offer = offers.front();
         offer.cost = 0;
         d2d::rules::hire(offer, actor->character.header, actor->character.stats);
         first->hired = true;
-        spawn_merc();
+        if (!actor->companion.hired) spawn_merc();   // else it waits with the save's hireling's gear
         d2d::log::info("Sisters' Burial Grounds: Kashya's reward, a mercenary");
     }
 

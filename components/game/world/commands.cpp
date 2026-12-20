@@ -367,7 +367,6 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
                 companion_hire(*this);
                 return true;
             }
-            if (actor->companion.hired && !actor->companion.dead) return true;
             const auto offers = hire_offers(act());
             const auto offer = std::ranges::find(offers, hire->name, &d2d::rules::MercOffer::name);
             if (offer != offers.end() && d2d::rules::hire(*offer, actor->character.header, actor->character.stats)) {
@@ -389,9 +388,8 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
                 actor->events.push_back(ev::TradeResult{ d2d::rules::Trade::refused, resurrect->npc });
                 return true;
             }
-            if (actor->companion.hired && actor->companion.dead) {
-                const bool revived = companion_resurrect(*this, resurrect->npc);
-                actor->events.push_back(ev::TradeResult{ revived ? d2d::rules::Trade::hireling : d2d::rules::Trade::refused, resurrect->npc });
+            if (actor->companion.hired) {                                 // the save's hireling waits aside
+                actor->events.push_back(ev::TradeResult{ companion_resurrect(*this), resurrect->npc });
                 return true;
             }
             const int merc_level = d2d::rules::merc_stats(game_data->rules, header.merc_type, header.merc_exp).level;
@@ -836,9 +834,9 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             else fight.drink_item(use->item, now_ms);
             return;
         }
-        if (companion_command(*this, command)) return;
+        if (companion_command(*this, command, now_ms)) return;
         if (const auto* merc_item = std::get_if<cmd::MercItem>(&command)) {   // 0x61 (FUN_0054d430)
-            if (actor->companion.hired) { companion_merc_item(*this, merc_item->slot); return; }
+            if (actor->companion.hired) { companion_merc_item(*this, merc_item->slot, now_ms); return; }
             if (fight.dead() || !actor->merc || actor->merc->hit_points <= 0 || !actor->character.expansion) return;
             auto& worn = actor->character.merc_items;
             if (!actor->held && merc_item->slot >= 1 && merc_item->slot <= 10) {          // FUN_0054d130: off the merc into the hand
@@ -904,7 +902,9 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             if (actor->held && actor->held->id == drop->item && !fight.dead()) {   // FUN_005490e0: the cursor item of that id
                 loot.enter(level);
                 const std::string dropped_code = actor->held->code;
+                const auto before = loot.ground.size();
                 loot.place(std::move(*actor->held), actor->player.x, actor->player.y, now_ms);
+                if (loot.ground.size() > before) loot.ground.back().put_down = true;
                 actor->held.reset();
                 item_drop_event(dropped_code);                       // event 5 (0x543db0)
                 cues.cue(d2d::rules::sound_ids::kCursorPointDrop, now_ms, actor->player.x, actor->player.y);

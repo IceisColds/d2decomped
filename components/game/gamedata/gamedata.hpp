@@ -598,6 +598,8 @@ std::uint8_t missile_direction(int dir64, int dirs);
 // at 0x745900 (FUN_0064f5b0; compcode.md).
 constexpr const char* kModeCode[20] = { "DT", "NU", "WL", "RN", "GH", "TN", "TW", "A1", "A2", "BL", "SC",
                                         "TH", "KK", "S1", "S2", "S3", "S4", "DD", "GH", "GH" };
+// A player composite's mode (kModeCode index) for a monster's mode token: KB has none and plays GH, others NU.
+int player_mode(std::string_view token);
 constexpr const char* kLayerCode[16] = {
     "HD", "TR", "LG", "RA", "LA", "RH", "LH", "SH",
     "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8",
