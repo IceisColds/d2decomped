@@ -315,6 +315,7 @@ struct World {
     // and have open, what the World told them.
     struct Player : Fight::Hero {
         bool  companion_blocked = false;       // an unreadable sidecar could not be backed up
+        const CharacterStore* save_store = nullptr;   // where this player is saved; nullptr: the World's `characters`
         bool  running = false;                 // run / walk (game.exe's 0x53 / 0x54)
         int   take_warp = -1;                  // the warp of `level` the player is walking to
         bool  walk_pending = false;            // a walk to an item or warp may be issued once more when it ends (unit +0x150, FUN_00548a50)
@@ -944,7 +945,10 @@ struct World {
     // Another player joins the game under way (docs/design/local-coop.md): their character (full life, as
     // entering), beside the first player, their merc along. `own_screen`: a LAN joiner (Player::own_screen).
     // They go into the first player's party: local co-op's always, a LAN joiner's with `auto_party`.
-    Player& join(const Character& entering, bool own_screen = false);
+    // `store`: where they're saved (Player::save_store), nullptr for the World's.
+    Player& join(const Character& entering, bool own_screen = false, const CharacterStore* store = nullptr);
+    // Where `player` is saved: their own store, else the World's (nullptr: nowhere).
+    [[nodiscard]] const CharacterStore* store_of(const Player& player) const { return player.save_store ? player.save_store : characters; }
     // A later player's quest joins, each act's.
     void join_more();
     // A player leaves: their character saved (save's message, "" written), gone from the game.

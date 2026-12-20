@@ -243,7 +243,8 @@ auto ClientSession::enter() -> void {
         tree_close_down = false;
         panel_tohit_class = panel_behit_class = 0x13;   // FUN_00467a00: a new game's
         world.enter(character);
-        if (offline_party.enabled && !net_game && !lan_client && !lan_host) offline_party.enter(*this);
+        if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
+        else offline_party.leave();
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle
         // (0x7a0660) from the registry's "Always Run", 0 when there's none. A
         // joined LAN game's player is the host's: it's told.

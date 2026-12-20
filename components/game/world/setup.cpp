@@ -379,10 +379,11 @@ static std::size_t saved_records(const std::vector<d2d::d2s::Item>& list) {
     return records;
 }
 
-auto World::join(const Character& entering, bool own_screen) -> Player& {
+auto World::join(const Character& entering, bool own_screen, const CharacterStore* store) -> Player& {
         Player& was = *actor;
         Player& player = add_player();
         player.own_screen = own_screen;
+        player.save_store = store;                     // before take_character: its companion file is read from there
         act_as(player);
         take_character(entering);
         player.later_join = true;

@@ -148,8 +148,9 @@ void companion_load(World& world) {
     hero.companion_blocked = false;
     hero.companion_unit = false;
     hero.stock_merc_items.clear();
-    if (!world.paladin_companion || !world.characters || !hero.character.expansion || hero.own_screen || hero.character.name.empty()) return;
-    const auto path = d2d::rules::companion_path(world.characters->dir, hero.character.name);
+    const auto* store = world.store_of(hero);
+    if (!world.paladin_companion || !store || !hero.character.expansion || hero.own_screen || hero.character.name.empty()) return;
+    const auto path = d2d::rules::companion_path(store->dir, hero.character.name);
     std::error_code error;
     if (!std::filesystem::exists(path, error) && !error) return;
     hero.companion_blocked = true;
@@ -189,8 +190,9 @@ void companion_load(World& world) {
 
 std::string companion_store(World& world) {
     const auto& hero = *world.actor;
-    if (!world.paladin_companion || !world.characters || !hero.character.expansion || hero.own_screen || hero.character.name.empty() || !hero.companion.hired) return {};
-    const auto path = d2d::rules::companion_path(world.characters->dir, hero.character.name);
+    const auto* store = world.store_of(hero);
+    if (!world.paladin_companion || !store || !hero.character.expansion || hero.own_screen || hero.character.name.empty() || !hero.companion.hired) return {};
+    const auto path = d2d::rules::companion_path(store->dir, hero.character.name);
     return d2d::rules::companion_save_file(path, companion_whole(hero), world.game_data->item_tables ? &*world.game_data->item_tables : nullptr);
 }
 

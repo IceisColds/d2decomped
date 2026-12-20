@@ -872,7 +872,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
     session.world.paladin_companion = g_paladin_companion;
-    session.offline_party.enabled = g_offline_party;
+    session.offline_party.fixed = g_offline_party;
     session.autopilot.set_enabled(g_autopilot);
     if (!g_no_save) {
         session.cfg_file = g_user_dir / "d2d.cfg";

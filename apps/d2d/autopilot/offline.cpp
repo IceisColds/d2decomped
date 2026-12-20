@@ -53,16 +53,25 @@ d2d::game::Character OfflineParty::load(const Scene& scene, const std::filesyste
     return *std::move(character);
 }
 
+// A hero joins: their save from the party's folder (a new character when there's none), saved back there.
 void OfflineParty::join(ClientSession& session, Slot& slot) {
     auto& world = session.world;
     if (!world.characters || world.players.size() >= 8 || slot.player >= 0) return;
-    if (std::ranges::any_of(world.players, [&](const auto& player) { return player->character.name == slot.name; })) return;
+    if (!session.coop.empty()) { message = "Couch co-op players are in the game"; return; }
+    if (std::ranges::any_of(world.players, [&](const auto& player) { return player->character.name == slot.name; })) {
+        message = std::string(slot.name) + " is already in the game";
+        return;
+    }
     try {
-        auto character = load(*session.scene, world.characters->dir, slot.name, slot.cls, session.rng);
+        std::error_code made;
+        std::filesystem::create_directories(store_.dir, made);
+        if (made) throw std::runtime_error("Cannot make the party folder");
+        auto character = load(*session.scene, store_.dir, slot.name, slot.cls, session.rng);
         slot.brain = std::make_unique<d2d::autopilot::Brain>();
         slot.brain->set_build(slot.build);
-        slot.player = world.join(character).id;
+        slot.player = world.join(character, false, &store_).id;
         slot.active = true;
+        enabled = true;
     } catch (const std::exception& error) {
         slot.active = false;
         message = error.what();
@@ -70,41 +79,61 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
     }
 }
 
-void OfflineParty::enter(ClientSession& session) {
-    open = false;
-    message.clear();
-    auto& world = session.world;
-    if (!world.characters || !session.scene || world.lead().character.name != "Lyra" ||
-        world.lead().character.header.hardcore() || !world.lead().character.expansion) {
-        enabled = false;
-        return;
-    }
-    const bool resuming = std::ranges::none_of(slots, [](const Slot& slot) { return bool(slot.brain); });
-    std::ifstream input(world.characters->dir / "roster.txt");
-    if (input && resuming) {
-        int lead_build = 0;
-        if (input >> lead_build && lead_build >= 0 && lead_build <= 2) session.autopilot.set_build(Build(lead_build));
-        for (auto& slot : slots) {
-            int plan = 0;
-            bool active = false;
-            if (!(input >> active >> plan) || plan < 0 || plan > 2) { message = "Incomplete roster"; break; }
-            slot.active = active;
-            slot.build = Build(plan);
-        }
-    }
+// Not a party game (a network or LAN one): the roster stays as it was, unused.
+void OfflineParty::leave() {
+    available = enabled = open = false;
     for (auto& slot : slots) {
         slot.player = -1;
         slot.brain.reset();
-        if (slot.active) join(session, slot);
     }
+}
+
+// d2d's own (game.exe has no offline party): any local softcore expansion hero may lead. The heroes are saved in a
+// folder of the leader's, "<leader>-party" beside the leader's save, so they aren't in the
+// character list; the --offline-party game (`fixed`) keeps them beside Lyra in its own folder.
+// A leader's first roster is all on the bench (Lyra's: four joined), so a high-level hero
+// doesn't take new level 1 heroes along unasked.
+void OfflineParty::enter(ClientSession& session) {
+    leave();
+    message.clear();
+    const auto& world = session.world;
+    const auto& lead = world.lead().character;
+    if (!world.characters || !session.scene || lead.header.hardcore() || !lead.expansion || lead.name.empty()) return;
+    if (fixed && lead.name != "Lyra") return;
+    available = true;
+    enabled = fixed;
+    store_.dir = fixed ? world.characters->dir : world.characters->dir / (lead.name + "-party");
+    store_.tables = world.characters->tables;
+    if (leader_ != lead.name) {
+        leader_ = lead.name;
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            slots[index].active = fixed && index < 4;
+            slots[index].build = Build::automatic;
+        }
+        if (std::ifstream input(store_.dir / "roster.txt"); input) {
+            int lead_build = 0;
+            if (input >> lead_build && lead_build >= 0 && lead_build <= 2) session.autopilot.set_build(Build(lead_build));
+            for (auto& slot : slots) {
+                int plan = 0;
+                bool active = false;
+                if (!(input >> active >> plan) || plan < 0 || plan > 2) { message = "Incomplete roster"; break; }
+                slot.active = active;
+                slot.build = Build(plan);
+            }
+        }
+    }
+    for (auto& slot : slots)
+        if (slot.active) join(session, slot);
     if (!message.empty()) open = true;
 }
 
 void OfflineParty::store(const ClientSession& session) {
-    if (!session.world.characters) return;
+    if (store_.dir.empty()) return;
+    std::error_code made;
+    std::filesystem::create_directories(store_.dir, made);
     auto roster = std::to_string(int(session.autopilot.status().build)) + "\n";
     for (const auto& slot : slots) roster += std::format("{} {}\n", int(slot.active), int(slot.build));
-    if (const auto error = d2d::d2s::write_file_atomic(session.world.characters->dir / "roster.txt", std::as_bytes(std::span(roster))); !error.empty())
+    if (const auto error = d2d::d2s::write_file_atomic(store_.dir / "roster.txt", std::as_bytes(std::span(roster))); !error.empty())
         message = "Could not save the roster";
 }
 
@@ -139,6 +168,7 @@ void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
             slot.active = false;
             slot.player = -1;
             slot.brain.reset();
+            enabled = fixed || std::ranges::any_of(slots, [](const Slot& each) { return each.player >= 0; });
         }
         session.publish();
     } else return;
@@ -170,7 +200,7 @@ void OfflineParty::draw(std::vector<std::uint8_t>& framebuffer, const ClientSess
     if (!open) {
         if (session.game_menu.open || session.hireling.open || session.left_panel_open()) return;
         box(80, 46, 155, 23);
-        text(89, 50, std::format("F8   Party   {} / 8", count), true);
+        text(89, 50, enabled ? std::format("F8   Party   {} / 8", count) : std::string("Party"), true);
         return;
     }
     box(68, 60, 664, 478, true);

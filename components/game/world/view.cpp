@@ -389,9 +389,10 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
 // game changed (level, when last played, the gear's look), its stats and
 // items. "" when it's written, else why not.
 auto World::save() -> std::string {
-        if (!characters) return "no character store";
+        const auto* place = store_of(*actor);
+        if (!place) return "no character store";
         const auto header = save_header();
-        auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(),
+        auto err = place->save(header, fight.own_stats(), actor->character.items, saved_corpse(),
                                     actor->companion.hired ? &actor->stock_merc_items : &actor->character.merc_items);
         if (err.empty()) {
             actor->character.header.last_played = header.last_played;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 
 #include <array>
 #include <cstdint>
@@ -28,15 +29,21 @@ struct OfflineParty {
         { "Galen", 3, true }, { "Rurik", 4, true }, { "Nox", 2, true }, { "Kira", 0, true },
         { "Rowan", 5, false }, { "Vex", 6, false }, { "Ember", 1, false },
     }};
-    bool enabled = false, open = false;
+    // fixed: the --offline-party game (Lyra leads, saves in its own folder). Else any local softcore
+    // expansion hero may lead: `available` lets the Party button open the roster, `enabled` once a hero joined.
+    bool fixed = false, available = false, enabled = false, open = false;
     std::string message;
+    // A new game: the leader's roster (read once per leader), its heroes joined. Off for other games.
     void enter(ClientSession& session);
+    void leave();
     void tick(d2d::game::World& world, std::vector<d2d::game::Order>& orders);
     void draw(std::vector<std::uint8_t>& framebuffer, const ClientSession& session) const;
     void click(ClientSession& session, int mouse_x, int mouse_y);
     static d2d::game::Character load(const Scene& scene, const std::filesystem::path& directory, const std::string& name,
                                      int cls, d2d::rules::Rng& rng);
 private:
+    std::string leader_;                      // whose roster `slots` holds
+    d2d::game::CharacterStore store_;         // where the heroes are saved
     void join(ClientSession& session, Slot& slot);
     void store(const ClientSession& session);
 };
