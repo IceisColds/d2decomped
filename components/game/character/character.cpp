@@ -64,6 +64,8 @@ int set_lists_worn(const GameData& game_data, const std::vector<d2d::d2s::Item>&
         return piece.location == d2d::d2s::item_location::kEquipped && piece.slot >= d2d::d2s::body_location::kFirst && piece.slot <= d2d::d2s::body_location::kLast;
     };
     const int set = set_of(item);
+    // FUN_00663cc0 builds a mask only for an item in its owner's inventory (FUN_0063e070: its item data
+    // +0x5c is the owner's; `items` are the owner's) and in a body grid there.
     if (set < 0 || !body(item)) return -1;
     unsigned worn = 0;                                   // members worn, by place (FUN_0062a370: flags 0x4000 / 0x100 left out)
     for (const auto& piece : items)
@@ -222,6 +224,9 @@ std::vector<ChargedSkill> charged_skills(const std::vector<d2d::d2s::Item>& item
     return out;
 }
 
+// FUN_0065c820's lookup: stat 204 at the skill and level's key in each of the item's own stat lists (flag 0x40:
+// FUN_00625760 the first, FUN_00625730 each next), then the same in each item socketed in it. d2d keeps one prop
+// list an item, so the walk over lists is its walk over the props.
 bool use_charge(std::vector<d2d::d2s::Item>& items, const ChargedSkill& entry) {
     const auto spend = [&](d2d::d2s::Item& holder) {
         for (auto& prop : holder.props)

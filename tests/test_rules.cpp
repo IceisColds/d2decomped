@@ -7,6 +7,7 @@
 #include <hire.hpp>
 #include <item_gen.hpp>
 #include <item_price.hpp>
+#include <monster_ids.hpp>
 #include <points.hpp>
 #include <rules.hpp>
 #include <vendor.hpp>
@@ -829,7 +830,7 @@ int main() try {
     gamble_tables.types["amul"].store_page = 3;
     gamble_tables.types["helm"].store_page = 0;
     Rng proxy{ 11 }, game_seed{ 12 };
-    Store gam = open_gamble(gamble_tables, "Gheed", 10, 0, true, proxy, game_seed);
+    Store gam = open_gamble(gamble_tables, "Gheed", d2d::rules::monster_ids::kGheed, 10, 0, true, proxy, game_seed);
     assert(gam.gamble && gam.tabs[0].size() + gam.tabs[3].size() == 14);
     assert(gam.tabs[3][0].code == "rin" && gam.tabs[3][1].code == "amu" && !gam.tabs[3][0].identified);
     for (const auto& stock : gam.tabs[0]) assert(stock.code == "cap" && stock.quality >= 4 && stock.quality <= 7 && stock.ilvl >= 5 && stock.ilvl <= 14);
@@ -955,6 +956,23 @@ int main() try {
     carried.back().quantity = 15;
     picked = ground_item("ibk", 9);
     assert(pick_up(pick_tables, carried, picked, 10, 4, 4) == Pickup::kStays && carried.back().quantity == 20 && picked.quantity == 4);   // the rest stays on the ground
+    {   // The tome by its Books row (FUN_0063c3b0: FUN_00627f80 slot 0, Item::tome), not its code: a
+        // loaded tbk holding the isc's row takes it, an ibk holding another row doesn't.
+        pick_tables.item_info["tbk"].type = "book"; pick_tables.item_base["tbk"].max_stack = 20;   // no later case reads tbk
+        std::vector<d2d::d2s::Item> by_row{ stored("ibk", 1, 0, 0), stored("tbk", 1, 1, 0) };
+        by_row[0].tome = 5; by_row[0].quantity = 3;
+        by_row[1].tome = 1; by_row[1].quantity = 3;
+        picked = ground_item("isc", -1); picked.tome = 1;
+        const Pickup into_tbk = pick_up(pick_tables, by_row, picked, 10, 4, 4);
+        assert(into_tbk == Pickup::kGone && by_row[0].quantity == 3 && by_row[1].quantity == 4 && by_row.size() == 2);
+        picked = ground_item("ibk", 2); picked.tome = 5;
+        const Pickup into_ibk = pick_up(pick_tables, by_row, picked, 10, 4, 4);
+        assert(into_ibk == Pickup::kGone && by_row[0].quantity == 5 && by_row[1].quantity == 4);
+        picked = ground_item("isc", -1); picked.tome = 7;   // no tome of its row: the inventory
+        const Pickup unmatched = pick_up(pick_tables, by_row, picked, 10, 4, 4);
+        assert(unmatched == Pickup::kGone && by_row.size() == 3 && by_row.back().code == "isc"
+               && by_row.back().location == d2d::d2s::item_location::kStored && by_row.back().panel == d2d::d2s::item_panel::kInventory);
+    }
     carried.push_back(stored("key", 1, 4, 0)); carried.back().quantity = 10;
     picked = ground_item("key", 5);
     assert(pick_up(pick_tables, carried, picked, 10, 4, 4) == Pickup::kGone && carried[carried.size() - 2].quantity == 12 && carried.back().quantity == 3);
