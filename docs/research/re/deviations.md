@@ -91,6 +91,7 @@ the ones a player could notice or a test could trip on.
 | What | Why |
 |---|---|
 | `--seed`, `--headless`, `--devctl`, `--no-save`, `--no-video`, `--start-*`, `--toggle` | Scripted tests and development; game.exe's own switches are kept (dropin_goal) |
+| Native autopilot (`--autopilot`, `--toggle autopilot=on`, F10, docs/autopilot.md). Off by default | Plays a single-player character through the World with the same commands a client sends; game.exe has no bot |
 | The devctl channel and its `debug` verbs (docs/control_channel.md) | Driving the game in tests |
 | `D2D_ANIM_LOG=<file>`: each animation's first draw appended to the file (`Scene::note_drawn`) | Animation coverage (tools/anim_coverage.py); nothing is written when it isn't set |
 | Borderless fullscreen: Alt+Enter, `fullscreen = 1` in d2d.cfg, the launcher's Fullscreen box | game.exe's own display modes and `-w` aren't traced; borderless doesn't change the desktop's resolution

@@ -154,6 +154,7 @@ auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mo
         draw_combat_previews(framebuffer);
         draw_loot(framebuffer);
         draw_coop_portraits(framebuffer, left_panel_open());
+        if (scene) draw_autopilot_hud(framebuffer, *scene, autopilot.status());
         return;
     }
     const int off = (screen_w - int(kScreenWidth)) / 2;
@@ -167,6 +168,7 @@ auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mo
     draw_combat_previews(framebuffer);
     draw_loot(framebuffer);
     draw_coop_portraits(framebuffer, left_panel_open());       // on the whole frame: widescreen's spare width
+    if (scene) draw_autopilot_hud(framebuffer, *scene, autopilot.status());
 }
 
 // The side panels' quarter (rules::panel_view_shift) onto the camera, in

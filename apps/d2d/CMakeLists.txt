@@ -290,6 +290,7 @@ target_sources(d2d PRIVATE
     # One a line, in name order: a new file goes where it sorts. A subsystem
     # split over several files keeps them in its own directory (audio/, devctl/,
     # frontend/, input/ (touch/ in it), items/, panels/, render/, session/, skills/).
+    autopilot/hud.cpp
     common.cpp
     devctl/debug.cpp
     devctl/debug_fight.cpp
@@ -368,7 +369,7 @@ target_include_directories(d2d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CU
 # define changes every commit and misses ccache for all of d2d's sources.
 target_link_libraries(d2d PRIVATE
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 target_include_directories(d2d SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})
 if(TARGET sentry)
@@ -409,9 +410,9 @@ if(NINTENDO_SWITCH)
     nx_generate_nacp(d2d.nacp NAME "d2d" AUTHOR "D2: Decomped" VERSION "${D2D_VERSION}")
     nx_create_nro(d2d NACP d2d.nacp ICON "${PROJECT_SOURCE_DIR}/assets/icon/switch.jpg")
 endif()
-d2d_check_headers(d2d_headers SUBDIRS audio devctl frontend input input/touch items panels render session skills LINK
+d2d_check_headers(d2d_headers SUBDIRS audio autopilot devctl frontend input input/touch items panels render session skills LINK
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 if(TARGET d2d_headers)
     target_include_directories(d2d_headers SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})
