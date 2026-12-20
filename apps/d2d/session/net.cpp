@@ -18,6 +18,7 @@
 #include <cues.hpp>
 #include <d2gs/c2s.hpp>
 #include <d2s_items.hpp>
+#include <gamedata_load.hpp>
 #include <item_price.hpp>
 #include <level.hpp>
 #include <light.hpp>
@@ -186,22 +187,14 @@ void ClientSession::net_step_missiles() {
 auto ClientSession::drive_autopilot() -> void {
         const auto decision = autopilot.tick(d2d::autopilot::snapshot_from(world));
         for (const auto& command : decision.commands) send(command);
-        if (decision.action == d2d::autopilot::ClientAction::save_and_restart
-            || decision.action == d2d::autopilot::ClientAction::save_and_exit) {
-            save();
-            if (decision.action == d2d::autopilot::ClientAction::save_and_restart) {
-                const Character again = world.lead().character;
-                world.enter(again);
-                enter();
-                autopilot.note_run();
-            }
-        }
-}
-
-auto ClientSession::apply_autopilot_hud(AutopilotHudHit hit) -> void {
-        if (hit == AutopilotHudHit::pause) autopilot.toggle_pause();
-        else if (hit == AutopilotHudHit::mode) autopilot.cycle_mode();
-        else if (hit == AutopilotHudHit::farm) autopilot.cycle_farm_target();
+        if (decision.action == d2d::autopilot::ClientAction::none) return;
+        save();
+        const int difficulty = world.lead().character.header.active_difficulty()
+            + (decision.action == d2d::autopilot::ClientAction::next_difficulty ? 1 : decision.action == d2d::autopilot::ClientAction::previous_difficulty ? -1 : 0);
+        static_cast<Character&>(character) = d2d::autopilot::rejoining(world, difficulty);
+        set_map_seed(*scene, scene->map_seed, difficulty);
+        enter();
+        autopilot.new_game();
 }
 
 auto ClientSession::send(const Command& command) -> void {

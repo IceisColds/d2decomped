@@ -11,10 +11,15 @@ namespace d2d::client {
 
 struct Scene;
 
-enum class AutopilotHudHit { none, pause, mode, farm };
+class AutopilotHud {
+    enum class Menu { none, farm, build };
+    Menu menu_ = Menu::none;
 
-void draw_autopilot_hud(std::vector<std::uint8_t>& framebuffer, const Scene& scene,
-                        const d2d::autopilot::Status& status);
-[[nodiscard]] AutopilotHudHit autopilot_hud_hit(int mouse_x, int mouse_y, bool enabled);
+public:
+    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::autopilot::Status& status, int character_class) const;
+    bool press(int mouse_x, int mouse_y, d2d::autopilot::Brain& brain);
+    bool open() const { return menu_ != Menu::none; }
+    void close() { menu_ = Menu::none; }
+};
 
 }  // namespace d2d::client

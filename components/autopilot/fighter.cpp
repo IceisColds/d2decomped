@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "fighter.hpp"
+
+#include "autopilot.hpp"
+
+#include <d2s.hpp>
+#include <level.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace d2d::autopilot {
+
+namespace {
+
+using d2d::game::Command;
+using d2d::game::Monster;
+using d2d::game::World;
+namespace cmd = d2d::game::cmd;
+
+constexpr int kAttackTicks = 12;            // an attack under way is asked for again after these
+constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this long: leave it
+constexpr int kIgnoreTicks = 750;
+constexpr int kDrops = 4;
+constexpr int kLongFightTicks = 500;        // an ordinary one still up after these (a barricade's tower) isn't worth it
+
+int skill_named(const World& world, std::string_view name) {
+    const auto found = world.game_data->skills.by_name.find(std::string(name));
+    return found == world.game_data->skills.by_name.end() ? -1 : found->second;
+}
+
+bool learned(const World& world, int skill) {
+    const auto& lead = world.lead();
+    const auto& ids = world.game_data->skills.class_ids[std::size_t(std::clamp(lead.character.character_class, 0, 6))];
+    const auto found = std::ranges::find(ids, skill);
+    return found != ids.end() && lead.character.stats.skills[std::size_t(found - ids.begin())] > 0;
+}
+
+float off_player(const World& world, const Monster& monster) {
+    const auto& player = world.lead().player;
+    return float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
+}
+
+bool hostile(const World& world, const Monster& monster) {
+    return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
+}
+
+}  // namespace
+
+void Fighter::forget() {
+    target_ = -1;
+    no_progress_ = retreat_ = 0;
+    ignored_.clear();
+    approach_.reset();
+}
+
+bool Fighter::ignores(int monster) const {
+    const auto found = ignored_.find(monster);
+    return found != ignored_.end() && found->second.until > now_;
+}
+
+void Fighter::leave(int monster, int ticks) {
+    auto& left = ignored_[monster];
+    left.until = now_ + (ticks << std::min(left.times++, 8));
+    target_ = -1;
+    approach_.reset();
+}
+
+int Fighter::hostiles(const World& world, float radius) const {
+    int count = 0;
+    for (const auto& monster : world.fight.monsters)
+        if (hostile(world, monster) && !ignores(monster.id) && off_player(world, monster) <= radius) ++count;
+    return count;
+}
+
+int Fighter::in_sight(const World& world, float radius) const {
+    const auto& player = world.lead().player;
+    return int(std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
+        return hostile(world, monster) && !ignores(monster.id) && off_player(world, monster) <= radius
+            && clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask); }));
+}
+
+int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bool leveling) const {
+    const auto& player = world.lead().player;
+    int best = -1;
+    float best_score = std::numeric_limits<float>::max();
+    for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
+        const auto& monster = world.fight.monsters[index];
+        if (!hostile(world, monster) || ignores(monster.id)) continue;
+        const float distance = off_player(world, monster);
+        // Not the next level's, which walks its own ground.
+        const bool elite = leveling && monster.boss != d2d::rules::Boss::none && world.level->inside(float(monster.unit.x), float(monster.unit.y));
+        // One it's on already stays the one a little further off, or it'd turn back and forth at the rim.
+        const float more = monster.id == target_ ? 3.f : 0.f;
+        if (!sweep && !elite && distance > radius + more && int(index) != wanted) continue;
+        float score = elite ? 2.f + distance * 0.1f : distance;
+        if (!clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) {
+            // On a clear errand, path around walls to stragglers even outside the usual radius.
+            if (!sweep && !elite && distance > 5.f + more && int(index) != wanted) continue;
+            score += 5.f;
+        }
+        if (int(index) == wanted) score -= 2.f;
+        if (monster.id == target_) score -= 1.5f;
+        if (score < best_score) { best_score = score; best = int(index); }
+    }
+    return best;
+}
+
+const Attack* Fighter::attack_for(World& world, const Monster& monster, float distance, int& skill) const {
+    const auto resists = monster.target(*world.game_data).res;
+    const auto now_ms = world.now;
+    const Attack* fallback = nullptr;
+    int fallback_skill = 0;
+    for (const auto& attack : attacks_of(world.lead().character.character_class)) {
+        const int found = skill_named(world, attack.name);
+        if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
+        if (resists[std::size_t(attack.resist)] >= 100) continue;
+        if (attack.style == AttackStyle::trap && casts_ >= 5) continue;
+        if (attack.style == AttackStyle::around && distance > attack.range + 8.f) continue;
+        if (resists[std::size_t(attack.resist)] < 75) { skill = found; return &attack; }
+        if (!fallback) { fallback = &attack; fallback_skill = found; }
+    }
+    if (fallback) { skill = fallback_skill; return fallback; }
+    static constexpr Attack kSwing{ "Attack", AttackStyle::melee, 1.f, 0 };
+    skill = 0;
+    return &kSwing;
+}
+
+bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
+    if (d2d::game::in_town(world.level)) return false;
+    const int index = choose(world, radius, wanted, sweep, leveling);
+    if (index < 0) {
+        // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
+        if (target_ >= 0 && !ignores(target_) && ++ignored_[target_].dropped >= kDrops) {
+            ignored_[target_].dropped = 0;
+            leave(target_, kIgnoreTicks);
+        }
+        target_ = -1;
+        return false;
+    }
+    const auto& monster = world.fight.monsters[std::size_t(index)];
+    const auto& lead = world.lead();
+    const auto& player = lead.player;
+    const float distance = off_player(world, monster);
+    if (monster.id != target_) {
+        target_ = monster.id;
+        target_life_ = monster.hit_points;
+        target_off_ = distance;
+        no_progress_ = 0;
+        sent_ = -100;
+        casts_ = 0;
+        since_ = now_;
+    } else if (index != wanted && monster.boss == d2d::rules::Boss::none && now_ - since_ > kLongFightTicks) {
+        leave(monster.id, 8 * kIgnoreTicks);
+        return true;
+    } else if (monster.hit_points < target_life_ || distance < target_off_ - 1.f) {
+        if (const auto left = ignored_.find(monster.id); left != ignored_.end() && monster.hit_points < target_life_) left->second.dropped = 0;
+        target_life_ = std::min(target_life_, monster.hit_points);
+        target_off_ = std::min(target_off_, distance);
+        no_progress_ = 0;
+    } else if (++no_progress_ > (index == wanted ? 4 * kNoProgressTicks : kNoProgressTicks)) {
+        if (index == wanted) { ignored_[monster.id].until = now_ + kNoProgressTicks; target_ = -1; }
+        else leave(monster.id, kIgnoreTicks);
+        return true;
+    }
+    walker.reset();                                   // the walk after a fight starts from where it ended
+    if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
+    int skill = 0;
+    const Attack* attack = attack_for(world, monster, distance, skill);
+    const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
+    // Face to face there's nothing to see round.
+    const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
+    // A caster steps back from what has closed in, a few casts apart.
+    if (retreat_ > 0) {
+        --retreat_;
+        if (player.walking) return true;
+        retreat_ = 0;
+    }
+    if (ranged && casts_ >= 3 && distance < 2.2f) {
+        casts_ = 0;
+        const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
+        const float length = std::max(std::hypot(away_x, away_y), 0.1f);
+        for (const auto& [turn_x, turn_y] : { std::pair{ 1.f, 0.f }, std::pair{ 0.7f, 0.7f }, std::pair{ 0.7f, -0.7f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
+            const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * 4.f;
+            const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * 4.f;
+            if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
+            retreat_ = 22;
+            commands.emplace_back(cmd::Move{ to_x, to_y, true });
+            return true;
+        }
+    }
+    const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= attack->range && sight;
+    if (!in_range) {
+        // Round the corner till there's a clear line, however close it is already.
+        const float reach = sight ? std::max(std::min(attack->range, 6.f) - 0.5f, 0.8f) : 0.8f;
+        const auto state = approach_.to(world, commands, float(monster.unit.x), float(monster.unit.y), reach);
+        if (state != Walker::State::walking) leave(monster.id, kIgnoreTicks);      // as near as it gets, and no use
+        return true;
+    }
+    approach_.reset();
+    if (now_ - sent_ < kAttackTicks && (attack->style == AttackStyle::melee ? lead.attack_mon >= 0 : false)) return true;
+    sent_ = now_;
+    ++casts_;
+    if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
+    else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    return true;
+}
+
+bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
+    const auto& lead = world.lead();
+    if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
+    if (const int aura = aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && int(lead.character.header.right_skill) != aura) {
+        aura_at_ = now_;
+        commands.emplace_back(cmd::SelectSkill{ aura, false });
+    }
+    // In a fight too: a Holy Shield that runs out among them is what kills.
+    for (const auto& [name, seconds] : buffs_of(lead.character.character_class)) {
+        const int skill = skill_named(world, name);
+        if (skill < 0 || !learned(world, skill)) continue;
+        if (const auto cast = buffed_.find(name); cast != buffed_.end() && now_ - cast->second < seconds * 25) continue;
+        if (world.fight.skill_status(skill, world.now) != 0) continue;
+        // Not at the cost of the attacks: a third of the mana at hand at the most.
+        const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+        if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 3 > lead.character.stats.fixed(d2d::d2s::kMana)) continue;
+        buffed_[name] = now_;
+        commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
+        return true;
+    }
+    return false;
+}
+
+}  // namespace d2d::autopilot

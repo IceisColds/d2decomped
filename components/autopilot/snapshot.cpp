@@ -4,10 +4,11 @@
 #include <d2s_items.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
-#include <uniques.hpp>
 
 #include <algorithm>
-#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
 
 namespace d2d::autopilot {
 
@@ -39,8 +40,9 @@ std::string_view phase_label(Phase phase) {
     return "idle";
 }
 
-Snapshot snapshot_from(const d2d::game::World& world) {
+Snapshot snapshot_from(d2d::game::World& world) {
     Snapshot snap;
+    snap.world = &world;
     snap.game_data = world.game_data;
     if (!world.level || world.players.empty()) return snap;
     const auto& lead = world.lead();
@@ -56,9 +58,10 @@ Snapshot snapshot_from(const d2d::game::World& world) {
     snap.in_town = d2d::game::in_town(world.level);
     snap.walking = lead.player.walking;
     snap.running = lead.running;
-    snap.merc_hired = lead.character.header.merc_seed != 0;
-    snap.merc_dead = lead.character.header.merc_dead;
-    snap.merc_alive = lead.merc.has_value() && lead.merc->hit_points > 0;
+    // The Paladin companion (docs/companions.md) takes the hireling's place.
+    snap.merc_hired = lead.companion.hired || lead.character.header.merc_seed != 0;
+    snap.merc_dead = lead.companion.hired ? lead.companion.dead : lead.character.header.merc_dead;
+    snap.merc_alive = snap.merc_hired && !snap.merc_dead;
     snap.store_open = lead.store.npc >= 0;
     snap.store_npc = lead.store.npc;
     snap.store_hc_idx = lead.store.hc_idx;
@@ -75,20 +78,6 @@ Snapshot snapshot_from(const d2d::game::World& world) {
     snap.gold = stats.get(d2d::d2s::kGold);
     snap.skills = stats.skills;
     snap.quests = lead.character.header.quests[std::size_t(snap.difficulty)];
-    snap.left_skill = int(lead.character.header.left_skill);
-    snap.right_skill = int(lead.character.header.right_skill);
-    if (world.game_data) {
-        if (const auto found = world.game_data->skills.by_name.find("Identify"); found != world.game_data->skills.by_name.end())
-            snap.identify_skill = found->second;
-        if (const auto found = world.game_data->skills.by_name.find("Town Portal"); found != world.game_data->skills.by_name.end())
-            snap.town_portal_skill = found->second;
-    }
-    for (const auto& monster : world.fight.monsters) {
-        if (monster.hit_points <= 0) continue;
-        snap.monsters.push_back({ monster.id, monster.type, monster.hit_points, monster.align,
-                                  float(monster.unit.x), float(monster.unit.y),
-                                  monster.boss != d2d::rules::Boss::none });
-    }
     for (std::size_t index = 0; index < world.level->npcs.size(); ++index) {
         const auto& npc = world.level->npcs[index];
         float npc_x = npc.x, npc_y = npc.y;
@@ -98,13 +87,8 @@ Snapshot snapshot_from(const d2d::game::World& world) {
         }
         snap.npcs.push_back({ int(index), npc.hc_idx, npc.object_id, npc.operate_fn, npc_x, npc_y, npc.door });
     }
-    for (const auto& warp : world.level->warps)
-        snap.warps.push_back({ warp.unit_x, warp.unit_y, warp.destination });
-    for (const auto& ground : world.loot.ground)
-        snap.ground.push_back({ ground.id, ground.gold, ground.item.quality, ground.x, ground.y,
-                                ground.item.code, ground.item.identified, ground.item.socketed });
     for (const auto& item : lead.character.items)
-        snap.items.push_back({ item.id, item.quality, item.location, item.slot, item.panel, item.sockets,
+        snap.items.push_back({ item.id, item.quality, item.location, item.location == d2d::d2s::item_location::kBelt ? item.column : item.slot, item.panel, item.sockets,
                                item.durability, item.max_durability, item.ilvl, item.code,
                                item.identified, item.socketed, item.ethereal, item.runeword });
     if (snap.store_open) {
@@ -113,6 +97,25 @@ Snapshot snapshot_from(const d2d::game::World& world) {
                 snap.store.push_back({ good.id, good.code });
     }
     return snap;
+}
+
+d2d::game::Character rejoining(d2d::game::World& world, int difficulty) {
+    world.act_as(world.lead());
+    auto header = world.save_header();                       // the hand's item goes back in the bags first
+    const auto& lead = world.lead();
+    d2d::game::Character again = lead.character;
+    again.stats = world.fight.own_stats();
+    if (const auto* corpse = world.saved_corpse()) again.corpse = *corpse;
+    else again.corpse.clear();
+    if (lead.companion.hired) again.merc_items = lead.stock_merc_items;
+    for (std::size_t index = 0; index < header.difficulty.size(); ++index) {
+        auto& byte = header.difficulty[index];
+        byte = std::uint8_t((byte & 0x7f) | (int(index) == difficulty ? 0x80 : 0));
+    }
+    again.header = std::move(header);
+    again.panel = d2d::game::panel_stats(*world.game_data, again.header, again.items, again.stats);
+    again.fresh = false;
+    return again;
 }
 
 }  // namespace d2d::autopilot

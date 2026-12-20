@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Whom to fight, with what, and from where: one tick of combat at a time.
+#pragma once
+
+#include "walker.hpp"
+
+#include <protocol.hpp>
+#include <world.hpp>
+
+#include <cstdint>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace d2d::autopilot {
+
+enum class AttackStyle {
+    melee,      // walks up and swings at the unit
+    missile,    // flies at it: a clear line
+    spot,       // lands on its spot: a clear line
+    around,     // cast where the player stands, among them
+    trap,       // laid by it, a few at a time
+};
+
+struct Attack {
+    std::string_view name;       // Skills.txt's
+    AttackStyle style = AttackStyle::melee;
+    float range = 1;             // cells
+    int resist = 0;              // MonStats' ResDm, ResMa, ResFi, ResLi, ResCo, ResPo
+};
+// A class's attacks, best first (builds.cpp).
+[[nodiscard]] const std::vector<Attack>& attacks_of(int character_class);
+// Its lasting spells and how many seconds each is trusted to last.
+struct Buff { std::string_view name; int seconds = 60; };
+[[nodiscard]] const std::vector<Buff>& buffs_of(int character_class);
+
+class Fighter {
+public:
+    // Fights the nearest hostile within `radius` cells, `wanted` (a monster's
+    // index, -1 none) first. Whether it took the tick.
+    bool fight(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands, float radius, int wanted = -1, bool sweep = false, bool leveling = false);
+    // Auras, armours, shouts: whether it cast one.
+    bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
+    // The hostile monsters within `radius` cells.
+    [[nodiscard]] int hostiles(const d2d::game::World& world, float radius) const;
+    // Those of them with nothing between them and the player.
+    [[nodiscard]] int in_sight(const d2d::game::World& world, float radius) const;
+    [[nodiscard]] bool ignores(int monster) const;
+    void forget();
+    void tick() { ++now_; }
+
+private:
+    [[nodiscard]] int choose(const d2d::game::World& world, float radius, int wanted, bool sweep, bool leveling) const;
+    [[nodiscard]] const Attack* attack_for(d2d::game::World& world, const d2d::game::Monster& monster, float distance, int& skill) const;
+
+    int now_ = 0;
+    int target_ = -1, target_life_ = 0;
+    float target_off_ = 0;
+    int no_progress_ = 0;
+    int sent_ = 0, since_ = 0;     // when the last attack went out, and when it took this target up
+    int retreat_ = 0;              // ticks of stepping back left
+    int casts_ = 0;
+    int aura_ = -1, aura_at_ = -100;
+    struct Left { int until = 0, times = 0, dropped = 0; };
+    void leave(int monster, int ticks);          // alone for so long, twice that the next time
+    std::unordered_map<int, Left> ignored_;      // by monster id
+    std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
+    Walker approach_;
+};
+
+}  // namespace d2d::autopilot

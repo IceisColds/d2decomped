@@ -26,9 +26,14 @@ int main() try {
     const auto endgame = skill_plan(d2d::d2s::kSorceress, true);
     assert(!leveling.empty() && leveling.front().name == "Might");
     assert(!endgame.empty() && endgame.front().name == "Frozen Orb");
-    assert(next_skill_index(snap, false) >= 0);
+    assert(next_skill_index(snap, false) == -1);
     snap.skill_points = 0;
     assert(next_skill_index(snap, false) == -1);
+    snap.character_class = d2d::d2s::kSorceress;
+    snap.level = 2;
+    snap.strength = 10;
+    snap.energy = 35;
+    assert(next_stat(snap) == 1);
     for (int cls = 0; cls < 7; ++cls) {
         assert(!skill_plan(cls, false).empty());
         assert(!skill_plan(cls, true).empty());

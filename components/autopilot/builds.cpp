@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Per-class leveling and endgame skill plans. Names are Skills.txt names
-// the rest of the repo already uses (Fire Bolt, Might, Teleport, ...).
-// When GameData is missing, next_skill_index walks the plan by saved
-// skill bytes in order.
+// Where each class's stat and skill points go, what it attacks with and
+// what it keeps up. Names are Skills.txt's `skill` column: "Fire Trauma" is
+// Fire Blast, "Quickness" Burst of Speed, "Shock Field" Shock Web,
+// "Eruption" Fissure.
 #include "autopilot.hpp"
+#include "fighter.hpp"
 
 #include <d2s.hpp>
+#include <rules.hpp>
 #include <skills.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string>
 
 namespace d2d::autopilot {
@@ -17,35 +20,28 @@ namespace {
 
 const std::vector<SkillPlan>& leveling_plan(int character_class) {
     static const std::vector<SkillPlan> kAmazon{
-        { "Magic Arrow", 1 }, { "Jab", 4 }, { "Inner Sight", 1 }, { "Power Strike", 8 },
-        { "Charged Strike", 10 }, { "Lightning Strike", 10 }, { "Lightning Fury", 20 },
+        { "Jab", 5 }, { "Power Strike", 5 }, { "Charged Strike", 20 }, { "Critical Strike", 3 }, { "Inner Sight", 1 },
+        { "Dodge", 2 }, { "Avoid", 2 }, { "Valkyrie", 1 },
     };
     static const std::vector<SkillPlan> kSorceress{
-        { "Fire Bolt", 6 }, { "Warmth", 1 }, { "Charged Bolt", 4 }, { "Static Field", 1 },
-        { "Fire Ball", 10 }, { "Teleport", 1 }, { "Meteor", 10 }, { "Fire Mastery", 10 },
-        { "Frozen Orb", 10 }, { "Cold Mastery", 5 },
+        { "Fire Bolt", 3 }, { "Warmth", 2 }, { "Frozen Armor", 1 }, { "Static Field", 1 }, { "Fire Ball", 20 },
+        { "Teleport", 1 }, { "Fire Bolt", 12 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Teeth", 4 }, { "Bone Armor", 1 }, { "Raise Skeleton", 8 }, { "Skeleton Mastery", 8 },
-        { "Corpse Explosion", 8 }, { "Amplify Damage", 1 }, { "Bone Spear", 10 },
+        { "Teeth", 5 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Teeth", 12 },
     };
     static const std::vector<SkillPlan> kPaladin{
-        { "Might", 1 }, { "Sacrifice", 4 }, { "Holy Fire", 8 }, { "Zeal", 8 },
-        { "Holy Shield", 1 }, { "Blessed Hammer", 10 }, { "Concentration", 10 },
-        { "Vigor", 1 }, { "Redemption", 1 },
+        { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
     };
     static const std::vector<SkillPlan> kBarbarian{
-        { "Bash", 4 }, { "Howl", 1 }, { "Double Swing", 6 }, { "Stun", 1 },
-        { "Leap", 1 }, { "Concentrate", 10 }, { "Battle Orders", 8 }, { "Whirlwind", 10 },
+        { "Bash", 5 }, { "Howl", 1 }, { "Concentrate", 12 }, { "Iron Skin", 1 }, { "Battle Orders", 8 }, { "Bash", 12 },
     };
     static const std::vector<SkillPlan> kDruid{
-        { "Firestorm", 4 }, { "Raven", 1 }, { "Molten Boulder", 6 }, { "Oak Sage", 1 },
-        { "Fissure", 8 }, { "Hurricane", 8 }, { "Tornado", 10 }, { "Cyclone Armor", 1 },
+        { "Firestorm", 5 }, { "Molten Boulder", 8 }, { "Cyclone Armor", 1 }, { "Oak Sage", 3 }, { "Twister", 4 }, { "Tornado", 20 },
     };
     static const std::vector<SkillPlan> kAssassin{
-        { "Fire Blast", 6 }, { "Claw Mastery", 1 }, { "Psychic Hammer", 1 }, { "Burst of Speed", 1 },
-        { "Shock Web", 6 }, { "Charged Bolt Sentry", 8 }, { "Lightning Sentry", 10 },
-        { "Death Sentry", 10 }, { "Fade", 1 },
+        { "Fire Trauma", 5 }, { "Shock Field", 4 }, { "Quickness", 1 }, { "Charged Bolt Sentry", 6 }, { "Wake of Fire Sentry", 6 },
+        { "Lightning Sentry", 20 }, { "Fade", 1 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -60,34 +56,30 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
 
 const std::vector<SkillPlan>& endgame_plan(int character_class) {
     static const std::vector<SkillPlan> kAmazon{
-        { "Lightning Fury", 20 }, { "Charged Strike", 20 }, { "Lightning Strike", 20 },
-        { "Pierce", 5 }, { "Penetrate", 5 }, { "Critical Strike", 5 }, { "Valkyrie", 1 },
+        { "Charged Strike", 20 }, { "Lightning Strike", 20 }, { "Power Strike", 20 }, { "Critical Strike", 5 }, { "Valkyrie", 5 },
+        { "Dodge", 3 }, { "Avoid", 3 }, { "Evade", 3 }, { "Lightning Bolt", 20 }, { "Jab", 10 },
     };
     static const std::vector<SkillPlan> kSorceress{
-        { "Frozen Orb", 20 }, { "Cold Mastery", 10 }, { "Fire Ball", 20 }, { "Meteor", 20 },
-        { "Fire Mastery", 10 }, { "Teleport", 1 }, { "Static Field", 1 }, { "Warmth", 1 },
-        { "Frozen Armor", 1 },
+        { "Frozen Orb", 20 }, { "Static Field", 1 }, { "Frozen Armor", 1 }, { "Warmth", 3 }, { "Teleport", 1 }, { "Fire Ball", 20 },
+        { "Cold Mastery", 5 }, { "Fire Mastery", 12 }, { "Fire Bolt", 20 }, { "Meteor", 20 }, { "Cold Mastery", 17 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Raise Skeleton", 20 }, { "Skeleton Mastery", 20 }, { "Corpse Explosion", 20 },
-        { "Bone Spear", 20 }, { "Bone Armor", 5 }, { "Amplify Damage", 1 }, { "Decrepify", 1 },
+        { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
-        { "Blessed Hammer", 20 }, { "Concentration", 20 }, { "Holy Shield", 10 },
-        { "Vigor", 5 }, { "Redemption", 1 }, { "Holy Bolt", 1 }, { "Blessed Aim", 5 },
+        { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
+        { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{
-        { "Whirlwind", 20 }, { "Battle Orders", 20 }, { "Weapon Mastery", 10 },
-        { "Shout", 5 }, { "Battle Command", 1 }, { "Berserk", 1 },
+        { "Concentrate", 20 }, { "Battle Orders", 20 }, { "Berserk", 10 }, { "Iron Skin", 5 }, { "Natural Resistance", 5 }, { "Battle Command", 1 },
+        { "Shout", 10 }, { "Bash", 20 }, { "Howl", 5 },
     };
     static const std::vector<SkillPlan> kDruid{
-        { "Tornado", 20 }, { "Hurricane", 20 }, { "Cyclone Armor", 10 }, { "Oak Sage", 5 },
-        { "Twister", 5 }, { "Raven", 1 },
+        { "Tornado", 20 }, { "Cyclone Armor", 10 }, { "Oak Sage", 10 }, { "Hurricane", 20 }, { "Twister", 20 }, { "Cyclone Armor", 20 },
     };
     static const std::vector<SkillPlan> kAssassin{
-        { "Lightning Sentry", 20 }, { "Death Sentry", 20 }, { "Shock Web", 10 },
-        { "Charged Bolt Sentry", 10 }, { "Burst of Speed", 1 }, { "Fade", 1 },
-        { "Shadow Master", 1 }, { "Claw Mastery", 5 },
+        { "Lightning Sentry", 20 }, { "Death Sentry", 1 }, { "Fade", 5 }, { "Shadow Master", 1 }, { "Charged Bolt Sentry", 20 }, { "Shock Field", 20 },
+        { "Fire Trauma", 20 }, { "Death Sentry", 20 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -101,8 +93,21 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
 }
 
 int saved_points(const Snapshot& snap, int index) {
-    if (index < 0 || index >= 30) return 0;
-    return int(snap.skills[std::size_t(index)]);
+    return index < 0 || index >= 30 ? 0 : int(snap.skills[std::size_t(index)]);
+}
+
+// `index` itself, or the skill before it in the tree that's still missing,
+// -1 when none of them can take the point yet.
+int learnable(const Snapshot& snap, int index, int depth = 0) {
+    const auto& tables = snap.game_data->rules;
+    const auto& rows = tables.class_skills[std::size_t(snap.character_class)];
+    if (index < 0 || std::size_t(index) >= rows.size() || depth > 6) return -1;
+    const std::array<int, 4> attributes{ int(snap.strength), int(snap.energy), int(snap.dexterity), int(snap.vitality) };
+    if (d2d::rules::can_learn(tables, snap.character_class, index, snap.skills, snap.level, attributes)) return index;
+    for (const int required : rows[std::size_t(index)].req)
+        if (required >= 0 && saved_points(snap, required) == 0)
+            if (const int first = learnable(snap, required, depth + 1); first >= 0) return first;
+    return -1;
 }
 
 }  // namespace
@@ -119,66 +124,128 @@ int skill_id_named(const Snapshot& snap, std::string_view name) {
 
 int class_skill_index(const Snapshot& snap, std::string_view name) {
     const int skill_id = skill_id_named(snap, name);
-    if (skill_id < 0 || !snap.game_data) return -1;
-    const int cls = std::clamp(snap.character_class, 0, 6);
-    const auto& ids = snap.game_data->skills.class_ids[std::size_t(cls)];
-    for (std::size_t index = 0; index < ids.size(); ++index)
-        if (ids[index] == skill_id) return int(index);
-    return -1;
+    if (skill_id < 0) return -1;
+    const auto& ids = snap.game_data->skills.class_ids[std::size_t(std::clamp(snap.character_class, 0, 6))];
+    const auto found = std::ranges::find(ids, skill_id);
+    return found == ids.end() ? -1 : int(found - ids.begin());
 }
 
 int next_skill_index(const Snapshot& snap, bool endgame) {
-    if (snap.skill_points <= 0) return -1;
-    const auto& plan = endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class);
-    int fallback = 0;
-    for (const auto& step : plan) {
-        int index = class_skill_index(snap, step.name);
-        if (index < 0) index = fallback;
-        if (saved_points(snap, index) < step.want) return index;
-        ++fallback;
+    if (snap.skill_points <= 0 || !snap.game_data) return -1;
+    for (const auto& step : endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class)) {
+        const int index = class_skill_index(snap, step.name);
+        if (index < 0 || saved_points(snap, index) >= step.want) continue;
+        if (const int learn = learnable(snap, index); learn >= 0) return learn;
     }
     return -1;
+}
+
+int misspent_points(const Snapshot& snap) {
+    if (!snap.game_data) return 0;
+    int spent = 0;
+    for (const auto points : snap.skills) spent += points;
+    for (std::size_t index = 0; index < snap.skills.size(); ++index) {
+        if (snap.skills[index] == 0) continue;
+        int want = 1;                                        // a prerequisite
+        for (const auto& step : endgame_plan(snap.character_class))
+            if (class_skill_index(snap, step.name) == int(index)) want = std::max(want, step.want);
+        spent -= std::min(int(snap.skills[index]), want);
+    }
+    return spent;
 }
 
 int next_stat(const Snapshot& snap) {
     if (snap.stat_points <= 0) return -1;
-    // Meet a modest Strength / Dexterity floor for gear, then Vitality.
-    // Casters put a few points into Energy until mana keeps up.
-    const int want_str = 40 + snap.level;
-    const int want_dex = 30 + snap.level / 2;
-    if (snap.strength < want_str) return 0;
-    if (snap.dexterity < want_dex) return 2;
-    const bool caster = snap.character_class == d2d::d2s::kSorceress
-        || snap.character_class == d2d::d2s::kNecromancer;
-    if (caster && snap.energy < 40 + snap.level) return 1;
+    // Strength and dexterity enough for the gear of the level, some energy
+    // for a caster's first levels, then life.
+    const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer;
+    const int want_strength = std::min(25 + snap.level * 5 / 4, caster ? 75 : 110);
+    const int want_dexterity = std::min(20 + snap.level / 2, 50);
+    // Keep Fire Bolt available through the early packs before investing in armor requirements.
+    if (snap.character_class == d2d::d2s::kSorceress && snap.level < kEndgameLevel && snap.energy < 60) return 1;
+    if (snap.strength < want_strength) return 0;
+    if (!caster && snap.dexterity < want_dexterity) return 2;
+    if (caster && snap.energy < std::min(35 + snap.level, 100)) return 1;
+    // Blessed Hammers on a Paladin's mana: a handful, then swings that don't hurt anything.
+    if (snap.character_class == d2d::d2s::kPaladin && snap.level >= kEndgameLevel && snap.energy < std::min(snap.level, 60)) return 1;
     return 3;
 }
 
-int combat_skill(const Snapshot& snap) {
-    const bool endgame = snap.level >= 24;
-    const auto& plan = endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class);
-    for (auto step = plan.rbegin(); step != plan.rend(); ++step) {
-        const int skill_id = skill_id_named(snap, step->name);
-        if (skill_id < 0) continue;
-        const int index = class_skill_index(snap, step->name);
-        if (index >= 0 && saved_points(snap, index) <= 0) continue;
-        if (snap.game_data) {
-            if (const auto* row = snap.game_data->skills.get(skill_id); row && (row->passive || row->aura))
-                continue;
-        }
-        return skill_id;
+const std::vector<Attack>& attacks_of(int character_class) {
+    // Resist: 0 physical, 1 magic, 2 fire, 3 lightning, 4 cold, 5 poison.
+    static const std::vector<Attack> kAmazon{
+        { "Charged Strike", AttackStyle::melee, 1.f, 3 }, { "Lightning Strike", AttackStyle::melee, 1.f, 3 }, { "Power Strike", AttackStyle::melee, 1.f, 3 },
+        { "Jab", AttackStyle::melee, 1.f, 0 },
+    };
+    static const std::vector<Attack> kSorceress{
+        { "Frozen Orb", AttackStyle::missile, 7.f, 4 }, { "Fire Ball", AttackStyle::missile, 8.f, 2 }, { "Fire Bolt", AttackStyle::missile, 8.f, 2 },
+        { "Charged Bolt", AttackStyle::missile, 5.f, 3 }, { "Ice Bolt", AttackStyle::missile, 8.f, 4 },
+    };
+    static const std::vector<Attack> kNecromancer{
+        { "Bone Spirit", AttackStyle::missile, 8.f, 1 }, { "Bone Spear", AttackStyle::missile, 8.f, 1 }, { "Teeth", AttackStyle::missile, 7.f, 1 },
+    };
+    static const std::vector<Attack> kPaladin{
+        { "Blessed Hammer", AttackStyle::around, 1.6f, 1 }, { "Zeal", AttackStyle::melee, 1.f, 0 },
+    };
+    static const std::vector<Attack> kBarbarian{
+        { "Concentrate", AttackStyle::melee, 1.f, 0 }, { "Berserk", AttackStyle::melee, 1.f, 1 }, { "Bash", AttackStyle::melee, 1.f, 0 },
+    };
+    static const std::vector<Attack> kDruid{
+        { "Tornado", AttackStyle::missile, 5.f, 0 }, { "Eruption", AttackStyle::spot, 6.f, 2 }, { "Twister", AttackStyle::missile, 5.f, 0 },
+        { "Molten Boulder", AttackStyle::missile, 6.f, 2 }, { "Firestorm", AttackStyle::missile, 3.5f, 2 },
+    };
+    static const std::vector<Attack> kAssassin{
+        { "Lightning Sentry", AttackStyle::trap, 6.f, 3 }, { "Wake of Fire Sentry", AttackStyle::trap, 5.f, 2 }, { "Charged Bolt Sentry", AttackStyle::trap, 5.f, 3 },
+        { "Shock Field", AttackStyle::spot, 6.f, 3 }, { "Fire Trauma", AttackStyle::spot, 6.f, 2 },
+    };
+    switch (character_class) {
+    case d2d::d2s::kAmazon: return kAmazon;
+    case d2d::d2s::kSorceress: return kSorceress;
+    case d2d::d2s::kNecromancer: return kNecromancer;
+    case d2d::d2s::kPaladin: return kPaladin;
+    case d2d::d2s::kBarbarian: return kBarbarian;
+    case d2d::d2s::kDruid: return kDruid;
+    default: return kAssassin;
     }
-    return 0;
 }
 
-int aura_skill(const Snapshot& snap) {
-    if (snap.character_class != d2d::d2s::kPaladin) return -1;
-    const std::string_view name = snap.level >= 24 ? "Concentration" : (snap.level >= 6 ? "Holy Fire" : "Might");
-    const int skill_id = skill_id_named(snap, name);
-    if (skill_id < 0) return -1;
-    const int index = class_skill_index(snap, name);
-    if (index >= 0 && saved_points(snap, index) <= 0) return -1;
-    return skill_id;
+const std::vector<Buff>& buffs_of(int character_class) {
+    static const std::vector<Buff> kAmazon{ { "Valkyrie", 120 } };
+    static const std::vector<Buff> kSorceress{ { "Frozen Armor", 110 } };
+    static const std::vector<Buff> kNecromancer{ { "Bone Armor", 45 }, { "Clay Golem", 120 } };
+    static const std::vector<Buff> kPaladin{ { "Holy Shield", 25 } };
+    static const std::vector<Buff> kBarbarian{ { "Battle Command", 10 }, { "Battle Orders", 30 }, { "Shout", 20 } };
+    static const std::vector<Buff> kDruid{ { "Cyclone Armor", 60 }, { "Oak Sage", 120 }, { "Hurricane", 10 } };
+    static const std::vector<Buff> kAssassin{ { "Fade", 110 }, { "Shadow Master", 120 } };
+    switch (character_class) {
+    case d2d::d2s::kAmazon: return kAmazon;
+    case d2d::d2s::kSorceress: return kSorceress;
+    case d2d::d2s::kNecromancer: return kNecromancer;
+    case d2d::d2s::kPaladin: return kPaladin;
+    case d2d::d2s::kBarbarian: return kBarbarian;
+    case d2d::d2s::kDruid: return kDruid;
+    default: return kAssassin;
+    }
+}
+
+int aura_for(const d2d::game::World& world, bool fighting) {
+    const auto& character = world.lead().character;
+    if (character.character_class != d2d::d2s::kPaladin) return -1;
+    const auto& skills = world.game_data->skills;
+    const auto& ids = skills.class_ids[std::size_t(d2d::d2s::kPaladin)];
+    const auto learned = [&](std::string_view name) {
+        const auto found = skills.by_name.find(std::string(name));
+        if (found == skills.by_name.end()) return -1;
+        const auto index = std::ranges::find(ids, found->second);
+        return index != ids.end() && character.stats.skills[std::size_t(index - ids.begin())] > 0 ? found->second : -1;
+    };
+    if (!fighting)
+        if (const int vigor = learned("Vigor"); vigor >= 0) return vigor;
+    if (learned("Blessed Hammer") >= 0)
+        if (const int concentration = learned("Concentration"); concentration >= 0) return concentration;
+    for (const std::string_view name : { "Holy Fire", "Might" })
+        if (const int aura = learned(name); aura >= 0) return aura;
+    return -1;
 }
 
 }  // namespace d2d::autopilot

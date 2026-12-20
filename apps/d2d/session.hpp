@@ -258,7 +258,7 @@ Lighting frame_light(const Scene& scene, const View& view, float cam_x, float ca
                      const std::pair<float, float>* player_at = nullptr, int quality = 2);
 
 struct ClientSession {
-    const Scene* scene = nullptr;
+    Scene* scene = nullptr;
     CharCreateUI& character;                      // the in-game character (save, items, stats)
     World world;                           // the game server's side (in-process: single player)
     const Level* level = nullptr;          // where the character is (the View's): the town, the Blood Moor, the Den of Evil
@@ -833,7 +833,7 @@ struct ClientSession {
     d2d::autopilot::Brain autopilot;       // native autopilot (docs/autopilot.md); off until toggled
     std::filesystem::path cfg_file;        // where the menu's volumes are kept (d2d.cfg; empty: not kept)
 
-    ClientSession(const Scene* game_scene, CharCreateUI& player_character, int start_x = -1, int start_y = -1)
+    ClientSession(Scene* game_scene, CharCreateUI& player_character, int start_x = -1, int start_y = -1)
         : scene(game_scene), character(player_character), world(game_scene, start_x, start_y) {
         have_world = world.level && !world.level->dt1s.empty();
         view = world.view();
@@ -845,8 +845,9 @@ struct ClientSession {
     // keeps the client's tab and buttons.
     void publish();
     void send(const Command& command);    // to the World, and to a joined host
+    bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client; }
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
-    void apply_autopilot_hud(AutopilotHudHit hit);
+    AutopilotHud autopilot_hud;
     void buy_stock(int index, bool fill = false);   // the open tab's stock item `index`, by its unit id (C->S 0x32)
     bool net_items(const Command& command);   // a joined game: our item moves and uses to the host; false: not sent (no host id)
     const NetGame::Unit* net_npc(int index) const;   // the host's NPC for d2d's NPC index

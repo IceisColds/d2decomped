@@ -1,0 +1,411 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "errands.hpp"
+
+#include "autopilot.hpp"
+#include "route.hpp"
+
+#include <level.hpp>
+#include <level_ids.hpp>
+#include <monster_ids.hpp>
+#include <object_ids.hpp>
+#include <quests.hpp>
+#include <quests_act3.hpp>
+#include <quests_act4.hpp>
+#include <quests_act5.hpp>
+
+#include <algorithm>
+#include <array>
+#include <optional>
+
+namespace d2d::autopilot {
+
+namespace {
+
+using d2d::game::World;
+using Kind = Errand::Kind;
+namespace ids = d2d::rules::level_ids;
+namespace who = d2d::rules::monster_ids;
+namespace operate_fn = d2d::rules::operate_fn;
+namespace rules = d2d::rules;
+
+// Builds the act's errands in order and keeps the first one left to do.
+class Story {
+public:
+    Story(const World& world, const std::function<bool(const Errand&)>& skip)
+        : world_(world), skip_(skip), bits_(world.lead().character.header.quests[std::size_t(std::clamp(world.lead().character.header.active_difficulty(), 0, 2))]),
+          difficulty_(std::clamp(world.lead().character.header.active_difficulty(), 0, 2)), level_(int(world.lead().character.stats.get(d2d::d2s::kLevel))) {}
+
+    [[nodiscard]] Errand next(int act) {
+        // A completed save may reopen in an earlier town. No need to ride each caravan again.
+        if (world_.lead().character.expansion && done(rules::EveQuest::kQuest)) {
+            if (difficulty_ < 2) return { .kind = Kind::next_difficulty, .label = "The next difficulty" };
+            return { .kind = Kind::finished, .label = "Story done" };
+        }
+        switch (act) {
+        case 0: act1(); break;
+        case 1: act2(); break;
+        case 2: act3(); break;
+        case 3: act4(); break;
+        default: act5(); break;
+        }
+        return found_.value_or(Errand{ .kind = Kind::finished, .label = "Story done" });
+    }
+
+    void diablo() {
+        seals();
+        add({ .kind = Kind::kill, .label = "Diablo", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary, .object = rules::TerrorQuest::kStartPoint,
+              .monster = rules::TerrorQuest::kDiablo });
+    }
+    void baal() {
+        if (!world_.eve.baal_in && !(world_.level && world_.level->id == rules::EveQuest::kChamber))
+            add({ .kind = Kind::kill, .label = "The Throne of Destruction", .quest = rules::EveQuest::kQuest, .level = ids::kThroneOfDestruction, .monster = rules::EveQuest::kBaalThrone });
+        add({ .kind = Kind::kill, .label = "Baal", .quest = rules::EveQuest::kQuest, .level = rules::EveQuest::kChamber, .monster = rules::EveQuest::kBaal });
+    }
+    [[nodiscard]] Errand first() const { return found_.value_or(Errand{}); }
+
+private:
+    [[nodiscard]] bool bit(int quest, int flag) const { return rules::quest::bit(bits_, quest, flag); }
+    [[nodiscard]] bool done(int quest) const { return bit(quest, 0); }
+    [[nodiscard]] bool has(std::string_view code) const { return carries(world_, code); }
+    [[nodiscard]] bool due(int character_level) const { return level_ >= character_level; }
+
+    void add(const Errand& errand) {
+        if (found_ || (errand.optional && skip_(errand))) return;
+        found_ = errand;
+    }
+    void talk(std::string_view label, int quest, int level, int npc, bool optional = false) {
+        add({ .kind = Kind::talk, .label = label, .quest = quest, .level = level, .npc = npc, .optional = optional });
+    }
+    // What a chest or a boss gave lies on the floor: pick it up, else make it drop.
+    void bring(std::string_view label, int quest, int level, int object, int operate, std::string_view code, bool optional = false) {
+        if (std::ranges::any_of(world_.loot.ground, [&](const auto& lying) { return lying.item.code == code; }) && world_.level && world_.level->id == level)
+            add({ .kind = Kind::pick, .label = label, .quest = quest, .level = level, .code = code, .optional = optional });
+        else add({ .kind = Kind::operate, .label = label, .quest = quest, .level = level, .object = object, .operate = operate, .code = code, .optional = optional });
+    }
+    // Enough levels for the act's boss: it isn't a race.
+    void ready(int act) {
+        const int wanted = readiness_level(difficulty_, act);
+        if (!due(wanted)) add({ .kind = Kind::level_up, .label = "Level up", .level = 0, .count = wanted });
+    }
+
+    void act1() {
+        const int town = ids::kRogueEncampment;
+        if (!done(rules::DenQuest::kQuest)) {
+            const bool cleared = bit(rules::DenQuest::kQuest, 1);
+            const bool given = cleared || bit(rules::DenQuest::kQuest, 2) || bit(rules::DenQuest::kQuest, 3) || bit(rules::DenQuest::kQuest, 4);
+            if (!given || cleared) talk("Den of Evil: Akara", rules::DenQuest::kQuest, town, who::kAkara, true);
+            else add({ .kind = Kind::clear, .label = "Den of Evil", .quest = rules::DenQuest::kQuest, .level = ids::kDenOfEvil, .optional = true });
+        }
+        if (!done(rules::BurialQuest::kQuest) && (due(6) || bit(rules::BurialQuest::kQuest, 1))) {
+            const bool dead = bit(rules::BurialQuest::kQuest, 1);
+            const bool given = dead || bit(rules::BurialQuest::kQuest, 2) || bit(rules::BurialQuest::kQuest, 3) || bit(rules::BurialQuest::kQuest, 4);
+            if (!given || dead) talk("Burial Grounds: Kashya", rules::BurialQuest::kQuest, town, who::kKashya, true);
+            else add({ .kind = Kind::kill, .label = "Blood Raven", .quest = rules::BurialQuest::kQuest, .level = ids::kBurialGrounds, .monster = who::kBloodRaven, .optional = true });
+        }
+        cain();
+        if (!done(rules::AndyQuest::kQuest) && !bit(rules::AndyQuest::kQuest, 1)) {
+            ready(0);
+            add({ .kind = Kind::kill, .label = "Andariel", .quest = rules::AndyQuest::kQuest, .level = ids::kCatacombsLevel4, .monster = who::kAndariel });
+        }
+        if (!done(rules::AndyQuest::kQuest)) talk("Andariel: Warriv", rules::AndyQuest::kQuest, town, who::kWarriv);
+        add({ .kind = Kind::caravan, .label = "East to Lut Gholein", .level = town, .npc = who::kWarriv });
+    }
+
+    // The scroll, the stones, the cage.
+    void cain() {
+        const int quest = rules::CainQuest::kQuest, town = ids::kRogueEncampment;
+        if (done(quest) || bit(quest, 14) || !due(8) || world_.cain.state == 7) return;
+        if (bit(quest, 1)) { talk("Cain: Akara", quest, town, who::kAkara, true); return; }
+        if (has("bks")) { talk("Scroll of Inifuss: Akara", quest, town, who::kAkara, true); return; }
+        const auto& stones = world_.cain;
+        if (world_.portal[2].level) {
+            add({ .kind = Kind::operate, .label = "Cain's cage", .quest = quest, .level = ids::kTristram, .object = rules::object_ids::kGibbet, .optional = true });
+            return;
+        }
+        if (has("bkd")) {
+            // The stone the order names next; the first touch draws the order.
+            const int stone = stones.ordered && stones.touched < int(stones.order.size()) ? stones.order[std::size_t(stones.touched)] : rules::object_ids::kStoneAlpha;
+            add({ .kind = stones.stones_done ? Kind::wait : Kind::operate, .label = "Cairn Stones", .quest = quest, .level = ids::kStonyField, .object = stone, .optional = true });
+            return;
+        }
+        if (!bit(quest, 2) && !bit(quest, 3)) { talk("Cain: Akara", quest, town, who::kAkara, true); return; }
+        bring("Tree of Inifuss", quest, ids::kDarkWood, 30, operate_fn::kInifussTree, "bks", true);
+    }
+
+    void act2() {
+        const int town = ids::kLutGholein;
+        if (!done(rules::ActTwoOpening::kQuest)) talk("Jerhyn", rules::ActTwoOpening::kQuest, town, who::kJerhyn, true);
+        if (!done(rules::RadamentQuest::kQuest)) {
+            const int quest = rules::RadamentQuest::kQuest;
+            if (has("ass")) add({ .kind = Kind::use, .label = "Book of Skill", .quest = quest, .code = "ass", .optional = true });
+            if (bit(quest, 1)) {
+                if (world_.level && world_.level->id == ids::kSewersLevel3 && std::ranges::any_of(world_.loot.ground, [](const auto& lying) { return lying.item.code == "ass"; }))
+                    add({ .kind = Kind::pick, .label = "Book of Skill", .quest = quest, .level = ids::kSewersLevel3, .code = "ass", .optional = true });
+                talk("Radament: Atma", quest, town, who::kAtma, true);
+            } else if (bit(quest, 2) || bit(quest, 3) || bit(quest, 4))
+                add({ .kind = Kind::kill, .label = "Radament", .quest = quest, .level = ids::kSewersLevel3, .monster = who::kRadament, .optional = true });
+            else talk("Radament: Atma", quest, town, who::kAtma, true);
+        }
+        if (has("ass")) add({ .kind = Kind::use, .label = "Book of Skill", .code = "ass", .optional = true });
+        staff();
+        const int tombs = rules::SevenTombsQuest::kQuest;
+        const bool staff_in = done(rules::HoradricStaffQuest::kQuest) || world_.tombs.staff_placed || world_.tombs.lair_open;
+        if (!done(tombs)) {
+            if (!staff_in) sanctuary();
+            if (!staff_in) add({ .kind = Kind::orifice, .label = "The Horadric Staff's orifice", .quest = tombs, .level = world_.tombs.true_tomb, .object = 152, .operate = operate_fn::kOrifice, .code = "hst" });
+            if (world_.tombs.state < 3 && !bit(tombs, 3)) {
+                ready(1);
+                if (world_.portal[6].level == nullptr && world_.level && world_.level->id != ids::kDurielsLair)
+                    add({ .kind = Kind::wait, .label = "The way down to Duriel", .quest = tombs, .level = world_.tombs.true_tomb, .object = 152, .operate = operate_fn::kOrifice });
+                add({ .kind = Kind::kill, .label = "Duriel", .quest = tombs, .level = ids::kDurielsLair, .monster = who::kDuriel });
+            }
+            if (!bit(tombs, 3) && world_.tombs.state == 3) talk("Duriel: Tyrael", tombs, ids::kDurielsLair, who::kTyrael);
+            if (!bit(tombs, 4)) talk("Duriel: Jerhyn", tombs, town, who::kJerhyn);
+            talk("Duriel: Meshif", tombs, town, who::kMeshif);
+        }
+        add({ .kind = Kind::caravan, .label = "Sail to Kurast", .level = town, .npc = who::kMeshif });
+    }
+
+    // The Cube, the shaft, the amulet: the Horadric Staff.
+    void staff() {
+        const int quest = rules::HoradricStaffQuest::kQuest;
+        if (done(quest) || world_.tombs.staff_placed || world_.tombs.lair_open || has("hst")) return;
+        if (!has("box")) bring("Horadric Cube", quest, ids::kHallsOfTheDeadLevel3, 354, operate_fn::kCubeChest, "box");
+        if (!has("msf")) bring("Staff of Kings", quest, ids::kMaggotLairLevel3, 356, operate_fn::kShaftChest, "msf");
+        if (!has("vip")) bring("Viper Amulet", quest, ids::kClawViperTempleLevel2, rules::TaintedSunQuest::kAltar, operate_fn::kSunAltar, "vip");
+        add({ .kind = Kind::cube, .label = "Horadric Staff", .quest = quest, .code = "hst" });
+    }
+
+    // Drognan, Jerhyn, the palace, the Summoner, the journal.
+    void sanctuary() {
+        const int quest = rules::ArcaneQuest::kQuest, town = ids::kLutGholein;
+        // The journal opens the way to the Canyon anew in every game, till its waypoint's lit.
+        const int here = world_.level ? world_.level->id : 0;
+        const bool beyond = here == ids::kCanyonOfTheMagi || (here >= 66 && here <= ids::kDurielsLair);
+        if (beyond || world_.portal[4].level || waypoint_lit(world_, ids::kCanyonOfTheMagi)) return;
+        const bool in_palace = world_.level && world_.level->id >= ids::kHaremLevel1 && world_.level->id <= ids::kPalaceCellarLevel3;
+        const bool in_sanctuary = world_.level && world_.level->id == ids::kArcaneSanctuary;
+        if (!in_palace && !in_sanctuary && !waypoint_lit(world_, ids::kArcaneSanctuary)) {
+            if (world_.arcane.state < 2) talk("Arcane Sanctuary: Drognan", quest, town, who::kDrognan);
+            if (world_.arcane.state < 3) talk("Arcane Sanctuary: Jerhyn", quest, town, who::kJerhyn);
+        }
+        if (world_.summoner.state < 2 && !bit(rules::SummonerQuest::kQuest, 1) && !done(rules::SummonerQuest::kQuest))
+            add({ .kind = Kind::kill, .label = "The Summoner", .quest = rules::SummonerQuest::kQuest, .level = ids::kArcaneSanctuary, .monster = who::kSummoner });
+        add({ .kind = Kind::operate, .label = "Horazon's Journal", .quest = quest, .level = ids::kArcaneSanctuary, .object = 357, .operate = operate_fn::kJournal });
+    }
+
+    void act3() {
+        const int town = ids::kKurastDocks;
+        const int lam = rules::LamEsenQuest::kQuest;
+        if (has("xyz")) add({ .kind = Kind::use, .label = "Potion of Life", .code = "xyz", .optional = true });
+        bird();
+        if (!done(lam) && due(difficulty_ == 0 ? 22 : 0) && waypoint_lit(world_, 80)) {
+            if (has("bbb")) talk("Lam Esen's Tome: Alkor", lam, town, who::kAlkor, true);
+            else bring("Lam Esen's Tome", lam, 94, 193, operate_fn::kLamTome, "bbb", true);
+        }
+        const int temple = rules::BlackenedTempleQuest::kQuest, guardian = rules::GuardianQuest::kQuest;
+        const bool mephisto_dead = world_.guardian.dead || done(guardian) || bit(guardian, 11);
+        if (!mephisto_dead) {
+            if (!done(temple) && !world_.temple.orb_broken) khalim();
+            ready(2);
+            add({ .kind = Kind::kill, .label = "Mephisto", .quest = guardian, .level = 102, .monster = who::kMephisto });
+        }
+        add({ .kind = Kind::reach, .label = "Through the hellgate", .quest = guardian, .level = ids::kPandemoniumFortress });
+    }
+
+    void bird() {
+        const int quest = rules::GoldenBirdQuest::kQuest, town = ids::kKurastDocks;
+        if (done(quest)) return;
+        if (has("j34")) talk(bit(quest, 2) ? "Jade Figurine: Meshif" : "Jade Figurine: Cain", quest, town, bit(quest, 2) ? who::kMeshifAct3 : who::kCainAct3, true);
+        if (has("g34")) talk(bit(quest, 4) ? "Golden Bird: Alkor" : "Golden Bird: Cain", quest, town, bit(quest, 4) ? who::kAlkor : who::kCainAct3, true);
+        if (bit(quest, 1)) talk("Golden Bird: Alkor", quest, town, who::kAlkor, true);
+    }
+
+    // The eye, the brain, the heart and the flail: the Compelling Orb.
+    void khalim() {
+        const int quest = rules::KhalimQuest::kQuest;
+        if (!has("qf2")) {
+            if (!has("qey")) bring("Khalim's Eye", quest, 85, 407, operate_fn::kKhalimEye, "qey");
+            if (!has("qbr")) bring("Khalim's Brain", quest, 91, 406, operate_fn::kKhalimBrain, "qbr");
+            if (!has("qhr")) {
+                const bool below = world_.level && world_.level->id == 93;
+                if (!below && !world_.khalim.stairs_open)
+                    add({ .kind = Kind::operate, .label = "The sewers' lever", .quest = quest, .level = ids::kKurastSewersLevel1, .object = 367, .operate = operate_fn::kSewerLever });
+                bring("Khalim's Heart", quest, 93, 405, operate_fn::kKhalimHeart, "qhr");
+            }
+            if (!has("qf1")) {
+                if (world_.level && world_.level->id == ids::kTravincal && std::ranges::any_of(world_.loot.ground, [](const auto& lying) { return lying.item.code == "qf1"; }))
+                    add({ .kind = Kind::pick, .label = "Khalim's Flail", .quest = quest, .level = ids::kTravincal, .code = "qf1" });
+                add({ .kind = Kind::kill, .label = "The High Council", .quest = rules::BlackenedTempleQuest::kQuest, .level = ids::kTravincal, .monster = kSuperUnique + rules::BlackenedTempleQuest::kCouncil[0] });
+            }
+            if (!has("box")) bring("Horadric Cube", quest, ids::kHallsOfTheDeadLevel3, 354, operate_fn::kCubeChest, "box");
+            add({ .kind = Kind::cube, .label = "Khalim's Will", .quest = quest, .code = "qf2" });
+        }
+        add({ .kind = Kind::orb, .label = "The Compelling Orb", .quest = rules::BlackenedTempleQuest::kQuest, .level = ids::kTravincal, .object = 404, .operate = operate_fn::kCompellingOrb, .code = "qf2" });
+    }
+
+    void act4() {
+        const int town = ids::kPandemoniumFortress;
+        const int izual = rules::IzualQuest::kQuest, terror = rules::TerrorQuest::kQuest, forge = rules::HellforgeQuest::kQuest;
+        const bool expansion = world_.lead().character.header.expansion();
+        if (!done(rules::Act4Opening::kQuest)) talk("Tyrael", rules::Act4Opening::kQuest, town, rules::Act4Opening::kTyrael, true);
+        if (!done(izual)) {
+            if (bit(izual, 1)) {
+                if (!bit(izual, 5) && world_.level && world_.level->id == ids::kPlainsOfDespair) talk("Izual's ghost", izual, ids::kPlainsOfDespair, rules::IzualQuest::kGhost, true);
+                talk("Izual: Tyrael", izual, town, rules::Act4Opening::kTyrael, true);
+            } else if (!bit(izual, 2) && !bit(izual, 3) && !bit(izual, 4)) talk("Izual: Tyrael", izual, town, rules::Act4Opening::kTyrael, true);
+            else add({ .kind = Kind::kill, .label = "Izual", .quest = izual, .level = ids::kPlainsOfDespair, .monster = rules::IzualQuest::kIzual, .optional = true });
+        }
+        if (!done(forge)) {
+            if (bit(forge, 1)) talk("Hellforge: Cain", forge, town, rules::HellforgeQuest::kCain, true);
+            else if (!has("mss") && world_.hellforge.forge_mode == 0) talk("Hellforge: Cain", forge, town, rules::HellforgeQuest::kCain, true);
+            else add({ .kind = Kind::forge, .label = "The Hellforge", .quest = forge, .level = ids::kRiverOfFlame, .object = 376, .operate = operate_fn::kHellforge,
+                       .monster = rules::HellforgeQuest::kHephasto, .code = "hfh", .optional = true });
+        }
+        const bool dead = done(terror) || world_.terror.dead;
+        if (!dead) {
+            ready(3);
+            diablo();
+        }
+        if (!expansion) { add({ .kind = Kind::next_difficulty, .label = "The next difficulty" }); return; }
+        if (!world_.level || world_.level->id != town || std::ranges::find(world_.level->npcs, operate_fn::kLastPortal, &d2d::game::Npc::operate_fn) == world_.level->npcs.end())
+            talk("Diablo: Tyrael", terror, town, rules::TerrorQuest::kTyrael);
+        add({ .kind = Kind::operate, .label = "Tyrael's portal to Harrogath", .quest = terror, .level = town, .object = rules::object_ids::kLastPortal, .operate = operate_fn::kLastPortal });
+    }
+
+    void seals() {
+        // objects 392..396: the Infector's two, De Seis', the Vizier's two.
+        static constexpr std::array<int, 5> kSeals{ 392, 393, 394, 395, 396 };
+        if (!world_.level || world_.level->id != ids::kChaosSanctuary) {
+            if (!world_.terror.released) add({ .kind = Kind::reach, .label = "Chaos Sanctuary", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary });
+            return;
+        }
+        for (std::size_t seal = 0; seal < kSeals.size(); ++seal)
+            if (!world_.terror.seals[seal])
+                add({ .kind = Kind::operate, .label = "Diablo's seals", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary, .object = kSeals[seal] });
+        if (world_.terror.bosses_dead < 3 && !world_.terror.released)
+            add({ .kind = Kind::clear, .label = "The seals' guardians", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary });
+    }
+
+    void act5() {
+        const int town = ids::kHarrogath;
+        const int siege = rules::SiegeQuest::kQuest, prison = rules::PrisonQuest::kQuest, rite = rules::RiteQuest::kQuest, eve = rules::EveQuest::kQuest;
+        if (has("tr2")) add({ .kind = Kind::use, .label = "Scroll of Resistance", .code = "tr2", .optional = true });
+        if (!done(siege) && !bit(siege, 5)) {
+            if (bit(siege, 1)) talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk, true);
+            else if (!bit(siege, 2) && !bit(siege, 3) && !bit(siege, 4)) {
+                if (world_.siege.state == 0) talk("Malah", siege, town, rules::Act5Opening::kMalah, true);
+                talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk, true);
+            } else add({ .kind = Kind::kill, .label = "Shenk", .quest = siege, .level = ids::kBloodyFoothills, .monster = kSuperUnique + rules::SiegeQuest::kShenk, .optional = true });
+        }
+        if (!done(prison) && waypoint_lit(world_, 113)) {
+            if (bit(prison, 1)) talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
+            else if (!has("ice")) {
+                if (world_.prison.state < 4) {
+                    if (!bit(prison, 2) && !bit(prison, 3)) talk("Anya: Malah", prison, town, rules::PrisonQuest::kMalah, true);
+                    add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = 558, .operate = operate_fn::kFrozenAnya, .optional = true });
+                }
+                talk("Thawing potion: Malah", prison, town, rules::PrisonQuest::kMalah, true);
+            } else add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = 558, .operate = operate_fn::kFrozenAnya, .optional = true });
+        }
+        const bool baal_dead = done(eve);
+        if (!baal_dead) {
+            if (!done(rite)) {
+                static constexpr std::array<int, 3> kRiteLevel{ 20, 40, 60 };   // quests_act5.hpp RiteQuest
+                if (!due(kRiteLevel[std::size_t(difficulty_)])) add({ .kind = Kind::level_up, .label = "Level up", .count = kRiteLevel[std::size_t(difficulty_)] });
+                if (!bit(rite, 2) && !bit(rite, 3) && world_.rite.state < 2) talk("Rite of Passage: Qual-Kehk", rite, town, rules::RiteQuest::kQualKehk, true);
+                if (world_.rite.altar_mode == 0 && !world_.rite.fighting)
+                    add({ .kind = Kind::operate, .label = "The Ancients' altar", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar });
+                add({ .kind = Kind::kill, .label = "The Ancients", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar, .monster = rules::RiteQuest::kAncients[0] });
+            }
+            ready(4);
+            baal();
+        }
+        if (difficulty_ < 2) add({ .kind = Kind::next_difficulty, .label = "The next difficulty" });
+    }
+
+    const World& world_;
+    const std::function<bool(const Errand&)>& skip_;
+    const rules::QuestBits& bits_;
+    int difficulty_ = 0, level_ = 1;
+    std::optional<Errand> found_;
+};
+
+// Levels to gain experience on, in the order they get harder, and the
+// character level each starts to suit in each difficulty.
+struct GrindSpot { int level; std::array<int, 3> from; };
+constexpr GrindSpot kGrind[] = {
+    { ids::kBloodMoor, { 1, 34, 62 } }, { ids::kColdPlains, { 3, 35, 63 } }, { ids::kBurialGrounds, { 5, 36, 63 } }, { ids::kStonyField, { 5, 37, 64 } },
+    { ids::kUndergroundPassageLevel1, { 7, 37, 64 } }, { ids::kDarkWood, { 8, 38, 65 } }, { ids::kBlackMarsh, { 9, 38, 65 } }, { ids::kTamoeHighland, { 10, 39, 66 } },
+    { ids::kOuterCloister, { 11, 39, 66 } }, { ids::kBarracks, { 11, 40, 67 } }, { ids::kJailLevel1, { 12, 40, 67 } }, { ids::kJailLevel2, { 12, 41, 68 } },
+    { ids::kCatacombsLevel1, { 13, 41, 68 } }, { ids::kCatacombsLevel2, { 14, 42, 69 } },
+    { ids::kRockyWaste, { 14, 42, 69 } }, { 42, { 15, 43, 70 } }, { 43, { 16, 44, 70 } }, { ids::kLostCity, { 17, 45, 71 } }, { ids::kValleyOfSnakes, { 17, 45, 71 } },
+    { ids::kClawViperTempleLevel1, { 18, 46, 72 } }, { ids::kAncientTunnels, { 18, 46, 72 } }, { ids::kCanyonOfTheMagi, { 18, 47, 73 } },
+    { 76, { 20, 48, 73 } }, { 77, { 21, 49, 74 } }, { 78, { 21, 49, 74 } }, { 79, { 22, 50, 75 } }, { 80, { 22, 50, 75 } }, { 81, { 22, 51, 76 } }, { ids::kTravincal, { 23, 52, 77 } },
+    { 100, { 23, 53, 77 } }, { 101, { 24, 54, 78 } },
+    { 104, { 24, 54, 78 } }, { ids::kPlainsOfDespair, { 25, 55, 79 } }, { 106, { 26, 56, 80 } }, { ids::kRiverOfFlame, { 27, 57, 81 } },
+    { ids::kBloodyFoothills, { 27, 57, 81 } }, { ids::kFrigidHighlands, { 28, 58, 82 } }, { 112, { 29, 59, 82 } }, { 113, { 29, 59, 82 } }, { 115, { 30, 60, 83 } },
+    { 117, { 30, 60, 83 } }, { 118, { 31, 61, 84 } }, { 128, { 32, 62, 85 } }, { 129, { 33, 63, 85 } }, { 130, { 34, 64, 86 } },
+};
+
+}  // namespace
+
+bool carries(const World& world, std::string_view code) {
+    const auto& lead = world.lead();
+    return std::ranges::contains(lead.character.items, code, &d2d::d2s::Item::code) || (lead.held && lead.held->code == code);
+}
+
+Errand next_errand(const World& world, const std::function<bool(const Errand&)>& skip) {
+    if (!world.level) return {};
+    return Story(world, skip).next(story_act(world));
+}
+
+int story_act(const World& world) {
+    int act = world.level ? ids::act_of(world.level->id) : 0;
+    for (int later = act + 1; later < int(ids::kActTowns.size()); ++later)
+        if (waypoint_lit(world, ids::kActTowns[std::size_t(later)])) act = later;      // lit on arrival
+    return act;
+}
+
+namespace {
+
+bool never(const Errand& errand) {
+    static_cast<void>(errand);
+    return false;
+}
+
+}  // namespace
+
+Errand diablo_errand(const World& world) {
+    const std::function<bool(const Errand&)> skip = never;
+    Story story(world, skip);
+    story.diablo();
+    return story.first();
+}
+
+Errand baal_errand(const World& world) {
+    const std::function<bool(const Errand&)> skip = never;
+    Story story(world, skip);
+    story.baal();
+    return story.first();
+}
+
+int readiness_level(int difficulty, int act) {
+    // The level each act's boss waits for: about the level of its monsters.
+    static constexpr int kReady[3][5] = { { 12, 18, 23, 26, 32 }, { 40, 45, 50, 54, 60 }, { 70, 75, 78, 81, 85 } };
+    return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
+}
+
+int grind_level(int difficulty, int act, int level, const std::function<bool(int)>& cleared) {
+    if (difficulty == 0 && act == 0 && level >= 3 && level < 5 && !cleared(ids::kCaveLevel1)) return ids::kCaveLevel1;
+    int easiest = 0, best = 0;
+    for (const auto& spot : kGrind) {
+        const int spot_act = ids::act_of(spot.level);
+        if (spot_act > act || cleared(spot.level)) continue;
+        if (easiest == 0 || ids::act_of(easiest) < spot_act) easiest = spot.level;
+        if (spot.from[std::size_t(std::clamp(difficulty, 0, 2))] <= level) best = spot.level;
+    }
+    return best != 0 ? best : easiest;
+}
+
+}  // namespace d2d::autopilot

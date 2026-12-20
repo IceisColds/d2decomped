@@ -1,128 +1,51 @@
-# Autopilot
+# Native autopilot
 
-A native, toggleable bot that plays a single-player character through
-the World. It reads the same state the client sees and sends the same
-commands a player would (`protocol.hpp`): walk, skill, interact, pick
-up, trade, stash, waypoint, town portal. It does not scrape the screen.
-
-Off by default. Manual play is unchanged until you turn it on.
+Autopilot is experimental and off by default. Use a separate D2D_USER_DIR with disposable characters. The bot spends gold and skill points, sells equipment, can respec, and can restart the game. Its emergency restart cannot guarantee survival. Avoid hardcore characters.
 
 ## Controls
 
-| Action | How |
+In a local single-player game, press F10 to toggle the bot or launch with `--autopilot` or `--toggle autopilot=on`. The session sends no bot commands in joined or hosted network games.
+
+| While enabled | Action |
 |---|---|
-| Toggle on / off | **F10**, `--toggle autopilot=on`, `--autopilot`, or devctl `autopilot on`. F10 is Fade Automap in the default key table; the autopilot takes the key while a game is up. |
-| Pause / resume | **F11**, HUD **Pause**, or `autopilot pause` / `resume` |
-| Leveling ↔ Farming | **F9**, HUD mode button, or `autopilot leveling` / `farming` |
-| Next farming target | **F12**, HUD **Next farm**, or `autopilot farm <target>` |
+| F9 | Switch between leveling and farming |
+| F11 | Pause or resume decisions |
+| F12 | Cycle the farm target |
 
-The compact HUD (top left, only while enabled) shows:
+Use **Target +** to pick a destination directly. Selecting one switches the bot to Farming. The list includes Countess, Andariel, Ancient Tunnels, Lower Kurast, Mephisto, Chaos Sanctuary, Eldritch / Shenk, Pindleskin, Baal and Secret Cow Level.
 
-- mode: `Auto: Leveling`, `Auto: Farming`, or `Paused`
-- difficulty and the current quest, farm, or town objective
-- character level, runs completed, deaths, chickens
-- the farming target, with buttons to pause, switch mode, or pick the next farm
+Use **Build +** to choose how the bot spends new skill points. The menu shows the two plans for your class. For example, Paladins can choose Holy Fire / Zeal or Blessed Hammer, and Sorceresses can choose Fire Bolt or Frozen Orb.
 
-## Command line and devctl
+- **Auto** starts with the leveling plan and switches to the endgame plan from level 24. The bot can use an available Akara reset.
+- **Leveling** and **Endgame** keep the selected skill plan and disable automatic resets. Existing points stay allocated. Skill requirements still apply.
 
-```sh
-d2d --data /path/to/MPQs --autopilot
-d2d --data /path/to/MPQs --toggle autopilot=on
-```
+Press F11 before making a choice to keep the bot from spending points while the menu is open. Selecting an option preserves pause. Escape or a click outside closes the list. Choices survive toggles and bot restarts within the session. Pause before interacting with vendors manually. Automatic shopping suppresses the vendor panel.
 
-With `--devctl`:
+With devctl, use `autopilot status`, `autopilot on`, `autopilot off`, `autopilot pause`, `autopilot resume`, `autopilot leveling`, `autopilot farming` or `autopilot farm countess`.
 
-```
-autopilot on
-autopilot status
-autopilot farming
-autopilot farm mephisto
-autopilot pause
-autopilot off
-```
+## Decisions
 
-## Architecture
+Each simulation tick, the brain reads the lead character and world, then issues ordinary game commands. In town it heals, sells, repairs, buys potions and scrolls, hires or revives a mercenary, and buys up to six pieces of better gear from a smith, each worn before the next is weighed. It gambles at most three times a visit, and only with gold above a reserve that grows with the level. Runes go into a stored base when they finish a runeword better than what's worn. EquipFromBag only supports unambiguous slots, and an upgrade must leave room for displaced equipment. Gear takes at most two fifths of the gold in half an hour, and leaves a reserve for potions. A town trip that mended nothing doubles the wait before the next one.
 
-`components/autopilot` is the brain. Each World tick it builds a
-`Snapshot` (position, life, quests, monsters, NPCs, warps, items) and
-returns `Command`s. The client (`apps/d2d`) draws the HUD, handles
-hotkeys, and applies a save-and-restart when a farm run or a failed
-unstuck ends.
+In leveling mode, errands select quest steps and leveling areas. In early Normal, the bot uses the Cave in the Cold Plains at levels 3 and 4 when available. It targets champion and unique packs in the leveling area and avoids long fights on the way. Readiness thresholds delay act bosses. The route planner considers area connections, warps, portals and activated waypoints, and drops borders that have no open ground to cross on the current map. Someone standing in the way is stepped round. The walker follows a path between interactions. Combat and potion use can interrupt travel. While leveling, low life with enemies near sends it home through a town portal if it has one; lower still, it leaves the game and starts another. An area that drove it out three times is left alone for 20 minutes. Optional errands may be skipped after repeated failures.
 
-The World already pathfinds a `Move`, walks to an `Interact`, and
-applies trade / stash / waypoint packets. The bot issues those
-commands and leaves the player's position to the World.
+The game only counts the Den of Evil as cleared at a kill made once every room has its monsters. Kill the last one before that and the quest can't be finished until the next game, so the bot leaves the last one alive until it has been near every room.
 
-Phases: town, travel, combat, loot, quest, chicken, recover, farm,
-restart.
+In farming mode, the selected target determines the destination and completion condition. A locked target can send the bot back to progression. After three close calls it spends 15 minutes gearing up, one difficulty down if there is one, then goes back to the farm. If you turn the bot off during that time, your character is in the lower difficulty. A restart rejoins with the current character, including saved corpse data. Changing difficulty rebuilds the map for that difficulty. A stuck restart or emergency exit does not itself count as a completed run.
 
-Stuck detection: if the player barely moves for 40 ticks, the bot
-steps aside, then town-portals, then saves and starts a new game.
+## Reproduce a run
 
-## Progression
+Set `D2_MPQ_DIR` to your local 1.14d data directory and `D2_PATCH_INSTALLER` to your local patch installer if needed. Configure with `-DD2D_BUILD_TESTS=ON`. From the repository root on Windows with the runtime DLLs on PATH, run
 
-Leveling walks the quest words in `quests.hpp`, `quests_act3.hpp`,
-`quests_act4.hpp` and `quests_act5.hpp`: Den of Evil, Blood Raven,
-Tools of the Trade, Rescue Cain, Forgotten Tower, Andariel, then Acts
-2–5 through Baal, including Radament, Lam Esen's Tome, the Golden
-Bird, Izual, Anya and the Ancients.
-
-A readiness gate (`readiness_level`) holds the next act boss until the
-character is high enough, and farms Tristram, the Ancient Tunnels,
-Lower Kurast, Chaos Sanctuary or the Bloody Foothills meanwhile.
-
-When Hell Baal is done, or you switch to Farming, the bot runs the
-chosen farm, town-trips as needed, then saves and starts a new game.
-
-## Classes and builds
-
-Each of the seven classes has a leveling plan and an endgame plan
-(`builds.cpp`). Skills are named as Skills.txt names the rest of the
-repo uses (`Fire Bolt`, `Might`, `Blessed Hammer`, `Teleport`, …) and
-resolved through `GameData` when it is loaded.
-
-Stat points: Strength and Dexterity up to a level-based floor for
-gear, a little Energy for Sorceress and Necromancer, the rest
-Vitality. At level 24 in Act 1 the bot asks Akara for the Den of Evil
-respec when that reward is still unused (`kRespecQuest`).
-
-Paladin keeps Might / Holy Fire / Concentration on the right hand.
-Sorceress leveling runs Fire Bolt into Fire Ball / Meteor, then Frozen
-Orb.
-
-## Town
-
-In town the bot heals, buys potions and TP/ID tomes, repairs, asks
-Cain to identify, stashes runes / gems / uniques / sets / good rares /
-charms / socketed bases, sells junk, and hires or resurrects a
-mercenary when the hire NPC is one `monster_ids.hpp` names (Kashya in
-Act 1). Each chore runs once per visit. The vendor window stays open
-until shopping finishes, then closes once. If the store stays shut or
-a buy stops adding items, the visit gives up and leaves town.
-
-Item fates are in `items.cpp`. Early runewords it knows by rune code
-read in this repo: Steel (`r03`+`r01`) and Spirit (`r07`+`r10`+`r09`+`r11`).
-
-## Farming targets
-
-`countess`, `andariel`, `tunnels`, `kurast`, `mephisto`, `chaos`,
-`eldritch`, `pindle`, `baal`, `cows`.
-
-## Tests
-
-```sh
+```powershell
+cmake --build build --target test_autopilot_play
+build/tests/test_autopilot_play.exe 3 12 4660
+build/tests/test_autopilot_play.exe 1 12 4660
 ctest --test-dir build -R autopilot --output-on-failure
 ```
 
-`test_autopilot_planner`, `test_autopilot_builds`,
-`test_autopilot_items` and `test_autopilot_brain` need no game files.
-`test_autopilot_world` skips without `d2data.mpq`.
+The arguments are class (3 Paladin, 1 Sorceress), simulated minutes and seed. Explicit arguments enable diagnostics. The no-argument test checks both classes at seed 4660. Each must reach level 5 within 12 simulated minutes with at most two deaths. This check fails for now: they take 13:00 and 12:35. Other seeds can take longer. The simulator uses an in-memory character and bypasses the app, so it cannot verify panel behavior or HUD input.
 
-## Limits
+## What has been seen to work
 
-The bot is a first native driver, not a finished speedrun AI. Quest
-item puzzles (Cain's stones, Khalim's parts, the Hellforge hammer)
-still depend on the World finishing those steps once the character is
-in the right level and talks to the right NPC. Later-act mercenary
-hire NPCs that `monster_ids.hpp` does not name are skipped. Joined
-games leave the bot off: it drives the local World only.
+Simulated on 2026-12-20. From level 1, three of four campaigns reached act 4 of Normal in 5 to 6.5 hours of game time, then slowed down. The fourth stayed in act 3 with 597 emergency exits. None finished Normal, so Nightmare and Hell were only tried with characters started there. A level 90 Paladin in shop gear made 64 Pindleskin runs in 40 minutes in Hell. Of the other targets, only Lower Kurast gave completed runs (two in 90 minutes), and Eldritch and Baal weren't tried to the end. An undergeared character whose Halls of Pain waypoint is lit takes that longer way to Pindleskin, and made no runs.

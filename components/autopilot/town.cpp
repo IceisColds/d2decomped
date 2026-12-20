@@ -1,106 +1,438 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One town visit: heal, shop, identify, stash, repair, sell, hire.
-// The vendor window stays open until shopping finishes. Opening and
-// closing it every tick is what flashed the store on the first playtest.
+// One town visit: corpse, heal, shop, repair, gear, stash, hire, respec.
+// Each chore waits till the player has walked there. A vendor window opens
+// once per shop and stays open until the shopping there is done.
 #include "autopilot.hpp"
+#include "gear.hpp"
 
 #include <d2s_items.hpp>
+#include <inventory.hpp>
+#include <item_price.hpp>
 #include <monster_ids.hpp>
 #include <object_ids.hpp>
 #include <protocol.hpp>
 #include <quests.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace d2d::autopilot {
 
 namespace {
 
-using d2d::game::Command;
-using d2d::game::cmd::Buy;
-using d2d::game::cmd::CloseTrade;
-using d2d::game::cmd::Identify;
-using d2d::game::cmd::Interact;
-using d2d::game::cmd::OpenHire;
-using d2d::game::cmd::OpenTrade;
-using d2d::game::cmd::Repair;
-using d2d::game::cmd::Respec;
-using d2d::game::cmd::ResurrectMerc;
-using d2d::game::cmd::Sell;
-using d2d::game::cmd::ToCursor;
-using d2d::game::cmd::ToGrid;
+namespace cmd = d2d::game::cmd;
+namespace who = d2d::rules::monster_ids;
+namespace place = d2d::d2s::item_location;
+namespace panel = d2d::d2s::item_panel;
+using d2d::d2s::Item;
+using d2d::game::World;
 
-void add(Decision& decision, Command command) {
-    decision.commands.push_back(std::move(command));
-}
+constexpr int kShopTicks = 8;            // a window that hasn't opened by now won't
+constexpr int kWalkTicks = 1000;         // a chore the player can't get to in this long is let go
+constexpr int kMaxGambles = 3;           // in a visit: one a run soon adds up
+constexpr int kMaxPieces = 6;            // of gear bought from one smith in a visit
 
-int life_percent(const Snapshot& snap) {
-    return int(snap.life * 100 / std::max<std::int64_t>(snap.max_life, 1));
-}
+struct Shop { int npc = -1; bool smith = false; bool gambles = false; bool supplies = true; };
 
-bool need_shop(const Snapshot& snap) {
-    return potion_count(snap, true) < 6 || potion_count(snap, false) < 4
-        || !town_has_code(snap, "tbk") || !town_has_code(snap, "ibk");
-}
-
-bool junk_left(const Snapshot& snap) {
-    for (const auto& item : snap.items) {
-        if (item.location != d2d::d2s::item_location::kStored) continue;
-        if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-        if (item_fate(item, snap.level) == ItemFate::sell) return true;
+// The shops of each act worth a visit, in order: potions and scrolls, then arms.
+std::vector<Shop> shops_of(int act) {
+    switch (act) {
+    case 0: return { { who::kAkara }, { who::kCharsi, true }, { who::kGheed, false, true, false } };
+    case 1: return { { who::kDrognan }, { 202 }, { who::kFara, true }, { 199, false, true, false } };        // Lysander, Elzix
+    case 2: return { { who::kOrmus }, { who::kAlkor, false, true }, { who::kHratli, true } };
+    case 3: return { { who::kJamella, false, true }, { who::kHalbu, true } };
+    default: return { { who::kMalah }, { who::kLarzuk, true }, { 512, false, true, false } };                  // Anya
     }
-    return false;
 }
 
-bool stash_left(const Snapshot& snap) {
-    for (const auto& item : snap.items) {
-        if (item.location != d2d::d2s::item_location::kStored) continue;
-        if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-        if (item_fate(item, snap.level) == ItemFate::stash) return true;
+int life_percent(const Snapshot& snap) { return int(snap.life * 100 / std::max<std::int64_t>(snap.max_life, 1)); }
+int mana_percent(const Snapshot& snap) { return int(snap.mana * 100 / std::max<std::int64_t>(snap.max_mana, 1)); }
+
+std::int64_t wealth(const Snapshot& snap) {
+    return snap.world ? snap.world->lead().character.stats.get(d2d::d2s::kGold) + snap.world->lead().character.stats.get(d2d::d2s::kGoldBank) : snap.gold;
+}
+
+int want_healing(const Snapshot& snap) { return snap.world ? potions_wanted(*snap.world, true) : 7; }
+int want_mana(const Snapshot& snap) { return snap.world ? potions_wanted(*snap.world, false) : 5; }
+
+bool short_of(const Snapshot& snap, std::string_view tome, std::string_view scroll) {
+    if (!snap.world) return !town_has_code(snap, tome);
+    for (const auto& item : snap.world->lead().character.items)
+        if (item.code == tome) return item.quantity < 5;
+    return !town_has_code(snap, scroll) || wealth(snap) > 2000;
+}
+
+ItemFate fate_in(const Snapshot& snap, const ItemView& view) {
+    if (!snap.world) return item_fate(view, snap.level);
+    const auto& items = snap.world->lead().character.items;
+    const auto item = std::ranges::find(items, view.id, &Item::id);
+    return item == items.end() ? ItemFate::keep : fate_of(*snap.world, *item);
+}
+
+int bag_item(const Snapshot& snap, ItemFate fate) {
+    for (const auto& item : snap.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && fate_in(snap, item) == fate) return item.id;
+    return -1;
+}
+
+// Half worn; with next to nothing to pay for it, three quarters.
+bool gear_worn_down(const Snapshot& snap) {
+    const int part = wealth(snap) < 100 ? 4 : 2;
+    return std::ranges::any_of(snap.items, [part](const ItemView& item) {
+        return item.location == place::kEquipped && item.max_durability > 0 && item.durability * part < item.max_durability; });
+}
+
+// The best potion of a kind the purse runs to: the dearest whose price is a small part of it.
+const StoreGood* potion_for(const Snapshot& snap, bool healing) {
+    const StoreGood* best = nullptr;
+    int best_cost = -1;
+    for (const auto& good : snap.store) {
+        if (is_rejuv(good.code) || !(healing ? is_healing(good.code) : is_mana(good.code))) continue;
+        int cost = 0;
+        if (snap.game_data)
+            if (const auto base = snap.game_data->rules.item_base.find(good.code); base != snap.game_data->rules.item_base.end()) cost = base->second.cost;
+        if (best && (cost <= best_cost || std::int64_t(cost) * 150 > wealth(snap))) continue;
+        best = &good;
+        best_cost = cost;
     }
-    return false;
-}
-
-bool gear_damaged(const Snapshot& snap) {
-    for (const auto& item : snap.items)
-        if (item.location == d2d::d2s::item_location::kEquipped && item.max_durability > 0
-            && item.durability * 2 < item.max_durability)
-            return true;
-    return false;
-}
-
-bool unidentified_left(const Snapshot& snap) {
-    for (const auto& item : snap.items)
-        if (item_fate(item, snap.level) == ItemFate::identify) return true;
-    return false;
+    return best;
 }
 
 const StoreGood* shop_want(const Snapshot& snap) {
-    const bool want_heal = potion_count(snap, true) < 8;
-    const bool want_mana = potion_count(snap, false) < 6;
-    const bool want_portal = !town_has_code(snap, "tbk");
-    const bool want_identify = !town_has_code(snap, "ibk");
-    for (const auto& good : snap.store) {
-        if (want_heal && is_healing(good.code)) return &good;
-        if (want_mana && is_mana(good.code)) return &good;
-        if (want_portal && good.code == "tbk") return &good;
-        if (want_identify && good.code == "ibk") return &good;
-        if (want_portal && good.code == "tsc" && !town_has_code(snap, "tsc")) return &good;
-        if (want_identify && good.code == "isc" && !town_has_code(snap, "isc")) return &good;
+    if (potion_count(snap, true) < want_healing(snap))
+        if (const auto* good = potion_for(snap, true)) return good;
+    if (potion_count(snap, false) < want_mana(snap))
+        if (const auto* good = potion_for(snap, false)) return good;
+    for (const auto& [tome, scroll] : { std::pair<std::string_view, std::string_view>{ "tbk", "tsc" }, std::pair<std::string_view, std::string_view>{ "ibk", "isc" } }) {
+        if (!short_of(snap, tome, scroll)) continue;
+        const bool has_tome = town_has_code(snap, tome);
+        const StoreGood* found = nullptr;
+        for (const auto& good : snap.store) {
+            if (!has_tome && good.code == tome && (!snap.world || wealth(snap) > 600)) return &good;
+            if (good.code == scroll && (has_tome || !town_has_code(snap, scroll))) found = &good;
+        }
+        if (found) return found;
     }
     return nullptr;
 }
 
+// Arms on the shelf better than what's worn, at a price that leaves the potions' money.
+// `gear_gold` pays for them all: two fifths of the purse for half an hour (Brain::tick), never the potions' reserve.
+int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
+    if (!snap.world) return -1;
+    if (gear_gold < 0) gear_gold = wealth(snap) * 2 / 5;
+    const auto& store = snap.world->lead().store;
+    const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
+    int best = -1, best_price = 0;
+    float best_worth = 0;
+    for (const auto& tab : store.tabs)
+        for (const auto& good : tab) {
+            const auto* info = d2d::rules::info_of(snap.game_data->rules, good);
+            if (!info || info->kind == 0 || !improves(*snap.world, good) || room_in(*snap.world, panel::kInventory, good).first < 0) continue;
+            const int price = d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced);
+            if (price > budget) continue;
+            const float worth = gear_score(*snap.world, good);
+            if (worth > best_worth) { best_worth = worth; best = good.id; best_price = price; }
+        }
+    gear_gold -= best_price;
+    return best;
+}
+
+// What a rich character's bare finger, neck or hand is worth a gamble on.
+int gamble_want(const Snapshot& snap) {
+    if (!snap.world) return -1;
+    const auto bare = [&](int slot) {
+        return std::ranges::none_of(snap.items, [&](const ItemView& item) { return item.location == place::kEquipped && item.slot == slot; }); };
+    namespace body = d2d::d2s::body_location;
+    const bool ring = bare(body::kRightRing) || bare(body::kLeftRing), amulet = bare(body::kNeck);
+    for (const auto& good : snap.store)
+        if ((ring && good.code == "rin") || (amulet && good.code == "amu")) return good.id;
+    for (const auto& good : snap.store)
+        if (good.code == "amu" || good.code == "rin") return good.id;
+    return -1;
+}
+
+// Gold to gamble with: what's over a reserve for potions, repairs, the mercenary and the smith's wares.
+bool rich(const Snapshot& snap) { return snap.level >= 20 && wealth(snap) > 100000 + std::int64_t(snap.level) * snap.level * 60; }
+
+// Beside `npc`; true once there (or when there's no map to walk).
+bool walk_to(TownMemory& town, const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius = 2.f) {
+    if (!snap.world) return true;
+    if (++town.wait_ticks > kWalkTicks) return true;
+    return town.walker.to(*snap.world, decision.commands, goal_x, goal_y, radius) != Walker::State::walking;
+}
+
+bool worth_a_visit(const Snapshot& snap, const Shop& shop, bool supplies) {
+    if (shop.smith) return gear_worn_down(snap) || (snap.world && wealth(snap) > 400);
+    if (shop.gambles && rich(snap)) return true;
+    return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
+}
+
+void next_shop(TownMemory& town) {
+    ++town.vendor;
+    town.opened = town.gambling = town.bought_gear = false;
+    town.wait_ticks = town.buys_without_gain = town.pieces = 0;
+    town.last_item_count = -1;
+}
+
+// The window's up: buy, sell, mend; then shut it. Always this tick's doing.
+void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& status, Decision& decision) {
+    auto& commands = decision.commands;
+    status.objective = town.gambling ? "Gambling" : "Shopping";
+    const int carried = int(snap.items.size());
+    const bool gained = town.last_item_count < 0 || carried != town.last_item_count;
+    town.last_item_count = carried;
+    if (!gained) ++town.buys_without_gain;
+    else town.buys_without_gain = 0;
+    const bool may_buy = town.buys_without_gain < 3;
+    if (const int junk = bag_item(snap, ItemFate::sell); junk >= 0 && may_buy && !town.gambling) { commands.emplace_back(cmd::Sell{ junk }); return; }
+    if (town.gambling) {
+        if (const int want = gamble_want(snap); want >= 0 && may_buy && town.gambles < kMaxGambles && rich(snap) && free_cells(*snap.world) >= 2) {
+            ++town.gambles;
+            commands.emplace_back(cmd::Buy{ want, false });
+            return;
+        }
+    } else {
+        if (const auto* want = shop_want(snap); want && may_buy) { commands.emplace_back(cmd::Buy{ want->id, true }); return; }
+        if (shop.smith && !town.repaired) {
+            town.repaired = true;
+            town.last_item_count = -1;
+            commands.emplace_back(cmd::Repair{ -1 });
+            return;
+        }
+        // One better piece at a time: worn before the next is weighed (tidy_bags), the window opened again.
+        if (town.bought_gear) {
+            commands.emplace_back(cmd::CloseTrade{});
+            town.opened = false;
+            town.wait_ticks = 0;
+            town.last_item_count = -1;
+            return;
+        }
+        if (may_buy && town.pieces < kMaxPieces)
+            if (const int want = gear_want(snap, town.gear_gold); want >= 0) {
+                town.bought_gear = true;
+                ++town.pieces;
+                commands.emplace_back(cmd::Buy{ want, false });
+                return;
+            }
+    }
+    commands.emplace_back(cmd::CloseTrade{});
+    if (shop.gambles && !town.gambling && rich(snap) && snap.world) {
+        town.gambling = true;                                // the same vendor, his other list
+        town.opened = false;
+        town.last_item_count = -1;
+        town.buys_without_gain = 0;
+        return;
+    }
+    next_shop(town);
+}
+
+bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    const auto shops = shops_of(snap.act);
+    const auto* current = std::size_t(town.vendor) < shops.size() ? &shops[std::size_t(town.vendor)] : nullptr;
+    if (snap.store_open) {
+        trade(town, snap, current ? *current : Shop{}, status, decision);
+        return true;
+    }
+    while (std::size_t(town.vendor) < shops.size()) {
+        const auto& shop = shops[std::size_t(town.vendor)];
+        const bool supplies = potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
+            || short_of(snap, "tbk", "tsc") || short_of(snap, "ibk", "isc");
+        const auto spot = whereabouts(snap, shop.npc);
+        if (!spot || (!town.opened && !worth_a_visit(snap, shop, supplies))) { next_shop(town); continue; }
+        if (town.bought_gear) {                              // still in the bags: no more of that
+            town.bought_gear = false;
+            if (bag_item(snap, ItemFate::wear) >= 0) { next_shop(town); continue; }
+        }
+        status.objective = shop.smith ? "Smith" : "Shopping";
+        if (!town.opened) {
+            if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
+            const auto* vendor = find_npc(snap, shop.npc);
+            if (!vendor) { next_shop(town); continue; }
+            decision.commands.emplace_back(cmd::OpenTrade{ vendor->index, town.gambling });
+            town.opened = true;
+            town.wait_ticks = 0;
+            return true;
+        }
+        if (++town.wait_ticks < kShopTicks) return true;
+        next_shop(town);                                     // it never opened: not asked again this visit
+    }
+    return false;
+}
+
+bool own_corpse(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    if (!snap.world) return false;
+    const auto& corpses = snap.world->lead().corpses;
+    for (std::size_t index = 0; index < corpses.size(); ++index) {
+        if (corpses[index].level != snap.world->level) continue;
+        status.objective = "Picking up the corpse";
+        if (town.moves > 400) return false;
+        if (walk_to(town, snap, decision, corpses[index].x, corpses[index].y, 1.5f) && town.moves++ % 15 == 0)
+            decision.commands.emplace_back(cmd::Interact{ -3000 - int(index) });
+        return true;
+    }
+    return false;
+}
+
+// Keepsakes into the stash, spare gold with them, runes into a base that
+// waits for them.
+bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    if (town.stashed || !snap.world) return false;
+    auto& world = *snap.world;
+    const auto& lead = world.lead();
+    auto stash = find_operate(snap, d2d::rules::operate_fn::kStash) ? std::optional<Spot>(Spot{ find_operate(snap, d2d::rules::operate_fn::kStash)->x, find_operate(snap, d2d::rules::operate_fn::kStash)->y })
+                                                                    : placed_operate(*world.game_data, *world.level, d2d::rules::operate_fn::kStash, snap.x, snap.y);
+    const auto carried_gold = lead.character.stats.get(d2d::d2s::kGold);
+    const std::int64_t spare = carried_gold - std::int64_t(snap.level) * 1000;
+    const int keepsake = bag_item(snap, ItemFate::stash);
+    const auto words = runeword_plan(world);
+    if (!stash || town.moves > 60 || (!lead.held && keepsake < 0 && spare < 500 && words.base < 0)) { town.stashed = true; return false; }
+    status.objective = "Stash";
+    if (!walk_to(town, snap, decision, stash->first, stash->second)) return true;
+    ++town.moves;
+    if (spare >= 500 && lead.character.stats.get(d2d::d2s::kGoldBank) < 2500000) decision.commands.emplace_back(cmd::StashGold{ int(spare), true });
+    if (words.base >= 0 && !words.runes.empty() && !lead.held) {
+        // All in one go, so nothing else sees a base half filled.
+        for (const int rune : words.runes) {
+            decision.commands.emplace_back(cmd::ToCursor{ rune });
+            decision.commands.emplace_back(cmd::Socket{ words.base });
+        }
+        ++status.notable_stashed;
+        return true;
+    }
+    if (lead.held) {
+        auto [column, row] = room_in(world, panel::kStash, *lead.held);
+        const bool fits = column >= 0;
+        if (!fits) std::tie(column, row) = room_in(world, panel::kInventory, *lead.held);
+        if (column < 0) { decision.commands.emplace_back(cmd::Drop{ lead.held->id }); return true; }
+        decision.commands.emplace_back(cmd::ToGrid{ fits ? panel::kStash : panel::kInventory, column, row });
+        if (fits) ++status.notable_stashed;
+        else town.stashed = true;                                  // full
+        return true;
+    }
+    if (keepsake < 0) { town.stashed = true; return false; }
+    decision.commands.emplace_back(cmd::ToCursor{ keepsake });
+    return true;
+}
+
+int revival_price(const World& world) {
+    const auto& lead = world.lead();
+    if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
+    const auto& header = lead.character.header;
+    return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level);
+}
+
+bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    if (town.hired) return false;
+    town.hired = true;
+    const auto spot = whereabouts(snap, hire_npc(snap.act));
+    if (!spot || !snap.world) return false;
+    auto& world = *snap.world;
+    const bool revive = snap.merc_hired && snap.merc_dead;
+    int name = -1;
+    if (!revive) {
+        // Nobody along: the strongest the purse runs to. Act 1's rogues join
+        // once Blood Raven's dead or a character's level 8 (kashya's menu).
+        if (snap.merc_hired || (snap.act == 0 && snap.level < 8 && !d2d::rules::quest::bit(snap.quests, d2d::rules::BurialQuest::kQuest, 0))) return false;
+        world.hire_list(snap.act);
+        int best_level = 0;
+        for (const auto& offer : world.hire_offers(snap.act)) {
+            if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
+            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2 || offer.level < best_level) continue;
+            best_level = offer.level;
+            name = offer.name;
+        }
+        if (name < 0) return false;
+    } else {
+        if (!affords_revival(snap)) return false;
+    }
+    status.objective = revive ? "Reviving the mercenary" : "Hiring a mercenary";
+    town.hired = false;
+    if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
+    town.hired = true;
+    town.wait_ticks = 0;
+    const auto* npc = find_npc(snap, hire_npc(snap.act));
+    if (!npc) return false;
+    if (revive) decision.commands.emplace_back(cmd::ResurrectMerc{ npc->index });
+    else decision.commands.emplace_back(cmd::Hire{ name });
+    return true;
+}
+
+bool respeccing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    if (status.build != Build::automatic || town.respecced || snap.act != 0 || !wants_respec(snap)) return false;
+    const auto spot = whereabouts(snap, who::kAkara);
+    if (!spot) return false;
+    status.objective = "Akara: skills reset";
+    if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
+    const auto* akara = find_npc(snap, who::kAkara);
+    if (!akara) { town.respecced = true; return false; }
+    decision.commands.emplace_back(cmd::Respec{ akara->index });
+    town.respecced = true;
+    return true;
+}
+
 }  // namespace
 
-void reset_town(TownMemory& town) { town = {}; }
+bool affords_revival(const Snapshot& snap) { return snap.world && std::int64_t(revival_price(*snap.world)) * 2 <= wealth(snap); }
+
+// What's left for gear stays: a new game's visit isn't a new budget.
+void reset_town(TownMemory& town) {
+    const auto gear_gold = town.gear_gold;
+    town = {};
+    town.gear_gold = gear_gold;
+}
+
+bool wants_respec(const Snapshot& snap) {
+    return snap.level >= kEndgameLevel && d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 1) && misspent_points(snap) >= 8;
+}
 
 bool town_has_code(const Snapshot& snap, std::string_view code) {
-    for (const auto& item : snap.items)
-        if (item.code == code) return true;
+    return std::ranges::contains(snap.items, code, &ItemView::code);
+}
+
+bool tidy_bags(const Snapshot& snap, Decision& decision) {
+    if (!snap.world) return false;
+    auto& world = *snap.world;
+    const auto& lead = world.lead();
+    auto& commands = decision.commands;
+    if (lead.held) {
+        const auto [column, row] = room_in(world, panel::kInventory, *lead.held);
+        if (column >= 0) commands.emplace_back(cmd::ToGrid{ panel::kInventory, column, row });
+        else commands.emplace_back(cmd::Drop{ lead.held->id });
+        return true;
+    }
+    const auto& items = lead.character.items;
+    const auto stored = [](const Item& item) { return item.location == place::kStored && item.panel == panel::kInventory; };
+    const auto reader = std::ranges::find_if(items, [&](const Item& item) { return (item.code == "ibk" && item.quantity > 0) || item.code == "isc"; });
+    for (const auto& item : items) {
+        if (!stored(item)) continue;
+        if (!item.identified && reader != items.end()) { commands.emplace_back(cmd::IdentifyWith{ reader->id, item.id }); return true; }
+        if (item.code == "tsc" || item.code == "isc") {                  // a scroll into its tome
+            const auto book = std::ranges::find_if(items, [&](const Item& tome) { return d2d::rules::tome_takes(world.game_data->rules, item, tome); });
+            if (book != items.end()) {
+                commands.emplace_back(cmd::ToCursor{ item.id });
+                commands.emplace_back(cmd::ScrollToBook{ book->id });
+                return true;
+            }
+        }
+    }
+    if (const int better = best_upgrade(world); better >= 0) { commands.emplace_back(cmd::EquipFromBag{ better }); return true; }
+    // Potions to the belt: healing in columns 0 and 1, mana in 2 and 3, as
+    // long as a box is free.
+    const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, items))].boxes;
+    const int in_belt = int(std::ranges::count(items, int(place::kBelt), &Item::location));
+    if (in_belt < boxes)
+        for (const auto& item : items)
+            if (stored(item) && is_potion(item.code) && (is_healing(item.code) || is_mana(item.code))) {
+                if (d2d::rules::belt_box(world.game_data->rules, items, item, boxes) < 0) continue;
+                commands.emplace_back(cmd::AutoBelt{ item.id });
+                return true;
+            }
     return false;
 }
 
@@ -109,183 +441,25 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         town = {};
         town.in_visit = true;
     }
-
-    if (snap.store_open) {
-        status.objective = "Town trade";
-        const int items_now = int(snap.items.size());
-        const auto* want = shop_want(snap);
-        if (want && town.last_item_count >= 0 && items_now <= town.last_item_count)
-            ++town.buys_without_gain;
-        else if (want)
-            town.buys_without_gain = 0;
-        town.last_item_count = items_now;
-
-        if (want && town.buys_without_gain < 3) {
-            add(decision, Buy{ want->id, true });
-            return false;
-        }
-        if (want) town.shop_failed = true;
-        if (junk_left(snap)) {
-            for (const auto& item : snap.items) {
-                if (item.location != d2d::d2s::item_location::kStored) continue;
-                if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-                if (item_fate(item, snap.level) != ItemFate::sell) continue;
-                add(decision, Sell{ item.id });
-                return false;
-            }
-        }
-        if (gear_damaged(snap) && !town.repaired) {
-            add(decision, Repair{ -1 });
-            town.repaired = true;
-            return false;
-        }
-        add(decision, CloseTrade{});
-        town.shopped = true;
-        town.sold = true;
-        return false;
-    }
-
+    if (own_corpse(town, snap, status, decision)) return false;
     if (!town.healed) {
-        if (life_percent(snap) < 90) {
-            if (const auto* healer = find_npc(snap, healer_npc(snap.act))) {
-                status.objective = "Heal";
-                if (town.wait_ticks == 0) add(decision, Interact{ healer->index });
-                ++town.wait_ticks;
-                if (town.wait_ticks < 40 && life_percent(snap) < 90) return false;
-            }
+        const bool hurt = life_percent(snap) < 95 || mana_percent(snap) < 70;
+        const auto spot = whereabouts(snap, healer_npc(snap.act));
+        if (hurt && spot && town.wait_ticks < kWalkTicks && town.heal_ticks < 75) {
+            status.objective = "Healer";
+            if (!walk_to(town, snap, decision, spot->first, spot->second)) return false;
+            const auto* healer = find_npc(snap, healer_npc(snap.act));
+            if (town.heal_ticks++ % 25 == 0 && healer) decision.commands.emplace_back(cmd::Interact{ healer->index });
+            return false;
         }
         town.healed = true;
         town.wait_ticks = 0;
     }
-
-    if (!town.shopped) {
-        if (!need_shop(snap) && !junk_left(snap) && !gear_damaged(snap)) {
-            town.shopped = true;
-        } else if (town.shop_opens == 0) {
-            if (const auto* vendor = find_npc(snap, potion_npc(snap.act))) {
-                status.objective = "Buy potions";
-                add(decision, Interact{ vendor->index });
-                add(decision, OpenTrade{ vendor->index, false });
-                town.shop_opens = 1;
-                town.wait_ticks = 0;
-                return false;
-            }
-            town.shopped = true;
-            town.shop_failed = true;
-        } else {
-            // OpenTrade should have opened the store on the last tick.
-            // Waiting a few ticks covers a slow walk; then give up so the
-            // window cannot open and close forever.
-            ++town.wait_ticks;
-            if (town.wait_ticks < 8) return false;
-            town.shopped = true;
-            town.shop_failed = true;
-        }
-    }
-
-    if (!town.identified) {
-        if (unidentified_left(snap)) {
-            if (const auto* cain = find_npc(snap, identify_npc(snap.act))) {
-                status.objective = "Identify";
-                add(decision, Interact{ cain->index });
-                add(decision, Identify{});
-                town.identified = true;
-                return false;
-            }
-            for (const auto& item : snap.items) {
-                if (item.code == "ibk" || item.code == "isc") {
-                    add(decision, d2d::game::cmd::UseItem{ item.id });
-                    town.identified = true;
-                    return false;
-                }
-            }
-        }
-        town.identified = true;
-    }
-
-    if (!town.stashed) {
-        if (stash_left(snap)) {
-            if (const auto* stash = find_operate(snap, d2d::rules::operate_fn::kStash)) {
-                for (const auto& item : snap.items) {
-                    if (item.location != d2d::d2s::item_location::kStored) continue;
-                    if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-                    if (item_fate(item, snap.level) != ItemFate::stash) continue;
-                    status.objective = "Stash";
-                    add(decision, Interact{ stash->index });
-                    add(decision, ToCursor{ item.id });
-                    add(decision, ToGrid{ d2d::d2s::item_panel::kStash, 0, 0 });
-                    ++status.notable_stashed;
-                    return false;
-                }
-            }
-        }
-        town.stashed = true;
-    }
-
-    if (!town.repaired && gear_damaged(snap)) {
-        if (const auto* smith = find_npc(snap, repair_npc(snap.act))) {
-            status.objective = "Repair";
-            add(decision, Interact{ smith->index });
-            add(decision, OpenTrade{ smith->index, false });
-            town.shop_opens = 1;
-            town.shopped = false;
-            town.wait_ticks = 0;
-            return false;
-        }
-        town.repaired = true;
-    }
-
-    if (!town.sold && junk_left(snap)) {
-        if (const auto* vendor = find_npc(snap, repair_npc(snap.act))) {
-            status.objective = "Sell junk";
-            add(decision, Interact{ vendor->index });
-            add(decision, OpenTrade{ vendor->index, false });
-            town.shop_opens = 1;
-            town.shopped = false;
-            town.wait_ticks = 0;
-            return false;
-        }
-        town.sold = true;
-    }
-
-    if (!town.hired) {
-        if (snap.merc_hired && snap.merc_dead) {
-            if (const auto* hire = find_npc(snap, hire_npc(snap.act) >= 0 ? hire_npc(snap.act) : healer_npc(snap.act))) {
-                status.objective = "Resurrect mercenary";
-                add(decision, Interact{ hire->index });
-                add(decision, ResurrectMerc{ hire->index });
-                town.hired = true;
-                return false;
-            }
-        } else if (!snap.merc_hired && snap.gold >= 1000) {
-            if (const int hire = hire_npc(snap.act); hire >= 0) {
-                if (const auto* npc = find_npc(snap, hire)) {
-                    status.objective = "Hire mercenary";
-                    add(decision, Interact{ npc->index });
-                    add(decision, OpenHire{ npc->index });
-                    town.hired = true;
-                    return false;
-                }
-            }
-        }
-        town.hired = true;
-    }
-
-    if (!town.respecced) {
-        if (snap.act == 0 && snap.level >= 24
-            && !d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 0)) {
-            if (const auto* akara = find_npc(snap, d2d::rules::monster_ids::kAkara)) {
-                status.objective = "Akara respec";
-                add(decision, Interact{ akara->index });
-                add(decision, Respec{ akara->index });
-                town.respecced = true;
-                return false;
-            }
-        }
-        town.respecced = true;
-    }
-
-    return true;
+    if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
+    if (shopping(town, snap, status, decision)) return false;
+    if (hiring(town, snap, status, decision)) return false;
+    if (respeccing(town, snap, status, decision)) return false;
+    return !stashing(town, snap, status, decision);
 }
 
 }  // namespace d2d::autopilot

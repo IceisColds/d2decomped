@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One autopilot tick: survival, town, progression, combat, loot, farm.
+// One autopilot tick: stay alive, fight, pick up, see to the town, then the
+// next errand. journey.cpp carries the errands out.
 #include "autopilot.hpp"
+#include "gear.hpp"
 
 #include <d2s_items.hpp>
-#include <object_ids.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
 #include <protocol.hpp>
-#include <quests_act5.hpp>
+#include <quests.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <string>
 #include <utility>
 
@@ -16,403 +20,374 @@ namespace d2d::autopilot {
 
 namespace {
 
-using d2d::game::Command;
-using d2d::game::cmd::Chat;
-using d2d::game::cmd::Interact;
-using d2d::game::cmd::Move;
-using d2d::game::cmd::Pickup;
-using d2d::game::cmd::Resurrect;
-using d2d::game::cmd::Run;
-using d2d::game::cmd::SelectSkill;
-using d2d::game::cmd::SkillPoint;
-using d2d::game::cmd::StatPoint;
-using d2d::game::cmd::ToBody;
-using d2d::game::cmd::ToCursor;
-using d2d::game::cmd::UseBelt;
-using d2d::game::cmd::UseSkill;
-using d2d::game::cmd::Waypoint;
+namespace cmd = d2d::game::cmd;
+namespace place = d2d::d2s::item_location;
 
-void add(std::vector<Command>& commands, Command command) {
-    commands.push_back(std::move(command));
+constexpr float kLootRadius = 14.f;        // cells
+constexpr int kPotionTicks = 60;          // a healing or mana potion works this long before the next
+constexpr int kRejuvTicks = 8;
+constexpr int kTownAgainTicks = 1500;     // a trip that mended nothing isn't made again sooner
+constexpr int kGearUpTicks = 15 * 60 * 25;
+// Both run out, level or no level: somewhere easy a level can take hours, and the close calls there ask for another.
+constexpr int kDangerTicks = 20 * 60 * 25;
+constexpr int kGrindTicks = 30 * 60 * 25;
+constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
+constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
+
+int percent(std::int64_t part, std::int64_t whole) { return int(part * 100 / std::max<std::int64_t>(whole, 1)); }
+
+// A scroll or a charge of Town Portal.
+bool has_portal(const d2d::game::World& world) {
+    return std::ranges::any_of(world.lead().character.items, [](const auto& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
 }
 
-int life_percent(const Snapshot& snap) {
-    return int(snap.life * 100 / std::max<std::int64_t>(snap.max_life, 1));
-}
-
-int mana_percent(const Snapshot& snap) {
-    return int(snap.mana * 100 / std::max<std::int64_t>(snap.max_mana, 1));
-}
-
-bool needs_town(const Snapshot& snap) {
-    if (snap.dead) return true;
-    if (life_percent(snap) < 40) return true;
-    if (potion_count(snap, true) < 2) return true;
-    if (snap.merc_hired && snap.merc_dead) return true;
-    for (const auto& item : snap.items) {
-        if (item.location == d2d::d2s::item_location::kEquipped && item.max_durability > 0
-            && item.durability * 4 < item.max_durability)
-            return true;
-        if (item_fate(item, snap.level) == ItemFate::identify) return true;
-        if (item.location == d2d::d2s::item_location::kStored
-            && item.panel == d2d::d2s::item_panel::kInventory
-            && (item_fate(item, snap.level) == ItemFate::stash || item_fate(item, snap.level) == ItemFate::sell))
-            return true;
-    }
-    return false;
-}
-
-bool hell_baal_done(const Snapshot& snap) {
-    return snap.difficulty >= 2 && quest_done(snap.quests, d2d::rules::EveQuest::kQuest);
-}
-
-const ItemView* worn_in(const Snapshot& snap, int slot) {
+int carried_potion(const Snapshot& snap, auto&& wanted) {
     for (const auto& item : snap.items)
-        if (item.location == d2d::d2s::item_location::kEquipped && item.slot == slot) return &item;
-    return nullptr;
-}
-
-int body_slot_for(std::string_view code) {
-    if (code == "rin") return d2d::d2s::body_location::kRightRing;
-    if (code == "amu") return d2d::d2s::body_location::kNeck;
-    if (code.size() >= 2 && (code[0] == 'c' || code[0] == 'b' || code[0] == 'u'))
-        return d2d::d2s::body_location::kTorso;
-    return d2d::d2s::body_location::kRightArm;
+        if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory && wanted(item.code)) return item.id;
+    return -1;
 }
 
 }  // namespace
 
 void Brain::set_enabled(bool enabled) {
+    if (enabled == status_.enabled) return;
+    const auto kept = std::move(status_);
+    const auto failures = failures_;
+    *this = {};
     status_.enabled = enabled;
-    if (!enabled) {
-        status_.paused = false;
-        phase_ = Phase::idle;
-        status_.objective = "Off";
-        reset_town(town_);
-        shop_failed_outing_ = false;
+    status_.build = kept.build;
+    status_.mode = kept.mode;
+    status_.farm_target = kept.farm_target;
+    status_.runs = kept.runs;
+    status_.deaths = kept.deaths;
+    status_.chickens = kept.chickens;
+    status_.notable_stashed = kept.notable_stashed;
+    status_.objective = enabled ? "Starting" : "Off";
+    failures_ = failures;
+}
+
+void Brain::set_paused(bool paused) { status_.paused = paused && status_.enabled; }
+void Brain::set_mode(Mode mode) {
+    if (mode != status_.mode) { errand_ = {}; farm_locked_ = false; farm_difficulty_ = -1; }
+    status_.mode = mode;
+}
+void Brain::set_farm_target(std::string_view key) {
+    const auto known = farm_targets();
+    const auto found = std::ranges::find(known, key);
+    status_.farm_target = std::string(found == known.end() ? known.front() : *found);
+    errand_ = {};
+    farm_locked_ = false;
+    gear_up_till_ = setbacks_ = 0;
+}
+void Brain::toggle() { set_enabled(!status_.enabled); }
+void Brain::toggle_pause() { set_paused(!status_.paused); }
+void Brain::cycle_mode() { set_mode(status_.mode == Mode::leveling ? Mode::farming : Mode::leveling); }
+void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_target)); }
+
+void Brain::new_game() {
+    reset_town(town_);
+    walker_.reset();
+    fighter_.forget();
+    errand_ = {};
+    errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
+    town_at_ = -100000;
+    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = false;
+    loot_item_ = -1;
+    left_items_.clear();
+    given_up_.clear();
+    cleared_.clear();
+    slain_.clear();
+    explored_.clear();
+    visited_.clear();
+    trail_.clear();
+}
+
+void Brain::restart(Decision& decision, std::string_view why) {
+    phase_ = Phase::restart;
+    status_.objective = std::string(why);
+    decision.commands.clear();
+    decision.action = ClientAction::save_and_restart;
+}
+
+void Brain::note_danger(const Snapshot& snap) {
+    const auto note = [&](int level) {
+        auto& danger = dangers_[level];
+        if (++danger.times < 3) return;
+        danger = { 0, ticks_ + kDangerTicks };
+        grind_key_ = -1;
+    };
+    note(snap.level_id);
+    // What was on the way there counts against the place itself.
+    if (errand_.kind == Errand::Kind::level_up && grind_spot_ > 0 && grind_spot_ != snap.level_id) note(grind_spot_);
+}
+
+// Potions, and out of the game before it's too late.
+void Brain::survive(const Snapshot& snap, Decision& decision) {
+    if (snap.in_town) return;
+    const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
+    const auto drink = [&](bool healing, bool for_mana, bool rejuv, auto&& wanted) {
+        if (const int slot = belt_slot_for(snap, healing, for_mana, rejuv); slot >= 0) { decision.commands.emplace_back(cmd::UseBelt{ slot, false }); return true; }
+        if (const int item = carried_potion(snap, wanted); item >= 0) { decision.commands.emplace_back(cmd::UseItem{ item }); return true; }
+        return false;
+    };
+    if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(false, false, true, [](std::string_view code) { return is_rejuv(code); })) { heal_at_ = ticks_; return; }
+    const int leave_at = snap.difficulty >= 2 ? 30 : 25;
+    if (life <= leave_at && (snap.world == nullptr || fighter_.hostiles(*snap.world, 10.f) > 0)) {
+        ++status_.chickens;
+        note_danger(snap);
+        ++setbacks_;
+        restart(decision, "Chicken");
+        phase_ = Phase::chicken;
+        return;
+    }
+    // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game.
+    // A farm run is short: a new game is the quicker way out of it.
+    if (status_.mode == Mode::leveling && life <= leave_at + 18 && !going_home_ && snap.world && !snap.world->rite.fighting && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
+        going_home_ = fleeing_ = true;
+        walker_.reset();
+    }
+    // What two heal adds up; early on there are too few of them, and no gold for more.
+    const bool hurry = life <= 50 && snap.level >= kEndgameLevel;
+    if (life <= (snap.level >= kEndgameLevel ? 70 : 65) && ticks_ - heal_at_ >= (hurry ? kPotionTicks / 3 : kPotionTicks)
+        && drink(true, false, false, [](std::string_view code) { return is_healing(code) && !is_rejuv(code); })) heal_at_ = ticks_;
+    if (mana <= 25 && ticks_ - mana_at_ >= kPotionTicks && drink(false, true, false, [](std::string_view code) { return is_mana(code); })) mana_at_ = ticks_;
+}
+
+void Brain::spend_points(const Snapshot& snap, Decision& decision) {
+    if (snap.stat_points > 0)
+        if (const int stat = next_stat(snap); stat >= 0) decision.commands.emplace_back(cmd::StatPoint{ stat, 1 });
+    if (snap.skill_points > 0) {
+        // Past the endgame level but with the reset still to come, the leveling plan goes on.
+        const bool endgame = status_.build == Build::endgame
+            || (status_.build == Build::automatic && snap.level >= kEndgameLevel && !wants_respec(snap));
+        if (const int skill = next_skill_index(snap, endgame); skill >= 0) decision.commands.emplace_back(cmd::SkillPoint{ skill });
     }
 }
 
-void Brain::set_paused(bool paused) { status_.paused = paused; }
-void Brain::set_mode(Mode mode) { status_.mode = mode; }
-void Brain::set_farm_target(std::string_view key) {
-    for (const auto known : farm_targets()) {
-        if (known == key) { status_.farm_target = std::string(key); return; }
-    }
-    status_.farm_target = "countess";
+bool Brain::wants_town(const Snapshot& snap) const {
+    // Twice as long after each trip that mended nothing.
+    return ticks_ - town_at_ >= kTownAgainTicks << std::min(futile_trips_, 4) && needs_town(snap);
 }
-void Brain::toggle() { set_enabled(!status_.enabled); }
-void Brain::toggle_pause() { if (status_.enabled) status_.paused = !status_.paused; }
-void Brain::cycle_mode() { status_.mode = status_.mode == Mode::leveling ? Mode::farming : Mode::leveling; }
-void Brain::cycle_farm_target() { status_.farm_target = std::string(next_farm_target(status_.farm_target)); }
-void Brain::note_run() {
-    ++status_.runs;
-    farm_cleared_ = false;
-    farm_ticks_ = 0;
-    reset_town(town_);
-    shop_failed_outing_ = false;
+
+bool Brain::needs_town(const Snapshot& snap) const {
+    const auto& world = *snap.world;
+    const auto& character = world.lead().character;
+    const auto wealth = snap.gold + character.stats.get(d2d::d2s::kGoldBank);
+    if (potion_count(snap, true) < 2 && wealth > 150) return true;
+    if (casts_spells(world) && potion_count(snap, false) == 0 && percent(snap.mana, snap.max_mana) < 30 && wealth > 400) return true;
+    for (const auto& item : character.items)
+        if (item.location == place::kEquipped && item.max_durability > 0 && item.durability * 5 < item.max_durability && wealth > 100) return true;
+    if (free_cells(world) < 8)
+        for (const auto& item : character.items)
+            if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory)
+                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) return true;
+    return snap.merc_hired && snap.merc_dead && affords_revival(snap);
+}
+
+// What's on the floor and worth having, once no one's about.
+bool Brain::loot(const Snapshot& snap, Decision& decision) {
+    auto& world = *snap.world;
+    if (world.loot.ground_level != world.level) return false;
+    int item = -1, gold = 0;
+    float item_x = 0, item_y = 0, nearest = kLootRadius;
+    for (const auto& lying : world.loot.ground) {
+        if (left_items_.contains(lying.id) || lying.put_down) continue;
+        const float off = std::hypot(lying.x - snap.x, lying.y - snap.y);
+        // The one it's on its way to stays the one, though the way there leads round a wall.
+        if (lying.id == loot_item_) { item = lying.id; gold = lying.gold; item_x = lying.x; item_y = lying.y; nearest = off; break; }
+        if (off >= nearest) continue;
+        if (lying.gold > 0 ? off > 9.f || (lying.gold < snap.level * 4 && off > 3.f) : !worth_picking(world, lying.item)) continue;
+        nearest = off;
+        item = lying.id;
+        gold = lying.gold;
+        item_x = lying.x; item_y = lying.y;
+    }
+    if (item < 0) { loot_item_ = -1; return false; }
+    phase_ = Phase::loot;
+    if (item != loot_item_) { loot_item_ = item; loot_ticks_ = 0; walker_.reset(); }
+    if (++loot_ticks_ > 400) { left_items_.insert(item); return false; }
+    if (nearest > 1.5f && walker_.to(world, decision.commands, item_x, item_y, 1.f) == Walker::State::walking) {
+        if (loot_ticks_ > 1 || walker_.left() < 2.f * kLootRadius) return true;
+        decision.commands.clear();                                // across a river or a wall: not worth the way
+        walker_.reset();
+        left_items_.insert(item);
+        return false;
+    }
+    if (nearest > 3.f) { left_items_.insert(item); return false; }
+    if (loot_ticks_ % 12 == 1) {
+        if (gold > 0) decision.commands.emplace_back(cmd::Move{ item_x, item_y, true });
+        else decision.commands.emplace_back(cmd::Pickup{ item, false });
+        loot_ticks_ += 24;                                        // a dozen goes at the most
+    }
+    return true;
+}
+
+Errand Brain::next(const Snapshot& snap) {
+    using Kind = Errand::Kind;
+    auto& world = *snap.world;
+    const auto skip = [&](const Errand& errand) { return given_up_.contains(errand.label); };
+    if (status_.mode == Mode::farming) {
+        // More than this character can take: gear and gold from somewhere easier, then another go.
+        if (setbacks_ >= 3) { setbacks_ = 0; gear_up_till_ = ticks_ + kGearUpTicks; }
+        if (ticks_ < gear_up_till_) {
+            // A difficulty down, where the elements bite less: it's behind this character already.
+            if (farm_difficulty_ < 0 && snap.difficulty > 0) return { .kind = Kind::previous_difficulty, .label = "Gearing up" };
+            farm_locked_ = true;
+            return { .kind = Kind::level_up, .label = "Gearing up" };
+        }
+        if (farm_difficulty_ > snap.difficulty) return { .kind = Kind::next_difficulty, .label = "Back to the farm" };
+        farm_difficulty_ = -1;
+        auto run = farm_errand(world, status_.farm_target, slain_, cleared_);
+        const bool here = run.kind == Kind::none || run.level == 0 || world.level->id == run.level;
+        farm_locked_ = !here && (skip(run) || next_hop_to(world, graph_, run.level, true).kind == Hop::Kind::none);
+        if (!farm_locked_) return run;
+        // Not open to this character yet: the story till it is.
+    }
+    auto errand = next_errand(world, skip);
+    if (errand.kind == Kind::finished || (errand.kind == Kind::next_difficulty && snap.difficulty >= 2)) {
+        status_.mode = Mode::farming;
+        farm_locked_ = false;
+        const auto run = farm_errand(world, status_.farm_target, slain_, cleared_);
+        return skip(run) ? Errand{} : run;
+    }
+    // Too many close calls on the way: a level first.
+    if (grind_to_ <= snap.level || ticks_ > grind_till_) grind_to_ = 0;
+    if (grind_to_ > 0) setbacks_ = 0;
+    if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + kGrindTicks; }
+    if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
+        errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
+    return errand;
+}
+
+void Brain::field(const Snapshot& snap, Decision& decision) {
+    using Kind = Errand::Kind;
+    auto& world = *snap.world;
+    const auto& lead = world.lead();
+    const auto errand = next(snap);
+    if (errand.kind != errand_.kind || errand.label != errand_.label || errand.level != errand_.level || errand.object != errand_.object || errand.npc != errand_.npc) {
+        stage_ = tries_ = wait_ = errand_ticks_ = 0;
+        walker_.reset();
+        trail_.clear();
+    }
+    errand_ = errand;
+    ++errand_ticks_;
+    status_.objective = errand.kind == Kind::level_up && errand.count > 0 ? std::format("Level up to {}", errand.count) : std::string(errand.label);
+    phase_ = status_.mode == Mode::farming && !farm_locked_ ? Phase::farm : Phase::quest;
+
+    if (snap.in_town) {
+        if (going_home_) going_home_ = fleeing_ = town_done_ = false;
+        if (!town_done_) {
+            phase_ = Phase::town;
+            if (!tick_town(town_, snap, status_, decision)) return;
+            town_done_ = true;
+            town_at_ = ticks_;
+            futile_trips_ = needs_town(snap) ? futile_trips_ + 1 : 0;
+            reset_town(town_);
+            walker_.reset();
+        }
+        run(snap, decision, errand);
+        return;
+    }
+    // The quest items that want the hand to themselves.
+    const bool own_hand = errand.kind == Kind::cube || errand.kind == Kind::orifice || errand.kind == Kind::orb || errand.kind == Kind::forge;
+    const bool hunting = errand.kind == Kind::clear || errand.kind == Kind::kill || errand.kind == Kind::level_up || errand.kind == Kind::wait;
+    const int wanted = errand.kind == Kind::kill && world.level->id == errand.level ? quarry(world, errand.monster) : -1;
+    if (!going_home_ && !world.rite.fighting && wants_town(snap)) { going_home_ = true; walker_.reset(); }
+    if (going_home_) status_.objective = "Back to town";
+    if (!going_home_ && fighter_.buff(world, decision.commands, fighter_.hostiles(world, 12.f) > 0)) { phase_ = Phase::combat; return; }
+    const bool sweep = errand.kind == Kind::clear && world.level->id == errand.level;
+    // The Den counts as cleared at a death with every room's monsters up (World::den_count): its last one waits till they are.
+    const bool holding = sweep && errand.quest == d2d::rules::DenQuest::kQuest && tries_ == 0 && !d2d::game::every_room_populated(world.fight.spawning, *world.level)
+        && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;
+    const bool leveling = errand.kind == Kind::level_up;
+    const bool passing = leveling && world.level->id != grind_spot(snap);
+    // Home as soon as no one's right on top, or a long fight is fought dry.
+    const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
+    // On the way, fight immediate threats. Chase packs and collect loot at the destination.
+    const float radius = passing ? 1.5f : hunting ? 11.f : 7.5f;
+    if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, leveling && !passing)) { phase_ = Phase::combat; return; }
+    // A pickup under way is finished: the count changes with every step round a corner.
+    const bool quiet = fighter_.in_sight(world, 8.f) == 0;
+    if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0)) {
+        if (quiet && !own_hand && tidy_bags(snap, decision)) return;
+        // An early Sorceress often runs dry clearing the Den. Return for mana and the skill reward first.
+        const bool returning = snap.character_class == d2d::d2s::kSorceress && errand.kind == Kind::talk
+            && errand.quest == d2d::rules::DenQuest::kQuest;
+        if (!returning && !lead.held && loot(snap, decision)) return;
+    }
+    if (going_home_) {
+        phase_ = Phase::town;
+        static_cast<void>(travel(snap, decision, town_of_act(snap.act)));
+        return;
+    }
+    run(snap, decision, errand);
 }
 
 Decision Brain::tick(const Snapshot& snap) {
     Decision decision;
+    ++ticks_;
     status_.difficulty = snap.difficulty;
     status_.character_level = snap.level;
-    decision.status = status_;
-    if (!status_.enabled) {
-        status_.objective = "Off";
+    const auto done = [&] {
+        status_.phase = phase_;
         decision.status = status_;
-        return decision;
-    }
-    if (status_.paused) {
-        status_.objective = "Paused";
-        decision.status = status_;
-        return decision;
-    }
-
-    if (hell_baal_done(snap) && status_.mode == Mode::leveling)
-        status_.mode = Mode::farming;
-
+        return std::move(decision);
+    };
+    if (!status_.enabled) { status_.objective = "Off"; phase_ = Phase::idle; return done(); }
+    if (status_.paused) { status_.objective = "Paused"; return done(); }
     if (snap.dead) {
-        if (!was_dead_) ++status_.deaths;
+        if (!was_dead_) { ++status_.deaths; setbacks_ += 2; note_danger(snap); }
         was_dead_ = true;
         phase_ = Phase::recover;
-        status_.objective = "Resurrect";
-        add(decision.commands, Resurrect{});
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
+        status_.objective = "Died";
+        decision.commands.emplace_back(cmd::Resurrect{});
+        return done();
     }
-    was_dead_ = false;
-
-    // Stuck: position barely moved while we wanted to travel.
-    if (distance_cells(snap.x, snap.y, last_x_, last_y_) < 0.15f && snap.level_id == last_level_)
-        ++stuck_ticks_;
-    else {
-        stuck_ticks_ = 0;
-        recoveries_ = 0;
+    if (was_dead_) {                               // up again in town: a new game lays the corpse there
+        was_dead_ = false;
+        restart(decision, "After the corpse");
+        return done();
     }
-    last_x_ = snap.x;
-    last_y_ = snap.y;
-    last_level_ = snap.level_id;
-
-    const int chicken_at = snap.difficulty >= 2 ? 22 : 15;
-    if (!snap.in_town && life_percent(snap) <= chicken_at) {
-        phase_ = Phase::chicken;
-        ++status_.chickens;
-        status_.objective = "Chicken";
-        if (potion_count(snap, true) > 0) {
-            const int slot = belt_slot_for(snap, true, false, true);
-            if (slot >= 0) add(decision.commands, UseBelt{ slot, false });
-        }
-        bool has_portal_item = false;
-        for (const auto& item : snap.items)
-            if (item.code == "tbk" || item.code == "tsc") has_portal_item = true;
-        if (has_portal_item && snap.town_portal_skill > 0)
-            add(decision.commands, UseSkill{ snap.town_portal_skill, snap.x, snap.y, -1, false });
-        else
-            decision.action = ClientAction::save_and_restart;
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
+    survive(snap, decision);
+    if (decision.action != ClientAction::none) return done();
+    spend_points(snap, decision);
+    if (!snap.running && ticks_ % 25 == 1) decision.commands.emplace_back(cmd::Run{ true });
+    if (!snap.world) {                             // a made-up snapshot: the town's chores are all there is
+        phase_ = snap.in_town ? Phase::town : Phase::idle;
+        if (!snap.in_town) town_done_ = false;
+        else if (!town_done_ && tick_town(town_, snap, status_, decision)) town_done_ = true;
+        return done();
     }
-
-    if (life_percent(snap) < 45) {
-        const int slot = belt_slot_for(snap, true, false, life_percent(snap) < 20);
-        if (slot >= 0) add(decision.commands, UseBelt{ slot, false });
-    } else if (mana_percent(snap) < 30) {
-        const int slot = belt_slot_for(snap, false, true, false);
-        if (slot >= 0) add(decision.commands, UseBelt{ slot, false });
+    auto& world = *snap.world;
+    if (ticks_ >= gear_gold_till_) { gear_gold_till_ = ticks_ + kGearGoldTicks; town_.gear_gold = -1; }
+    fighter_.tick();
+    graph_.refresh(*world.game_data);
+    if (snap.difficulty != difficulty_at_) { difficulty_at_ = snap.difficulty; dangers_.clear(); }
+    for (const auto& monster : world.fight.monsters)
+        if (monster.hit_points <= 0 && monster.align == 0) slain_.insert(monster.super >= 0 ? kSuperUnique + monster.super : monster.type);
+    if (snap.level_id != level_at_) {
+        level_at_ = snap.level_id;
+        stage_ = 0;
+        if (visited_.insert(snap.level_id).second) still_ = 0;
+        walker_.reset();
+        loot_item_ = -1;
+        if (!snap.in_town) { town_done_ = false; reset_town(town_); }
+        fighter_.forget();
     }
-
-    if (snap.stat_points > 0) {
-        const int stat = next_stat(snap);
-        if (stat >= 0) add(decision.commands, StatPoint{ stat, 1 });
+    // Nothing gained and nowhere new for minutes on end: a new game shakes it off.
+    const auto& seen = explored_[snap.level_id].rooms;
+    const std::int64_t progress = world.lead().character.stats.get(d2d::d2s::kExp) * 64 + std::int64_t(snap.items.size()) + std::ranges::count(seen, true) * 7;
+    if (progress != progress_) { progress_ = progress; still_ = 0; }
+    // Ground not walked yet on this errand: a long way back over a known level is no standstill.
+    if (trail_.emplace(snap.level_id, int(snap.x) / 8, int(snap.y) / 8).second) still_ = 0;
+    if (++still_ > kStillTicks) {
+        still_ = 0;
+        ++failures_[errand_.label];
+        restart(decision, "Stuck: a new game");
+        return done();
     }
-    const bool endgame_build = snap.level >= 24 || status_.mode == Mode::farming;
-    if (snap.skill_points > 0) {
-        const int skill_index = next_skill_index(snap, endgame_build);
-        if (skill_index >= 0) add(decision.commands, SkillPoint{ skill_index });
-    }
-    if (const int aura = aura_skill(snap); aura > 0 && snap.right_skill != aura)
-        add(decision.commands, SelectSkill{ aura, false });
-    if (!snap.running && !snap.in_town) add(decision.commands, Run{ true });
-
-    // Equip a clear upgrade sitting in the inventory.
-    for (const auto& item : snap.items) {
-        if (item.location != d2d::d2s::item_location::kStored) continue;
-        if (item.panel != d2d::d2s::item_panel::kInventory) continue;
-        if (!item.identified && item.quality >= 4) continue;
-        const int slot = body_slot_for(item.code);
-        const ItemView* worn = worn_in(snap, slot);
-        ItemView empty{};
-        if (wants_upgrade(worn ? *worn : empty, item) && item.quality >= 3) {
-            add(decision.commands, ToCursor{ item.id });
-            add(decision.commands, ToBody{ slot });
-            break;
-        }
-    }
-
-    if (!snap.in_town) reset_town(town_);
-    const bool town_needed = snap.in_town || ((needs_town(snap) || snap.dead) && !shop_failed_outing_);
-    if (town_needed && !snap.in_town) {
-        phase_ = Phase::town;
-        status_.objective = "Town";
-        if (const auto* portal = snap.portals.empty() ? nullptr : &snap.portals.front()) {
-            add(decision.commands, Move{ portal->first, portal->second, true });
-        } else {
-            bool has_portal_item = false;
-            for (const auto& item : snap.items)
-                if (item.code == "tbk" || item.code == "tsc") has_portal_item = true;
-            if (has_portal_item)
-                add(decision.commands, UseSkill{ snap.town_portal_skill, snap.x, snap.y, -1, false });
-            else
-                add(decision.commands, Move{ snap.x, snap.y + 4.f, true });
-        }
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
-    }
-
-    if (snap.in_town) {
-        phase_ = Phase::town;
-        if (!tick_town(town_, snap, status_, decision)) {
-            if (town_.shop_failed) shop_failed_outing_ = true;
-            decision.status = status_;
-            decision.status.phase = phase_;
-            return decision;
-        }
-        if (town_.shop_failed) shop_failed_outing_ = true;
-        else if (potion_count(snap, true) >= 2) shop_failed_outing_ = false;
-
-        // Leave town toward the objective.
-        int target_level = 0;
-        if (status_.mode == Mode::farming) {
-            target_level = farm_level(status_.farm_target);
-            status_.objective = std::string(farm_name(status_.farm_target));
-            phase_ = Phase::farm;
-        } else {
-            const int quest = next_quest(snap);
-            if (quest == 0) {
-                status_.mode = Mode::farming;
-                target_level = farm_level(status_.farm_target);
-                status_.objective = "Farming";
-            } else if (snap.level < readiness_level(snap.difficulty, snap.act)
-                       && snap.level + 2 < readiness_level(snap.difficulty, snap.act)) {
-                target_level = farm_level_for(snap.difficulty, snap.act);
-                status_.objective = std::string("Farm to ") + std::to_string(readiness_level(snap.difficulty, snap.act));
-            } else {
-                target_level = quest_level(quest);
-                status_.objective = std::string(quest_name(quest));
-                if (const int talk = quest_talk_npc(quest); talk >= 0) {
-                    if (const auto* npc = find_npc(snap, talk)) {
-                        add(decision.commands, Interact{ npc->index });
-                        add(decision.commands, Chat{ npc->index });
-                    }
-                }
-            }
-        }
-        if (const auto* waypoint = find_operate(snap, d2d::rules::operate_fn::kWaypoint)) {
-            add(decision.commands, Interact{ waypoint->index });
-            add(decision.commands, Waypoint{ waypoint->index, target_level });
-        } else if (const auto* warp = find_warp(snap, next_hop(snap.level_id, target_level))) {
-            add(decision.commands, Move{ warp->x, warp->y, true });
-        } else if (!snap.warps.empty()) {
-            add(decision.commands, Move{ snap.warps.front().x, snap.warps.front().y, true });
-        } else {
-            add(decision.commands, Move{ snap.x + 6.f, snap.y, true });
-        }
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
-    }
-
-    // Field: loot valuables, fight, walk to the objective.
-    for (const auto& ground : snap.ground) {
-        ItemView as_item;
-        as_item.code = ground.code;
-        as_item.quality = ground.quality;
-        as_item.identified = ground.identified;
-        as_item.socketed = ground.socketed;
-        as_item.location = d2d::d2s::item_location::kGround;
-        const ItemFate fate = ground.gold > 0 ? ItemFate::keep : item_fate(as_item, snap.level);
-        if (fate == ItemFate::sell && ground.quality < 4) continue;
-        if (distance_cells(snap.x, snap.y, ground.x, ground.y) < 18.f) {
-            phase_ = Phase::loot;
-            status_.objective = "Loot";
-            add(decision.commands, Pickup{ ground.id, false });
-            decision.status = status_;
-            decision.status.phase = phase_;
-            return decision;
-        }
-    }
-
-    if (stuck_ticks_ > 40) {
-        phase_ = Phase::recover;
-        ++recoveries_;
-        stuck_ticks_ = 0;
-        status_.objective = "Unstuck";
-        if (recoveries_ >= 3) {
-            bool has_portal_item = false;
-            for (const auto& item : snap.items)
-                if (item.code == "tbk" || item.code == "tsc") has_portal_item = true;
-            if (has_portal_item)
-                add(decision.commands, UseSkill{ snap.town_portal_skill, snap.x, snap.y, -1, false });
-            else
-                decision.action = ClientAction::save_and_restart;
-        } else {
-            add(decision.commands, Move{ snap.x + 3.f, snap.y - 3.f, true });
-        }
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
-    }
-
-    int target_level = snap.level_id;
-    if (status_.mode == Mode::farming) {
-        target_level = farm_level(status_.farm_target);
-        status_.objective = std::string(farm_name(status_.farm_target));
-        phase_ = Phase::farm;
-        ++farm_ticks_;
-    } else {
-        const int quest = next_quest(snap);
-        if (quest == 0) {
-            status_.mode = Mode::farming;
-            target_level = farm_level(status_.farm_target);
-            status_.objective = "Farming";
-        } else if (snap.level < readiness_level(snap.difficulty, snap.act)
-                   && snap.level + 2 < readiness_level(snap.difficulty, snap.act)) {
-            target_level = farm_level_for(snap.difficulty, snap.act);
-            status_.objective = std::string("Farm to ") + std::to_string(readiness_level(snap.difficulty, snap.act));
-        } else {
-            target_level = quest_level(quest);
-            status_.objective = std::string(quest_name(quest));
-            phase_ = Phase::quest;
-        }
-    }
-
-    if (const auto* foe = nearest_hostile(snap)) {
-        const float range = distance_cells(snap.x, snap.y, foe->x, foe->y);
-        const bool caster = snap.character_class == 1 || snap.character_class == 2
-            || snap.character_class == 6;
-        if (caster && range < 3.f && life_percent(snap) < 55) {
-            // Kite: step away from the nearest foe.
-            phase_ = Phase::combat;
-            add(decision.commands, Move{ snap.x + (snap.x - foe->x), snap.y + (snap.y - foe->y), true });
-        } else if (range < 14.f) {
-            phase_ = Phase::combat;
-            const int skill = combat_skill(snap);
-            add(decision.commands, SelectSkill{ skill, true });
-            add(decision.commands, UseSkill{ skill, foe->x, foe->y, foe->id, true });
-            decision.status = status_;
-            decision.status.phase = phase_;
-            return decision;
-        }
-    }
-
-    if (snap.level_id != target_level) {
-        phase_ = Phase::travel;
-        if (const auto* waypoint = find_operate(snap, d2d::rules::operate_fn::kWaypoint)) {
-            add(decision.commands, Interact{ waypoint->index });
-        } else if (const auto* warp = find_warp(snap, next_hop(snap.level_id, target_level))) {
-            add(decision.commands, Move{ warp->x, warp->y, true });
-        } else if (!snap.warps.empty()) {
-            // Prefer a warp that leads closer to the target id.
-            const WarpView* best = &snap.warps.front();
-            int best_gap = std::abs(best->destination - target_level);
-            for (const auto& candidate : snap.warps) {
-                const int gap = std::abs(candidate.destination - target_level);
-                if (gap < best_gap) { best_gap = gap; best = &candidate; }
-            }
-            add(decision.commands, Move{ best->x, best->y, true });
-        } else {
-            add(decision.commands, Move{ snap.x + 8.f, snap.y, true });
-        }
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
-    }
-
-    // On the target level: hunt remaining hostiles; a farm run ends when
-    // none remain nearby or after a long clear.
-    if (status_.mode == Mode::farming && (snap.monsters.empty() || farm_ticks_ > 1500)) {
-        farm_cleared_ = true;
-        phase_ = Phase::restart;
-        status_.objective = "New game";
-        decision.action = ClientAction::save_and_restart;
-        decision.status = status_;
-        decision.status.phase = phase_;
-        return decision;
-    }
-
-    if (const auto* foe = nearest_hostile(snap)) {
-        phase_ = Phase::combat;
-        add(decision.commands, Move{ foe->x, foe->y, true });
-    } else {
-        add(decision.commands, Move{ snap.x + 5.f, snap.y + 2.f, true });
-    }
-    decision.status = status_;
-    decision.status.phase = phase_;
-    return decision;
+    field(snap, decision);
+    return done();
 }
 
 }  // namespace d2d::autopilot

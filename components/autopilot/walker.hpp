@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Walks the player along a PathFinder path with Move commands, opens the
+// doors on it, and says when it makes no headway.
+#pragma once
+
+#include "route.hpp"
+
+#include <protocol.hpp>
+#include <world.hpp>
+
+#include <cstddef>
+#include <vector>
+
+namespace d2d::autopilot {
+
+class Walker {
+public:
+    enum class State { walking, arrived, stuck };
+    // To within `radius` cells of (goal_x, goal_y) on the player's level.
+    // Arrived also where the nearest open spot to a walled-in goal is.
+    State to(d2d::game::World& world, std::vector<d2d::game::Command>& commands, float goal_x, float goal_y, float radius);
+    // Over the edge into `neighbour`.
+    State over(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int neighbour, int onward = 0);
+    // Through warp `index` of this level (Level::warps).
+    State through(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int index);
+    void reset();
+    [[nodiscard]] bool has_path() const { return !path_.points.empty(); }
+    // Whether the last path got all the way to its goal.
+    [[nodiscard]] bool reached() const { return path_.reached; }
+    // How far it is along the rest of the path.
+    [[nodiscard]] float left() const;
+    [[nodiscard]] PathFinder& finder() { return finder_; }
+
+private:
+    State follow(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int keep_off_warps_but);
+    bool open_door(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    bool step_aside(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+
+    PathFinder finder_;
+    PathFinder::Path path_;
+    const d2d::game::Level* level_ = nullptr;
+    float goal_x_ = 0, goal_y_ = 0, radius_ = 0;
+    int neighbour_ = -1, onward_ = 0, warp_ = -1;
+    std::size_t next_ = 0;                  // the path point the player's at
+    std::size_t best_ = 0;                  // the furthest it got
+    float sent_x_ = -1, sent_y_ = -1;       // the last Move
+    float held_x_ = -1, held_y_ = -1;       // where someone stood in the way
+    int since_sent_ = 0, no_headway_ = 0, replans_ = 0, door_wait_ = 0, door_asks_ = 0, warp_tries_ = 0, edge_tries_ = 0;
+};
+
+}  // namespace d2d::autopilot

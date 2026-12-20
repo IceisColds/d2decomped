@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "gear.hpp"
+
+#include "autopilot.hpp"
+
+#include <inventory.hpp>
+#include <item_price.hpp>
+#include <wear.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace d2d::autopilot {
+
+namespace {
+
+using d2d::d2s::Item;
+using d2d::game::World;
+namespace place = d2d::d2s::item_location;
+namespace panel = d2d::d2s::item_panel;
+namespace body = d2d::d2s::body_location;
+namespace stat = d2d::d2s;
+
+const d2d::rules::ItemInfo* info_of(const World& world, const Item& item) { return d2d::rules::info_of(world.game_data->rules, item); }
+
+bool is_type(const World& world, const Item& item, std::string_view type) {
+    const auto* info = info_of(world, item);
+    return info && d2d::rules::type_is(world.game_data->rules, info->type, type);
+}
+
+const Item* worn_at(const World& world, int slot) {
+    for (const auto& item : world.lead().character.items)
+        if (item.location == place::kEquipped && item.slot == slot) return &item;
+    return nullptr;
+}
+
+bool is_quest_item(const World& world, const Item& item) {
+    const auto base = world.game_data->rules.item_base.find(item.code);
+    return base != world.game_data->rules.item_base.end() && base->second.quest > 0;
+}
+
+// Weapons the class's attacks (attacks_of) go with.
+bool suits_class(const World& world, const Item& item) {
+    const auto* info = info_of(world, item);
+    if (!info || info->kind != 2) return true;
+    const int cls = world.lead().character.character_class;
+    if (is_type(world, item, "miss") || is_type(world, item, "tpot")) return false;             // bows, crossbows, throwing potions
+    if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea");
+    if (is_type(world, item, "thro") && !is_type(world, item, "mele")) return false;
+    if (cls == d2d::d2s::kPaladin && info->two_handed) return false;                              // the shield hand stays for Holy Shield
+    return true;
+}
+
+float prop_score(const World& world, const d2d::d2s::ItemProp& prop, bool caster) {
+    const int cls = world.lead().character.character_class;
+    const float value = float(prop.value);
+    // The penalty grows 40, then 60 more points with the difficulty, and the elements with it.
+    static constexpr float kResistWorth[] = { 0.6f, 1.1f, 1.8f };
+    const float resist = kResistWorth[std::size_t(std::clamp(world.lead().character.header.active_difficulty(), 0, 2))];
+    switch (prop.stat) {
+    case stat::kStr: return value * 0.6f;
+    case stat::kDex: return value * 0.6f;
+    case stat::kVit: return value * 2.f;
+    case stat::kEne: return value * (caster ? 1.f : 0.4f);
+    case stat::kMaxLife: return value;
+    case stat::kMaxMana: return value * (caster ? 0.8f : 0.4f);
+    case stat::kManaRecoveryBonus: return value * (caster ? 0.25f : 0.1f);
+    case stat::kHitPointRegeneration: return value * 0.8f;
+    case stat::kToHit: return caster ? 0.f : value * 0.08f;
+    case stat::kToBlock: return value * 0.4f;
+    case stat::kMinDamage: case stat::kMaxDamage: return caster ? 0.f : value * 1.5f;
+    case stat::kNormalDamageReduction: return value;
+    case stat::kMagicDamageReduction: return value;
+    case stat::kDamageResist: return value * 2.f;
+    case stat::kFireResist: case stat::kLightningResist: case stat::kColdResist: return value * resist;
+    case stat::kPoisonResist: return value * resist * 0.5f;
+    case stat::kFireMaxDamage: case stat::kLightningMaxDamage: case stat::kColdMaxDamage: case stat::kMagicMaxDamage: return caster ? 0.f : value * 0.4f;
+    case stat::kLifeDrainMinDamage: return caster ? 0.f : value * 5.f;
+    case stat::kManaDrainMinDamage: return caster ? 0.f : value * 3.f;
+    case stat::kGoldFind: return value * 0.05f;
+    case stat::kMagicFind: return value * 0.3f;
+    case stat::kFasterAttackRate: return caster ? 0.f : value * 0.6f;
+    case stat::kFasterMoveVelocity: return value * 0.8f;
+    case stat::kFasterGetHitRate: return value * 0.5f;
+    case stat::kFasterBlockRate: return value * 0.3f;
+    case stat::kFasterCastRate: return value * (caster ? 1.2f : 0.1f);
+    case stat::kAllSkills: return value * 35.f;
+    case 83: return prop.param == cls ? value * 35.f : 0.f;                    // item_addclassskills
+    case 188: return prop.param / 8 == cls ? value * 12.f : 0.f;   // item_addskill_tab
+    case stat::kSingleSkill: return value * 5.f;
+    case stat::kCrushingBlow: return caster ? 0.f : value * 1.2f;
+    case stat::kDeadlyStrike: return caster ? 0.f : value;
+    case stat::kCannotBeFrozen: return 12.f;
+    default: return 0.f;
+    }
+}
+
+// The slot the bag item would go in, 0 none.
+int slot_for(const World& world, const Item& item) {
+    const auto& lead = world.lead();
+    const auto& character = lead.character;
+    const int cls = character.header.cls;
+    const auto worn_by = d2d::game::wearer(*world.game_data, cls, character.items, character.stats);
+    const int needed = d2d::game::required_level(*world.game_data, item, cls);
+    for (int slot = body::kFirst; slot <= body::kLast; ++slot)
+        if (d2d::rules::can_wear(world.game_data->rules, item, slot, worn_by, needed)) return slot;
+    return 0;
+}
+
+// How much better `item` is than what it takes the place of; 0 or less: not.
+float gain_of(const World& world, const Item& item) {
+    const auto* info = info_of(world, item);
+    if (!info || !item.identified || is_quest_item(world, item) || !suits_class(world, item)) return 0.f;
+    int slot = slot_for(world, item);
+    if (slot == 0) return 0.f;
+    const float score = gear_score(world, item);
+    const auto score_at = [&](int worn_slot) {
+        const auto* worn = worn_at(world, worn_slot);
+        return worn ? gear_score(world, *worn) + 1.f : 0.f;
+    };
+    float now = score_at(slot);
+    if (slot == body::kRightRing || slot == body::kLeftRing) now = std::min(score_at(body::kRightRing), score_at(body::kLeftRing));
+    else if (slot == body::kRightArm || slot == body::kLeftArm) {
+        // A weapon for the weapon hand, a shield for the other.
+        const bool weapon = info->kind == 2;
+        const Item* right = worn_at(world, body::kRightArm);
+        const Item* left = worn_at(world, body::kLeftArm);
+        now = 0;
+        for (const Item* hand : { right, left }) {
+            if (!hand) continue;
+            const auto* held = info_of(world, *hand);
+            const bool same = held && (held->kind == 2) == weapon;
+            if (same || info->two_handed || (held && held->two_handed)) now += gear_score(world, *hand) + 1.f;
+        }
+    }
+    return score - now * 1.05f;
+}
+
+}  // namespace
+
+bool casts_spells(const World& world) {
+    const auto& character = world.lead().character;
+    switch (character.character_class) {
+    case d2d::d2s::kSorceress: case d2d::d2s::kNecromancer: case d2d::d2s::kDruid: return true;
+    case d2d::d2s::kPaladin: return character.stats.get(d2d::d2s::kLevel) >= 24;       // Blessed Hammer (builds.cpp)
+    case d2d::d2s::kAssassin: return character.stats.get(d2d::d2s::kLevel) >= 6;        // Fire Blast, then the sentries
+    default: return false;
+    }
+}
+
+int potions_wanted(const World& world, bool healing) {
+    const auto& character = world.lead().character;
+    const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, character.items))].boxes;
+    if (healing) return boxes / 2 + 3;
+    return boxes / 2 + (casts_spells(world) ? character.stats.get(d2d::d2s::kLevel) >= 24 ? 12 : character.stats.get(d2d::d2s::kLevel) >= 12 ? 8 : 4 : 1);
+}
+
+float gear_score(const World& world, const Item& item) {
+    const auto* info = info_of(world, item);
+    if (!info) return 0.f;
+    const bool caster = casts_spells(world);
+    float score = 0.5f;
+    int enhanced = 0;
+    const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
+        for (const auto& prop : props) {
+            score += prop_score(world, prop, caster);
+            if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
+        }
+    };
+    add(item.props);
+    for (const auto& filler : item.socketed_items) add(filler.props);
+    const auto& bases = world.game_data->rules.item_base;
+    const auto base = bases.find(item.code);
+    if (info->kind == 1) {
+        score += float(std::max(item.defense, 0)) * 0.12f;
+        if (base != bases.end()) score += float(base->second.block) * 0.4f;
+        if (info->belt >= 0 && info->belt < int(world.game_data->belts.size()))
+            score += float(world.game_data->belts[std::size_t(info->belt)].boxes) * 1.5f;           // a belt's rows are potions at hand
+    } else if (info->kind == 2 && base != bases.end()) {
+        const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f);
+        score += damage * (caster ? 0.1f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
+    }
+    if (item.max_durability > 0 && item.durability <= 0) score *= 0.2f;
+    return score;
+}
+
+namespace {
+
+constexpr int kTrialId = 1 << 30;
+
+// Whether EquipFromBag would put the bag item on: it only takes a slot
+// that's beyond doubt, with room for what comes off.
+bool goes_on(const World& world, std::vector<Item> items, int id) {
+    const auto& character = world.lead().character;
+    const auto& data = *world.game_data;
+    const auto item = std::ranges::find(items, id, &Item::id);
+    if (item == items.end()) return false;
+    const int cls = character.header.cls;
+    const auto wearer = d2d::game::wearer(data, cls, items, character.stats);
+    const int needed = d2d::game::required_level(data, *item, cls);
+    const std::optional<Item> hand;
+    if (d2d::rules::bag_equip_slot(data.rules, items, hand, id, wearer, needed) < 0) return false;
+    const auto& layout = data.inv_layout[std::size_t(cls)];
+    return d2d::rules::equip_from_bag(data.rules, items, hand, id, wearer, needed, layout.cols, layout.rows, nullptr);
+}
+
+}  // namespace
+
+int best_upgrade(const World& world) {
+    int best = -1;
+    float best_gain = 1.f;
+    const auto& items = world.lead().character.items;
+    for (const auto& item : items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory) continue;
+        const float gain = gain_of(world, item);
+        if (gain <= best_gain || !goes_on(world, items, item.id)) continue;
+        best_gain = gain;
+        best = item.id;
+    }
+    return best;
+}
+
+bool improves(const World& world, const Item& item) {
+    if (gain_of(world, item) <= 1.f) return false;
+    const auto& items = world.lead().character.items;
+    if (std::ranges::contains(items, item.id, &Item::id)) return goes_on(world, items, item.id);
+    const auto [column, row] = room_in(world, panel::kInventory, item);
+    if (column < 0) return false;
+    auto trial = items;                                          // a shop's or the floor's: as if in the bags already
+    auto& added = trial.emplace_back(item);
+    added.id = kTrialId;
+    added.location = place::kStored;
+    added.panel = panel::kInventory;
+    added.column = column;
+    added.row = row;
+    return goes_on(world, std::move(trial), kTrialId);
+}
+
+std::pair<int, int> room_in(const World& world, int grid, const Item& item) {
+    const auto& character = world.lead().character;
+    const auto& data = *world.game_data;
+    const auto& layout = grid == panel::kCube ? data.cube_layout : grid == panel::kStash ? data.stash_layout[character.expansion ? 1 : 0]
+                                                                                        : data.inv_layout[std::size_t(character.header.cls % 7)];
+    std::vector<const Item*> placed;
+    for (const auto& other : character.items)
+        if (other.location == place::kStored && other.panel == grid) placed.push_back(&other);
+    const auto [width, height] = d2d::rules::item_size(data.rules, item.code);
+    return d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true);
+}
+
+int free_cells(const World& world) {
+    const auto& character = world.lead().character;
+    const auto& layout = world.game_data->inv_layout[std::size_t(character.header.cls % 7)];
+    int cells = layout.cols * layout.rows;
+    for (const auto& item : character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory) {
+            const auto [width, height] = d2d::rules::item_size(world.game_data->rules, item.code);
+            cells -= width * height;
+        }
+    return cells;
+}
+
+ItemFate fate_of(const World& world, const Item& item) {
+    const int level = int(world.lead().character.stats.get(d2d::d2s::kLevel));
+    if (item.location == place::kEquipped) return ItemFate::wear;
+    if (item.location == place::kBelt) return ItemFate::belt;
+    if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
+    if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
+    ItemView view;
+    view.code = item.code;
+    view.quality = item.quality;
+    view.identified = item.identified;
+    view.location = item.location;
+    view.sockets = item.sockets;
+    view.socketed = item.socketed;
+    view.ilvl = item.ilvl;
+    if (item.identified && improves(world, item)) return ItemFate::wear;
+    if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
+        if (!item.identified) return ItemFate::identify;
+        return gear_score(world, item) >= 6.f && free_cells(world) >= 16 ? ItemFate::keep : gear_score(world, item) >= 12.f ? ItemFate::stash : ItemFate::sell;
+    }
+    const auto fate = item_fate(view, level);
+    const auto* info = info_of(world, item);
+    if (fate == ItemFate::stash && info && info->kind != 0 && item.quality <= 3) {
+        // A socketed base: worth its place only if a few runes could finish it.
+        return !item.runeword && item.sockets <= 4 && suits_class(world, item) ? ItemFate::stash : ItemFate::sell;
+    }
+    if (fate == ItemFate::keep && item.identified && item.quality >= 4 && info && (info->kind != 0 || is_type(world, item, "ring") || is_type(world, item, "amul")))
+        return ItemFate::sell;                                                // magic, and no better than what's worn
+    if (fate == ItemFate::stash && item.identified && item.quality == 4 && !is_type(world, item, "rune")) return ItemFate::sell;
+    return fate;
+}
+
+bool worth_picking(const World& world, const Item& item) {
+    const auto& character = world.lead().character;
+    const int level = int(character.stats.get(d2d::d2s::kLevel));
+    if (is_quest_item(world, item) || item.code == "box") return true;
+    const auto carried = [&](auto&& wanted) {
+        return int(std::ranges::count_if(character.items, [&](const Item& had) { return wanted(had) && (had.location == place::kBelt || had.location == place::kStored); }));
+    };
+    if (is_rejuv(item.code)) return carried([](const Item& had) { return is_rejuv(had.code); }) < 8;
+    if (is_healing(item.code)) return carried([](const Item& had) { return is_healing(had.code); }) < potions_wanted(world, true);
+    if (is_mana(item.code)) return carried([](const Item& had) { return is_mana(had.code); }) < potions_wanted(world, false);
+    if (item.code == "tsc" || item.code == "isc") {
+        const std::string_view tome = item.code == "tsc" ? "tbk" : "ibk";
+        const auto book = std::ranges::find(character.items, tome, &Item::code);
+        return book != character.items.end() ? book->quantity < 15 : carried([&](const Item& had) { return had.code == item.code; }) < 2;
+    }
+    const auto* info = info_of(world, item);
+    if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
+    if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;
+    if (item.quality == 5 || item.quality >= 7) return true;                    // sets, uniques
+    if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
+    if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
+    if (info->kind == 0 || !suits_class(world, item)) return false;
+    if (item.quality == 6) return true;
+    // Magic: to wear while leveling, or for the gold while that's short.
+    const auto wealth = character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank);
+    if (item.quality == 4) return level < 30 || (wealth < 20000 && free_cells(world) >= 12);
+    return improves(world, item);
+}
+
+RunewordPlan runeword_plan(const World& world) {
+    RunewordPlan best;
+    const auto& character = world.lead().character;
+    const auto& tables = world.game_data->rules;
+    if (!character.expansion) return best;
+    float best_gain = 5.f;
+    for (const auto& base : character.items) {
+        if (base.location != place::kStored || base.runeword || !base.socketed || base.sockets < 2 || !base.socketed_items.empty() || !base.identified) continue;
+        if (!suits_class(world, base)) continue;
+        for (const auto& row : tables.runewords) {
+            if (!row.complete || row.ladder || int(row.runes.size()) != base.sockets) continue;
+            RunewordPlan plan{ base.id, {} };
+            Item made = base;
+            for (const auto& code : row.runes) {
+                const auto rune = std::ranges::find_if(character.items, [&](const Item& item) {
+                    return item.code == code && item.location == place::kStored && !std::ranges::contains(plan.runes, item.id); });
+                if (rune == character.items.end()) break;
+                plan.runes.push_back(rune->id);
+                made.socketed_items.push_back(*rune);
+            }
+            if (plan.runes.size() != row.runes.size() || !d2d::rules::make_runeword(tables, made)) continue;
+            if (const float gain = gain_of(world, made); gain > best_gain) { best_gain = gain; best = std::move(plan); }
+        }
+    }
+    return best;
+}
+
+}  // namespace d2d::autopilot

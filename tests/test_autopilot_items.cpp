@@ -38,15 +38,10 @@ int main() try {
     snap.items.push_back(std::move(belt));
     assert(potion_count(snap, true) == 1);
     assert(belt_slot_for(snap, true, false, false) == 1);
-    ItemView worn;
-    worn.quality = 2;
-    worn.ilvl = 5;
-    ItemView found;
-    found.quality = 7;
-    found.ilvl = 20;
-    found.identified = true;
-    assert(wants_upgrade(worn, found));
-    assert(!early_runewords().empty());
+    junk.socketed = true;
+    junk.sockets = 2;
+    assert(item_fate(junk, 20) == ItemFate::stash);
+    assert(item_fate(snap.items.front(), 20) == ItemFate::belt);
     std::printf("autopilot items: ok\n");
     return 0;
 } catch (const std::exception& error) {

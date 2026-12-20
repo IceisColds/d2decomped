@@ -1,39 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Native autopilot brain: one tick reads a Snapshot and returns commands
-// the World already understands (protocol.hpp). Off until enabled.
+// Native autopilot brain: one tick reads a Snapshot and the World behind it
+// and returns commands the World already understands (protocol.hpp). Off
+// until enabled.
 #pragma once
 
+#include "errands.hpp"
+#include "fighter.hpp"
+#include "route.hpp"
 #include "types.hpp"
+#include "walker.hpp"
 
+#include <character.hpp>
 #include <world.hpp>
 
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace d2d::autopilot {
 
-[[nodiscard]] Snapshot snapshot_from(const d2d::game::World& world);
+[[nodiscard]] Snapshot snapshot_from(d2d::game::World& world);
+// The lead player as a save of this moment would load again, for a new game
+// in `difficulty`: the item in hand back in the bags, a lost corpse along.
+[[nodiscard]] d2d::game::Character rejoining(d2d::game::World& world, int difficulty);
 
-[[nodiscard]] bool quest_done(const d2d::rules::QuestBits& bits, int quest);
-[[nodiscard]] int next_quest(const Snapshot& snap);
-[[nodiscard]] std::string_view quest_name(int quest);
-[[nodiscard]] int quest_level(int quest);
-[[nodiscard]] int quest_talk_npc(int quest);
+// The character level an act's boss is left alone until.
 [[nodiscard]] int readiness_level(int difficulty, int act);
-[[nodiscard]] int farm_level_for(int difficulty, int act);
 
+// Skills.txt names and the points each is to get, in order. builds.cpp
 struct SkillPlan {
     std::string_view name;
     int want = 1;
 };
+inline constexpr int kEndgameLevel = 24;
 [[nodiscard]] std::vector<SkillPlan> skill_plan(int character_class, bool endgame);
 [[nodiscard]] int next_skill_index(const Snapshot& snap, bool endgame);
+// Skill points the endgame plan has no use for: what a reset would free.
+[[nodiscard]] int misspent_points(const Snapshot& snap);
 [[nodiscard]] int next_stat(const Snapshot& snap);
 [[nodiscard]] int skill_id_named(const Snapshot& snap, std::string_view name);
 [[nodiscard]] int class_skill_index(const Snapshot& snap, std::string_view name);
-[[nodiscard]] int combat_skill(const Snapshot& snap);
-[[nodiscard]] int aura_skill(const Snapshot& snap);
+[[nodiscard]] int aura_for(const d2d::game::World& world, bool fighting);
 
 [[nodiscard]] ItemFate item_fate(const ItemView& item, int character_level);
 [[nodiscard]] bool is_potion(std::string_view code);
@@ -42,85 +54,137 @@ struct SkillPlan {
 [[nodiscard]] bool is_rejuv(std::string_view code);
 [[nodiscard]] int potion_count(const Snapshot& snap, bool healing);
 [[nodiscard]] int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv);
-[[nodiscard]] bool wants_upgrade(const ItemView& worn, const ItemView& found);
 
-struct RunewordNeed {
-    std::string_view name;
-    std::vector<std::string_view> runes;
-};
-[[nodiscard]] std::vector<RunewordNeed> early_runewords();
-
+// Who does what in each act's town (MonStats hcIdx), -1 nobody.
 [[nodiscard]] int healer_npc(int act);
+// Whether the purse runs to the dead mercenary's revival, with as much again left over.
+[[nodiscard]] bool affords_revival(const Snapshot& snap);
 [[nodiscard]] int repair_npc(int act);
-[[nodiscard]] int potion_npc(int act);
-[[nodiscard]] int identify_npc(int act);
 [[nodiscard]] int hire_npc(int act);
 [[nodiscard]] int town_of_act(int act);
-
-[[nodiscard]] int next_hop(int from_level, int to_level);
 [[nodiscard]] const NpcView* find_npc(const Snapshot& snap, int hc_idx);
+// Where that one stands; before the rooms round them came up, where the
+// town's map puts them.
+[[nodiscard]] std::optional<Spot> whereabouts(const Snapshot& snap, int hc_idx);
 [[nodiscard]] const NpcView* find_operate(const Snapshot& snap, int operate_fn);
-[[nodiscard]] const WarpView* find_warp(const Snapshot& snap, int destination);
-[[nodiscard]] const MonsterView* nearest_hostile(const Snapshot& snap);
-[[nodiscard]] float distance_cells(float from_x, float from_y, float to_x, float to_y);
 
+// farm.cpp
 [[nodiscard]] std::string_view farm_name(std::string_view key);
 [[nodiscard]] int farm_level(std::string_view key);
 [[nodiscard]] std::string_view next_farm_target(std::string_view key);
 [[nodiscard]] std::vector<std::string_view> farm_targets();
+// The run's next errand; Kind::none once it's done. `slain`: the bosses dead
+// this game, `cleared`: the levels done.
+[[nodiscard]] Errand farm_errand(const d2d::game::World& world, std::string_view key, const std::set<int>& slain, const std::set<int>& cleared);
 
 // One stay in town: each chore runs once, and a vendor window stays
 // open until shopping is done so it cannot flash open and closed.
 struct TownMemory {
     bool in_visit = false;
-    bool healed = false;
-    bool shopped = false;
-    bool identified = false;
-    bool stashed = false;
-    bool repaired = false;
-    bool sold = false;
-    bool hired = false;
-    bool respecced = false;
-    bool shop_failed = false;
-    int shop_opens = 0;
-    int wait_ticks = 0;
+    bool healed = false, gambled = false, stashed = false, hired = false, respecced = false;
+    int vendor = 0;                 // which of the act's shops is next
+    bool opened = false;            // its window was asked for
+    bool bought_gear = false, repaired = false, gambling = false;
+    int pieces = 0;                 // of gear bought from this one
+    int wait_ticks = 0, heal_ticks = 0;
     int last_item_count = -1;
     int buys_without_gain = 0;
+    int gambles = 0;
+    std::int64_t gear_gold = -1;    // left of what it may spend on gear for now, -1 not worked out yet; outlives the visit
+    int moves = 0;                  // items carried to and from the stash
+    Walker walker;
 };
 
 void reset_town(TownMemory& town);
+// Akara's reset is there to take and the points are in the wrong places.
+[[nodiscard]] bool wants_respec(const Snapshot& snap);
 [[nodiscard]] bool town_has_code(const Snapshot& snap, std::string_view code);
 // True when the visit's chores are done and the brain may leave town.
 [[nodiscard]] bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision);
+// Bags put right between fights, anywhere: the hand emptied, finds
+// identified, the better gear put on, the belt filled. Whether it did anything.
+bool tidy_bags(const Snapshot& snap, Decision& decision);
+
+// The index in fight.monsters of the nearest live one an errand's after, -1 none.
+[[nodiscard]] int quarry(const d2d::game::World& world, int monster);
+[[nodiscard]] bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach);
 
 class Brain {
 public:
     void set_enabled(bool enabled);
     void set_paused(bool paused);
+    void set_build(Build build) { status_.build = build; }
     void set_mode(Mode mode);
     void set_farm_target(std::string_view key);
     void toggle();
     void toggle_pause();
     void cycle_mode();
     void cycle_farm_target();
-    void note_run();
+    // The client began another game after save_and_restart or next_difficulty.
+    void new_game();
     [[nodiscard]] bool enabled() const { return status_.enabled; }
     [[nodiscard]] bool paused() const { return status_.paused; }
     [[nodiscard]] const Status& status() const { return status_; }
     [[nodiscard]] Decision tick(const Snapshot& snap);
 
 private:
+    struct Explored { std::vector<bool> rooms; int target = -1; };
+
+    void survive(const Snapshot& snap, Decision& decision);
+    void spend_points(const Snapshot& snap, Decision& decision);
+    void field(const Snapshot& snap, Decision& decision);
+    void restart(Decision& decision, std::string_view why);
+    [[nodiscard]] bool loot(const Snapshot& snap, Decision& decision);
+    [[nodiscard]] bool wants_town(const Snapshot& snap) const;
+    [[nodiscard]] bool needs_town(const Snapshot& snap) const;
+    [[nodiscard]] Errand next(const Snapshot& snap);
+    // Whether the player stands on `level`; walks on towards it when not.
+    [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
+    [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
+    void run(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void pick(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void talk(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void kill(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void operate(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void cube(const Snapshot& snap, Decision& decision, const Errand& errand);
+    void wield_and_strike(const Snapshot& snap, Decision& decision, const Errand& errand);
+    // Walks every room of the level; true when it has seen them all.
+    [[nodiscard]] bool explore(const Snapshot& snap, Decision& decision, bool sweep = false);
+    void failed(const Errand& errand, Decision& decision);
+    // The level to gain experience on now: the hardest suited one there's a way to, 0 none.
+    [[nodiscard]] int grind_spot(const Snapshot& snap);
+    void note_danger(const Snapshot& snap);
+    [[nodiscard]] bool to(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius);
+
     Status status_{};
     Phase phase_ = Phase::idle;
-    int stuck_ticks_ = 0;
-    int recoveries_ = 0;
-    int last_level_ = -1;
-    float last_x_ = 0, last_y_ = 0;
-    bool was_dead_ = false;
-    bool farm_cleared_ = false;
-    int farm_ticks_ = 0;
     TownMemory town_{};
-    bool shop_failed_outing_ = false;
+    Walker walker_;
+    Fighter fighter_;
+    LevelGraph graph_;
+    Errand errand_{};
+    int ticks_ = 0, errand_ticks_ = 0, stage_ = 0, tries_ = 0, wait_ = 0;
+    int heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
+    int futile_trips_ = 0;                         // to town and back, the need for it still there
+    int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
+    std::int64_t progress_ = -1;
+    bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
+    int portal_at_ = -1000;
+    int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
+    int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
+    int farm_difficulty_ = -1;             // the one left for that, to go back to
+    int difficulty_at_ = -1;               // what dangers_ were met in
+    int setbacks_ = 0, grind_to_ = 0, grind_till_ = 0, gear_gold_till_ = 0;     // close calls; the level to gain first, or till this tick
+    int grind_spot_ = 0, grind_at_ = -1000, grind_key_ = -1;       // grind_spot's answer, when, and for what
+    int loot_item_ = -1, loot_ticks_ = 0;
+    std::set<int> left_items_;                      // on the floor: not worth another try
+    std::set<std::string_view> given_up_;           // errands, by label, this game
+    std::map<std::string_view, int> failures_;      // over games
+    struct Danger { int times = 0, till = 0; };
+    std::map<int, Danger> dangers_;                 // levels it had to run from, over games: not to level in till that tick
+    std::set<int> cleared_, slain_, visited_;
+    std::set<std::tuple<int, int, int>> trail_;      // the ground walked on this errand: level, 8 x 8 cells
+    std::map<int, Explored> explored_;
 };
 
 }  // namespace d2d::autopilot

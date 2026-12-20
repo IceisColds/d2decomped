@@ -15,7 +15,7 @@ bool starts_with(std::string_view text, std::string_view prefix) {
 }
 
 bool is_rune(std::string_view code) {
-    return code.size() == 3 && code[0] == 'r' && code[1] >= '0' && code[1] <= '3';
+    return code.size() == 3 && code[0] == 'r' && code[1] >= '0' && code[1] <= '3' && code[2] >= '0' && code[2] <= '9';
 }
 
 bool is_gem(std::string_view code) {
@@ -72,38 +72,19 @@ ItemFate item_fate(const ItemView& item, int character_level) {
 int potion_count(const Snapshot& snap, bool healing) {
     int count = 0;
     for (const auto& item : snap.items) {
+        if (item.location != d2d::d2s::item_location::kBelt && item.panel == d2d::d2s::item_panel::kStash) continue;
         if (healing ? is_healing(item.code) : is_mana(item.code)) ++count;
     }
     return count;
 }
 
 int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv) {
-    int slot = 0;
     for (const auto& item : snap.items) {
-        if (item.location != d2d::d2s::item_location::kBelt) continue;
-        if (rejuv && is_rejuv(item.code)) return item.slot >= 0 ? item.slot % 4 : slot;
-        if (healing && is_healing(item.code) && !is_rejuv(item.code)) return item.slot >= 0 ? item.slot % 4 : slot;
-        if (mana && is_mana(item.code)) return item.slot >= 0 ? item.slot % 4 : slot;
-        ++slot;
+        // The front row: a key drinks the bottom box of its column.
+        if (item.location != d2d::d2s::item_location::kBelt || item.slot < 0 || item.slot > 3) continue;
+        if (is_rejuv(item.code) ? rejuv : is_healing(item.code) ? healing : is_mana(item.code) && mana) return item.slot;
     }
     return -1;
-}
-
-bool wants_upgrade(const ItemView& worn, const ItemView& found) {
-    if (!found.identified && found.quality >= 4) return false;
-    if (found.quality > worn.quality) return true;
-    if (found.quality == worn.quality && found.ilvl > worn.ilvl + 2) return true;
-    return false;
-}
-
-std::vector<RunewordNeed> early_runewords() {
-    // Codes read in this repo: Steel r03+r01 (test_runeword), Spirit
-    // r07+r10+r09+r11 (test_ladder_content), Ral/Ort/Tal r07/r08/r09
-    // (quests_act5.hpp).
-    return {
-        { "Steel", { "r03", "r01" } },
-        { "Spirit", { "r07", "r10", "r09", "r11" } },
-    };
 }
 
 }  // namespace d2d::autopilot

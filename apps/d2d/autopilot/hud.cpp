@@ -10,51 +10,106 @@
 #include <palette.hpp>
 
 #include <format>
+#include <iterator>
 #include <string>
+#include <string_view>
 
 namespace d2d::client {
 
 namespace {
 
-constexpr int kHudX = 8, kHudY = 8, kHudW = 292, kHudH = 86;
-constexpr int kPauseX = 16, kPauseY = 68, kPauseW = 70, kPauseH = 18;
-constexpr int kModeX = 92, kModeY = 68, kModeW = 88, kModeH = 18;
-constexpr int kFarmX = 186, kFarmY = 68, kFarmW = 104, kFarmH = 18;
+using d2d::autopilot::Build;
+using d2d::autopilot::Mode;
 
-bool inside(int mouse_x, int mouse_y, int left, int top, int width, int height) {
-    return mouse_x >= left && mouse_y >= top && mouse_x < left + width && mouse_y < top + height;
+// Keep the top strip clear for monster names and the left edge for portraits.
+constexpr int kLeft = 80, kTop = 72, kWidth = 344;
+constexpr int kButton = kWidth / 4, kRow = 21;
+constexpr int kButtons = kTop + 65, kMenu = kButtons + kRow;
+constexpr Build kBuilds[] = { Build::automatic, Build::leveling, Build::endgame };
+
+std::string_view build_name(Build build, int character_class) {
+    constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Firestorm", "Fire Blast" };
+    constexpr std::string_view endgame[] = { "Charged Strike", "Frozen Orb", "Bone Spear", "Blessed Hammer", "Concentrate", "Tornado", "Lightning Sentry" };
+    if (build == Build::automatic) return "Auto";
+    if (character_class < 0 || character_class >= int(std::size(leveling))) return "Unknown";
+    return build == Build::leveling ? leveling[character_class] : endgame[character_class];
 }
 
 }  // namespace
 
-void draw_autopilot_hud(std::vector<std::uint8_t>& framebuffer, const Scene& scene,
-                        const d2d::autopilot::Status& status) {
+void AutopilotHud::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene,
+                        const d2d::autopilot::Status& status, int character_class) const {
     if (!status.enabled) return;
-    shade_box(framebuffer, kHudX, kHudY, kHudW, kHudH);
+    using namespace d2d::autopilot;
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto& font = scene.font_small.line_height() > 0 ? scene.font_small : scene.font;
-    const int frame_w = fb_width(framebuffer);
-    const auto line = [&](int y, const std::string& text, std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
-        font.draw_tinted(framebuffer, std::uint32_t(frame_w), kScreenHeight, pal, kHudX + 8, y, text, red, green, blue);
+    const auto text = [&](int left, int top, std::string_view value, bool gold = false) {
+        font.draw_tinted(framebuffer, std::uint32_t(fb_width(framebuffer)), kScreenHeight, pal,
+                         left, top, value, gold ? 255 : 216, gold ? 216 : 230, gold ? 110 : 245);
     };
-    line(kHudY + 6, std::string(d2d::autopilot::mode_label(status.mode, status.paused, status.enabled)), 255, 220, 80);
-    line(kHudY + 20, std::format("{}  {}", d2d::autopilot::difficulty_label(status.difficulty), status.objective), 230, 230, 230);
-    line(kHudY + 34, std::format("Lvl {}   Runs {}   Deaths {}   Chickens {}",
-                                 status.character_level, status.runs, status.deaths, status.chickens), 200, 200, 200);
-    line(kHudY + 48, std::format("Farm: {}", d2d::autopilot::farm_name(status.farm_target)), 180, 210, 255);
-    line(kPauseY + 3, status.paused ? "Resume" : "Pause", 255, 255, 255);
-    font.draw_tinted(framebuffer, std::uint32_t(frame_w), kScreenHeight, pal, kModeX, kModeY + 3,
-                     status.mode == d2d::autopilot::Mode::farming ? "Leveling" : "Farming", 255, 255, 255);
-    font.draw_tinted(framebuffer, std::uint32_t(frame_w), kScreenHeight, pal, kFarmX, kFarmY + 3, "Next farm", 255, 255, 255);
+    shade_box(framebuffer, kLeft, kTop, kWidth, kMenu - kTop);
+    text(kLeft + 8, kTop + 6, mode_label(status.mode, status.paused, true), true);
+    text(kLeft + 156, kTop + 6, std::format("{}   Lvl {}   {}", difficulty_label(status.difficulty), status.character_level, phase_label(status.phase)));
+    text(kLeft + 8, kTop + 21, status.objective);
+    text(kLeft + 8, kTop + 36, std::format("Runs {}    Deaths {}    Chickens {}", status.runs, status.deaths, status.chickens));
+    text(kLeft + 8, kTop + 51, farm_name(status.farm_target), true);
+    text(kLeft + 156, kTop + 51, std::format("Build  {}", build_name(status.build, character_class)), true);
+    const std::string_view buttons[] = { status.paused ? "Resume" : "Pause", status.mode == Mode::farming ? "Leveling" : "Farming",
+                                         menu_ == Menu::farm ? "Close" : "Target +", menu_ == Menu::build ? "Close" : "Build +" };
+    for (int index = 0; index < int(std::size(buttons)); ++index) {
+        const int left = kLeft + index * kButton;
+        shade_box(framebuffer, left + 1, kButtons, kButton - 2, kRow - 1);
+        text(left + 8, kButtons + 5, buttons[index], buttons[index] == "Close");
+    }
+    if (!open()) return;
+    const auto row = [&](int index, std::string_view label, bool selected) {
+        const int top = kMenu + index * kRow;
+        shade_box(framebuffer, kLeft, top, kWidth, kRow);
+        if (selected) shade_box(framebuffer, kLeft, top, kWidth, kRow);
+        text(kLeft + 9, top + 5, label, selected);
+        if (selected) text(kLeft + kWidth - 72, top + 5, "Selected", true);
+    };
+    if (menu_ == Menu::farm) {
+        int index = 0;
+        for (const auto key : farm_targets()) row(index++, farm_name(key), status.farm_target == key);
+    } else {
+        row(0, std::format("Auto   /   Switch from level {}", kEndgameLevel), status.build == Build::automatic);
+        row(1, std::format("Leveling   /   {}", build_name(Build::leveling, character_class)), status.build == Build::leveling);
+        row(2, std::format("Endgame   /   {}", build_name(Build::endgame, character_class)), status.build == Build::endgame);
+    }
 }
 
-AutopilotHudHit autopilot_hud_hit(int mouse_x, int mouse_y, bool enabled) {
-    if (!enabled) return AutopilotHudHit::none;
-    if (inside(mouse_x, mouse_y, kPauseX, kPauseY, kPauseW, kPauseH)) return AutopilotHudHit::pause;
-    if (inside(mouse_x, mouse_y, kModeX, kModeY, kModeW, kModeH)) return AutopilotHudHit::mode;
-    if (inside(mouse_x, mouse_y, kFarmX, kFarmY, kFarmW, kFarmH)) return AutopilotHudHit::farm;
-    if (inside(mouse_x, mouse_y, kHudX, kHudY, kHudW, kHudH)) return AutopilotHudHit::none;
-    return AutopilotHudHit::none;
+bool AutopilotHud::press(int mouse_x, int mouse_y, d2d::autopilot::Brain& brain) {
+    const bool was_open = open();
+    if (mouse_x < kLeft || mouse_x >= kLeft + kWidth || mouse_y < kTop) {
+        close();
+        return was_open;
+    }
+    if (mouse_y < kButtons) {
+        close();
+        return true;
+    }
+    if (mouse_y < kMenu) {
+        const int button = (mouse_x - kLeft) / kButton;
+        if (button == 0) brain.toggle_pause();
+        if (button == 1) brain.cycle_mode();
+        const Menu next = button == 2 ? Menu::farm : button == 3 ? Menu::build : Menu::none;
+        menu_ = next == menu_ ? Menu::none : next;
+        return true;
+    }
+    if (!was_open) return false;
+    const auto index = std::size_t((mouse_y - kMenu) / kRow);
+    if (menu_ == Menu::farm) {
+        const auto targets = d2d::autopilot::farm_targets();
+        if (index < targets.size()) {
+            brain.set_farm_target(targets[index]);
+            brain.set_mode(Mode::farming);
+        }
+    } else if (index < std::size(kBuilds)) {
+        brain.set_build(kBuilds[index]);
+    }
+    close();
+    return true;
 }
 
 }  // namespace d2d::client

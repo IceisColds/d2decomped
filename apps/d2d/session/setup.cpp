@@ -176,7 +176,7 @@ auto ClientSession::take_view(std::span<const std::uint8_t> bytes, const View* l
         quest_log.sent = view.quest_log;
         quest_log.sent_known = true;
         held = view.held;
-        if (view.store) {
+        if (view.store && !driving_autopilot()) {
             const auto keep = std::move(store);
             store = *view.store;
             if (keep.npc == store.npc) { store.tab = keep.tab; store.mode = keep.mode; store.pressed = keep.pressed; }

@@ -33,7 +33,6 @@ Snapshot town_snap(int level, int potions) {
     snap.gold = level >= 90 ? 900000 : 100;
     snap.npcs.push_back({ 0, d2d::rules::monster_ids::kAkara, 0, 0, 10.f, 10.f, false });
     snap.npcs.push_back({ 1, d2d::rules::monster_ids::kCharsi, 0, 0, 12.f, 10.f, false });
-    snap.warps.push_back({ 20.f, 20.f, 2 });
     for (int index = 0; index < potions; ++index) {
         ItemView potion;
         potion.code = "hp1";
@@ -175,6 +174,14 @@ int main() try {
         assert(closes == 1);
         for (int tick = 0; tick < 8; ++tick)
             assert(count_kind(brain.tick(snap), is_open) == 0);
+    }
+
+    {   // A new visit, a new game's too, starts over but for what's left to spend on gear.
+        TownMemory town;
+        town.gear_gold = 1234;
+        town.vendor = 2;
+        reset_town(town);
+        assert(town.vendor == 0 && town.gear_gold == 1234);
     }
 
     std::printf("autopilot town: ok\n");

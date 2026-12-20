@@ -332,10 +332,11 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         for (const auto key : keys_this_frame) {
             if ((gold_box || chat_typing || coop_typing()) && key != SDLK_ESCAPE) continue;   // typing (a co-op roster's name too): no hotkeys
             if (game_menu.open && key != SDLK_ESCAPE) continue;   // the menu's input table (FUN_00467a70) has the keys
-            if (key == SDLK_F10) { autopilot.toggle(); continue; }
-            if (key == SDLK_F11) { autopilot.toggle_pause(); continue; }
-            if (key == SDLK_F9) { autopilot.cycle_mode(); continue; }
-            if (key == SDLK_F12) { autopilot.cycle_farm_target(); continue; }
+            if (key == SDLK_F10) { autopilot_hud.close(); autopilot.toggle(); continue; }
+            if (key == SDLK_ESCAPE && autopilot.enabled() && autopilot_hud.open()) { autopilot_hud.close(); continue; }
+            if (autopilot.enabled() && key == SDLK_F11) { autopilot.toggle_pause(); continue; }
+            if (autopilot.enabled() && key == SDLK_F9) { autopilot.cycle_mode(); continue; }
+            if (autopilot.enabled() && key == SDLK_F12) { autopilot.cycle_farm_target(); continue; }
             // The key config's functions (docs/research/re/controls.md); Esc stays Esc.
             const auto fired = keys::actions_of(key_table, virtual_key(key));
             const auto fires = [&](int action) { return std::ranges::contains(fired, action); };
@@ -458,12 +459,8 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // The game menu takes every click while it's up; Exit saves and goes
         // to the roster. Its volumes go to d2d.cfg.
         bool hud_click = false;
-        if (mouse.press_this_frame && autopilot.enabled()) {
-            if (const auto hit = autopilot_hud_hit(mouse.x, mouse.y, true); hit != AutopilotHudHit::none) {
-                apply_autopilot_hud(hit);
-                hud_click = true;
-            }
-        }
+        if (!game_menu.open && mouse.press_this_frame && autopilot.enabled())
+            hud_click = autopilot_hud.press(mouse.x, mouse.y, autopilot);
         mini.party = net_game != nullptr || lan_game();  // a multiplayer game (game type 9; a d2d LAN game's too): the wide mini-panel with Party (FUN_0047f0c0)
         if (game_menu.open) {
             const auto action = game_menu.input(*scene, audio, mouse, keys_this_frame, wall_ms);
@@ -493,7 +490,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
                 else if ((handed_over = lead_leaves()) < 0) { save(); screen = Screen::CharSelect; }
             }
             hud_click = true;
-        } else {
+        } else if (!hud_click) {
             // The mini-panel's buttons (FUN_0047ec50) and the HUD's button for it.
             const bool left_open = left_panel_open();
             int action = -1;

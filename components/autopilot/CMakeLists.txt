@@ -4,13 +4,17 @@
 add_library(autopilot STATIC
     brain.cpp
     builds.cpp
-    combat.cpp
+    errands.cpp
     farm.cpp
+    fighter.cpp
+    gear.cpp
     items.cpp
-    nav.cpp
-    planner.cpp
+    journey.cpp
+    npcs.cpp
+    route.cpp
     snapshot.cpp
     town.cpp
+    walker.cpp
 )
 target_include_directories(autopilot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(autopilot PUBLIC game)

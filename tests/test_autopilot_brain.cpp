@@ -30,6 +30,12 @@ int main() try {
     assert(brain.enabled());
     assert(!town.commands.empty() || town.status.objective != "Off");
 
+    brain.set_build(Build::endgame);
+    brain.new_game();
+    assert(brain.status().build == Build::endgame);
+    brain.toggle();
+    brain.toggle();
+    assert(brain.status().build == Build::endgame);
     brain.set_paused(true);
     auto paused = brain.tick(snap);
     assert(paused.commands.empty());

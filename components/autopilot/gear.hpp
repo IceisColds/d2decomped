@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What an item is worth to this character: what to wear, pick up, keep,
+// sell and put runes in.
+#pragma once
+
+#include "types.hpp"
+
+#include <world.hpp>
+
+#include <d2s_items.hpp>
+
+#include <utility>
+#include <vector>
+
+namespace d2d::autopilot {
+
+// A caster lives off its spells: its weapon's damage counts for little.
+[[nodiscard]] bool casts_spells(const d2d::game::World& world);
+// How many healing and mana potions to carry: a spell build lives on mana.
+[[nodiscard]] int potions_wanted(const d2d::game::World& world, bool healing);
+// Points for `item` worn by the lead player, requirements aside.
+[[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
+// The bag's identified item that improves most on what's worn, -1 none.
+[[nodiscard]] int best_upgrade(const d2d::game::World& world);
+// Whether `item` would be put on in place of what's worn now.
+[[nodiscard]] bool improves(const d2d::game::World& world, const d2d::d2s::Item& item);
+// What to do with an item in the bags.
+[[nodiscard]] ItemFate fate_of(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Whether an item on the floor is worth the walk and the room.
+[[nodiscard]] bool worth_picking(const d2d::game::World& world, const d2d::d2s::Item& item);
+
+// A free place for `item` in one of the player's grids, {-1, -1} none.
+[[nodiscard]] std::pair<int, int> room_in(const d2d::game::World& world, int panel, const d2d::d2s::Item& item);
+// Inventory cells nothing's in.
+[[nodiscard]] int free_cells(const d2d::game::World& world);
+
+// Runes and a base that make a runeword better than what's worn.
+struct RunewordPlan { int base = -1; std::vector<int> runes; };
+[[nodiscard]] RunewordPlan runeword_plan(const d2d::game::World& world);
+
+}  // namespace d2d::autopilot
