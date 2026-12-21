@@ -183,6 +183,27 @@ void ClientSession::net_step_missiles() {
 // d2d's.
 // NPC talk and trade stay local (the host's gold and items don't follow);
 // belt, item moves, stat and skill points aren't sent: net-join-plan.md M9.
+auto ClientSession::drive_autopilot() -> void {
+        const auto decision = autopilot.tick(d2d::autopilot::snapshot_from(world));
+        for (const auto& command : decision.commands) send(command);
+        if (decision.action == d2d::autopilot::ClientAction::save_and_restart
+            || decision.action == d2d::autopilot::ClientAction::save_and_exit) {
+            save();
+            if (decision.action == d2d::autopilot::ClientAction::save_and_restart) {
+                const Character again = world.lead().character;
+                world.enter(again);
+                enter();
+                autopilot.note_run();
+            }
+        }
+}
+
+auto ClientSession::apply_autopilot_hud(AutopilotHudHit hit) -> void {
+        if (hit == AutopilotHudHit::pause) autopilot.toggle_pause();
+        else if (hit == AutopilotHudHit::mode) autopilot.cycle_mode();
+        else if (hit == AutopilotHudHit::farm) autopilot.cycle_farm_target();
+}
+
 auto ClientSession::send(const Command& command) -> void {
         // A pick-up asks for the hand while the inventory's open (C->S 0x16's third word,
         // FUN_00480930 0x480afd: FUN_004538d0(1)). game.exe's client reads it as it sends,

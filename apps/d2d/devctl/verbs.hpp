@@ -93,6 +93,24 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
     channel.on("click", [click_verb](const std::vector<std::string>& verb_args) { return click_verb(verb_args, SDL_BUTTON_LEFT); });
     channel.on("rclick", [click_verb](const std::vector<std::string>& verb_args) { return click_verb(verb_args, SDL_BUTTON_RIGHT); });
     // Save the character now (character_store.hpp), as leaving the game does.
+    channel.on("autopilot", [&](const std::vector<std::string>& verb_args) -> std::string {
+        if (screen != Screen::InGame) return "err not in a game\n";
+        const std::string verb = verb_args.size() > 1 ? verb_args[1] : "status";
+        if (verb == "on") session.autopilot.set_enabled(true);
+        else if (verb == "off") session.autopilot.set_enabled(false);
+        else if (verb == "pause") session.autopilot.set_paused(true);
+        else if (verb == "resume") session.autopilot.set_paused(false);
+        else if (verb == "leveling") session.autopilot.set_mode(d2d::autopilot::Mode::leveling);
+        else if (verb == "farming") session.autopilot.set_mode(d2d::autopilot::Mode::farming);
+        else if (verb == "farm" && verb_args.size() > 2) session.autopilot.set_farm_target(verb_args[2]);
+        else if (verb != "status") return "err usage: autopilot on|off|pause|resume|leveling|farming|farm <target>|status\n";
+        const auto& status = session.autopilot.status();
+        return std::format("enabled={} paused={} mode={} objective={} difficulty={} level={} runs={} deaths={} chickens={} farm={}\nok\n",
+                           status.enabled ? 1 : 0, status.paused ? 1 : 0,
+                           status.mode == d2d::autopilot::Mode::farming ? "farming" : "leveling",
+                           status.objective, status.difficulty, status.character_level, status.runs,
+                           status.deaths, status.chickens, status.farm_target);
+    });
     channel.on("save", [&](const std::vector<std::string>&) -> std::string {
         if (screen != Screen::InGame) return "err not in a game\n";
         const std::string err = session.save();
