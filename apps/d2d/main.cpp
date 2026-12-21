@@ -585,6 +585,11 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         d2d::log::error("SDL_Init: {}", SDL_GetError());
         return 1;
     }
+    // Declare this before every SDL owner so even a partial open or an
+    // exception destroys the renderer and window before unloading SDL.
+    struct QuitSDL {
+        ~QuitSDL() { SDL_Quit(); }
+    } quit_sdl;
     // A pad is optional: without gamepad support d2d plays with keyboard and mouse as before.
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) d2d::log::warn("gamepad support unavailable: {}", SDL_GetError());
     const int sdl_v = SDL_GetVersion();
@@ -592,7 +597,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                    SDL_VERSIONNUM_MINOR(sdl_v), SDL_VERSIONNUM_MICRO(sdl_v), SDL_GetCurrentVideoDriver());
     Window win;
     win.scale_mode = g_scale_mode;
-    if (!win.open(int(kScreenWidth), int(kScreenHeight), g_scale, g_fullscreen, g_widescreen, g_widescreen ? 1066 : 0)) { SDL_Quit(); return 1; }
+    if (!win.open(int(kScreenWidth), int(kScreenHeight), g_scale, g_fullscreen, g_widescreen, g_widescreen ? 1066 : 0)) return 1;
     apply_safe_inset(win);
     // A set cap is the sleep's alone: a present held to the next refresh after it would miss the rate.
     if (g_fps_cap > 0) SDL_SetRenderVSync(win.renderer, 0);
@@ -2134,8 +2139,6 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     watchdog_stop.store(true, std::memory_order_relaxed);
     watchdog.join();
     g_current_phase_ptr = nullptr;
-    gamepads.close();   // before SDL goes away, not at scope exit
-    SDL_Quit();
     return 0;
 }
 

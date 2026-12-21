@@ -214,5 +214,6 @@ after = players()
 assert abs(after["Beta"][0] - led["Beta"][0]) + abs(after["Beta"][1] - led["Beta"][1]) > 1, (led, after)
 
 cmd("quit")
-proc.wait(timeout=20)
+exit_code = proc.wait(timeout=20)
+assert exit_code == 0, f"co-op client crashed during shutdown: {exit_code}"
 print("OK: co-op pads: seats, the roster (a save, a new character), each pad its own player, the Deck's left out, a replug, the leash, a partner's panel, a ghost raised, the lead's hand-over (the leaver logged out, back with Start)")
