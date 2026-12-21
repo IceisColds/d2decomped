@@ -138,8 +138,22 @@ auto Fight::monsters_cross(const Level* destination, float dx, float dy, std::sp
         }
         auto& into = kept[destination];
         std::vector<int> moved_to(monsters.size(), -1);
-        for (std::size_t index = 0, next = into.size(); index < monsters.size(); ++index)
-            if (carried[index]) moved_to[index] = int(next++);
+        // A chase can cross the same border thousands of times. Reuse only
+        // the returning unit's own slot: other units can still refer to it
+        // by index. Allocate all destinations before remapping bound pairs.
+        std::unordered_map<int, int> vacant;
+        for (std::size_t slot = 0; slot < into.size(); ++slot)
+            if (into[slot].gone && into[slot].id >= 0) vacant.emplace(into[slot].id, int(slot));
+        int next = int(into.size());
+        for (std::size_t index = 0; index < monsters.size(); ++index) {
+            if (!carried[index]) continue;
+            const auto found = vacant.find(monsters[index].id);
+            if (found == vacant.end()) moved_to[index] = next++;
+            else {
+                moved_to[index] = found->second;
+                vacant.erase(found);
+            }
+        }
         const auto remap = [&](int old_index) { return old_index >= 0 && std::size_t(old_index) < moved_to.size() ? moved_to[std::size_t(old_index)] : -1; };
         const auto shift = [&](UnitState& unit) {
             unit.x -= dx; unit.y -= dy;
@@ -162,7 +176,9 @@ auto Fight::monsters_cross(const Level* destination, float dx, float dy, std::sp
             monster.bound = remap(monster.bound);
             monster.skill_unit = remap(monster.skill_unit);
             monster.area = -1;
-            into.push_back(std::move(monster));
+            const auto slot = std::size_t(moved_to[index]);
+            if (slot == into.size()) into.push_back(std::move(monster));
+            else into[slot] = std::move(monster);
         }
     }
 

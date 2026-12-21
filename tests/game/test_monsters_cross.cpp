@@ -99,12 +99,32 @@ int main() try {
     assert(!left[5].gone && left[5].hit_points == 0 && !left[7].gone);
 
     // Back over the edge: the same ones come back, the Cold Plains' own (near too) with them. An id
-    // finds the one here, not the gone copy it left.
+    // returns to its own slot, and the new arrival takes a new one.
     stand(-1, 30);
     world.cross_level();
     assert(world.level == &moor && fight.mon_level == &moor && float(actor->player.x) == 59);
-    assert(fight.monsters.size() == 8 + 6 && fight.monsters[8].id == 7 && float(fight.monsters[8].unit.x) == 65 && float(fight.monsters[9].unit.x) == 58);
-    assert(fight.monster_index(1) == 9 && fight.monster_index(3) == 2 && fight.monster_index(6) == 5);
+    assert(fight.monsters.size() == 9 && fight.monsters[8].id == 7 && float(fight.monsters[8].unit.x) == 65 && float(fight.monsters[0].unit.x) == 58);
+    assert(fight.monster_index(1) == 0 && fight.monster_index(3) == 2 && fight.monster_index(6) == 5);
+
+    // Stress the transfer itself without thousands of level log messages.
+    // The leader, minion and bound pair keep their identities in both lists.
+    for (int trip = 0; trip < 13000; ++trip) {
+        stand(1, 30);
+        fight.monsters_cross(&plains, 60, 0);
+        world.level = &plains;
+        fight.enter(&plains);
+        assert(fight.monsters.size() == 6 && fight.monster_index(1) == 1);
+        assert(fight.monsters[2].leader == 1 && fight.monsters[2].skill_unit == 1);
+        assert(fight.monsters[3].bound == 4 && fight.monsters[4].bound == 3);
+        stand(59, 30);
+        fight.monsters_cross(&moor, -60, 0);
+        world.level = &moor;
+        fight.enter(&moor);
+        assert(fight.monsters.size() == 9 && fight.monster_index(1) == 0);
+        assert(fight.monsters[1].leader == 0 && fight.monsters[1].skill_unit == 0);
+        assert(fight.monsters[3].bound == 4 && fight.monsters[4].bound == 3);
+        assert(fight.monster_index(7) == 8 && float(fight.monsters[0].unit.x) == 58);
+    }
 
     // A town portal: World::level is the camp, Fight's list the camp's own (enter: a pet's young made
     // there stay there), the Blood Moor's kept. Walking out of the camp into another wild level then
@@ -113,10 +133,10 @@ int main() try {
     camp.id = d2d::rules::level_ids::kRogueEncampment;
     world.level = &camp;
     fight.enter(&camp);
-    assert(fight.mon_level == &camp && fight.monsters.empty() && fight.kept.at(&moor).size() == 14);
+    assert(fight.mon_level == &camp && fight.monsters.empty() && fight.kept.at(&moor).size() == 9);
     const auto plains_kept = fight.kept.at(&plains).size();  // the gone copies the walk back left
     fight.monsters_cross(&plains, 60, 0);
-    assert(fight.kept.at(&plains).size() == plains_kept && fight.monsters.empty() && fight.kept.at(&moor).size() == 14 && !fight.kept.at(&moor)[9].gone);
+    assert(fight.kept.at(&plains).size() == plains_kept && fight.monsters.empty() && fight.kept.at(&moor).size() == 9 && !fight.kept.at(&moor)[0].gone);
     std::puts("OK: the monsters near the player follow it over the Blood Moor's edge and back; the far one, the corpse, the dead partner stay; none after a portal");
     return 0;
 } catch (const std::exception& error) {
