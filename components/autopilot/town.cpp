@@ -394,6 +394,15 @@ bool respeccing(TownMemory& town, const Snapshot& snap, Status& status, Decision
 
 }  // namespace
 
+// d2d's own (game.exe has no offline party): a follower spends what it has on
+// the best upgrade the leader's open shop has, past the potions' reserve, and
+// buys nothing more while an unworn piece waits in its bags.
+int party_gear_want(const Snapshot& snap) {
+    if (!snap.world || bag_item(snap, ItemFate::wear) >= 0) return -1;
+    std::int64_t budget = wealth(snap);
+    return gear_want(snap, budget);
+}
+
 bool affords_revival(const Snapshot& snap) { return snap.world && std::int64_t(revival_price(*snap.world)) * 2 <= wealth(snap); }
 
 // What's left for gear stays: a new game's visit isn't a new budget.

@@ -42,6 +42,8 @@ struct SkillPlan {
     int want = 1;
 };
 inline constexpr int kEndgameLevel = 24;
+// An offline follower walks onto gold this close; the leader leaves it to a poorer one.
+inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] std::vector<SkillPlan> skill_plan(int character_class, bool endgame);
 [[nodiscard]] int next_skill_index(const Snapshot& snap, bool endgame);
 // Skill points the endgame plan has no use for: what a reset would free.
@@ -108,6 +110,8 @@ void reset_town(TownMemory& town);
 // Bags put right between fights, anywhere: the hand emptied, finds
 // identified, the better gear put on, the belt filled. Whether it did anything.
 bool tidy_bags(const Snapshot& snap, Decision& decision);
+// An offline follower's gear from the leader's open shop, with its own purse, -1 none.
+[[nodiscard]] int party_gear_want(const Snapshot& snap);
 
 // The index in fight.monsters of the nearest live one an errand's after, -1 none.
 [[nodiscard]] int quarry(const d2d::game::World& world, int monster);

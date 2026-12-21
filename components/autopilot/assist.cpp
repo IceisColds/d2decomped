@@ -119,6 +119,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     if (leader.store.npc >= 0 && town_.wait_ticks < 16 && distance <= 2.5f && in_town(world.level)) {
         int potion = stamina_purchase(world, leader.store);
         if (potion < 0) potion = potion_purchase(world, leader.store);
+        if (potion < 0 && !leader.store.gamble) potion = party_gear_want(snapshot_from(world));
         if (potion >= 0) {
             issue(cmd::OpenTrade{ leader.store.npc, false });
             issue(cmd::Buy{ potion, false });
@@ -170,6 +171,17 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         finish();
         return;
     }
+    // Gold is walked onto, as the leader takes it: a hero poorer than the
+    // leader goes for a pile close by, the leader walking on or not
+    // (Brain::loot leaves it, left_to_follower).
+    if (!snap.in_town && !member.held && distance <= 6.f && world.loot.ground_level == world.level
+        && snap.gold < leader.character.stats.get(d2d::d2s::kGold))
+        for (const auto& drop : world.loot.ground)
+            if (drop.gold > 0 && !drop.put_down && std::hypot(drop.x - snap.x, drop.y - snap.y) <= kPartyGoldReach) {
+                commands.emplace_back(cmd::Move{ drop.x, drop.y, true });
+                finish();
+                return;
+            }
     if (distance > 2.8f || (leader.player.walking && distance > 1.6f)) {
         finish();
         follow();
@@ -183,7 +195,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     if (ticks_ % 15 == 1 && tidy_bags(snap, decision)) { finish(); return; }
     if (!snap.in_town && !member.held && world.loot.ground_level == world.level && member.pick_item < 0) {
         for (const auto& drop : world.loot.ground) {
-            if (drop.put_down || (drop.owner && drop.owner != member.id) || drop.gold > 0) continue;
+            if (drop.put_down || drop.gold > 0 || (drop.owner && drop.owner != member.id)) continue;
             if (std::hypot(drop.x - snap.x, drop.y - snap.y) > 1.6f || !worth_picking(world, drop.item)) continue;
             if (std::ranges::any_of(orders, [&](const Order& order) {
                 const auto* taken = std::get_if<cmd::Pickup>(&order.command);

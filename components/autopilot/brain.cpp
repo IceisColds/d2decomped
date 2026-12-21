@@ -47,6 +47,17 @@ int carried_potion(const Snapshot& snap, auto&& wanted) {
     return -1;
 }
 
+// d2d's own (game.exe has no offline party): gold by a follower poorer than
+// half the leader's purse is left for it to walk onto (Brain::assist).
+bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y, std::int64_t purse) {
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return member->offline_follower && member.get() != world.actor && !member->ghost && !member->body
+            && member->character.stats.get(d2d::d2s::kGold) * 2 < purse
+            && std::hypot(gold_x - member->player.x, gold_y - member->player.y) <= kPartyGoldReach;
+    });
+}
+
+
 }  // namespace
 
 void Brain::set_enabled(bool enabled) {
@@ -197,7 +208,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
         // The one it's on its way to stays the one, though the way there leads round a wall.
         if (lying.id == loot_item_) { item = lying.id; gold = lying.gold; item_x = lying.x; item_y = lying.y; nearest = off; break; }
         if (off >= nearest) continue;
-        if (lying.gold > 0 ? off > 9.f || (lying.gold < snap.level * 4 && off > 3.f) : !worth_picking(world, lying.item)) continue;
+        if (lying.gold > 0 ? off > 9.f || (lying.gold < snap.level * 4 && off > 3.f) || left_to_follower(world, lying.x, lying.y, snap.gold) : !worth_picking(world, lying.item)) continue;
         nearest = off;
         item = lying.id;
         gold = lying.gold;
