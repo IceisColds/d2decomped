@@ -16,6 +16,7 @@
 #include "panels/automap_reveal.hpp"
 #include "panels/belt_popup.hpp"
 #include "panels/controls.hpp"
+#include "panels/hireling_window.hpp"
 #include "panels/mini_panel.hpp"
 #include "panels/panels.hpp"
 #include "panels/party.hpp"
@@ -208,6 +209,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             if (over && mouse.press_this_frame && held) { send(cmd::MercItem{ 0 }); mouse.press_this_frame = mouse.release_this_frame = false; }
         }
         // The Hireling screen's clicks: its close button, an item on or off the merc (0x61).
+        const auto in_hireling_window = [&] { return hireling.open && hireling_covers(mouse.x, mouse.y); };
         if (hireling.open && !help.open && !controls.open && !game_menu.open) {
             if (mouse.press_this_frame && CompanionPanel::covers(mouse.x, mouse.y)) press_on_ui = true;   // held, it walks nowhere
             if (!view.merc_sheet) hireling.open = false;
@@ -223,7 +225,8 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
                 send(cmd::MercItem{ asked });
                 mouse.press_this_frame = mouse.release_this_frame = false;
             }
-            if (mouse.x >= 80 && mouse.x < 400 && mouse.y >= 60 && mouse.y < 492) mouse.press_this_frame = mouse.release_this_frame = mouse.rpress_this_frame = false;
+            hireling_take_click(hireling_covers(mouse.x, mouse.y), mouse.press_this_frame, mouse.release_this_frame,
+                                mouse.rpress_this_frame, press_on_ui);   // the window's: a held press walks no one
         }
         // UI 0x10 shares the left side: another panel opened since shuts it.
         if (scroll.open && (char_open || waypoint.open || quest_log.open || party.open || hireling.open)) scroll.open = false;
@@ -1227,7 +1230,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             && npc_menu.npc < 0 && speech.npc < 0 && store.npc < 0 && have_world)
             net.send(cmd::Drop{ held->id });
         const bool over_ui = over_panel || over_belt || menu_click || npc_menu.npc >= 0 || item_click || held || bar_click || level_click || run_click || globe != 0
-                          || hud_click || game_menu.open || in_party_window();
+                          || hud_click || game_menu.open || in_party_window() || in_hireling_window();
         // A press on the UI stays the UI's while the button is held: no walk
         // starts under a menu that just closed.
         if (mouse.press_this_frame) press_on_ui = over_ui;
