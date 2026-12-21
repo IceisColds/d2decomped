@@ -29,6 +29,9 @@ int main() try {
     unidentified.code = "amu";
     unidentified.location = d2d::d2s::item_location::kStored;
     assert(item_fate(unidentified, 20) == ItemFate::identify);
+    // A military pick (mpi) must never be ordered as a mana refill.
+    assert(!is_mana("mpi") && !is_potion("mpi") && !is_healing("hpot"));
+    assert(is_mana("mp5") && is_healing("hp5") && !is_mana("mp0") && !is_healing("hp6"));
     assert(is_healing("hp1") && is_mana("mp3") && is_rejuv("rvl") && is_potion("vps"));
     Snapshot snap;
     ItemView belt;

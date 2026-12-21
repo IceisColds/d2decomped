@@ -14,6 +14,11 @@ bool starts_with(std::string_view text, std::string_view prefix) {
     return text.size() >= prefix.size() && text.substr(0, prefix.size()) == prefix;
 }
 
+// Vendor stock also contains equipment with the same prefix (mpi).
+bool potion_tier(std::string_view code, std::string_view prefix) {
+    return code.size() == 3 && code.starts_with(prefix) && code[2] >= '1' && code[2] <= '5';
+}
+
 bool is_rune(std::string_view code) {
     return code.size() == 3 && code[0] == 'r' && code[1] >= '0' && code[1] <= '3' && code[2] >= '0' && code[2] <= '9';
 }
@@ -39,11 +44,11 @@ bool is_tome(std::string_view code) {
 }  // namespace
 
 bool is_healing(std::string_view code) {
-    return starts_with(code, "hp") || code == "rvs" || code == "rvl";
+    return potion_tier(code, "hp") || code == "rvs" || code == "rvl";
 }
 
 bool is_mana(std::string_view code) {
-    return starts_with(code, "mp");
+    return potion_tier(code, "mp");
 }
 
 bool is_rejuv(std::string_view code) {
