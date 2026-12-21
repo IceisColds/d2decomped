@@ -101,8 +101,12 @@ Snapshot snapshot_from(d2d::game::World& world) {
 
 d2d::game::Character rejoining(d2d::game::World& world, int difficulty) {
     world.act_as(world.lead());
+    return rejoining_member(world, difficulty);
+}
+
+d2d::game::Character rejoining_member(d2d::game::World& world, int difficulty) {
     auto header = world.save_header();                       // the hand's item goes back in the bags first
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     d2d::game::Character again = lead.character;
     again.stats = world.fight.own_stats();
     if (const auto* corpse = world.saved_corpse()) again.corpse = *corpse;

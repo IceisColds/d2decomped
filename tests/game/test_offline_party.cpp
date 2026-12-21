@@ -60,11 +60,42 @@ int main(int argc, char** argv) try {
     namespace areas = d2d::rules::level_ids;
     int den_entries = 0;
     int drinks = 0;
-    for (int tick = 0; tick < (extended ? 18000 : 3000); ++tick, now += kTickMs) {
-        auto decision = brains.front().tick(d2d::autopilot::snapshot_from(world));
-        if (extended && (tick % 1500 == 0 || decision.action != d2d::autopilot::ClientAction::none))
-            std::printf("Tick %d level %d area %d objective %s\n", tick, decision.status.character_level, world.level->id, decision.status.objective.c_str());
-        if (decision.action != d2d::autopilot::ClientAction::none) break;
+    // --act1 follows the client across games for up to four simulated hours.
+    const bool campaign = argc == 2 && std::string_view(argv[1]) == "--act1";
+    const int limit = campaign ? 360000 : extended ? 18000 : 3000;
+    int last_area = -1;
+    int restarts = 0;
+    for (int tick = 0; tick < limit; ++tick, now += kTickMs) {
+        if (campaign && world.level->id == areas::kLutGholein) break;
+        auto decision = brains.front().tick_party(world);
+        const bool leaving = decision.action != d2d::autopilot::ClientAction::none;
+        if ((extended || campaign) && (tick % 1500 == 0 || leaving || last_area != world.level->id)) {
+            std::printf("Tick %d level %d area %d objective %s\n", tick, int(world.lead().character.stats.get(d2d::d2s::kLevel)),
+                        world.level->id, decision.status.objective.c_str());
+            std::fflush(stdout);
+        }
+        last_area = world.level->id;
+        if (leaving) {
+            if (!campaign) break;
+            assert(decision.action == d2d::autopilot::ClientAction::save_and_restart);
+            // World::enter drops the other players. Save all five before replacing the world.
+            std::vector<Character> saved;
+            saved.reserve(world.players.size());
+            for (const auto& member : world.players) {
+                world.act_as(*member);
+                saved.push_back(d2d::autopilot::rejoining_member(world, 0));
+            }
+            world.act_as(world.lead());
+            set_map_seed(*data, seed, 0);
+            world.enter(saved.front());
+            brains.front().new_game();
+            for (std::size_t slot = 1; slot < saved.size(); ++slot) {
+                world.join(saved[slot]).offline_follower = true;
+                brains[slot] = d2d::autopilot::Brain{};   // OfflineParty::join gives each follower a fresh brain.
+            }
+            ++restarts;
+            continue;
+        }
         std::vector<Order> orders;
         for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
         for (std::size_t slot = 1; slot < brains.size(); ++slot) {
@@ -86,6 +117,11 @@ int main(int argc, char** argv) try {
     }
     std::printf("Den entries %d, backpack stamina drinks %d\n", den_entries, drinks);
     if (extended) assert(den_entries == 1);
+    if (campaign) {
+        std::printf("Final area %d after %d restarts\n", world.level->id, restarts);
+        std::fflush(stdout);
+        if (world.level->id != areas::kLutGholein || world.players.size() != brains.size()) return 1;
+    }
     for (const auto& player : world.players)
         std::printf("%s exp %lld at %.1f %.1f\n", player->character.name.c_str(), static_cast<long long>(player->character.stats.get(d2d::d2s::kExp)),
                     double(player->player.x), double(player->player.y));
@@ -95,6 +131,27 @@ int main(int argc, char** argv) try {
         assert(player->character.stats.get(d2d::d2s::kLevel) >= 2);
         assert(player->character.stats.get(d2d::d2s::kStatPts) == 0);
     }
+    if (campaign) return 0;
+    const int previous_mode = world.lead().pmode;
+    world.lead().pmode = kModeDD;
+    assert(d2d::autopilot::waiting_for_rescue(world));
+    world.become_ghost(world.lead());
+    d2d::autopilot::Brain stranded;
+    stranded.set_enabled(true);
+    for (int tick = 0; tick < 750; ++tick) {
+        world.lead().body->raisers = tick == 500 ? 1 : 0;
+        const auto waiting = stranded.tick_party(world);
+        assert(waiting.action == d2d::autopilot::ClientAction::none && waiting.commands.empty());
+    }
+    for (int tick = 0; tick < 500; ++tick) {
+        const auto waiting = stranded.tick_party(world);
+        assert(waiting.action == d2d::autopilot::ClientAction::none);
+    }
+    const auto timeout = stranded.tick_party(world);
+    assert(timeout.action == d2d::autopilot::ClientAction::save_and_restart);
+    world.lead().body.reset();
+    world.lead().ghost = false;
+    world.lead().pmode = previous_mode;
     world.join(make(5, "Rowan"));
     world.join(make(6, "Vex"));
     world.join(make(1, "Ember"));
@@ -103,6 +160,25 @@ int main(int argc, char** argv) try {
     world.act_as(fallen);
     world.become_ghost(fallen);
     world.act_as(world.lead());
+    // A distant follower must not reserve the body before getting into range.
+    auto& distant = *world.players[1];
+    const auto original_x = distant.player.x;
+    const auto original_y = distant.player.y;
+    const int original_mode = distant.pmode;
+    assert(fallen.body);
+    distant.player.x = fallen.body->x + World::kRaiseReach + 1.f;
+    distant.player.y = fallen.body->y;
+    distant.pmode = -1;
+    d2d::autopilot::Brain approaching;
+    std::vector<Order> approach;
+    approaching.assist(world, distant, approach);
+    for (const auto& order : approach) {
+        const auto* use = std::get_if<cmd::UseSkill>(&order.command);
+        assert(!use || use->skill != kResurrectSkill);
+    }
+    distant.player.x = original_x;
+    distant.player.y = original_y;
+    distant.pmode = original_mode;
     std::array<d2d::autopilot::Brain, 8> defenders;
     std::vector<Order> rescue;
     for (std::size_t slot = 1; slot < defenders.size(); ++slot)
@@ -134,8 +210,10 @@ int main(int argc, char** argv) try {
                 defenders[slot].assist(world, *world.players[slot], channel);
             for (const auto& action : channel) assert(action.player != rescuer->id);
             world.raise_step(0.04f, now += kTickMs);
+            if (fallen.body && fallen.body->raisers > 0) assert(d2d::autopilot::waiting_for_rescue(world));
         }
         assert(!fallen.ghost && !fallen.body && rescuer->raising < 0);
+        assert(!d2d::autopilot::waiting_for_rescue(world));
     }
     // A leader's portal must invalidate every local attack, even mid-swing.
     world.fight.monsters.emplace_back();

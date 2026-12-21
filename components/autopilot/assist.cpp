@@ -14,6 +14,34 @@
 
 namespace d2d::autopilot {
 
+bool waiting_for_rescue(const d2d::game::World& world) {
+    if (!world.shared_screen()) return false;
+    if (world.fight.dead() && world.anyone_alive()) return true;
+    return !world.lead().ghost && std::ranges::any_of(world.players, [](const auto& member) {
+        return member->body && member->body->raisers > 0;
+    });
+}
+
+Decision Brain::tick_party(d2d::game::World& world) {
+    if (!enabled() || paused() || !waiting_for_rescue(world)) {
+        rescue_wait_ = 0;
+        return tick(snapshot_from(world));
+    }
+    // A body beyond a wall or the screen leash can be unreachable. A real
+    // channel takes ten seconds. Never time out while it is progressing.
+    constexpr int patience = 30000 / d2d::game::kTickMs;
+    const auto& body = world.lead().body;
+    Decision decision;
+    if (!body || body->raisers > 0) rescue_wait_ = 0;
+    else if (++rescue_wait_ >= patience) {
+        rescue_wait_ = 0;
+        restart(decision, "Rescue timed out");
+    }
+    decision.status = status_;
+    if (decision.action == ClientAction::none) decision.status.objective = "Rescue";
+    return decision;
+}
+
 void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders) {
     using namespace d2d::game;
     if (!world.level || &member == &world.lead() || member.own_screen || world.split_levels) return;
@@ -111,7 +139,16 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             const auto* use = std::get_if<cmd::UseSkill>(&order.command);
             return use && use->skill == kResurrectSkill && use->unit == fallen->id;
         })) continue;
-        commands.emplace_back(cmd::UseSkill{ kResurrectSkill, fallen->body->x, fallen->body->y, fallen->id });
+        // The skill walks straight to the body and reserves it even when a wall
+        // stops the walk. Approach first so a distant hero cannot block a rescue.
+        const auto& body = *fallen->body;
+        if (std::hypot(body.x - member.player.x, body.y - member.player.y) > World::kRaiseReach) {
+            if (walker_.to(world, commands, body.x, body.y, World::kRaiseReach - 0.3f) == Walker::State::stuck)
+                walker_.reset();
+            finish();
+            return;
+        }
+        commands.emplace_back(cmd::UseSkill{ kResurrectSkill, body.x, body.y, fallen->id });
         finish();
         return;
     }

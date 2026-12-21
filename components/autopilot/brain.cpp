@@ -85,6 +85,7 @@ void Brain::cycle_mode() { set_mode(status_.mode == Mode::leveling ? Mode::farmi
 void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_target)); }
 
 void Brain::new_game() {
+    rescue_wait_ = 0;
     reset_town(town_);
     walker_.reset();
     fighter_.forget();

@@ -16,10 +16,10 @@ Any other softcore expansion character can lead the same seven heroes in a local
 - Only the leader clicks level entrances. Followers skip moves that would click a return warp.
 - The leader chooses when the party crosses an outdoor boundary. A follower still on the previous map can walk across without pulling everyone back.
 - The heroes never tire: running doesn't use their stamina, so they keep up with a leader who has more of it. Before level 18, runners collect up to three stamina potions each. Nearby followers buy from the leader's vendor with their own gold. Outside town, a moving runner drinks at 25% stamina or lower unless a stamina potion or shrine is already active.
-- The leader sets the route, shops, handles quest items and controls game restarts. Allies follow, fight, spend points, manage equipment and potions, and raise nearby ghosts. They rotate priority for nearby useful drops. Shared XP, gold and quest credit follow the local co-op rules, including range and quest eligibility.
+- The leader sets the route, shops, handles quest items and controls game restarts. If the leader is a ghost and nobody can start a revival for 30 seconds, the autopilot saves and restarts. A revival in progress resets that timer. Allies follow, fight, spend points, manage equipment and potions, and raise nearby ghosts. They rotate priority for nearby useful drops. Shared XP, gold and quest credit follow the local co-op rules, including range and quest eligibility.
 - This mode is for local play. It requires saving and cannot start with a network join, LAN hosting, classic or hardcore. Use Save and Exit before closing the game.
 
-For an in-memory check with game data, run `ctest --test-dir build -R test_offline_party --output-on-failure`. Run `build/tests/test_offline_party.exe --extended` for a longer diagnostic up to the first game restart.
+For an in-memory check with game data, run `ctest --test-dir build -R test_offline_party --output-on-failure`. Run `build/tests/test_offline_party.exe --extended` for up to 12 simulated minutes or the first restart. Run `build/tests/test_offline_party.exe --act1` to follow five heroes on seed 4660 across restarts. It keeps characters in memory and fails if the party does not reach Lut Gholein within four simulated hours. It does not exercise disk saves or rendering.
 
 ## Controls
 

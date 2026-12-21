@@ -25,6 +25,10 @@
 namespace d2d::autopilot {
 
 [[nodiscard]] Snapshot snapshot_from(d2d::game::World& world);
+// Pause the offline leader during a rescue, leaving followers free to channel.
+[[nodiscard]] bool waiting_for_rescue(const d2d::game::World& world);
+// Save the current actor for a party restart.
+[[nodiscard]] d2d::game::Character rejoining_member(d2d::game::World& world, int difficulty);
 // The lead player as a save of this moment would load again, for a new game
 // in `difficulty`: the item in hand back in the bags, a lost corpse along.
 [[nodiscard]] d2d::game::Character rejoining(d2d::game::World& world, int difficulty);
@@ -126,6 +130,8 @@ public:
     [[nodiscard]] bool paused() const { return status_.paused; }
     [[nodiscard]] const Status& status() const { return status_; }
     [[nodiscard]] Decision tick(const Snapshot& snap);
+    // Give living partners time to rescue the leader before requesting a new game.
+    [[nodiscard]] Decision tick_party(d2d::game::World& world);
     // One local teammate's turn. Only the leader may change areas or restart.
     void assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders);
 
@@ -165,6 +171,7 @@ private:
     Fighter fighter_;
     LevelGraph graph_;
     Errand errand_{};
+    int rescue_wait_ = 0;
     int ticks_ = 0, errand_ticks_ = 0, stage_ = 0, tries_ = 0, wait_ = 0;
     int heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
     int futile_trips_ = 0;                         // to town and back, the need for it still there
