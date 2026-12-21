@@ -353,6 +353,37 @@ int main() try {
         assert(adjacent == Phase::combat);
         const auto distant = phase(4.f);
         assert(distant != Phase::combat);
+
+        // A melee hero on the way to the Den should not sweep the Moor.
+        auto& quests = route.lead().character.header.quests[0];
+        d2d::rules::quest::set(quests, d2d::rules::DenQuest::kQuest, 2);
+        const auto train = [&] {
+            Brain hero;
+            hero.set_enabled(true);
+            return hero.tick(snapshot_from(route));
+        };
+        enemy.unit.x = float(route.lead().player.x) + 6.f;
+        const auto approach = train();
+        assert(approach.status.objective == "Den of Evil");
+        assert(approach.status.phase != Phase::combat);
+
+        // After the reward, the Moor is the first training ground. A
+        // champion behind another monster must not draw the hero past it.
+        d2d::rules::quest::set(quests, d2d::rules::DenQuest::kQuest, 0);
+        enemy.boss = d2d::rules::Boss::champion;
+        auto& blocker = route.fight.monsters.emplace_back();
+        blocker.type = 0;
+        blocker.id = 1000;
+        blocker.hit_points = 100;
+        blocker.unit.x = float(route.lead().player.x) + 3.f;
+        blocker.unit.y = route.lead().player.y;
+        const auto fight = train();
+        assert(fight.status.objective.starts_with("Level up"));
+        const bool attacked = std::ranges::any_of(fight.commands, [&](const auto& command) {
+            const auto* skill = std::get_if<d2d::game::cmd::UseSkill>(&command);
+            return skill && skill->unit == blocker.id;
+        });
+        assert(attacked);
     }
 
     // A dry Hell farmer can preserve the cleared rooms with a scroll.

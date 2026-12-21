@@ -327,9 +327,14 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
                                   : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level;
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
-    // On the way, fight immediate threats. Chase packs and collect loot at the destination.
-    const float radius = passing ? 1.5f : hunting ? 11.f : 7.5f;
-    if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, leveling && !passing)) { phase_ = Phase::combat; return; }
+    // On the way to a clear quest, stop only within melee engagement
+    // range. The full sweep starts in the quest area.
+    const bool melee = status_.mode == Mode::leveling && !casts_spells(world);
+    const bool approach = melee && errand.kind == Kind::clear && !sweep;
+    const float radius = passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
+    // Fight through the nearby pack before chasing an elite beyond it.
+    const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
+    if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     // A pickup under way is finished: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;
     if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0)) {

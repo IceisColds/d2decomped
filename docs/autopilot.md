@@ -66,7 +66,7 @@ build/tests/test_autopilot_play.exe 1 12 4660
 ctest --test-dir build -R autopilot --output-on-failure
 ```
 
-The arguments are class (3 Paladin, 1 Sorceress), simulated minutes and seed. Explicit arguments enable diagnostics. The no-argument test checks both classes at seed 4660. Each must reach level 5 within 12 simulated minutes with at most two deaths. This check fails for now: they take 13:00 and 12:35. Other seeds can take longer. The simulator uses an in-memory character and bypasses the app, so it cannot verify panel behavior or HUD input.
+The arguments are class (3 Paladin, 1 Sorceress), simulated minutes and seed. Explicit arguments enable diagnostics. The no-argument test checks both classes at seed 4660. Each must reach level 5 within 12 simulated minutes with at most two deaths. Both reached level 5 without dying in the 2026-12-21 run. Other seeds can take longer. The simulator uses an in-memory character and bypasses the app, so it cannot verify panel behavior or HUD input.
 
 ## What has been seen to work
 
