@@ -185,6 +185,8 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
             const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * 4.f;
             const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * 4.f;
             if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
+            // Not back through a warp: a fresh Move into its click box takes it.
+            if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
             retreat_ = 22;
             commands.emplace_back(cmd::Move{ to_x, to_y, true });
             return true;

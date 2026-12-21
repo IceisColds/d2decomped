@@ -27,6 +27,11 @@ float off_player(const World& world, float spot_x, float spot_y) {
     return std::hypot(spot_x - float(player.x), spot_y - float(player.y));
 }
 
+// In any warp's click box: a fresh Move there goes through it.
+bool on_any_warp(const World& world, float spot_x, float spot_y) {
+    return std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, spot_x, spot_y); });
+}
+
 // Subtiles between a spot and an object's footprint.
 int gap_to(const d2d::game::Npc& object, float spot_x, float spot_y) {
     const auto gap = [](int from, int centre, int size) {
@@ -158,7 +163,8 @@ bool Walker::step_aside(World& world, std::vector<Command>& commands) {
     const auto turn = std::size_t(replans_ * 4 + (no_headway_ - kHeldTicks) / kAsideTicks);
     const auto& [aside_x, aside_y] = kAside[turn % kAside.size()];
     const float to_x = float(player.x) + aside_x, to_y = float(player.y) + aside_y;
-    if (clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) commands.emplace_back(cmd::Move{ to_x, to_y, true });
+    if (clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask))
+        commands.emplace_back(cmd::Move{ to_x, to_y, !on_any_warp(world, to_x, to_y) });
     sent_x_ = -1;
     return true;
 }
@@ -203,7 +209,9 @@ Walker::State Walker::follow(World& world, std::vector<Command>& commands, int k
     const auto [spot_x, spot_y] = path_.points[ahead];
     const bool near_sent = sent_x_ >= 0 && off_player(world, sent_x_, sent_y_) < 2.5f;
     if (!player.walking || near_sent || since_sent_ >= kMoveTicks || sent_x_ < 0) {
-        commands.emplace_back(cmd::Move{ spot_x, spot_y, true });
+        // The next point itself can be in a warp's click box (the player stands on a warp it just came
+        // through): a held button's walk there, which takes no warp (World::apply's walk_to).
+        commands.emplace_back(cmd::Move{ spot_x, spot_y, !on_warp(path_.points[ahead]) });
         sent_x_ = spot_x; sent_y_ = spot_y;
         since_sent_ = 0;
     }
