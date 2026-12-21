@@ -4,6 +4,7 @@
 #include "fight.hpp"
 
 #include "ai.hpp"
+#include "ai/crowd_track.hpp"
 #include "ai/units.hpp"
 #include "character.hpp"
 #include "client_ask.hpp"
@@ -551,6 +552,43 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
         Hero& acting = *actor;
         frame_crowd = &crowd;
         struct Release { const Crowd*& held; ~Release() { held = nullptr; } } release{ frame_crowd };
+        // The crowd points into the monsters and the pets. A birth this frame (add_monster) or a pet
+        // raised (an item's summon, reanimate_rise) can move either list; the units after it ask
+        // the crowd again (the merc read a freed monster's stamp and crashed). The crowd's monsters
+        // and pets by id, while its pointers hold, to point it at them again if their list moved.
+        const auto pet_of = [this](int id) -> Pet* {
+            for (Hero* hero : heroes)
+                for (auto& pet : hero->pets) if (pet.monster.id == id) return &pet;
+            return nullptr;
+        };
+        CrowdTrack track;
+        track.note(crowd, [&](const UnitState* unit) {
+            for (const auto& monster : monsters) if (&monster.unit == unit || &monster.landing_mark == unit) return monster.id;
+            for (const Hero* hero : heroes)
+                for (const auto& pet : hero->pets) if (&pet.monster.unit == unit) return pet.monster.id;
+            return -1;
+        });
+        const Monster* const monsters_were = monsters.data();
+        std::vector<const Pet*> pets_were;
+        for (const Hero* hero : heroes) pets_were.push_back(hero->pets.data());
+        std::optional<Crowd> moved;
+        // The crowd as it stands now: the frame's, or, a list moved, the same units where they are now.
+        const auto live = [&]() -> const Crowd& {
+            bool same = monsters.data() == monsters_were && pets_were.size() == heroes.size();
+            for (std::size_t index = 0; same && index < heroes.size(); ++index) same = heroes[index]->pets.data() == pets_were[index];
+            if (same) return crowd;
+            moved = track.again(crowd, [&](int id) -> const UnitState* {
+                if (const auto monster = std::ranges::find(monsters, id, &Monster::id); monster != monsters.end()) return &monster->unit;
+                const Pet* pet = pet_of(id);
+                return pet ? &pet->monster.unit : nullptr;
+            }, [&](int id) -> std::pair<const UnitState*, const bool*> {
+                const auto monster = std::ranges::find(monsters, id, &Monster::id);
+                if (monster == monsters.end()) return { nullptr, nullptr };
+                return { &monster->landing_mark, &monster->leaping };
+            });
+            frame_crowd = &*moved;
+            return *moved;
+        };
         // The rooms' dying rings (ring_deaths, dying_near): every unit that can start dying, where it stands:
         // the other levels' kept monsters too (one can die as its level's turn ends, before its ring is put).
         spawning.each_unit = [this](const std::function<void(const Level&, const Monster&)>& visit) {
@@ -755,7 +793,7 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                     foe.poison = foe.poison_ticks = 0;   // taken: what's left after the missiles is theirs
                     foe.knocked_from.reset();
                 }
-                pets_turn(now_ms, elapsed, crowd, false);     // their regeneration after the missiles' blows, below
+                pets_turn(now_ms, elapsed, live(), false);    // their regeneration after the missiles' blows, below
                 // pets_turn may drop pets (and shift the rest): each pet foe's seed back on its own pet, found by
                 // id; one gone is no longer there to strike (CodeRabbit on #815).
                 rebind_pet_foes(std::span(foes).subspan(side.pets, side.pets_end - side.pets), actor->pets);
@@ -932,9 +970,10 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
             }
         }
         // An item's reanimate rises once this frame's foes, which list each side's pets, are done with.
-        if (in_moor) reanimate_rise(now_ms, crowd);
+        if (in_moor) reanimate_rise(now_ms, live());
         for (Hero* hero : heroes) {
             act_as(*hero);
+            const Crowd& now_crowd = live();                // before the town's monsters are set aside below
             // In town each pet runs its own think as out of it: the AI driver
             // (FUN_005b1740) and its steps before the think (FUN_005b10e0,
             // FUN_005b1650, FUN_005b13e0) test no town; the thinks test the
@@ -942,10 +981,10 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
             // out of their sight: Fight::enter keeps them through a town.
             if (!in_moor) {
                 auto elsewhere = std::exchange(monsters, {});
-                try { pets_turn(now_ms, elapsed, crowd); } catch (...) { monsters = std::move(elsewhere); throw; }
+                try { pets_turn(now_ms, elapsed, now_crowd); } catch (...) { monsters = std::move(elsewhere); throw; }
                 monsters = std::move(elsewhere);
             }
-            if (actor->merc && actor->merc_npc) merc_turn(now_ms, elapsed, crowd, !in_moor);
+            if (actor->merc && actor->merc_npc) merc_turn(now_ms, elapsed, now_crowd, !in_moor);
         }
         act_as(acting);
     }

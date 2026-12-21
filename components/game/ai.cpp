@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Definitions for ai.hpp: monsters, NPCs and the merc: spawning, paths, the AI step.
 #include "ai.hpp"
+#include "ai/crowd_track.hpp"
 #include "ai/units.hpp"
 
 #include "ai/internal.hpp"
@@ -4442,6 +4443,31 @@ void s1_strike(d2d::rules::MonStats& stats, const d2d::rules::SkillTables& skill
 // 0x1000 only in mode DD (a DT corpse isn't one); not spent before.
 bool baal_corpse_spent(const Monster& corpse, int off_x, int off_y) {
     return !corpse.alive() && corpse.mode == "DD" && !corpse.corpse_used && off_x * off_x + off_y * off_y <= 40 * 40;
+}
+
+void CrowdTrack::note(const Crowd& crowd, const std::function<int(const UnitState*)>& id_of) {
+    slots.clear();
+    held.clear();
+    for (std::size_t index = 0; index < crowd.units.size(); ++index)
+        if (const int id = id_of(crowd.units[index]); id >= 0) slots.emplace_back(index, id);
+    for (const auto& mark : crowd.held) held.push_back(id_of(mark.first));
+}
+
+Crowd CrowdTrack::again(const Crowd& crowd, const std::function<const UnitState*(int)>& unit_of,
+                        const std::function<std::pair<const UnitState*, const bool*>(int)>& held_of) const {
+    Crowd fresh;
+    std::vector<const UnitState*> units = crowd.units;
+    std::vector<bool> gone(units.size());
+    for (const auto& [index, id] : slots) {
+        if (index >= units.size()) continue;
+        if (const UnitState* now = unit_of(id)) units[index] = now;
+        else gone[index] = true;
+    }
+    for (std::size_t index = 0; index < units.size(); ++index)
+        if (!gone[index]) fresh.units.push_back(units[index]);
+    for (const int id : held)
+        if (const auto mark = held_of(id); id >= 0 && mark.first) fresh.held.push_back(mark);
+    return fresh;
 }
 
 auto Crowd::at(float x, float y, const UnitState* self) const -> bool {
