@@ -36,6 +36,16 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         orders.push_back({ member.id, std::move(command) });
     };
     const auto follow = [&] {
+        // Out of a straight line's reach (a wall, a tent, a fence between): the way round, as the
+        // leader's own walks find it. A straight Move toward the leader stops at what's in the way.
+        if (distance > 1.6f && !clear_line(*world.level, member.player.x, member.player.y, leader.player.x, leader.player.y, kWalkMask)) {
+            std::vector<Command> steps;
+            if (walker_.to(world, steps, leader.player.x, leader.player.y, 1.5f) != Walker::State::stuck) {
+                for (auto& step : steps) issue(std::move(step));
+                return;
+            }
+            walker_.reset();   // no way round found: straight on, as before, and plan again next time
+        }
         if (member.player.walking && ticks_ % 6 != 1) return;
         // Spread the party around the leader, closing ranks in narrow passages.
         static constexpr std::array<std::pair<float, float>, 8> offsets{{
