@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -170,6 +171,35 @@ int stamina_purchase(const World& world, const d2d::rules::Store& store) {
         for (const auto& item : tab)
             if (item.code == "vps" && gold >= 60 + d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced))
                 return item.id;
+    return -1;
+}
+
+// d2d's own: the offline party's heroes don't shop for themselves, so a
+// follower buys from the leader's open shop with its own gold: healing first,
+// then mana, up to potions_wanted, the dearest at a thirtieth of its purse.
+int potion_purchase(const World& world, const d2d::rules::Store& store) {
+    if (store.npc < 0 || store.gamble || world.actor->held || !free_cells(world)) return -1;
+    const auto& character = world.actor->character;
+    const auto gold = character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank);
+    for (const bool healing : { true, false }) {
+        const auto kind = [healing](std::string_view code) { return !is_rejuv(code) && (healing ? is_healing(code) : is_mana(code)); };
+        const auto carried = std::ranges::count_if(character.items, [&](const Item& item) {
+            return kind(item.code) && (item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory));
+        });
+        if (carried >= potions_wanted(world, healing)) continue;
+        int best = -1;
+        std::int64_t best_price = -1;
+        for (const auto& tab : store.tabs)
+            for (const auto& item : tab) {
+                if (!kind(item.code)) continue;
+                const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
+                if (price <= 0 || gold < 60 + price) continue;
+                if (best >= 0 && (price <= best_price || price * 30 > gold)) continue;
+                best = item.id;
+                best_price = price;
+            }
+        if (best >= 0) return best;
+    }
     return -1;
 }
 

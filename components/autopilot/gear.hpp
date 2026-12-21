@@ -21,6 +21,8 @@ namespace d2d::autopilot {
 // Early runners keep a small supply in their belt or backpack.
 [[nodiscard]] int stamina_needed(const d2d::game::World& world);
 [[nodiscard]] int stamina_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
+// A follower's healing or mana potion from the leader's open shop while it carries too few, -1 none.
+[[nodiscard]] int potion_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
 void drink_stamina(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the lead player, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);

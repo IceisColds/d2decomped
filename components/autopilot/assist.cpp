@@ -116,8 +116,10 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // Use the leader's current stock but each member's own purse. Bound
     // attempts per visit even if the vendor refuses a purchase.
     if (leader.store.npc < 0) town_.wait_ticks = 0;
-    if (leader.store.npc >= 0 && town_.wait_ticks < 3 && distance <= 2.5f && in_town(world.level)) {
-        if (const int potion = stamina_purchase(world, leader.store); potion >= 0) {
+    if (leader.store.npc >= 0 && town_.wait_ticks < 16 && distance <= 2.5f && in_town(world.level)) {
+        int potion = stamina_purchase(world, leader.store);
+        if (potion < 0) potion = potion_purchase(world, leader.store);
+        if (potion >= 0) {
             issue(cmd::OpenTrade{ leader.store.npc, false });
             issue(cmd::Buy{ potion, false });
             issue(cmd::CloseTrade{});
