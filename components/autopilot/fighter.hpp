@@ -7,6 +7,7 @@
 #include <protocol.hpp>
 #include <world.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -62,10 +63,14 @@ private:
     int no_progress_ = 0;
     int sent_ = 0, since_ = 0;     // when the last attack went out, and when it took this target up
     int retreat_ = 0;              // ticks of stepping back left
+    struct Seen { int at = -1000; std::int64_t life = 0; };
+    std::array<Seen, 25> lives_{};  // the hero's life over the last second, a tick a slot
     int casts_ = 0;
     int aura_ = -1, aura_at_ = -100;
     struct Left { int until = 0, times = 0, dropped = 0; };
     void leave(int monster, int ticks);          // alone for so long, twice that the next time
+    // Walks out of the pack pressing on the hero, to the ground fewest are near. Whether it went.
+    bool step_out(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     std::unordered_map<int, Left> ignored_;      // by monster id
     std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
     Walker approach_;

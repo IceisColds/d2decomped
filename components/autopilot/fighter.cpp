@@ -24,6 +24,8 @@ constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this 
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
 constexpr int kLongFightTicks = 500;        // an ordinary one still up after these (a barricade's tower) isn't worth it
+constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
+constexpr int kPack = 3;                    // this many pressing is a pack
 
 int skill_named(const World& world, std::string_view name) {
     const auto found = world.game_data->skills.by_name.find(std::string(name));
@@ -59,6 +61,7 @@ bool hostile(const World& world, const Monster& monster) {
 void Fighter::forget() {
     target_ = -1;
     no_progress_ = retreat_ = 0;
+    lives_ = {};
     ignored_.clear();
     approach_.reset();
 }
@@ -194,10 +197,26 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         return true;
     }
     walker.reset();                                   // the walk after a fight starts from where it ended
-    if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
+    const std::int64_t life = lead.character.stats.fixed(d2d::d2s::kLife);
+    std::int64_t peak = life;
+    for (const auto& seen : lives_)
+        if (seen.at > now_ - int(lives_.size())) peak = std::max(peak, seen.life);
+    lives_[std::size_t(now_) % lives_.size()] = { now_, life };
+    if (retreat_ > 0) {
+        --retreat_;
+        if (player.walking) return true;
+        retreat_ = 0;
+    }
     int skill = 0;
     bool saving = false;
     const Attack* attack = attack_for(world, monster, distance, skill, saving);
+    // A caster in a pack that's taking a quarter of its life a second walks out of it, to
+    // where fewest are, and takes them as they come after it. A Blessed Hammer Paladin
+    // stood among four at Mephisto, casting, and died inside two seconds from full life.
+    if (attack->style != AttackStyle::melee && (peak - life) * 4 > lead.character.stats.fixed(d2d::d2s::kMaxLife) && hostiles(world, kPressed) >= kPack
+        && step_out(world, commands))
+        return true;
+    if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
     if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
@@ -205,11 +224,6 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // Face to face there's nothing to see round.
     const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
     // A caster steps back from what has closed in, a few casts apart.
-    if (retreat_ > 0) {
-        --retreat_;
-        if (player.walking) return true;
-        retreat_ = 0;
-    }
     if (ranged && casts_ >= 3 && distance < 2.2f) {
         casts_ = 0;
         const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
@@ -240,6 +254,39 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
     else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    return true;
+}
+
+bool Fighter::step_out(const World& world, std::vector<Command>& commands) {
+    const auto& player = world.actor->player;
+    float pack_x = 0, pack_y = 0;
+    int count = 0;
+    for (const auto& monster : world.fight.monsters)
+        if (hostile(world, monster) && off_player(world, monster) <= kPressed) {
+            pack_x += float(monster.unit.x);
+            pack_y += float(monster.unit.y);
+            ++count;
+        }
+    if (count == 0) return false;
+    float away_x = float(player.x) - pack_x / float(count), away_y = float(player.y) - pack_y / float(count);
+    if (std::hypot(away_x, away_y) < 0.1f) away_x = 1.f;
+    const float length = std::hypot(away_x, away_y);
+    float best_x = 0, best_y = 0;
+    int fewest = count;
+    for (const float turn : { 0.f, 0.785f, -0.785f, 1.571f, -1.571f, 2.356f, -2.356f }) {
+        const float to_x = float(player.x) + (away_x * std::cos(turn) - away_y * std::sin(turn)) / length * 5.f;
+        const float to_y = float(player.y) + (away_x * std::sin(turn) + away_y * std::cos(turn)) / length * 5.f;
+        if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
+        if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
+        const int there = int(std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
+            return hostile(world, monster) && std::hypot(float(monster.unit.x) - to_x, float(monster.unit.y) - to_y) <= kPressed; }));
+        if (there < fewest) { fewest = there; best_x = to_x; best_y = to_y; }
+    }
+    if (fewest >= count) return false;                // no better ground in reach
+    retreat_ = 22;
+    casts_ = 0;
+    approach_.reset();
+    commands.emplace_back(cmd::Move{ best_x, best_y, true });
     return true;
 }
 
