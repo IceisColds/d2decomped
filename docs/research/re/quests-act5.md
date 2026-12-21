@@ -456,6 +456,8 @@ client), not a cinematic. The client's 0x61 handler is `FUN_0045e660`
   id and spot (+0xe4..+0xec). With +0x84 2: the chain check
   (`FUN_00589160`), then Anya (0x200) within 1 of it once (+0x91, +0x94).
   With +0x87 (told) it sets its event 7 twelve frames on (her portal again).
+  d2d: `place_town_anya` in act5.cpp, from `act5_hide` and `act5_update` once 459 is
+  in Harrogath's `npcs` (a join there can hide before that room is up).
 - 67 (`FUN_0058a5b0`, 460 "Drehya Start Outside Town"): keeps its id
   (+0xf8); fana not made: event 7 at 25 frames.
 - 69 (`FUN_0058a6c0`, 462 "Nihlathak Start Outside Town"): with +0x88 1
