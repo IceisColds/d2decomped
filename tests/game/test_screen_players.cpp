@@ -2,8 +2,9 @@
 // test-links: game
 // World::screen_players: a LAN joiner (own_screen, session/lan.cpp) plays on its own
 // machine, so the host's screen isn't local co-op's. ClientSession::coop_partners reads
-// it: two or more hide the HUD and fill the Party screen with the screen's players.
-// A rule over the player list: made-up data (test_data.hpp), no MPQs.
+// it for shared-screen party rules. The classic HUD hide is
+// ClientSession::coop_hud_hidden, which also leaves an offline follower out.
+// A rule over the player list: made-up data (test_data.hpp), no game files.
 #include "test_data.hpp"
 
 #include <world.hpp>

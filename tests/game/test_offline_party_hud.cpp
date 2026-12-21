@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: game
+// test-sources: apps/d2d/session/coop_hud.cpp
+// test-includes: apps/d2d
+// The classic HUD hides only for couch co-op (ClientSession::coop_hud_hidden).
+// An offline party follower (World::Player::offline_follower) shares the
+// leader's screen, so joining one used to count as a second pad player and
+// drop the life and mana orbs and the bottom bar. A LAN joiner (own_screen)
+// already left the bar up. A rule over the player list: made-up data
+// (test_data.hpp), no game files.
+#include "session/coop_hud.hpp"
+#include "test_data.hpp"
+
+#include <world.hpp>
+
+#include <cassert>
+#include <cstdio>
+#include <exception>
+#include <memory>
+
+using namespace d2d::game;
+
+int main() try {
+    d2d::test::TestData fixture;
+    World world(&fixture.data, -1, -1);
+    assert(!d2d::client::coop_hud_hidden(false, world));   // the leader alone
+
+    // An offline party follower: two players on the screen, the leader's bar stays.
+    world.players.push_back(std::make_unique<World::Player>());
+    world.players.back()->offline_follower = true;
+    std::printf("leader + offline follower: %zu players, hud hidden %d\n", world.players.size(),
+                int(d2d::client::coop_hud_hidden(false, world)));
+    assert(world.screen_players() == 2);
+    assert(!d2d::client::coop_hud_hidden(false, world));
+
+    // A LAN joiner still leaves the host's bar up.
+    world.players.push_back(std::make_unique<World::Player>());
+    world.players.back()->own_screen = true;
+    assert(!d2d::client::coop_hud_hidden(false, world));
+
+    // A pad partner shares the screen: couch co-op hides the classic bar.
+    world.players.push_back(std::make_unique<World::Player>());
+    assert(d2d::client::coop_hud_hidden(false, world));
+    assert(!d2d::client::coop_hud_hidden(true, world));    // a joined net game keeps it
+
+    std::printf("OK: an offline follower leaves the classic HUD up\n");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_offline_party_hud: %s\n", error.what());
+    return 1;
+}

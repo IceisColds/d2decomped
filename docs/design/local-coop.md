@@ -89,7 +89,9 @@ PC or Mac with pads works the same way.
   The screen is the first player's again once the partner's is all shut.
 - With two players in or more at the screen there's no HUD (orbs, belt, skill buttons,
   mini-panel; the pad's skill picker still shows). A `--host` game's LAN joiner
-  plays on its own machine and doesn't count (`World::screen_players`). Every player is in the
+  plays on its own machine and doesn't count (`World::screen_players`). An offline
+  party follower (`World::Player::offline_follower`) shares the leader's screen and
+  leaves the classic HUD up (`ClientSession::coop_hud_hidden`). Every player is in the
   party: their portraits run down the frame's left edge, one under the
   other, in widescreen's spare width when there is some (clear of the
   800x600 UI), each with a life and a mana bar, the class icon and the

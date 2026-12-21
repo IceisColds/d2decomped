@@ -339,6 +339,7 @@ target_sources(d2d PRIVATE
     scene/render.cpp
     session/ambient.cpp
     session/controls.cpp
+    session/coop_hud.cpp
     session/corpse_select.cpp
     session/draw.cpp
     session/input.cpp
