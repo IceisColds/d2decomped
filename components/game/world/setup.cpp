@@ -395,6 +395,7 @@ auto World::join(const Character& entering, bool own_screen, const CharacterStor
         const auto game_difficulty = std::size_t(std::clamp(lead().character.header.active_difficulty(), 0, 2));
         for (auto& byte : difficulty) byte &= 0x7f;
         difficulty[game_difficulty] = std::uint8_t(0x80 | (difficulty[game_difficulty] & ~7 & 0x7f) | act());
+        set_waypoint(0);  // As in enter(), light the starting town in the joined difficulty only.
         // The save's corpse loads with the save (FUN_00534020 -> FUN_005339a0 ->
         // FUN_00533850), before the join's quest calls (0x53458b): each of its
         // items raises event 4, the corpse its player (FUN_00531520, 0x531627).

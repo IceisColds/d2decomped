@@ -852,6 +852,7 @@ struct ClientSession {
     void publish();
     void send(const Command& command);    // to the World, and to a joined host
     bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client && !lan_host; }
+    void restart_autopilot(d2d::autopilot::ClientAction action);
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
     AutopilotHud autopilot_hud;
     OfflineParty offline_party;

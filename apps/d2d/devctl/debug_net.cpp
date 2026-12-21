@@ -4,6 +4,7 @@
 
 #include "debug.hpp"
 
+#include <companion.hpp>
 #include <join.hpp>
 
 #include <algorithm>
@@ -55,6 +56,64 @@ void DebugVerbs::add_net() {
         }
         session.net_game->send_items({ std::move(packet) });
         return std::string("ok\n");
+    });
+    // Drive the same save/re-entry path as the bot, with no ticks between observations.
+    add("offline", [this](const Args& args) -> Reply {
+        auto& party = session.offline_party;
+        auto& world = session.world;
+        if (args.size() != 3 || !party.enabled || !session.autopilot.paused() || !session.scene)
+            return "err pause the offline party first\n";
+        using d2d::autopilot::ClientAction;
+        if (args[2] == "restart" || args[2] == "next") {
+            if (args[2] == "next" && world.lead().character.header.active_difficulty() >= 2) return "err last difficulty\n";
+            session.restart_autopilot(args[2] == "next" ? ClientAction::next_difficulty : ClientAction::save_and_restart);
+            return party.message.empty() ? "ok\n" : "err " + party.message + "\n";
+        }
+        if (args[2] == "timeout" && party.fixed && world.shared_screen() && !world.lead().ghost) {
+            // Advance only the bot clock. No follower can reach the leader during this wait.
+            world.lead().pmode = d2d::game::kModeDD;
+            world.become_ghost(world.lead());
+            session.autopilot.set_paused(false);
+            for (unsigned tick = 0; tick < 30000 / d2d::game::kTickMs; ++tick)
+                session.drive_autopilot();
+            session.autopilot.set_paused(true);
+            return party.message.empty() ? "ok\n" : "err " + party.message + "\n";
+        }
+        if (args[2] == "seed" && party.fixed) {
+            int index = 0;
+            for (auto& member : world.players) {
+                world.act_as(*member);
+                auto& hero = member->character;
+                hero.stats.values[d2d::d2s::kLevel] = 2;
+                hero.stats.values[d2d::d2s::kExp] = 550 + index;
+                hero.stats.values[d2d::d2s::kGold] = 1000 + index;
+                world.set_waypoint(1 + index);
+                hero.header.quests[0][2] |= 1;   // Den reward
+                if (!member->companion.hired && !d2d::game::companion_hire(world)) {
+                    world.act_as(world.lead());
+                    return "err cannot hire companion\n";
+                }
+                ++index;
+            }
+            world.act_as(world.lead());
+            return "ok\n";
+        }
+        if (args[2] != "status") return "err offline status|seed|restart|timeout|next\n";
+        std::string out;
+        for (const auto& member : world.players) {
+            const auto& hero = member->character;
+            int plan = int(session.autopilot.status().build);
+            for (const auto& slot : party.slots)
+                if (slot.player == member->id && slot.brain) plan = int(slot.brain->status().build);
+            out += std::format("{} {} {} {} {} {} {} {}", hero.name, plan, hero.header.active_difficulty(),
+                               hero.stats.get(d2d::d2s::kLevel), hero.stats.get(d2d::d2s::kExp), hero.stats.get(d2d::d2s::kGold),
+                               int(member->companion.hired), member->companion.level);
+            for (const auto& item : hero.items)
+                out += std::format(" {}:{}:{}:{}:{}:{}:{}:{}", item.code, item.location, item.slot, item.column,
+                                   item.row, item.quality, item.durability, item.quantity);
+            out += "\n";
+        }
+        return out + "ok\n";
     });
     add("party", [this](const Args& args) -> Reply {   // the Party screen with three sample players (no joined game needed): `debug party on|off`
         session.party_preview.clear();

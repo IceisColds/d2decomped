@@ -188,7 +188,10 @@ auto ClientSession::drive_autopilot() -> void {
         const d2d::autopilot::Decision decision = offline_party.enabled ? autopilot.tick_party(world)
             : autopilot.tick(d2d::autopilot::snapshot_from(world));
         for (const auto& command : decision.commands) send(command);
-        if (decision.action == d2d::autopilot::ClientAction::none) return;
+        if (decision.action != d2d::autopilot::ClientAction::none) restart_autopilot(decision.action);
+}
+
+auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> void {
         if (const auto error = save(); offline_party.enabled && !error.empty()) {
             offline_party.message = "Save failed. Restart cancelled.";
             offline_party.open = true;
@@ -196,7 +199,7 @@ auto ClientSession::drive_autopilot() -> void {
             return;
         }
         const int difficulty = world.lead().character.header.active_difficulty()
-            + (decision.action == d2d::autopilot::ClientAction::next_difficulty ? 1 : decision.action == d2d::autopilot::ClientAction::previous_difficulty ? -1 : 0);
+            + (action == d2d::autopilot::ClientAction::next_difficulty ? 1 : action == d2d::autopilot::ClientAction::previous_difficulty ? -1 : 0);
         static_cast<Character&>(character) = d2d::autopilot::rejoining(world, difficulty);
         set_map_seed(*scene, scene->map_seed, difficulty);
         enter();
