@@ -137,6 +137,24 @@ int main() try {
     const auto plains_kept = fight.kept.at(&plains).size();  // the gone copies the walk back left
     fight.monsters_cross(&plains, 60, 0);
     assert(fight.kept.at(&plains).size() == plains_kept && fight.monsters.empty() && fight.kept.at(&moor).size() == 9 && !fight.kept.at(&moor)[0].gone);
+    // The leader has crossed but a trailing bot is still on the old side.
+    // A human co-op partner in that same position may lead everyone back.
+    world.level = &moor;
+    fight.enter(&moor);
+    Character joining;
+    joining.name = "Follower";
+    auto& follower = world.join(joining);
+    follower.offline_follower = true;
+    follower.player.x = follower.target_x = 59;
+    follower.player.y = follower.target_y = 30;
+    stand(61, 30);
+    world.each_player([&](World::Player&) { world.cross_level(); });
+    assert(world.level == &plains && follower.player.x == -1 && actor->player.x == 1);
+    world.each_player([&](World::Player&) { world.cross_level(); });
+    assert(world.level == &plains);
+    follower.offline_follower = false;
+    world.each_player([&](World::Player&) { world.cross_level(); });
+    assert(world.level == &moor && actor->player.x == 61 && follower.player.x == 59);
     std::puts("OK: the monsters near the player follow it over the Blood Moor's edge and back; the far one, the corpse, the dead partner stay; none after a portal");
     return 0;
 } catch (const std::exception& error) {

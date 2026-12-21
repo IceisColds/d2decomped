@@ -83,6 +83,9 @@ std::pair<float, float> twin_at(const Level& there) {
 // click toward a level the layout placed but d2d doesn't build yet
 // (Cold Plains) is logged.
 auto World::cross_level() -> void {
+        // A shared crossing shifts every hero at once. An offline follower
+        // still on the old side must not shift everyone straight back.
+        if (actor->offline_follower) return;
         const float world_x = float(level->world_x) + actor->target_x, world_y = float(level->world_y) + actor->target_y;
         bool known = level->inside(actor->target_x, actor->target_y);
         for (const auto& neighbour : level->nearby) known = known || neighbour.level->inside(actor->target_x - float(neighbour.dx), actor->target_y - float(neighbour.dy));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: game
-// An offline party's hero is tireless (World::Player::tireless, d2d's own):
+// An offline party's hero is tireless (World::Player::offline_follower, d2d's own):
 // running outside town doesn't drain their stamina, so a leader with more of
 // it doesn't leave them walking behind. A player who isn't runs dry as in
 // game.exe (World::stamina_frame: at 0 the run is a walk).
@@ -47,7 +47,7 @@ int main() try {
     World world(&*data, -1, -1);
     world.enter(make(6, "Leader"));
     auto& hero = world.join(make(3, "Galen"));
-    hero.tireless = true;
+    hero.offline_follower = true;
     const auto* moor = data->level(d2d::rules::level_ids::kBloodMoor);
     assert(moor);
     // An open straight stretch to run along: 10 cells east of the start with nothing in the way.

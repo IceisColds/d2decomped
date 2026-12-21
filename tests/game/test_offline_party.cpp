@@ -52,6 +52,7 @@ int main(int argc, char** argv) try {
     world.join(make(2, "Nox"));
     world.join(make(0, "Kira"));
     assert(world.players.size() == 5);
+    for (auto& player : world.players) player->offline_follower = player.get() != &world.lead();
     std::array<d2d::autopilot::Brain, 5> brains;
     brains.front().set_enabled(true);
     std::uint32_t now = 60 * kTickMs;
@@ -150,7 +151,7 @@ int main(int argc, char** argv) try {
     // run above always uses the initial purse from the character tables.
     World trip(&*data, -1, -1);
     trip.enter(make(1, "Runner"));
-    trip.join(make(3, "Guard"));
+    trip.join(make(3, "Guard")).offline_follower = true;
     for (auto& member : trip.players) member->character.stats.values[d2d::d2s::kGold] = 500;
     d2d::autopilot::Brain runner, guard;
     runner.set_enabled(true);
