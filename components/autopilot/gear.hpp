@@ -24,8 +24,8 @@ namespace d2d::autopilot {
 void drink_stamina(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the lead player, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
-// The bag's identified item that improves most on what's worn, -1 none.
-[[nodiscard]] int best_upgrade(const d2d::game::World& world);
+// Queue the best wearable bag upgrade, including storage for anything displaced.
+[[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Whether `item` would be put on in place of what's worn now.
 [[nodiscard]] bool improves(const d2d::game::World& world, const d2d::d2s::Item& item);
 // What to do with an item in the bags.

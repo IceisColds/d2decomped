@@ -137,7 +137,8 @@ float gain_of(const World& world, const Item& item) {
             if (same || info->two_handed || (held && held->two_handed)) now += gear_score(world, *hand) + 1.f;
         }
     }
-    return score - now * 1.05f;
+    // Even plain equipment can fill an empty slot. Keep the upgrade margin for swaps.
+    return now == 0 && score > 0 ? score + 1.f : score - now * 1.05f;
 }
 
 }  // namespace
@@ -232,9 +233,10 @@ namespace {
 
 constexpr int kTrialId = 1 << 30;
 
-// Whether EquipFromBag would put the bag item on: it only takes a slot
-// that's beyond doubt, with room for what comes off.
-bool goes_on(const World& world, std::vector<Item> items, int id) {
+// Preview the same inventory operations for vendor stock, drops and bag items.
+// EquipFromBag only supports head, neck, torso, gloves and boots.
+bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2d::game::Command>* commands = nullptr) {
+    namespace cmd = d2d::game::cmd;
     const auto& character = world.actor->character;
     const auto& data = *world.game_data;
     const auto item = std::ranges::find(items, id, &Item::id);
@@ -242,15 +244,49 @@ bool goes_on(const World& world, std::vector<Item> items, int id) {
     const int cls = character.header.cls;
     const auto wearer = d2d::game::wearer(data, cls, items, character.stats);
     const int needed = d2d::game::required_level(data, *item, cls);
-    const std::optional<Item> hand;
-    if (d2d::rules::bag_equip_slot(data.rules, items, hand, id, wearer, needed) < 0) return false;
+    std::optional<Item> hand;
     const auto& layout = data.inv_layout[std::size_t(cls)];
-    return d2d::rules::equip_from_bag(data.rules, items, hand, id, wearer, needed, layout.cols, layout.rows, nullptr);
+    if (d2d::rules::bag_equip_slot(data.rules, items, hand, id, wearer, needed) >= 0) {
+        if (!d2d::rules::equip_from_bag(data.rules, items, hand, id, wearer, needed, layout.cols, layout.rows, nullptr)) return false;
+        if (commands) commands->emplace_back(cmd::EquipFromBag{ id });
+        return true;
+    }
+    int slot = slot_for(world, *item);
+    if (slot == body::kRightRing || slot == body::kLeftRing) {
+        const auto* right = worn_at(world, body::kRightRing);
+        const auto* left = worn_at(world, body::kLeftRing);
+        slot = right && (!left || gear_score(world, *left) < gear_score(world, *right)) ? body::kLeftRing : body::kRightRing;
+    } else if (slot == body::kRightArm || slot == body::kLeftArm) {
+        const auto* info = info_of(world, *item);
+        if (!info) return false;
+        slot = info->kind == 2 ? body::kRightArm : body::kLeftArm;
+    } else if (slot != body::kBelt) return false;
+    if (!d2d::rules::pick_up(items, hand, std::size_t(item - items.begin()))) return false;
+    if (!d2d::rules::equip(data.rules, items, hand, slot, wearer, needed, layout.cols, layout.rows)) return false;
+    if (slot == body::kBelt) {
+        const auto boxes = [&](const auto& worn) { return data.belts[std::size_t(d2d::game::belt_index(data, worn))].boxes; };
+        if (boxes(items) < boxes(character.items)) return false;
+    }
+    std::pair<int, int> spot{};
+    if (hand) {
+        std::vector<const Item*> placed;
+        for (const auto& other : items)
+            if (other.location == place::kStored && other.panel == panel::kInventory) placed.push_back(&other);
+        const auto [width, height] = d2d::rules::item_size(data.rules, hand->code);
+        spot = d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true);
+        if (spot.first < 0) return false;
+    }
+    if (commands) {
+        commands->emplace_back(cmd::ToCursor{ id });
+        commands->emplace_back(cmd::ToBody{ slot });
+        if (hand) commands->emplace_back(cmd::ToGrid{ panel::kInventory, spot.first, spot.second });
+    }
+    return true;
 }
 
 }  // namespace
 
-int best_upgrade(const World& world) {
+bool equip_upgrade(const World& world, std::vector<d2d::game::Command>& commands) {
     int best = -1;
     float best_gain = 1.f;
     const auto& items = world.actor->character.items;
@@ -261,7 +297,7 @@ int best_upgrade(const World& world) {
         best_gain = gain;
         best = item.id;
     }
-    return best;
+    return best >= 0 && goes_on(world, items, best, &commands);
 }
 
 bool improves(const World& world, const Item& item) {

@@ -5,15 +5,19 @@
 #include <autopilot.hpp>
 #include <character.hpp>
 #include <character_store.hpp>
+#include <gear.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <protocol.hpp>
 #include <quests.hpp>
+#include <quests_act4.hpp>
 #include <quests_act5.hpp>
+#include <vendor.hpp>
 #include <world.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -54,6 +58,108 @@ int main() try {
 
     World world(&*data, -1, -1);
     world.enter(character);
+    // A stripped Paladin needs the slots that EquipFromBag does not choose.
+    {
+        World empty(&*data, -1, -1);
+        empty.enter(character);
+        auto& hero = empty.lead();
+        auto& items = hero.character.items;
+        items.clear();
+        namespace body = d2d::d2s::body_location;
+        namespace place = d2d::d2s::item_location;
+        int next_id = 500;
+        const auto equip = [&](const char* code, int slot) {
+            auto& item = items.emplace_back();
+            item.id = ++next_id;
+            item.code = code;
+            item.identified = true;
+            item.location = place::kStored;
+            item.panel = d2d::d2s::item_panel::kInventory;
+            const bool wanted = d2d::autopilot::improves(empty, item);
+            assert(wanted);
+            d2d::autopilot::Decision decision;
+            const bool busy = d2d::autopilot::tidy_bags(d2d::autopilot::snapshot_from(empty), decision);
+            assert(busy);
+            for (const auto& command : decision.commands) empty.apply(command, 100);
+            assert(!hero.held);
+            const auto worn = std::ranges::find(items, next_id, &d2d::d2s::Item::id);
+            assert(worn != items.end() && worn->location == place::kEquipped && worn->slot == slot);
+        };
+        equip("ssd", body::kRightArm);
+        equip("buc", body::kLeftArm);
+        equip("lbl", body::kBelt);
+        equip("rin", body::kRightRing);
+        equip("rin", body::kLeftRing);
+        // Trade the weaker ring back into the bag, leaving the better one equipped.
+        for (auto& worn : items)
+            if (worn.slot == body::kRightRing) worn.props.push_back({ d2d::d2s::kMaxLife, 0, 50 });
+        const int displaced = next_id;
+        auto& ring = items.emplace_back();
+        ring.code = "rin";
+        ring.id = ++next_id;
+        ring.identified = true;
+        ring.location = place::kStored;
+        ring.panel = d2d::d2s::item_panel::kInventory;
+        ring.props.push_back({ d2d::d2s::kMaxLife, 0, 20 });
+        d2d::autopilot::Decision swap;
+        const bool busy = d2d::autopilot::tidy_bags(d2d::autopilot::snapshot_from(empty), swap);
+        assert(busy);
+        for (const auto& command : swap.commands) empty.apply(command, 100);
+        const auto old = std::ranges::find(items, displaced, &d2d::d2s::Item::id);
+        assert(!hero.held && old != items.end() && old->location == place::kStored);
+        const auto chosen = std::ranges::find(items, next_id, &d2d::d2s::Item::id);
+        assert(chosen != items.end() && chosen->location == place::kEquipped && chosen->slot == body::kLeftRing);
+    }
+    // A follower uses the same equipment planner, with the order addressed to
+    // its own player. A bigger belt must leave the potions already in it alone.
+    {
+        World party(&*data, -1, -1);
+        party.enter(character);
+        auto ally = character;
+        ally.header.name = ally.name = "Guard";
+        auto& guard = party.join(ally);
+        guard.offline_follower = true;
+        const auto leader_count = party.lead().character.items.size();
+        auto& items = guard.character.items;
+        items.clear();
+        namespace place = d2d::d2s::item_location;
+        namespace body = d2d::d2s::body_location;
+        const auto add = [&](int id, const char* code, int location, int column) {
+            auto& item = items.emplace_back();
+            item.id = id;
+            item.code = code;
+            item.identified = true;
+            item.location = location;
+            item.column = column;
+            if (location == place::kStored) item.panel = d2d::d2s::item_panel::kInventory;
+        };
+        add(701, "hp1", place::kBelt, 0);
+        add(702, "ssd", place::kStored, 0);
+        add(703, "mbl", place::kStored, 2);
+        add(704, "buc", place::kStored, 4);
+        add(705, "rin", place::kStored, 6);
+        add(706, "rin", place::kStored, 7);
+        guard.character.stats.values[d2d::d2s::kStr] = 60;
+        d2d::autopilot::Brain follower;
+        for (int tick = 0; tick < 105; ++tick) {
+            std::vector<Order> orders;
+            follower.assist(party, guard, orders);
+            assert(party.actor == &party.lead());
+            for (const auto& order : orders) assert(order.player == guard.id);
+            const auto now = std::uint32_t(tick + 60) * kTickMs;
+            party.tick(orders, now + kTickMs, now);
+        }
+        const auto equipped = [&](int id, int slot) {
+            const auto found = std::ranges::find(items, id, &d2d::d2s::Item::id);
+            return found != items.end() && found->location == place::kEquipped && found->slot == slot;
+        };
+        assert(equipped(702, body::kRightArm) && equipped(703, body::kBelt));
+        assert(equipped(704, body::kLeftArm));
+        assert(equipped(705, body::kRightRing) && equipped(706, body::kLeftRing));
+        const auto potion = std::ranges::find(items, 701, &d2d::d2s::Item::id);
+        assert(potion != items.end() && potion->location == place::kBelt);
+        assert(!guard.held && party.lead().character.items.size() == leader_count);
+    }
     auto leveling = d2d::autopilot::snapshot_from(world);
     leveling.skill_points = 1;
     assert(d2d::autopilot::next_skill_index(leveling, false) == d2d::autopilot::class_skill_index(leveling, "Might"));
@@ -71,6 +177,38 @@ int main() try {
         assert(!turn.commands.empty());
         const auto* point = std::get_if<cmd::SkillPoint>(&turn.commands.front());
         assert(point && point->skill == (build == d2d::autopilot::Build::leveling ? early : late));
+    }
+    // A gamble needs the entire price above the reserve and inside the gear budget.
+    {
+        auto& hero = world.lead();
+        hero.store.npc = 0;
+        hero.store.gamble = true;
+        auto& ring = hero.store.tabs.front().emplace_back();
+        ring.code = "rin";
+        ring.id = 1002;
+        const int price = d2d::rules::gamble_price(data->rules, ring.code, 90);
+        assert(price > 0);
+        const auto check = [&](int spare, int budget, int attempts, bool expected) {
+            hero.character.stats.values[d2d::d2s::kGoldBank] = 586000 + spare;
+            auto snap = d2d::autopilot::snapshot_from(world);
+            snap.level = 90;
+            d2d::autopilot::TownMemory visit;
+            visit.in_visit = visit.gambling = visit.healed = true;
+            visit.gear_gold = budget;
+            visit.gambles = attempts;
+            d2d::autopilot::Status status;
+            d2d::autopilot::Decision decision;
+            const bool done = d2d::autopilot::tick_town(visit, snap, status, decision);
+            assert(!done && decision.commands.size() == 1);
+            assert(std::holds_alternative<cmd::Buy>(decision.commands.front()) == expected);
+            assert(visit.gear_gold == budget - (expected ? price : 0));
+        };
+        check(price - 1, price, 0, false);
+        check(price, price - 1, 0, false);
+        check(price, price, 3, false);
+        check(price, price, 2, true);
+        hero.store = {};
+        hero.character.stats.values[d2d::d2s::kGoldBank] = 0;
     }
     // A vendor can offer the same upgrade again after a sale. Buy one
     // piece per visit, then close so the bot can equip it before comparing.
@@ -106,6 +244,42 @@ int main() try {
         assert(story.kind == d2d::autopilot::Errand::Kind::finished);
         const auto run = d2d::autopilot::farm_errand(world, "countess", {}, {});
         assert(run.kind == d2d::autopilot::Errand::Kind::kill && run.level == d2d::rules::level_ids::kTowerCellarLevel5);
+        using Kind = d2d::autopilot::Errand::Kind;
+        namespace ids = d2d::rules::level_ids;
+        const auto finished = [&](const char* key, int killed) {
+            const auto after = d2d::autopilot::farm_errand(world, key, { killed }, {});
+            assert(after.kind == Kind::none);
+        };
+        for (const char* key : { "countess", "andariel", "mephisto" }) {
+            const auto target = d2d::autopilot::farm_errand(world, key, {}, {});
+            assert(target.kind == Kind::kill && target.monster >= 0);
+            finished(key, target.monster);
+        }
+        for (const char* key : { "tunnels", "kurast", "cows" }) {
+            const auto after = d2d::autopilot::farm_errand(world, key, {}, { d2d::autopilot::farm_level(key) });
+            assert(after.kind == Kind::none);
+        }
+        finished("chaos", d2d::rules::TerrorQuest::kDiablo);
+        finished("baal", d2d::rules::EveQuest::kBaal);
+        const auto first = d2d::autopilot::farm_errand(world, "eldritch", {}, {});
+        const auto second = d2d::autopilot::farm_errand(world, "eldritch", { first.monster }, {});
+        assert(first.kind == Kind::kill && second.kind == Kind::kill && second.level == ids::kBloodyFoothills);
+        const auto both = d2d::autopilot::farm_errand(world, "eldritch", { first.monster, second.monster }, {});
+        assert(both.kind == Kind::none);
+        const auto waypoints = header.waypoints;
+        const auto betrayal = world.betrayal;
+        world.set_waypoint(waypoint_index(*data, ids::kHallsOfPain));
+        world.betrayal = {};
+        world.betrayal.open = false;
+        const auto halls = d2d::autopilot::farm_errand(world, "pindle", {}, {});
+        assert(halls.kind == Kind::kill && halls.level == ids::kNihlathaksTemple);
+        finished("pindle", halls.monster);
+        world.betrayal.open = true;
+        world.betrayal.portal_due = true;
+        const auto shortcut = d2d::autopilot::farm_errand(world, "pindle", {}, {});
+        assert(shortcut.kind == Kind::talk && shortcut.level == ids::kHarrogath);
+        world.betrayal = betrayal;
+        header.waypoints = waypoints;
         header.difficulty = before;
         d2d::rules::quest::set(header.quests[2], d2d::rules::EveQuest::kQuest, 0, false);
     }

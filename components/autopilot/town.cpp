@@ -12,6 +12,7 @@
 #include <object_ids.hpp>
 #include <protocol.hpp>
 #include <quests.hpp>
+#include <vendor.hpp>
 
 #include <algorithm>
 #include <array>
@@ -34,7 +35,7 @@ using d2d::game::World;
 
 constexpr int kShopTicks = 8;            // a window that hasn't opened by now won't
 constexpr int kWalkTicks = 1000;         // a chore the player can't get to in this long is let go
-constexpr int kMaxGambles = 3;           // in a visit: one a run soon adds up
+constexpr int kMaxGambles = 3;           // per half hour, across visits and new games
 constexpr int kMaxPieces = 6;            // of gear bought from one smith in a visit
 
 struct Shop { int npc = -1; bool smith = false; bool gambles = false; bool supplies = true; };
@@ -125,7 +126,6 @@ const StoreGood* shop_want(const Snapshot& snap) {
 // `gear_gold` pays for them all: two fifths of the purse for half an hour (Brain::tick), never the potions' reserve.
 int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
     if (!snap.world) return -1;
-    if (gear_gold < 0) gear_gold = wealth(snap) * 2 / 5;
     const auto& store = snap.world->lead().store;
     const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
     int best = -1, best_price = 0;
@@ -144,21 +144,32 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
 }
 
 // What a rich character's bare finger, neck or hand is worth a gamble on.
-int gamble_want(const Snapshot& snap) {
+std::int64_t reserve(const Snapshot& snap) { return 100000 + std::int64_t(snap.level) * snap.level * 60; }
+
+bool can_gamble(const Snapshot& snap, const TownMemory& town) {
+    return snap.world && snap.level >= 20 && town.gambles < kMaxGambles && town.gear_gold > 0 && wealth(snap) > reserve(snap);
+}
+
+int gamble_want(const Snapshot& snap, TownMemory& town) {
     if (!snap.world) return -1;
     const auto bare = [&](int slot) {
         return std::ranges::none_of(snap.items, [&](const ItemView& item) { return item.location == place::kEquipped && item.slot == slot; }); };
     namespace body = d2d::d2s::body_location;
     const bool ring = bare(body::kRightRing) || bare(body::kLeftRing), amulet = bare(body::kNeck);
-    for (const auto& good : snap.store)
-        if ((ring && good.code == "rin") || (amulet && good.code == "amu")) return good.id;
-    for (const auto& good : snap.store)
-        if (good.code == "amu" || good.code == "rin") return good.id;
+    const auto budget = std::min(town.gear_gold, wealth(snap) - reserve(snap));
+    for (const bool bare_only : { true, false }) {
+        for (const auto& good : snap.store) {
+            if (good.code != "amu" && good.code != "rin") continue;
+            if (bare_only && !(good.code == "rin" ? ring : amulet)) continue;
+            const int price = d2d::rules::gamble_price(snap.game_data->rules, good.code, snap.level, snap.world->lead().store.reduced);
+            if (price <= 0 || price > budget) continue;
+            town.gear_gold -= price;
+            ++town.gambles;
+            return good.id;
+        }
+    }
     return -1;
 }
-
-// Gold to gamble with: what's over a reserve for potions, repairs, the mercenary and the smith's wares.
-bool rich(const Snapshot& snap) { return snap.level >= 20 && wealth(snap) > 100000 + std::int64_t(snap.level) * snap.level * 60; }
 
 // Beside `npc`; true once there (or when there's no map to walk).
 bool walk_to(TownMemory& town, const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius = 2.f) {
@@ -167,9 +178,9 @@ bool walk_to(TownMemory& town, const Snapshot& snap, Decision& decision, float g
     return town.walker.to(*snap.world, decision.commands, goal_x, goal_y, radius) != Walker::State::walking;
 }
 
-bool worth_a_visit(const Snapshot& snap, const Shop& shop, bool supplies) {
+bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
     if (shop.smith) return gear_worn_down(snap) || (snap.world && wealth(snap) > 400);
-    if (shop.gambles && rich(snap)) return true;
+    if (shop.gambles && can_gamble(snap, town)) return true;
     return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
 }
 
@@ -192,10 +203,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
     const bool may_buy = town.buys_without_gain < 3;
     if (const int junk = bag_item(snap, ItemFate::sell); junk >= 0 && may_buy && !town.gambling) { commands.emplace_back(cmd::Sell{ junk }); return; }
     if (town.gambling) {
-        if (const int want = gamble_want(snap); want >= 0 && may_buy && town.gambles < kMaxGambles && rich(snap) && free_cells(*snap.world) >= 2) {
-            ++town.gambles;
-            commands.emplace_back(cmd::Buy{ want, false });
-            return;
+        if (may_buy && can_gamble(snap, town) && free_cells(*snap.world) >= 2) {
+            if (const int want = gamble_want(snap, town); want >= 0) {
+                commands.emplace_back(cmd::Buy{ want, false });
+                return;
+            }
         }
     } else {
         if (snap.world && may_buy && potion_count(snap, true) >= 2) {
@@ -226,7 +238,7 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             }
     }
     commands.emplace_back(cmd::CloseTrade{});
-    if (shop.gambles && !town.gambling && rich(snap) && snap.world) {
+    if (shop.gambles && !town.gambling && can_gamble(snap, town)) {
         town.gambling = true;                                // the same vendor, his other list
         town.opened = false;
         town.last_item_count = -1;
@@ -248,7 +260,7 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
         const bool supplies = (snap.world && stamina_needed(*snap.world) > 0) || potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
             || short_of(snap, "tbk", "tsc") || short_of(snap, "ibk", "isc");
         const auto spot = whereabouts(snap, shop.npc);
-        if (!spot || (!town.opened && !worth_a_visit(snap, shop, supplies))) { next_shop(town); continue; }
+        if (!spot || (!town.opened && !worth_a_visit(town, snap, shop, supplies))) { next_shop(town); continue; }
         if (town.bought_gear) {                              // still in the bags: no more of that
             town.bought_gear = false;
             if (bag_item(snap, ItemFate::wear) >= 0) { next_shop(town); continue; }
@@ -387,8 +399,10 @@ bool affords_revival(const Snapshot& snap) { return snap.world && std::int64_t(r
 // What's left for gear stays: a new game's visit isn't a new budget.
 void reset_town(TownMemory& town) {
     const auto gear_gold = town.gear_gold;
+    const int gambles = town.gambles;
     town = {};
     town.gear_gold = gear_gold;
+    town.gambles = gambles;
 }
 
 bool wants_respec(const Snapshot& snap) {
@@ -425,7 +439,7 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
             }
         }
     }
-    if (const int better = best_upgrade(world); better >= 0) { commands.emplace_back(cmd::EquipFromBag{ better }); return true; }
+    if (equip_upgrade(world, commands)) return true;
     // Potions to the belt: healing in columns 0 and 1, mana in 2 and 3, as
     // long as a box is free.
     const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, items))].boxes;
@@ -442,8 +456,12 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
 
 bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (!town.in_visit) {
-        town = {};
+        reset_town(town);
         town.in_visit = true;
+    }
+    if (town.gear_gold < 0 && wealth(snap) * 2 / 5 > 0) {
+        town.gear_gold = wealth(snap) * 2 / 5;
+        town.gambles = 0;
     }
     if (own_corpse(town, snap, status, decision)) return false;
     if (!town.healed) {

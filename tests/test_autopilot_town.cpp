@@ -176,12 +176,36 @@ int main() try {
             assert(count_kind(brain.tick(snap), is_open) == 0);
     }
 
+    {   // Starting penniless must not lock out the first funded shopping visit.
+        TownMemory town;
+        Status status;
+        Decision first, second;
+        auto snap = town_snap(1, 0);
+        snap.gold = 0;
+        static_cast<void>(tick_town(town, snap, status, first));
+        reset_town(town);
+        snap.gold = 1000;
+        static_cast<void>(tick_town(town, snap, status, second));
+        assert(town.gear_gold == 400);
+    }
     {   // A new visit, a new game's too, starts over but for what's left to spend on gear.
         TownMemory town;
         town.gear_gold = 1234;
+        town.gambles = 3;
         town.vendor = 2;
         reset_town(town);
         assert(town.vendor == 0 && town.gear_gold == 1234);
+        const auto snap = town_snap(90, 0);
+        Status status;
+        Decision decision;
+        const bool done = tick_town(town, snap, status, decision);
+        assert(!done && town.gear_gold == 1234 && town.gambles == 3);
+        // Brain expires the half-hour allowance by marking it uninitialized.
+        town.gear_gold = -1;
+        reset_town(town);
+        Decision renewed;
+        const bool finished = tick_town(town, snap, status, renewed);
+        assert(!finished && town.gear_gold == snap.gold * 2 / 5 && town.gambles == 0);
     }
 
     std::printf("autopilot town: ok\n");

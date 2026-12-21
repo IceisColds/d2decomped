@@ -87,8 +87,11 @@ Errand farm_errand(const d2d::game::World& world, std::string_view key, const st
     if (spot.key == "pindle") {
         const auto pindle = boss(super_unique(world, "Pindleskin"), spot.level_id);
         const int here = world.level ? world.level->id : 0;
-        // Anya opens her portal again once someone's by her; with the Halls of Pain's waypoint lit she doesn't, and that's the way.
-        if (pindle.kind == Kind::kill && !world.portal[8].level && (here < spot.level_id || here > ids::kHallsOfVaught) && !waypoint_lit(world, ids::kHallsOfPain))
+        // The waypoint suppresses reopening after the quest, not a portal
+        // already due when Anya's conversation closes (BetrayalQuest::talk_closed).
+        const bool shortcut = world.betrayal.portal_due || world.betrayal.portal_again || !waypoint_lit(world, ids::kHallsOfPain);
+        if (pindle.kind == Kind::kill && !world.portal[d2d::game::World::kTemplePortal].level
+            && (here < spot.level_id || here > ids::kHallsOfVaught) && shortcut)
             return { .kind = Kind::talk, .label = spot.name, .level = ids::kHarrogath, .npc = d2d::rules::PrisonQuest::kAnya };
         return pindle;
     }
