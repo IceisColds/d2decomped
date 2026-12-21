@@ -289,39 +289,80 @@ private:
 
     void act5() {
         const int town = ids::kHarrogath;
-        const int siege = rules::SiegeQuest::kQuest, prison = rules::PrisonQuest::kQuest, rite = rules::RiteQuest::kQuest, eve = rules::EveQuest::kQuest;
+        const int siege = rules::SiegeQuest::kQuest, rescue = rules::RescueQuest::kQuest, prison = rules::PrisonQuest::kQuest;
+        const int betrayal = rules::BetrayalQuest::kQuest, rite = rules::RiteQuest::kQuest, eve = rules::EveQuest::kQuest;
         if (has("tr2")) add({ .kind = Kind::use, .label = "Scroll of Resistance", .code = "tr2", .optional = true });
+        // a5q1 -> a5q2 -> a5q3 -> a5q4 -> a5q5: the Rite stays shut till Rescue is
+        // rewarded, Prison is thawed, and Nihlathak is dead (World::act5_chain).
         if (!done(siege) && !bit(siege, 5)) {
-            if (bit(siege, 1)) talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk, true);
+            if (bit(siege, 1)) talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk);
             else if (!bit(siege, 2) && !bit(siege, 3) && !bit(siege, 4)) {
-                if (world_.siege.state == 0) talk("Malah", siege, town, rules::Act5Opening::kMalah, true);
-                talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk, true);
-            } else add({ .kind = Kind::kill, .label = "Shenk", .quest = siege, .level = ids::kBloodyFoothills, .monster = kSuperUnique + rules::SiegeQuest::kShenk, .optional = true });
+                if (world_.siege.state == 0) talk("Malah", siege, town, rules::Act5Opening::kMalah);
+                talk("Shenk: Larzuk", siege, town, rules::SiegeQuest::kLarzuk);
+            } else add({ .kind = Kind::kill, .label = "Shenk", .quest = siege, .level = ids::kBloodyFoothills, .monster = kSuperUnique + rules::SiegeQuest::kShenk });
         }
-        if (!done(prison) && waypoint_lit(world_, 113)) {
-            if (bit(prison, 1)) talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
-            else if (!has("ice")) {
-                if (world_.prison.state < 4) {
-                    if (!bit(prison, 2) && !bit(prison, 3)) talk("Anya: Malah", prison, town, rules::PrisonQuest::kMalah, true);
-                    add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = 558, .operate = operate_fn::kFrozenAnya, .optional = true });
+        if (!done(rescue)) {
+            if (bit(rescue, 1)) talk("Rescue: Qual-Kehk", rescue, town, rules::RescueQuest::kQualKehk);
+            else {
+                if (!bit(rescue, 2) && !bit(rescue, 3) && world_.rescue.state < 2)
+                    talk("Rescue: Qual-Kehk", rescue, town, rules::RescueQuest::kQualKehk);
+                const int here = world_.level ? world_.level->id : 0;
+                const bool door_here = world_.game_data && std::ranges::any_of(world_.fight.monsters, [&](const d2d::game::Monster& monster) {
+                    return monster.alive() && monster.type >= 0 && std::size_t(monster.type) < world_.game_data->monsters.types.size()
+                        && world_.game_data->monsters.types[std::size_t(monster.type)].base == rules::RescueQuest::kDoor;
+                });
+                if (door_here)
+                    add({ .kind = Kind::kill, .label = "Prison doors", .quest = rescue, .level = here, .monster = rules::RescueQuest::kDoor });
+                else if (here == ids::kFrigidHighlands || here == ids::kArreatPlateau) {
+                    add({ .kind = Kind::clear, .label = here == ids::kFrigidHighlands ? "Frigid Highlands cages" : "Arreat Plateau cages", .quest = rescue, .level = here });
+                    add({ .kind = Kind::clear, .label = here == ids::kFrigidHighlands ? "Arreat Plateau cages" : "Frigid Highlands cages", .quest = rescue,
+                          .level = here == ids::kFrigidHighlands ? ids::kArreatPlateau : ids::kFrigidHighlands });
+                } else {
+                    add({ .kind = Kind::clear, .label = "Frigid Highlands cages", .quest = rescue, .level = ids::kFrigidHighlands });
+                    add({ .kind = Kind::clear, .label = "Arreat Plateau cages", .quest = rescue, .level = ids::kArreatPlateau });
                 }
-                talk("Thawing potion: Malah", prison, town, rules::PrisonQuest::kMalah, true);
-            } else add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = 558, .operate = operate_fn::kFrozenAnya, .optional = true });
+            }
+        }
+        // After a restart, join leaves prison.state at 0 even when bit 0 is
+        // already set (the thaw cleared bit 1). Trust the saved bits.
+        if (!done(prison) && !bit(prison, 1) && world_.prison.state < 5) {
+            if (has(rules::PrisonQuest::kPotionCode))
+                add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = rules::PrisonQuest::kFana, .operate = operate_fn::kFrozenAnya });
+            else if (world_.prison.state < 4) {
+                if (!bit(prison, 2) && !bit(prison, 3)) talk("Anya: Malah", prison, town, rules::PrisonQuest::kMalah);
+                add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = rules::PrisonQuest::kFana, .operate = operate_fn::kFrozenAnya });
+            } else talk("Thawing potion: Malah", prison, town, rules::PrisonQuest::kMalah);
+        } else if (!done(prison)) {
+            talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
+        }
+        const bool nihlathak_dead = world_.betrayal.state >= 4 || bit(betrayal, 1) || bit(betrayal, 13) || done(betrayal);
+        if ((bit(prison, 0) || bit(prison, 1)) && !nihlathak_dead) {
+            const int here = world_.level ? world_.level->id : 0;
+            const bool in_halls = here >= ids::kNihlathaksTemple && here <= ids::kHallsOfVaught;
+            if (!in_halls && !world_.portal[World::kTemplePortal].level)
+                talk("Betrayal: Anya", betrayal, town, rules::BetrayalQuest::kAnya);
+            add({ .kind = Kind::kill, .label = "Nihlathak", .quest = betrayal, .level = ids::kHallsOfVaught,
+                  .monster = kSuperUnique + rules::PrisonQuest::kNihlathakBoss });
+        } else if (bit(betrayal, 1) && !bit(betrayal, 4) && !done(betrayal)) {
+            talk("Anya's reward", betrayal, town, rules::BetrayalQuest::kAnya, true);
         }
         const bool baal_dead = done(eve);
         if (!baal_dead) {
             if (!done(rite)) {
-                static constexpr std::array<int, 3> kRiteLevel{ 20, 40, 60 };   // quests_act5.hpp RiteQuest
-                if (!due(kRiteLevel[std::size_t(difficulty_)])) add({ .kind = Kind::level_up, .label = "Level up", .count = kRiteLevel[std::size_t(difficulty_)] });
-                if (!bit(rite, 2) && !bit(rite, 3) && world_.rite.state < 2) talk("Rite of Passage: Qual-Kehk", rite, town, rules::RiteQuest::kQualKehk, true);
-                if (world_.rite.altar_mode == 0 && !world_.rite.fighting)
-                    add({ .kind = Kind::operate, .label = "The Ancients' altar", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar });
-                add({ .kind = Kind::kill, .label = "The Ancients", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar, .monster = rules::RiteQuest::kAncients[0] });
+                if (world_.rite.state >= 1 || nihlathak_dead) {
+                    static constexpr std::array<int, 3> kRiteLevel{ 20, 40, 60 };   // quests_act5.hpp RiteQuest
+                    if (!due(kRiteLevel[std::size_t(difficulty_)])) add({ .kind = Kind::level_up, .label = "Level up", .count = kRiteLevel[std::size_t(difficulty_)] });
+                    if (!bit(rite, 2) && !bit(rite, 3) && world_.rite.state < 2) talk("Rite of Passage: Qual-Kehk", rite, town, rules::RiteQuest::kQualKehk);
+                    if (world_.rite.altar_mode == 0 && !world_.rite.fighting)
+                        add({ .kind = Kind::operate, .label = "The Ancients' altar", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar });
+                    add({ .kind = Kind::kill, .label = "The Ancients", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar, .monster = rules::RiteQuest::kAncients[0] });
+                }
+            } else {
+                ready(4);
+                baal();
             }
-            ready(4);
-            baal();
         }
-        if (difficulty_ < 2) add({ .kind = Kind::next_difficulty, .label = "The next difficulty" });
+        if (baal_dead && difficulty_ < 2) add({ .kind = Kind::next_difficulty, .label = "The next difficulty" });
     }
 
     const World& world_;
