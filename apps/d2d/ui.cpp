@@ -308,10 +308,15 @@ void draw_npc_menu(std::vector<std::uint8_t>& framebuffer, const Scene& scene, c
         d2d::rules::list_thumb_cels(list.box, thumb, [&](d2d::rules::ListCel piece) { cel(piece.frame, scroll_x - 1, piece.bottom); });
 }
 
+// The box darkened to half (draw mode 1). A widescreen frame is wider than
+// kScreenWidth, so the stride is the buffer's width: an 800-pixel stride
+// shears the shade into horizontal lines. The F10 autopilot HUD calls this
+// every frame it is on.
 void shade_box(std::vector<std::uint8_t>& framebuffer, int x, int y, int width, int height) {
+    const int screen_w = fb_width(framebuffer);
     for (int row = std::max(0, y); row < std::min(int(kScreenHeight), y + height); ++row)
-        for (int column = std::max(0, x); column < std::min(int(kScreenWidth), x + width); ++column) {
-            auto* pixel = &framebuffer[(std::size_t(row) * kScreenWidth + std::size_t(column)) * 4];
+        for (int column = std::max(0, x); column < std::min(screen_w, x + width); ++column) {
+            auto* pixel = &framebuffer[(std::size_t(row) * std::size_t(screen_w) + std::size_t(column)) * 4];
             pixel[0] = std::uint8_t(pixel[0] / 2); pixel[1] = std::uint8_t(pixel[1] / 2); pixel[2] = std::uint8_t(pixel[2] / 2);
         }
 }

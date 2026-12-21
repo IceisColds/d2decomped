@@ -8,7 +8,7 @@ Launch `d2d --offline-party` to start or resume a softcore expansion team in one
 
 Lyra (Sorceress) leads Galen (Paladin), Rurik (Barbarian), Nox (Necromancer) and Kira (Amazon). Rowan (Druid), Vex (Assassin) and Ember (Sorceress) start on the bench. The roster uses fixed names and classes. Start the game again with the same flag and user directory to resume.
 
-Any other softcore expansion character can lead the same seven heroes in a local single-player game. The **Party** button at the top left opens the roster. Every hero starts on the bench; **Join** them in town. The heroes are saved in a `<leader>-party` folder inside `save/`, one party per leader, so they are not in the character list. F8 is a skill key in these games until a hero has joined. A party can't join while couch co-op players are in the game.
+Any other softcore expansion character can lead the same seven heroes in a local single-player game. The **Party** button at the top left opens the roster. Every hero starts on the bench; **Join** them in town. The heroes are saved in a `<leader>-party` folder inside `save/`, one party per leader, so they are not in the character list. F8 is a skill key in these games until a hero has joined. A party can't join while couch co-op players are in the game. A joined hero is a follower on the leader's screen, so the leader keeps the life and mana orbs and the bottom bar.
 
 - **F8** or the Party button opens the roster and pauses the game. Click a build to cycle Auto and the two native class plans. Choices guide future points. A build change does not refund spent points.
 - **Join** and **Bench** work in town. Benching saves the character. **F8** or **Escape** resumes play.
