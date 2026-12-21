@@ -330,14 +330,23 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
     Placed object;
     object.npc = nearest_npc(world, [&](const auto& npc) { return npc.root == "objects" && npc.object_id == errand.object; });
     object.spot = object.npc >= 0 ? std::optional<Spot>(spot_of(world, object.npc)) : placed_object(*world.level, errand.object);
-    if (!object.spot && errand.operate > 0) object = operated_by(world, errand.operate);
+    if (object.npc < 0 && errand.operate > 0) {
+        const Placed by_fn = operated_by(world, errand.operate);
+        if (by_fn.npc >= 0) object = by_fn;
+        else if (!object.spot) object = by_fn;
+    }
     if (!object.spot) {
         if (explore(snap, decision)) failed(errand, decision);
         return;
     }
-    // Out of its reach there (a wall between): closer, as the path leads round. One goal at a time, or it'd walk to and fro between two.
-    const float reach = wait_ > 6 * kAskTicks ? 0.8f : wait_ > 3 * kAskTicks ? 1.2f : 2.f;
-    if (off_reach(snap, object.spot->first, object.spot->second, reach < 2.f ? reach + 0.2f : 2.5f) && !to(snap, decision, object.spot->first, object.spot->second, reach)) {
+    // The orifice is in a wall (objects.txt 152, SizeX 3): the route stops a
+    // cell short of it. A shrinking reach then walks closer and the Move
+    // cancels the click, so the staff never goes in.
+    const bool orifice = errand.kind == Errand::Kind::orifice;
+    const float reach = orifice ? 2.f : wait_ > 6 * kAskTicks ? 0.8f : wait_ > 3 * kAskTicks ? 1.2f : 2.f;
+    const float close = orifice ? 2.5f : reach < 2.f ? reach + 0.2f : 2.5f;
+    const bool clicking = object.npc >= 0 && world.lead().interact_npc == object.npc;
+    if (!clicking && off_reach(snap, object.spot->first, object.spot->second, close) && !to(snap, decision, object.spot->first, object.spot->second, reach)) {
         if (tries_ >= kTries) failed(errand, decision);
         return;
     }
@@ -346,12 +355,13 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
         return;
     }
     const auto& held = world.lead().held;
-    if (errand.kind == Errand::Kind::orifice && world.operated.contains({ world.level, object.npc })) {
+    if (orifice && world.operated.contains({ world.level, object.npc })) {
         const auto* staff = carried(world, errand.code);
         if (held && held->code == errand.code) {
             if (++wait_ % kAskTicks == 1) decision.commands.emplace_back(cmd::ObjectItem{ object.npc, held->id, true });
         } else if (held) static_cast<void>(tidy_bags(snap, decision));
         else if (staff) decision.commands.emplace_back(cmd::ToCursor{ staff->id });
+        if (wait_ > 40 * kAskTicks) failed(errand, decision);
         return;
     }
     if (world.lead().pmode < 0 && wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::Interact{ object.npc });
