@@ -153,14 +153,19 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
         return;
     }
     // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game.
-    // A farm run is short: a new game is the quicker way out of it.
-    if (status_.mode == Mode::leveling && life <= leave_at + 18 && !going_home_ && snap.world && !snap.world->rite.fighting && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
+    const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
+    if (life <= leave_at + 18 && !going_home_ && snap.world && !snap.world->rite.fighting
+        && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
+        && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
         walker_.reset();
     }
     // What two heal adds up; early on there are too few of them, and no gold for more.
-    const bool hurry = life <= 50 && snap.level >= kEndgameLevel;
-    if (life <= (snap.level >= kEndgameLevel ? 70 : 65) && ticks_ - heal_at_ >= (hurry ? kPotionTicks / 3 : kPotionTicks)
+    // In Hell a single pack can take a farmer from yellow to the
+    // emergency exit before a slow healing potion has time to work.
+    const bool hurry = life <= (farming ? 65 : 50) && snap.level >= kEndgameLevel;
+    const int heal_below = farming ? 85 : snap.level >= kEndgameLevel ? 70 : 65;
+    if (life <= heal_below && ticks_ - heal_at_ >= (hurry ? kPotionTicks / 3 : kPotionTicks)
         && drink(true, false, false, [](std::string_view code) { return is_healing(code) && !is_rejuv(code); })) heal_at_ = ticks_;
     if (mana <= 25 && ticks_ - mana_at_ >= kPotionTicks && drink(false, true, false, [](std::string_view code) { return is_mana(code); })) mana_at_ = ticks_;
 }
@@ -240,7 +245,13 @@ Errand Brain::next(const Snapshot& snap) {
     const auto skip = [&](const Errand& errand) { return given_up_.contains(errand.label); };
     if (status_.mode == Mode::farming) {
         // More than this character can take: gear and gold from somewhere easier, then another go.
-        if (setbacks_ >= 3) { setbacks_ = 0; gear_up_till_ = ticks_ + kGearUpTicks; }
+        // Only setbacks on the farm count. A bad gearing trip must
+        // neither postpone the return nor count against the next attempt.
+        if (farm_difficulty_ > snap.difficulty || ticks_ < gear_up_till_) setbacks_ = 0;
+        else if (setbacks_ >= 3) {
+            setbacks_ = 0;
+            gear_up_till_ = ticks_ + kGearUpTicks;
+        }
         if (ticks_ < gear_up_till_) {
             // A difficulty down, where the elements bite less: it's behind this character already.
             if (farm_difficulty_ < 0 && snap.difficulty > 0) return { .kind = Kind::previous_difficulty, .label = "Gearing up" };
@@ -312,7 +323,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool holding = sweep && errand.quest == d2d::rules::DenQuest::kQuest && tries_ == 0 && !d2d::game::every_room_populated(world.fight.spawning, *world.level)
         && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;
     const bool leveling = errand.kind == Kind::level_up;
-    const bool passing = leveling && world.level->id != grind_spot(snap);
+    const bool passing = leveling ? world.level->id != grind_spot(snap)
+                                  : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level;
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
     // On the way, fight immediate threats. Chase packs and collect loot at the destination.

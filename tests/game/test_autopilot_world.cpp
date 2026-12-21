@@ -285,6 +285,108 @@ int main() try {
     }
     world.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "autopilot test");
 
+    // Three setbacks while gearing up must not renew the fifteen minutes.
+    {
+        using namespace d2d::autopilot;
+        Brain farmer;
+        farmer.set_enabled(true);
+        farmer.set_mode(Mode::farming);
+        World route(&*data, -1, -1);
+        route.enter(character);
+        route.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "farm test");
+        route.fight.monsters.clear();
+        auto snap = snapshot_from(route);
+        snap.level = 90;
+        snap.difficulty = 2;
+        const auto setbacks = [&] {
+            Snapshot danger;
+            danger.in_town = false;
+            danger.difficulty = snap.difficulty;
+            danger.life = 1;
+            danger.max_life = 100;
+            for (int count = 0; count < 3; ++count) {
+                const auto escape = farmer.tick(danger);
+                assert(escape.action == ClientAction::save_and_restart);
+                farmer.new_game();
+            }
+        };
+        setbacks();
+        const auto down = farmer.tick(snap);
+        assert(down.action == ClientAction::previous_difficulty);
+        farmer.new_game();
+        snap.difficulty = 1;
+        setbacks();
+        const auto gearing = farmer.tick(snap);
+        assert(gearing.status.objective == "Gearing up");
+        Snapshot idle;
+        idle.life = idle.max_life = 100;
+        idle.difficulty = 1;
+        idle.in_town = false;
+        for (int elapsed = 4; elapsed < 15 * 60 * 25 - 1; ++elapsed)
+            static_cast<void>(farmer.tick(idle)); // advance the clock without moving
+        const auto back = farmer.tick(snap);
+        assert(back.action == ClientAction::next_difficulty);
+    }
+
+    // En route to the Countess, an unrelated monster four tiles away
+    // should not trigger a chase. A monster on the hero still matters.
+    {
+        using namespace d2d::autopilot;
+        World route(&*data, -1, -1);
+        route.enter(character);
+        route.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "chase test");
+        route.fight.monsters.clear();
+        auto& enemy = route.fight.monsters.emplace_back();
+        enemy.type = 0;
+        enemy.id = 999;
+        enemy.hit_points = 100;
+        enemy.unit.y = route.lead().player.y;
+        const auto phase = [&](float distance) {
+            Brain farmer;
+            farmer.set_enabled(true);
+            farmer.set_mode(Mode::farming);
+            farmer.set_farm_target("countess");
+            enemy.unit.x = float(route.lead().player.x) + distance;
+            return farmer.tick(snapshot_from(route)).status.phase;
+        };
+        const auto adjacent = phase(1.f);
+        assert(adjacent == Phase::combat);
+        const auto distant = phase(4.f);
+        assert(distant != Phase::combat);
+    }
+
+    // A dry Hell farmer can preserve the cleared rooms with a scroll.
+    {
+        using namespace d2d::autopilot;
+        World cave(&*data, -1, -1);
+        cave.enter(character);
+        cave.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "retreat test");
+        auto& pack = cave.lead().character.items;
+        pack.clear();
+        auto& scroll = pack.emplace_back();
+        scroll.code = "tsc";
+        scroll.id = 800;
+        scroll.location = d2d::d2s::item_location::kStored;
+        scroll.panel = d2d::d2s::item_panel::kInventory;
+        cave.fight.monsters.clear();
+        auto& attacker = cave.fight.monsters.emplace_back();
+        attacker.type = 0;
+        attacker.id = 900;
+        attacker.hit_points = 100;
+        attacker.unit.x = float(cave.lead().player.x) + 1.f;
+        attacker.unit.y = cave.lead().player.y;
+        auto snap = snapshot_from(cave);
+        snap.level = 90;
+        snap.difficulty = 2;
+        snap.max_life = 100;
+        snap.life = 44;
+        Brain farmer;
+        farmer.set_enabled(true);
+        farmer.set_mode(Mode::farming);
+        const auto retreat = farmer.tick(snap);
+        assert(retreat.action == ClientAction::none && retreat.status.objective == "Back to town");
+    }
+
     d2d::autopilot::Brain brain;
     brain.set_enabled(true);
     const float start_x = float(world.lead().player.x), start_y = float(world.lead().player.y);
