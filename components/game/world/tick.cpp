@@ -414,7 +414,7 @@ auto World::stamina_frame() -> void {
         const bool town = in_town(level);
         auto& stamina = actor->character.stats.values[kStamina];
         const bool run = actor->player.walking && actor->pmode < 0 && actor->running && stamina > 0;
-        if (run && !town) {
+        if (run && !town && !actor->tireless) {
             int armor_speed = 0;
             for (const auto& item : actor->character.items)
                 if (item.location == d2d::d2s::item_location::kEquipped && item.slot == d2d::d2s::body_location::kTorso)

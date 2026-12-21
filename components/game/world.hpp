@@ -316,6 +316,7 @@ struct World {
     struct Player : Fight::Hero {
         bool  companion_blocked = false;       // an unreadable sidecar could not be backed up
         const CharacterStore* save_store = nullptr;   // where this player is saved; nullptr: the World's `characters`
+        bool  tireless = false;                // a run never drains their stamina (d2d's own: an offline party's hero keeps up)
         bool  running = false;                 // run / walk (game.exe's 0x53 / 0x54)
         int   take_warp = -1;                  // the warp of `level` the player is walking to
         bool  walk_pending = false;            // a walk to an item or warp may be issued once more when it ends (unit +0x150, FUN_00548a50)

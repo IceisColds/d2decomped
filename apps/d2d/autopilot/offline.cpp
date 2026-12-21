@@ -69,7 +69,9 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
         auto character = load(*session.scene, store_.dir, slot.name, slot.cls, session.rng);
         slot.brain = std::make_unique<d2d::autopilot::Brain>();
         slot.brain->set_build(slot.build);
-        slot.player = world.join(character, false, &store_).id;
+        auto& joined = world.join(character, false, &store_);
+        joined.tireless = true;   // the leader may outlast a new hero's stamina: they keep up
+        slot.player = joined.id;
         slot.active = true;
         enabled = true;
     } catch (const std::exception& error) {
