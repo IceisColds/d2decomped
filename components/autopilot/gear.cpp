@@ -5,6 +5,8 @@
 
 #include <inventory.hpp>
 #include <item_price.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
 #include <wear.hpp>
 
 #include <algorithm>
@@ -60,8 +62,11 @@ float prop_score(const World& world, const d2d::d2s::ItemProp& prop, bool caster
     const int cls = world.actor->character.character_class;
     const float value = float(prop.value);
     // The penalty grows 40, then 60 more points with the difficulty, and the elements with it.
+    // Acts 4 and 5 (Diablo's fire and lightning, Baal's) count as the next difficulty's: in
+    // Normal's Act 4 the party went to Diablo with next to no resistance and died in seconds.
     static constexpr float kResistWorth[] = { 0.6f, 1.1f, 1.8f };
-    const float resist = kResistWorth[std::size_t(std::clamp(world.actor->character.header.active_difficulty(), 0, 2))];
+    const int late = world.level && d2d::rules::level_ids::act_of(world.level->id) >= 3 ? 1 : 0;
+    const float resist = kResistWorth[std::size_t(std::clamp(world.actor->character.header.active_difficulty() + late, 0, 2))];
     switch (prop.stat) {
     case stat::kStr: return value * 0.6f;
     case stat::kDex: return value * 0.6f;
