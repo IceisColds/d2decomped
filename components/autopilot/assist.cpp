@@ -99,8 +99,10 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             heal_at_ = ticks_;
         }
     }
-    // Use the co-op resurrection channel. One partner raises, the others defend.
+    // A busy hero can have UseSkill rejected by World::apply. Leave the
+    // resurrection for a partner who can actually start the channel.
     for (const auto& fallen : world.players) {
+        if (member.pmode >= 0) break;
         if (!fallen->body || fallen->body->level != world.level || fallen->character.header.hardcore()) continue;
         if (std::hypot(fallen->body->x - leader.player.x, fallen->body->y - leader.player.y) > 4.f) continue;
         if (std::hypot(fallen->body->x - member.player.x, fallen->body->y - member.player.y) > 5.f) continue;

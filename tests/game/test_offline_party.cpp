@@ -110,6 +110,8 @@ int main(int argc, char** argv) try {
     for (const auto& order : rescue) {
         if (const auto* use = std::get_if<cmd::UseSkill>(&order.command); use && use->skill == kResurrectSkill) {
             assert(order.player != fallen.id && use->unit == fallen.id);
+            const auto* chosen = world.player_by_id(order.player);
+            assert(chosen && chosen->pmode < 0);
             ++raisers;
         }
     }
@@ -121,6 +123,7 @@ int main(int argc, char** argv) try {
         assert(rescuer && fallen.body);
         world.act_as(*rescuer);
         world.apply(order.command, now);
+        assert(rescuer->raising == fallen.id);
         world.act_as(world.lead());
         rescuer->player.x = fallen.body->x;
         rescuer->player.y = fallen.body->y;
