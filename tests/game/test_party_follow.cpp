@@ -7,9 +7,11 @@
 // beside the leader within 15 seconds.
 
 #include <autopilot.hpp>
+#include <ds1.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <route.hpp>
 #include <world.hpp>
 
@@ -69,9 +71,36 @@ std::optional<Pair> behind_something(const Level& level, float centre_x, float c
     return best;
 }
 
+// A wall on the old map blocks the straight line. A path starting at
+// the boundary would miss it and send the follower into the wall.
+void across_border() {
+    Level gate{}, cloister{};
+    gate.id = d2d::rules::level_ids::kMonasteryGate;
+    cloister.id = d2d::rules::level_ids::kOuterCloister;
+    gate.ds1 = d2d::ds1::Map(10, 10, 1, 1);
+    cloister.ds1 = d2d::ds1::Map(10, 10, 1, 1);
+    gate.walk.resize(50 * 50);
+    cloister.walk.resize(50 * 50);
+    gate.nearby.push_back({ &cloister, 10, 0 });
+    cloister.nearby.push_back({ &gate, -10, 0 });
+    for (int row = 0; row < 32; ++row) gate.walk[std::size_t(row * 50 + 35)] = 1;
+    d2d::autopilot::PathFinder finder;
+    const auto path = finder.to_spot(cloister, -5.5f, 4.5f, 2.5f, 4.5f, 0.5f);
+    assert(path.reached && !path.points.empty());
+    float last_x = -5.5f, last_y = 4.5f;
+    for (const auto& [spot_x, spot_y] : path.points) {
+        assert(std::hypot(spot_x - last_x, spot_y - last_y) < 0.3f);
+        assert(!cloister.unit_blocked(spot_x, spot_y));
+        last_x = spot_x;
+        last_y = spot_y;
+    }
+    assert(std::hypot(last_x - 2.5f, last_y - 4.5f) <= 0.51f);
+}
+
 }  // namespace
 
 int main() try {
+    across_border();
     const char* root = std::getenv("D2_MPQ_DIR");
     if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) { std::printf("SKIP: no d2data.mpq\n"); return D2D_TEST_SKIPPED; }
     const char* patch = std::getenv("D2_PATCH_INSTALLER");

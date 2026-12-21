@@ -217,7 +217,31 @@ bool clear_line(const Level& level, float from_x, float from_y, float to_x, floa
 }
 
 PathFinder::Path PathFinder::to_spot(const Level& level, float from_x, float from_y, float goal_x, float goal_y, float radius) {
-    return search(level, from_x, from_y, goal_x, goal_y, std::max(int(radius * 5), 0), nullptr);
+    const int reach = std::max(int(radius * 5), 0);
+    // After a shared crossing, a follower may still be on the previous
+    // map. Start there instead of clamping the start to this map's edge.
+    if (!level.inside(from_x, from_y) && level.inside(goal_x, goal_y)) {
+        for (const auto& side : level.nearby) {
+            const float shift_x = float(side.dx), shift_y = float(side.dy);
+            if (!side.level->inside(from_x - shift_x, from_y - shift_y)) continue;
+            PathFinder approach;
+            for (const auto& [spot_x, spot_y] : avoid)
+                approach.avoid.emplace_back(spot_x - shift_x, spot_y - shift_y);
+            auto path = approach.to_edge(*side.level, from_x - shift_x, from_y - shift_y, level.id, 0);
+            if (!path.reached || path.points.empty()) return {};
+            for (auto& [spot_x, spot_y] : path.points) {
+                spot_x += shift_x;
+                spot_y += shift_y;
+            }
+            const auto [start_x, start_y] = path.points.back();
+            if (!level.inside(start_x, start_y)) return {};
+            const auto rest = search(level, start_x, start_y, goal_x, goal_y, reach, nullptr);
+            path.points.insert(path.points.end(), rest.points.begin(), rest.points.end());
+            path.reached = rest.reached;
+            return path;
+        }
+    }
+    return search(level, from_x, from_y, goal_x, goal_y, reach, nullptr);
 }
 
 PathFinder::Path PathFinder::to_warp(const Level& level, float from_x, float from_y, const d2d::game::LevelWarp& warp) {
