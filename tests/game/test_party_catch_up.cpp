@@ -11,8 +11,10 @@
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <world.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -128,6 +130,51 @@ int main() try {
         }
         assert(std::hypot(member.player.x - start->first, member.player.y - start->second) < 0.01f);
         member.raising = -1;
+    }
+
+    // A monster 4.5 cells off a standing leader: the hero goes to it and stays
+    // on it, neither pulled back to the leader's side nor jumped there.
+    {
+        Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
+        std::ranges::fill(open.walk, std::uint16_t(0));
+        world.level = &open;
+        world.fight.enter(&open);
+        std::uint32_t now = 3000 * kTickMs;
+        world.tick({}, now, now - kTickMs);
+        place(leader, 40.f, 40.f);
+        place(member, 41.f, 40.f);
+        using MonType = decltype(data->monsters.types)::value_type;
+        const auto kind = std::ranges::find_if(data->monsters.types, [](const MonType& row) { return row.is_att && row.size == 1; });
+        assert(kind != data->monsters.types.end());
+        Monster foe;
+        foe.type = int(kind - data->monsters.types.begin());
+        foe.id = 0x7ffff0;
+        foe.hit_points = foe.stats.hit_points = 100000;
+        foe.mode = "NU";
+        foe.stun_until = ~0u;                                       // it stands and doesn't strike back
+        world.fight.monsters.clear();
+        world.fight.monsters.push_back(std::move(foe));
+        world.fight.monsters[0].unit.x = 44.5f;
+        world.fight.monsters[0].unit.y = 40.f;
+        d2d::autopilot::Brain brain;
+        int pulled = 0;
+        bool out = false;
+        for (int tick = 0; tick < 8 * kSecond; ++tick, now += kTickMs) {
+            const float before_x = member.player.x, before_y = member.player.y;
+            std::vector<Order> orders;
+            brain.assist(world, member, orders);
+            world.tick(orders, now + kTickMs, now);
+            assert(std::hypot(member.player.x - before_x, member.player.y - before_y) < 1.f);   // no jump
+            const float off = apart(member, leader);
+            if (off > 3.f) out = true;
+            else if (out && off < 2.5f) { out = false; ++pulled; }
+            place(leader, 40.f, 40.f);                              // the leader stands
+        }
+        const float at_foe = std::hypot(member.player.x - 44.5f, member.player.y - 40.f);
+        std::printf("fighting hero: %d pulls back, %.1f cells from the monster, its life %d\n", pulled, double(at_foe),
+                    world.fight.monsters[0].hit_points);
+        assert(pulled == 0);
+        assert(at_foe <= 2.f && world.fight.monsters[0].hit_points < 100000);
     }
     std::printf("party_catch_up: ok\n");
     return 0;

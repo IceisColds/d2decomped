@@ -46,6 +46,8 @@ public:
     // Those of them with nothing between them and the player.
     [[nodiscard]] int in_sight(const d2d::game::World& world, float radius) const;
     [[nodiscard]] bool ignores(int monster) const;
+    // Whether the monster it's fighting is still hostile and within `reach` cells of (x, y).
+    [[nodiscard]] bool engaged_near(const d2d::game::World& world, float spot_x, float spot_y, float reach) const;
     void forget();
     void tick() { ++now_; }
 

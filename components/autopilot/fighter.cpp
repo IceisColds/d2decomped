@@ -127,6 +127,13 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     return &kSwing;
 }
 
+bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float reach) const {
+    if (target_ < 0) return false;
+    const auto fought = std::ranges::find(world.fight.monsters, target_, &Monster::id);
+    return fought != world.fight.monsters.end() && hostile(world, *fought)
+        && std::hypot(fought->unit.x - spot_x, fought->unit.y - spot_y) <= reach;
+}
+
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
     const int index = choose(world, radius, wanted, sweep, leveling);
