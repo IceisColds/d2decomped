@@ -172,6 +172,8 @@ private:
     LevelGraph graph_;
     Errand errand_{};
     int rescue_wait_ = 0;
+    int behind_ticks_ = 0;                         // a follower's time without a cell's headway (assist)
+    float behind_x_ = 0, behind_y_ = 0;
     int ticks_ = 0, errand_ticks_ = 0, stage_ = 0, tries_ = 0, wait_ = 0;
     int heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
     int futile_trips_ = 0;                         // to town and back, the need for it still there

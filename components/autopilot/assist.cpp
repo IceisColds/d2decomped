@@ -55,6 +55,22 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     fighter_.tick();
     const auto& leader = world.lead();
     const float distance = std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y);
+    // d2d's own (game.exe has no offline party): a hero following (more than 2.8 cells off, where
+    // it does nothing else) that hasn't moved a cell in three seconds jumps beside the leader, as a
+    // hireling does. Not while a revival is under way, the leader's or its own channel.
+    constexpr int kCatchUpTicks = 3000 / int(kTickMs);
+    if (distance <= 2.8f || member.raising >= 0 || leader.ghost || leader.body || member.body) {
+        behind_ticks_ = 0;
+    } else if (behind_ticks_ == 0 || std::hypot(member.player.x - behind_x_, member.player.y - behind_y_) >= 1.f) {
+        behind_ticks_ = 1;
+        behind_x_ = member.player.x;
+        behind_y_ = member.player.y;
+    } else if (++behind_ticks_ > kCatchUpTicks) {
+        behind_ticks_ = 0;
+        walker_.reset();
+        world.catch_up();
+        return;
+    }
     // A fresh Move is a click. The leader's arrival spot can still be
     // inside the return warp, so only the leader may click a warp.
     const auto issue = [&](Command command) {

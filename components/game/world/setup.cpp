@@ -261,6 +261,28 @@ auto World::bring_party(const Level* from, const Level* destination, float x, fl
     });
 }
 
+// d2d's own, for the offline party (game.exe has no such party): the actor, stuck or left
+// behind on the leader's level, stands beside the leader again, merc and pets along, as
+// a hireling is brought back to its player. Its spot round the leader goes by its id.
+auto World::catch_up() -> void {
+    const Player& leader = lead();
+    if (actor == &leader || !level) return;
+    static constexpr std::array<std::pair<float, float>, 4> kAround{ { { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f }, { 0.f, -1.f } } };
+    const auto& [across, down] = kAround[std::size_t(actor->id) % kAround.size()];
+    const auto [spot_x, spot_y] = level->nearest_free(leader.player.x + across, leader.player.y + down);
+    fight.pets_relocate(level, level, actor->player.x - spot_x, actor->player.y - spot_y, spot_x, spot_y);
+    actor->player.x = spot_x; actor->player.y = spot_y;
+    actor->player.walking = false; actor->player.path.clear();
+    actor->target_x = spot_x; actor->target_y = spot_y;
+    actor->player.goal_x = actor->target_x; actor->player.goal_y = actor->target_y;
+    if (actor->merc) {
+        actor->merc->unit.path.clear();
+        std::tie(actor->merc->unit.x, actor->merc->unit.y) = level->nearest_free(spot_x + 1, spot_y + 1);
+    }
+    actor->interact_npc = actor->pick_item = actor->take_warp = actor->take_portal = -1;
+    d2d::log::info("{} catches up with {}", actor->character.name, leader.character.name);
+}
+
 auto World::quests() -> d2d::rules::QuestBits& { return actor->character.header.quests[std::size_t(std::clamp(actor->character.header.active_difficulty(), 0, 2))]; }
 // Its congratulations bits (the save's +0x2E5: rules::NpcReturns).
 auto World::congrats() -> std::uint64_t& { return actor->character.header.congrats[std::size_t(std::clamp(actor->character.header.active_difficulty(), 0, 2))]; }
