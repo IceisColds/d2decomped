@@ -6,6 +6,7 @@
 #include "ai.hpp"
 #include "ai/units.hpp"
 #include "character.hpp"
+#include "companion.hpp"
 #include "effect_policy.hpp"
 #include "fight.hpp"
 #include "gamedata.hpp"
@@ -105,6 +106,12 @@ auto World::view() const -> View {
                     if (!std::ranges::contains(states, state)) states.push_back(state);
             return states;
         };
+        if (actor->companion.hired) {
+            View::CompanionSheet sheet;
+            sheet.companion = companion_whole(*actor);
+            sheet.levels = actor->companion_unit ? actor->companion_levels : actor->companion.skills;
+            view.companion = std::move(sheet);
+        }
         if (actor->merc && actor->merc_npc) {
             view.merc = View::Merc{ actor->merc->unit, actor->merc_npc, actor->merc->mode, 0, actor->merc->one_shots, {}, actor->merc->id, actor->merc->type };
             if (actor->merc->alive() && actor->merc->mode != "DT")   // its own aura runs while it lives (Fight::auras_at)
@@ -119,11 +126,21 @@ auto World::view() const -> View {
             sheet.dex = int(stats.dex + gear.sum[std::size_t(d2d::d2s::kDex)]);
             sheet.min = fighter.min; sheet.max = fighter.max; sheet.defense = fighter.defense; sheet.res = fighter.res;
             sheet.life = actor->merc->hit_points; sheet.max_life = fight.merc_max_life();
-            sheet.exp = actor->character.header.merc_exp;
-            if (const auto* row = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), 1)) {
+            sheet.exp = actor->companion_unit ? std::int64_t(actor->companion.exp) : actor->character.header.merc_exp;
+            if (actor->companion_unit) sheet.next = std::int64_t(d2d::rules::companion_exp_for_level(stats.level + 1));
+            else if (const auto* row = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), 1)) {
                 sheet.next = std::int64_t(stats.level + 2) * row->exp_per_level * (stats.level + 1) * (stats.level + 1);   // the merc_stats level rule's next step
                 if (const auto* at_level = d2d::rules::hireling_row(game_data->rules, int(actor->character.header.merc_type), stats.level)) sheet.cls = at_level->cls;
             }
+            view.merc_sheet = sheet;
+        } else if (actor->companion.hired) {
+            const auto stats = d2d::rules::companion_stats(actor->companion.level);
+            View::MercSheet sheet;
+            sheet.level = stats.level; sheet.str = stats.str; sheet.dex = stats.dex;
+            sheet.min = stats.dmg_min; sheet.max = stats.dmg_max; sheet.defense = stats.defense;
+            sheet.life = 0; sheet.max_life = stats.life;
+            sheet.exp = std::int64_t(actor->companion.exp);
+            sheet.next = std::int64_t(d2d::rules::companion_exp_for_level(stats.level + 1));
             view.merc_sheet = sheet;
         }
         for (const auto& pet : actor->pets)
@@ -360,7 +377,7 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
         actor->held = std::move(held);
         try {
             auto out = d2d::d2s::write_save(raw, header, fight.own_stats(), items, *game_data->item_tables,
-                                            saved_corpse(), &actor->character.merc_items);
+                                            saved_corpse(), actor->companion.hired ? &actor->stock_merc_items : &actor->character.merc_items);
             actor->character.header.last_played = header.last_played;
             return out;
         } catch (const std::exception& error) {
@@ -374,8 +391,12 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
 auto World::save() -> std::string {
         if (!characters) return "no character store";
         const auto header = save_header();
-        const auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(), &actor->character.merc_items);
-        if (err.empty()) actor->character.header.last_played = header.last_played;
+        auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(),
+                                    actor->companion.hired ? &actor->stock_merc_items : &actor->character.merc_items);
+        if (err.empty()) {
+            actor->character.header.last_played = header.last_played;
+            if (const auto why = companion_store(*this); !why.empty()) err = "companion: " + why;
+        }
         d2d::log::info("save {}: {}", header.name, err.empty() ? "written" : err);
         return err;
     }

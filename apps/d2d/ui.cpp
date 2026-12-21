@@ -94,8 +94,12 @@ NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int 
 
 std::string resurrect_line(const Scene& scene, int merc_type, int name_index, int cost) {
     const auto merc = scene.mercs.find(merc_type);
+    return resurrect_line(scene, merc != scene.mercs.end() ? merc_name(scene, merc->second, name_index) : std::string("?"), cost);
+}
+
+std::string resurrect_line(const Scene& scene, const std::string& name, int cost) {
     std::string line = string_id(scene, 0x58a8);
-    if (const auto found_at = line.find("%s"); found_at != line.npos) line.replace(found_at, 2, merc != scene.mercs.end() ? merc_name(scene, merc->second, name_index) : std::string("?"));
+    if (const auto found_at = line.find("%s"); found_at != line.npos) line.replace(found_at, 2, name);
     if (const auto found_at = line.find("%d"); found_at != line.npos) line.replace(found_at, 2, std::to_string(cost));
     return line;
 }

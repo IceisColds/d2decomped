@@ -194,8 +194,17 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         }
         // The Hireling screen's clicks: its close button, an item on or off the merc (0x61).
         if (hireling.open && !help.open && !controls.open && !game_menu.open) {
+            if (mouse.press_this_frame && CompanionPanel::covers(mouse.x, mouse.y)) press_on_ui = true;   // held, it walks nowhere
             if (!view.merc_sheet) hireling.open = false;
-            else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
+            else if (view.companion) {
+                const auto asked = companion_panel.input(*scene, mouse, held, *view.companion);
+                if (asked.kind == CompanionAsk::Kind::close) hireling.open = false;
+                else if (asked.kind == CompanionAsk::Kind::merc_item) send(cmd::MercItem{ asked.slot });
+                else if (asked.kind == CompanionAsk::Kind::bag) send(cmd::CompanionBag{ asked.column, asked.row });
+                else if (asked.kind == CompanionAsk::Kind::skill) send(cmd::CompanionSkill{ asked.skill });
+                else if (asked.kind == CompanionAsk::Kind::pin) send(cmd::CompanionPin{ asked.skill });
+                if (CompanionPanel::covers(mouse.x, mouse.y)) mouse.press_this_frame = mouse.release_this_frame = mouse.rpress_this_frame = false;
+            } else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
                 send(cmd::MercItem{ asked });
                 mouse.press_this_frame = mouse.release_this_frame = false;
             }

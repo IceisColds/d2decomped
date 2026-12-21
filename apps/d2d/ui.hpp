@@ -270,6 +270,7 @@ NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int 
 // The resurrect entry's text (FUN_004b4830): "Resurrect %s: %d" (0x58a8)
 // with the merc's name and the cost.
 std::string resurrect_line(const Scene& scene, int merc_type, int name_index, int cost);
+std::string resurrect_line(const Scene& scene, const std::string& name, int cost);
 
 // The reset's confirmation (0x4b5ad0): its name (gold), "ok" (0xd49),
 // "cancel" (0xd48).

@@ -289,9 +289,15 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
     const auto play_rate = [](Unit& drawn, const UnitState& unit, std::string_view mode) {
         if (unit.rate_pct != 0 && mode != "GH" && mode != "KB" && mode != "DT") drawn.rate = float(100 + unit.rate_pct) / 100.f;
     };
+    // The Paladin companion, ours or a party member's: a player's composite in his gear.
+    const auto hireling_anim = [&](const Npc& npc, std::string_view mode) -> const auto& {
+        return npc.player_class >= 0 ? scene.composite(npc.player_class, d2d::game::player_mode(mode), npc.player_gfx) : scene.npc_anim(npc, mode);
+    };
     if (view.merc) {
-        out.push_back({ view.merc->unit.x, view.merc->unit.y, &scene.npc_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
+        out.push_back({ view.merc->unit.x, view.merc->unit.y,
+                        &hireling_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
                         view.merc->mode == "DT" ? nullptr : merc_label, view.merc->unit.mode_ms, -2 });
+        if (view.merc->npc->player_class >= 0) out.back().overlay_class = 1;
         out.back().hold = view.merc->mode == "DT";
         play_rate(out.back(), view.merc->unit, view.merc->mode);
         if (view.merc->mode == "GH") out.back().get_hit_rate = std::uint16_t(d2d::rules::get_hit_rate(int(out.back().anim->speed ? out.back().anim->speed : out.back().anim->cof_speed), view.merc->fhr));
@@ -306,7 +312,8 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
     int unkeyed = 0;
     for (const auto* pets : { &view.pets, &view.party_pets })
         for (const auto& pet : *pets) {
-            out.push_back({ pet.unit.x, pet.unit.y, &scene.npc_anim(pet.npc, pet.mode), pet.unit.dir, nullptr, pet.unit.mode_ms, -3 });
+            out.push_back({ pet.unit.x, pet.unit.y, &hireling_anim(pet.npc, pet.mode), pet.unit.dir, nullptr, pet.unit.mode_ms, -3 });
+            if (pet.npc.player_class >= 0) out.back().overlay_class = 1;
             out.back().hold = pet.mode == "DT";
             play_rate(out.back(), pet.unit, pet.mode);
             if (pets == &view.party_pets && pet.pettype == "hireable" && pet.mode == "GH")

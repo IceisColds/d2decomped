@@ -195,7 +195,14 @@ std::uint32_t GameData::sound_ms(int index) const {
     return length;
 }
 
+int player_mode(std::string_view token) {
+    if (token == "KB") token = "GH";
+    const auto found = std::ranges::find(kModeCode, token);
+    return found != std::end(kModeCode) ? int(found - std::begin(kModeCode)) : 1;
+}
+
 const GameData::AnimTiming& GameData::npc_timing(const Npc& npc, std::string_view mode) const {
+    if (npc.player_class >= 0) return composite_timing(npc.player_class, player_mode(mode), npc.player_gfx);
     auto key = npc.root + "/" + npc.code + "/" + std::string(mode) + "/" + std::string(cof_weapon_class(npc, mode));
     for (const auto& component : npc.comp) key += "/" + component;
     return timing_of(*this, npc_timings, key, [&] { return npc_cof(mpqs, npc, mode).timing; });

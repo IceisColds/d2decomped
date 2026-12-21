@@ -51,6 +51,8 @@ inline std::string_view intern(std::string text) {
 inline void npc(Out& out, const Npc& npc_data) {
     out.str(npc_data.root).str(npc_data.code).str(npc_data.base_w).str(npc_data.name).i32(npc_data.light).i32(npc_data.overlay_class).i32(npc_data.colour).u8(npc_data.interact).u8(npc_data.composite_death);
     for (const auto& component : npc_data.comp) out.str(component);
+    out.i32(npc_data.player_class);                            // drawn as a player: his look too
+    if (npc_data.player_class >= 0) for (const auto look_byte : npc_data.player_gfx) out.u8(look_byte);
 }
 // The client's copy of wire::npc's fields, in the same order.
 inline Npc npc(In& input) {
@@ -60,6 +62,9 @@ inline Npc npc(In& input) {
     npc.interact = input.get<std::uint8_t>() != 0;
     npc.composite_death = input.get<std::uint8_t>() != 0;
     for (auto& component : npc.comp) component = input.str();
+    npc.player_class = input.get<std::int32_t>();
+    if (npc.player_class < -1 || npc.player_class > 6) { npc.player_class = -1; input.ok = false; }
+    if (npc.player_class >= 0) for (auto& look_byte : npc.player_gfx) look_byte = input.get<std::uint8_t>();
     return npc;
 }
 inline void unit(Out& out, const UnitState& unit_state) {

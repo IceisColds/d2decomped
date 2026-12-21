@@ -274,6 +274,7 @@ auto Fight::merc_joins(bool from_save) -> void {
 
 // The merc's stats and skill levels for its experience (FUN_00572840).
 auto Fight::merc_level_stats() -> void {
+        if (actor->companion_unit) { companion_level_stats(); return; }
         const auto& header = actor->character.header;
         actor->merc_st = d2d::rules::merc_stats(game_data->rules, header.merc_type, header.merc_exp);
         actor->merc_ids = {}; actor->merc_levels = {};

@@ -86,6 +86,8 @@ struct Npc {
     // without Sync (+0x175) it varies a little: object_frame_delta.
     std::array<std::uint16_t, 8> frame_delta{};
     bool sync = false;
+    int player_class = -1;               // drawn and timed as this class's composite in player_gfx (the Paladin companion), -1 not
+    std::array<std::uint8_t, 32> player_gfx{};
     int hc_idx = -1;                     // MonStats hcIdx (NPC menu table key)
     std::string id;                      // MonStats Id (npc.txt key)
     int quest = 0;                       // shown once this Act 1 quest is done (Cain: 4), 0 = always

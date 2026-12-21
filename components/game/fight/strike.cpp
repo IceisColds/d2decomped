@@ -8,6 +8,7 @@
 #include "character.hpp"
 #include "cues.hpp"
 #include "gamedata.hpp"
+#include "internal.hpp"
 #include "item_text.hpp"
 #include "level.hpp"
 #include "log.hpp"
@@ -716,11 +717,11 @@ auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraF
             if (!worn.merc) add(worn.skill, worn.level, hero_env(), from.player.x, from.player.y, true);
             else if (merc_here) add(worn.skill, worn.level, { no_skills, no_skills, no_skills, from.merc_st.level, nullptr }, from.merc->unit.x, from.merc->unit.y);
         }
-        // The merc's (its AI's pick, merc_turn), at its level for that skill (mercs have no synergies).
+        // The merc's (its AI's pick, merc_turn), at its level for that skill (a hireling has no synergies).
         if (merc_here)
             for (std::size_t k = 0; k < from.merc_ids.size(); ++k)
                 if (from.merc_ids[k] == from.merc_aura && from.merc_aura > 0)
-                    add(from.merc_aura, from.merc_levels[k], { no_skills, no_skills, no_skills, from.merc_st.level, nullptr }, from.merc->unit.x, from.merc->unit.y);
+                    add(from.merc_aura, from.merc_levels[k], hireling_env(from, nullptr), from.merc->unit.x, from.merc->unit.y);
         // A totem's (Oak Sage, Heart of Wolverine, Spirit of Barbs).
         for (const auto& pet : from.pets)
             if (pet.monster.alive() && pet.where == level)
@@ -743,9 +744,7 @@ auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraF
         return one_each;
     }
 
-auto Fight::merc_calc_env() -> d2d::rules::CalcEnv {
-        return { [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, actor->merc_st.level, &rng };
-    }
+auto Fight::merc_calc_env() -> d2d::rules::CalcEnv { return hireling_env(*actor, &rng); }
 
 auto Fight::need_mana(std::uint32_t now_ms) -> void {
         static constexpr std::array<const char*, 7> kNeedMana{ "amazon_needmana_1", "sorceress_needmana_1", "necromancer_needmana_1",

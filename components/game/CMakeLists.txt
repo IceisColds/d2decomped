@@ -18,7 +18,9 @@ add_library(game STATIC
     character/character.cpp
     character/character_store.cpp
     client_ask.cpp
+    companion.cpp
     effect_policy.cpp
+    fight/companion.cpp
     fight/deaths.cpp
     fight/direct.cpp
     fight/gear_auras.cpp

@@ -655,6 +655,7 @@ auto Fight::reanimate_rise(std::uint32_t now_ms, const Crowd& crowd) -> void {
 auto Fight::merc_share(const Monster& monster, std::uint32_t now_ms) -> void {
         auto& header = actor->character.header;
         if (!actor->merc || !actor->merc->alive() || monster.stats.exp <= 0) return;
+        if (actor->companion_unit) { companion_share(monster, now_ms); return; }
         const int merc_level = actor->merc_st.level;
         auto award = d2d::rules::kill_award(int(std::min<std::int64_t>(monster.stats.exp, 0x7fffffff)), merc_level, monster.stats.level,
                                             int(merc_gear().sum[std::size_t(d2d::d2s::kAddExperience)]),
@@ -753,6 +754,7 @@ auto Fight::merc_strike(std::size_t target, const d2d::rules::Swing& swing, std:
         const auto struck = merc_target(target);                   // its divisors 1
         auto own = actor->merc ? &actor->merc->seed : &rng;              // the hireling's seed (+0x20)
         const auto blow = d2d::rules::player_blow(fighter, struck, actor->merc_st.level, *own, swing, nullptr, &monsters[target].seed);
+        if (actor->companion_unit && actor->merc && companion_skill_hit(target, blow, now_ms)) return;
         merc_blow = true;
         const bool landed = land(target, blow, false, now_ms, merc_foe_id(), true);   // event 7, as the player's (Fight::hit)
         merc_blow = false;

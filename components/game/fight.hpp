@@ -14,10 +14,12 @@
 
 #include <chat_commands.hpp>
 #include <combat.hpp>
+#include <companion/companion.hpp>
 #include <d2s_items.hpp>
 #include <hire.hpp>
 #include <hit_records.hpp>
 #include <hud_globe.hpp>
+#include <merc.hpp>
 #include <missile_damage.hpp>
 #include <overlays.hpp>
 #include <rules.hpp>
@@ -113,6 +115,13 @@ struct Fight {
         UnitState player;                  // DS1 cells (x.5 = a cell centre)
         std::optional<Monster> merc;       // the save's mercenary, a monster on the player's side (merc_turn)
         const Npc* merc_npc = nullptr;
+        d2d::rules::Companion companion;   // the Paladin hireling (sidecar, not the .d2s)
+        bool companion_unit = false;       // `merc` is that Paladin (fight/companion.cpp)
+        std::shared_ptr<Npc> companion_npc;   // his merc_npc: a player's composite in his gear
+        std::array<std::uint8_t, d2d::rules::kCompanionSkillCount> companion_levels{};   // his skills with his gear's bonus
+        std::uint32_t companion_skill_ready = 0;   // when his attack skill's delay is over
+        int companion_hits_left = 0;       // of Zeal's swing
+        std::vector<d2d::d2s::Item> stock_merc_items;   // the save's hireling's gear, kept while merc_items is the Paladin's
         int list_serial = 0, merc_listed = 0;   // when each pet entered the player's list (FUN_005b1900): the merc on hire, join and revive (spawn_merc), a summon where it is made
         // The player's / merc's curse from a monster (do 30, FUN_005c37c0: one
         // at a time, the newest): a Cursed boss's Amplify Damage, the
@@ -548,6 +557,8 @@ struct Fight {
     [[nodiscard]] bool merc_near(const Hero& hero) const;   // within the 30-cell window a client is sent it in
     // The merc's stats and skill levels for its experience.
     void merc_level_stats();
+    // The Paladin's, for his level, skills and gear: after each change of them.
+    void companion_level_stats();
     // Back in camp after dying: full life, mana and stamina, no potions or poison working.
     void revive(std::uint32_t now_ms);
 
@@ -619,7 +630,7 @@ struct Fight {
 
     // What calcs ask of the player (skills.hpp).
     [[nodiscard]] d2d::rules::CalcEnv calc_env();
-    // The merc's: its level, no skills or stats behind it (mercs have no synergies).
+    // The merc's: its level, no skills or stats behind it (a hireling has no synergies; the Paladin has his own).
     [[nodiscard]] d2d::rules::CalcEnv merc_calc_env();
     // A swing starts: the skill in use when it's built, paid for from mana; short of mana, a skill with
     // AttackNoMana swings a plain attack instead, any other doesn't swing.
@@ -950,6 +961,14 @@ struct Fight {
     // the level it's made at; null with no row.
     struct MercShot { const GameData::MissileInfo* info = nullptr; int level = 0; };
     [[nodiscard]] MercShot merc_shot(const d2d::rules::Skill& skill, int magic, int exploding, int skill_lvl) const;
+
+    // The Paladin companion's part of the merc's turn (fight/companion.cpp).
+    [[nodiscard]] d2d::rules::Swing companion_swing(const d2d::rules::Skill& skill, int lvl);
+    bool companion_skill_hit(std::size_t target, const d2d::rules::Blow& blow, std::uint32_t now_ms);
+    bool companion_next_hit();
+    [[nodiscard]] d2d::rules::MercAttack companion_attack(const d2d::rules::MercFightView& view, const Monster& target, std::uint32_t now_ms,
+                                                          const std::function<bool()>& run_at);
+    void companion_share(const Monster& monster, std::uint32_t now_ms);
 
     // The merc's turn.
     void merc_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, bool town);
