@@ -37,6 +37,14 @@ bool learned(const World& world, int skill) {
     return found != ids.end() && lead.character.stats.skills[std::size_t(found - ids.begin())] > 0;
 }
 
+// An offline party hero up and within five cells of the monster: someone already on it.
+bool party_on(const World& world, const Monster& monster) {
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return member->offline_follower && member.get() != world.actor && !member->ghost && !member->body
+            && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= 5.f;
+    });
+}
+
 float off_player(const World& world, const Monster& monster) {
     const auto& player = world.actor->player;
     return float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
@@ -107,14 +115,28 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     return best;
 }
 
-const Attack* Fighter::attack_for(World& world, const Monster& monster, float distance, int& skill) const {
+const Attack* Fighter::attack_for(World& world, const Monster& monster, float distance, int& skill, bool& saving) const {
     const auto resists = monster.target(*world.game_data).res;
     const auto now_ms = world.now;
     const Attack* fallback = nullptr;
     int fallback_skill = 0;
-    for (const auto& attack : attacks_of(world.actor->character.character_class)) {
+    // A leader keeps three tenths of its mana for what no follower is on: those that are
+    // hold the line while it comes back (`saving`: a spell was passed over for it). Kept for
+    // everything, the party stood at Shenk's towers till a new game. In Act 5 a Sorceress casting
+    // all she could drank twenty mana potions a minute, under the 25% she drinks at, and the
+    // party went home for more each time.
+    saving = false;
+    const auto& hero = *world.actor;
+    const bool keep = !hero.offline_follower && party_on(world, monster);
+    const std::int64_t mana = hero.character.stats.fixed(d2d::d2s::kMana), reserve = hero.character.stats.fixed(d2d::d2s::kMaxMana) * 3 / 10;
+    for (const auto& attack : attacks_of(hero.character.character_class)) {
         const int found = skill_named(world, attack.name);
         if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
+        if (keep) {
+            const int level = d2d::game::skill_level(*world.game_data, hero.character, found, {});
+            const std::int64_t cost = d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(found)], level);
+            if (cost > 0 && mana - cost < reserve) { saving = true; continue; }
+        }
         if (resists[std::size_t(attack.resist)] >= 100) continue;
         if (attack.style == AttackStyle::trap && casts_ >= 5) continue;
         if (attack.style == AttackStyle::around && distance > attack.range + 8.f) continue;
@@ -174,7 +196,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     walker.reset();                                   // the walk after a fight starts from where it ended
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
     int skill = 0;
-    const Attack* attack = attack_for(world, monster, distance, skill);
+    bool saving = false;
+    const Attack* attack = attack_for(world, monster, distance, skill, saving);
+    // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
+    // strikes only what's on it. Swinging into the pack it went home for healing instead.
+    if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
     // Face to face there's nothing to see round.
     const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);

@@ -53,7 +53,8 @@ public:
 
 private:
     [[nodiscard]] int choose(const d2d::game::World& world, float radius, int wanted, bool sweep, bool leveling) const;
-    [[nodiscard]] const Attack* attack_for(d2d::game::World& world, const d2d::game::Monster& monster, float distance, int& skill) const;
+    // `saving`: a spell passed over to keep mana in reserve.
+    [[nodiscard]] const Attack* attack_for(d2d::game::World& world, const d2d::game::Monster& monster, float distance, int& skill, bool& saving) const;
 
     int now_ = 0;
     int target_ = -1, target_life_ = 0;
