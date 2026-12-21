@@ -60,13 +60,25 @@ int main(int argc, char** argv) try {
     namespace areas = d2d::rules::level_ids;
     int den_entries = 0;
     int drinks = 0;
-    // --act1 follows the client across games for up to four simulated hours.
-    const bool campaign = argc == 2 && std::string_view(argv[1]) == "--act1";
-    const int limit = campaign ? 360000 : extended ? 18000 : 3000;
+    // --act1 follows the client across games for up to four simulated hours; --campaign
+    // until the leader starts Nightmare, for up to fifty, printing where the time went.
+    const std::string_view mode = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
+    const bool act1 = mode == "--act1";
+    const bool to_nightmare = mode == "--campaign";
+    const bool campaign = act1 || to_nightmare;
+    const int limit = to_nightmare ? 4500000 : act1 ? 360000 : extended ? 18000 : 3000;
+    const auto reached = [&] {
+        return act1 ? world.level->id == areas::kLutGholein : world.lead().character.header.active_difficulty() >= 1;
+    };
+    std::array<int, 256> area_ticks{};
+    constexpr int ticks_a_minute = int(60000 / kTickMs);
     int last_area = -1;
     int restarts = 0;
+    int ticks_run = 0;
     for (int tick = 0; tick < limit; ++tick, now += kTickMs) {
-        if (campaign && world.level->id == areas::kLutGholein) break;
+        if (campaign && reached()) break;
+        ticks_run = tick;
+        ++area_ticks[std::size_t(std::clamp(world.level->id, 0, 255))];
         auto decision = brains.front().tick_party(world);
         const bool leaving = decision.action != d2d::autopilot::ClientAction::none;
         if ((extended || campaign) && (tick % 1500 == 0 || leaving || last_area != world.level->id)) {
@@ -77,16 +89,21 @@ int main(int argc, char** argv) try {
         last_area = world.level->id;
         if (leaving) {
             if (!campaign) break;
-            assert(decision.action == d2d::autopilot::ClientAction::save_and_restart);
+            const int playing = world.lead().character.header.active_difficulty();
+            int difficulty = playing;
+            if (decision.action == d2d::autopilot::ClientAction::next_difficulty) ++difficulty;
+            else if (decision.action == d2d::autopilot::ClientAction::previous_difficulty) --difficulty;
+            else assert(decision.action == d2d::autopilot::ClientAction::save_and_restart);
             // World::enter drops the other players. Save all five before replacing the world.
+            // The client saves followers in the game they leave; World::join moves them to the leader's.
             std::vector<Character> saved;
             saved.reserve(world.players.size());
             for (const auto& member : world.players) {
                 world.act_as(*member);
-                saved.push_back(d2d::autopilot::rejoining_member(world, 0));
+                saved.push_back(d2d::autopilot::rejoining_member(world, member.get() == &world.lead() ? difficulty : playing));
             }
             world.act_as(world.lead());
-            set_map_seed(*data, seed, 0);
+            set_map_seed(*data, seed, difficulty);
             world.enter(saved.front());
             brains.front().new_game();
             for (std::size_t slot = 1; slot < saved.size(); ++slot) {
@@ -118,9 +135,15 @@ int main(int argc, char** argv) try {
     std::printf("Den entries %d, backpack stamina drinks %d\n", den_entries, drinks);
     if (extended) assert(den_entries == 1);
     if (campaign) {
-        std::printf("Final area %d after %d restarts\n", world.level->id, restarts);
+        std::printf("Final area %d difficulty %d after %d restarts and %d minutes\n", world.level->id,
+                    world.lead().character.header.active_difficulty(), restarts, ticks_run / ticks_a_minute);
+        std::array<int, 256> order{};
+        for (std::size_t index = 0; index < order.size(); ++index) order[index] = int(index);
+        std::ranges::sort(order, [&](int left, int right) { return area_ticks[std::size_t(left)] > area_ticks[std::size_t(right)]; });
+        for (std::size_t rank = 0; rank < 12 && area_ticks[std::size_t(order[rank])] > 0; ++rank)
+            std::printf("Area %d: %d minutes\n", order[rank], area_ticks[std::size_t(order[rank])] / ticks_a_minute);
         std::fflush(stdout);
-        if (world.level->id != areas::kLutGholein || world.players.size() != brains.size()) return 1;
+        if (!reached() || world.players.size() != brains.size()) return 1;
     }
     for (const auto& player : world.players)
         std::printf("%s exp %lld at %.1f %.1f\n", player->character.name.c_str(), static_cast<long long>(player->character.stats.get(d2d::d2s::kExp)),
