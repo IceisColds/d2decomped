@@ -115,7 +115,7 @@ void dress_hero(const GameData& data, Character& character, d2d::rules::Rng& rng
     static constexpr std::array<std::string_view, 6> kGloves{ "xtg", "vgl", "mgl", "tgl", "hgl", "lgl" };
     static constexpr std::array<std::string_view, 6> kBoots{ "xtb", "vbt", "mbt", "tbt", "hbt", "lbt" };
     static constexpr std::array<std::string_view, 4> kBelts{ "ztb", "tbl", "hbl", "lbl" };
-    static constexpr std::array<std::string_view, 6> kAmazon{ "amc", "8lx", "lbw", "cbw", "hbw", "sbw" };
+    static constexpr std::array<std::string_view, 6> kAmazon{ "9ts", "9s9", "9ja", "tsp", "ssp", "jav" };   // she fights with Charged Strike
     static constexpr std::array<std::string_view, 6> kSorceress{ "ob1", "ob2", "ob3", "cst", "lst", "sst" };
     static constexpr std::array<std::string_view, 5> kNecromancer{ "9wn", "ywn", "bwn", "wnd", "tomb" };
     static constexpr std::array<std::string_view, 6> kPaladin{ "9ls", "9ss", "lsd", "bsd", "scm", "ssd" };
@@ -142,8 +142,6 @@ void dress_hero(const GameData& data, Character& character, d2d::rules::Rng& rng
         try_wear(data, character, kPaladinShield, d2d::d2s::body_location::kLeftArm, rng);
     else if (character.character_class == d2d::d2s::kSorceress || character.character_class == d2d::d2s::kNecromancer)
         try_wear(data, character, kCasterShield, d2d::d2s::body_location::kLeftArm, rng);
-    else if (character.character_class == d2d::d2s::kAmazon)
-        stash_piece(data, character, std::array<std::string_view, 1>{ "aqv" }, rng);
     character.panel = panel_stats(data, character.header, character.items, character.stats);
 }
 
