@@ -55,6 +55,10 @@ int nearest_npc(const World& world, auto&& wanted) {
     return best;
 }
 
+// How near to go to what's asked for, after `waited` ticks of asking from `radius` off. No answer: out of its reach
+// there (a wall between), so closer, as the path leads round. One goal at a time, or it'd walk to and fro between two.
+float asked_reach(int waited, float radius) { return std::min(radius, waited > 6 * kAskTicks ? 0.8f : waited > 3 * kAskTicks ? 1.2f : radius); }
+
 // The level's object with that OperateFn: its index if its room is up, and its spot either way.
 struct Placed { int npc = -1; std::optional<Spot> spot; };
 Placed operated_by(const World& world, int operate) {
@@ -134,7 +138,8 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     // At the spot an object, a portal or a waypoint is used from: `ask` every so often.
     const auto use = [&](const std::optional<Spot>& spot, float radius, auto&& ask) {
         if (!spot) { if (explore(snap, decision)) state = Walker::State::stuck; return; }
-        if (off_reach(snap, spot->first, spot->second, radius + 0.5f) && !to(snap, decision, spot->first, spot->second, radius)) return;
+        const float reach = asked_reach(wait_, radius);
+        if (off_reach(snap, spot->first, spot->second, reach < radius ? reach + 0.2f : radius + 0.5f) && !to(snap, decision, spot->first, spot->second, reach)) return;
         if (++wait_ % kAskTicks == 1) ask();
         if (wait_ > 25 * kAskTicks) { wait_ = 0; state = Walker::State::stuck; }
     };
@@ -335,8 +340,7 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
         if (explore(snap, decision)) failed(errand, decision);
         return;
     }
-    // Out of its reach there (a wall between): closer, as the path leads round. One goal at a time, or it'd walk to and fro between two.
-    const float reach = wait_ > 6 * kAskTicks ? 0.8f : wait_ > 3 * kAskTicks ? 1.2f : 2.f;
+    const float reach = asked_reach(wait_, 2.f);
     if (off_reach(snap, object.spot->first, object.spot->second, reach < 2.f ? reach + 0.2f : 2.5f) && !to(snap, decision, object.spot->first, object.spot->second, reach)) {
         if (tries_ >= kTries) failed(errand, decision);
         return;
