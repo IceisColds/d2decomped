@@ -113,6 +113,9 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
             // On a clear errand, path around walls to stragglers even outside the usual radius.
             if (!sweep && !elite && distance > 5.f + more && int(index) != wanted) continue;
             score += 5.f;
+        } else if (world.level->id == d2d::rules::EveQuest::kChamber && monster.type == d2d::rules::EveQuest::kBaal && distance <= kPartyRange) {
+            // A nearer double or tentacle can keep the whole party busy while Baal casts again.
+            return int(index);
         }
         if (int(index) == wanted) score -= 2.f;
         if (monster.id == target_) score -= 1.5f;

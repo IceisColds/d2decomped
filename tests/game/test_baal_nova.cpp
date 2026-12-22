@@ -90,6 +90,7 @@ int main() try {
     place(guard, 43.f, 40.f);
     place(leader, 40.f, 40.f);
     world.fight.monsters.clear();
+    world.fight.monsters.reserve(2);
     auto& foe = world.fight.monsters.emplace_back();
     foe.id = 1000;
     foe.hit_points = foe.stats.hit_points = 10000;
@@ -115,6 +116,17 @@ int main() try {
         const auto* move = std::get_if<cmd::Move>(&close);
         assert(move && move->x < 40.f && move->x >= 37.f);
     }
+    // The closer double is also in range but killing it cannot finish the quest.
+    auto& double_baal = world.fight.monsters.emplace_back();
+    double_baal.type = clone->second;
+    double_baal.id = 1001;
+    double_baal.hit_points = double_baal.stats.hit_points = 10000;
+    double_baal.mode = "NU";
+    double_baal.unit.x = 44.f;
+    double_baal.unit.y = 40.f;
+    const auto shot = decide(d2d::rules::EveQuest::kBaal, 5.f);
+    const auto* cast = std::get_if<cmd::UseSkill>(&shot);
+    assert(cast && cast->unit == foe.id);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_baal_nova: %s\n", error.what());
