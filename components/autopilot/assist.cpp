@@ -24,6 +24,17 @@ bool waiting_for_rescue(const d2d::game::World& world) {
 }
 
 Decision Brain::tick_party(d2d::game::World& world) {
+    // The leader gives its spares too, while it's the autopilot's to give.
+    if (enabled() && !paused()) {
+        auto& was = *world.actor;
+        for (const auto& member : world.players) {
+            if (!member->offline_follower) continue;
+            world.act_as(*member);
+            const bool given = share_potion(world, true);
+            world.act_as(was);
+            if (given) break;
+        }
+    }
     if (!enabled() || paused() || !waiting_for_rescue(world)) {
         rescue_wait_ = 0;
         return tick(snapshot_from(world));

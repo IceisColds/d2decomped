@@ -5,7 +5,8 @@
 
 namespace d2d::autopilot {
 
-// Give the acting follower one spare before it decides whether to resupply.
-[[nodiscard]] bool share_potion(d2d::game::World& world);
+// Give the acting follower one spare before it decides whether to resupply: another follower's,
+// or with `from_leader` the leader's.
+[[nodiscard]] bool share_potion(d2d::game::World& world, bool from_leader = false);
 
 }  // namespace d2d::autopilot

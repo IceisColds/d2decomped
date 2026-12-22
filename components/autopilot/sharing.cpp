@@ -13,12 +13,12 @@
 
 namespace d2d::autopilot {
 
-bool share_potion(d2d::game::World& world) {
+bool share_potion(d2d::game::World& world, bool from_leader) {
     using namespace d2d::d2s;
     using Player = d2d::game::World::Player;
     auto& receiver = *world.actor;
     const auto available = [&](const Player& hero) {
-        return hero.offline_follower && world.here(hero) && !hero.ghost && !hero.body && !hero.held
+        return (hero.offline_follower || (from_leader && &hero == &world.lead())) && world.here(hero) && !hero.ghost && !hero.body && !hero.held
             && hero.raising < 0 && hero.character.stats.fixed(kLife) > 0;
     };
     if (d2d::game::in_town(world.level) || !available(receiver)) return false;
@@ -34,7 +34,7 @@ bool share_potion(d2d::game::World& world) {
         auto& mine = receiver.character.items;
         if (std::ranges::count_if(mine, carried) > 1) continue;
         for (const auto& donor : world.players) {
-            if (donor.get() == &receiver || !available(*donor)
+            if (donor.get() == &receiver || !available(*donor) || (from_leader && donor.get() != &world.lead())
                 || std::hypot(donor->player.x - receiver.player.x, donor->player.y - receiver.player.y) > 2.f) continue;
             auto& items = donor->character.items;
             const auto spare = std::ranges::find_if(items, [&](const Item& item) { return bag(item) && wanted(item); });

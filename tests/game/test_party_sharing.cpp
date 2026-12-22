@@ -2,6 +2,7 @@
 // test-links: autopilot
 // An offline follower out of potions can take a nearby follower's spare.
 // The donor keeps enough for itself. No shopping, portals or free potions.
+// The leader gives its spares while the autopilot plays it, never a player's own.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -101,6 +102,29 @@ int main() try {
         receiver.character.items.pop_back();
         assist();
         assert(items.size() == 3 && received.size() == 1);
+        auto& leader_items = world.lead().character.items;
+        leader_items = items;
+        items.clear();
+        receiver.character.items.clear();
+        for (int index = 0; index < 6; ++index) {
+            potion.id = 200 + index;
+            potion.column = index;
+            if (index > 2) leader_items.push_back(potion);
+        }
+        world.lead().player.x = receiver.player.x;
+        world.lead().player.y = receiver.player.y;
+        donor.ghost = true;                    // out of potions too: one at a time, and it would be first
+        d2d::autopilot::Brain driver;
+        assist();
+        static_cast<void>(driver.tick_party(world));
+        assert(leader_items.size() == 6 && received.empty());        // a player leads: theirs stay theirs
+        driver.set_enabled(true);
+        static_cast<void>(driver.tick_party(world));
+        assert(leader_items.size() == 5 && received.size() == 1 && world.actor == &world.lead());
+        donor.ghost = false;
+        items.assign(leader_items.begin(), leader_items.begin() + 3);
+        receiver.character.items.front().id = first;
+        leader_items.clear();
         items.resize(1);
         const int kept = items.front().id;
         for (int tick = 0; tick < 6; ++tick) {
