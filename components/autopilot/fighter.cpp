@@ -5,6 +5,7 @@
 
 #include <d2s.hpp>
 #include <level.hpp>
+#include <quests_act5.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -229,13 +230,18 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // Face to face there's nothing to see round.
     const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
     // A caster steps back from what has closed in, a few casts apart.
-    if (ranged && casts_ >= 3 && distance < 2.2f) {
+    // Baal and his double can land several nova missiles in one frame.
+    // Give the ring room to spread before casting, still within party range.
+    const bool nova = ranged && world.level->id == d2d::rules::EveQuest::kChamber
+        && (monster.type == d2d::rules::EveQuest::kBaal || world.game_data->monsters.types[std::size_t(monster.type)].id == "baalclone");
+    if (ranged && (nova ? distance < 4.f : casts_ >= 3 && distance < 2.2f)) {
+        const float step = nova ? kPartyRange - 0.5f - distance : 4.f;
         casts_ = 0;
         const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
         const float length = std::max(std::hypot(away_x, away_y), 0.1f);
         for (const auto& [turn_x, turn_y] : { std::pair{ 1.f, 0.f }, std::pair{ 0.7f, 0.7f }, std::pair{ 0.7f, -0.7f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
-            const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * 4.f;
-            const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * 4.f;
+            const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * step;
+            const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * step;
             if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
             // Not back through a warp: a fresh Move into its click box takes it.
             if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
