@@ -1533,7 +1533,11 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   its owner's side: a pet or merc by `aura_takes` (FUN_00554de0 stands it
   for its owner), a player by `player_takes`. 1.14d's hireling and summon
   MonStats rows have no npc bit, so Might's 0x12003 takes them all
-  (`test_aura_states`).
+  (`test_aura_states`). Their stats go the same way (`Fight::auras_at`):
+  each hero here is a source, a friendly aura's for its party, an enemy
+  aura's on the monster whoever strikes it (`test_party_auras`); Prayer's
+  life too (`Fight::prayer_pulse`; `prayer_heal_cases.inc`'s
+  `party_player_healed` is game.exe's).
 - A monster's curse or enemy-aura lowering of a resistance whose base is
   100 or more counts a fifth, truncated toward 0 (FUN_005c3540, from the
   callbacks of do 30, 65 and 66): `apply_target_stats` takes the base.
@@ -2559,8 +2563,10 @@ at row 10, two rows on (`Fight::press_open`, `inferno_client_start`).
   reaching a unit FUN_00554de0 calls an ally gives it the state too
   (FUN_005d8290: the caster's auralen and level, aurastats FUN_005c6cc0).
   d2d: `merc_cry` (Shout's armor %, Battle Orders' life % on the merc),
-  a pet's buffs (`Pet::bo_life`, its armor %), each as a missile of the
-  nova crosses its subtiles (`Fight::missile_tick`, `missile_struck`).
+  a pet's buffs (`Pet::bo_life`, its armor %) and a hero of the caster's
+  party (`Fight::add_state`, once a nova), with its merc and pets, each as
+  a missile of the nova crosses its subtiles (`Fight::missile_tick`,
+  `missile_struck`, `test_party_auras`).
 - **Leap** (start 40, FUN_005d9d50; do 77, FUN_005da370): the point pulled
   back to aurarangecalc subtiles (FUN_005d9a10, FUN_006417f0), a free spot
   (mask 0x1c09, three tries) reached in a line (FUN_00645910, 0x804) within

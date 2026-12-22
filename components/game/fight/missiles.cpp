@@ -1020,24 +1020,41 @@ auto Fight::missile_tick(std::uint32_t now_ms) -> void {
             const auto& missile_info = *missile.info;
             // A war cry's nova reaching an ally (hit 18, FUN_005ab0b0: FUN_00554de0)
             // gives it the state too, the caster's auralen and level
-            // (FUN_005d8290, aurastats FUN_005c6cc0): the merc, the pets.
+            // (FUN_005d8290, aurastats FUN_005c6cc0): the merc, the pets, and the party's heroes with theirs.
             if (missile_info.hit_func == 18 && skill->srvdofunc == ServerDoFunction::kWarCry && !skill->aurastate.empty()) {
                 const auto reached = [&](const Monster& ally) {
                     return ally.type >= 0 && missile_struck(*level, missile, ally.unit.x, ally.unit.y, game_data->monsters.types[std::size_t(ally.type)].size);
                 };
                 const int len = calc(*skill, skill->auralen, missile.level);
                 const std::uint32_t until = len > 0 ? now_ms + std::uint32_t(len) * 40 : ~0u;
-                if (actor->merc && actor->merc->mode != "DT" && reached(*actor->merc)) {
-                    const int before = merc_max_life();
-                    actor->merc_cry = { skill->id, missile.level, until };
-                    actor->merc->hit_points += std::max(merc_max_life() - before, 0);
-                }
-                for (auto& pet : actor->pets)
-                    if (pet.monster.alive() && reached(pet.monster)) {
-                        std::erase_if(pet.buffs, [&](const SelfState& buff) { return buff.skill == skill->id; });
-                        pet.buffs.push_back({ skill->id, missile.level, until });
-                        pet_buffs(pet);
+                Hero& shouter = *actor;
+                const auto rally = [&] {
+                    if (actor->merc && actor->merc->mode != "DT" && reached(*actor->merc)) {
+                        const int before = merc_max_life();
+                        actor->merc_cry = { skill->id, missile.level, until };
+                        actor->merc->hit_points += std::max(merc_max_life() - before, 0);
                     }
+                    for (auto& pet : actor->pets)
+                        if (pet.monster.alive() && reached(pet.monster)) {
+                            std::erase_if(pet.buffs, [&](const SelfState& buff) { return buff.skill == skill->id; });
+                            pet.buffs.push_back({ skill->id, missile.level, until });
+                            pet_buffs(pet);
+                        }
+                };
+                rally();
+                for (Hero* ally : heroes) {
+                    if (ally == &shouter || !in_party(*ally)) continue;
+                    act_as(*ally);
+                    rally();
+                    // Once a nova: its 64 share the list of whom they struck.
+                    const int struck_id = player_foe_id();
+                    if (!dead() && missile_struck(*level, missile, ally->player.x, ally->player.y, 2)
+                        && !(missile.struck && std::ranges::contains(*missile.struck, struck_id))) {
+                        add_state(*skill, missile.level, until);
+                        if (missile.struck) missile.struck->push_back(struck_id);
+                    }
+                    act_as(shouter);
+                }
             }
             // The recycler delays (missile do 29 / 33, FUN_005afd70 / FUN_005afec0): on their Param1th
             // frame (+0x38: 45) the owner, alive, under its max life (29) or mana (33) in whole points, takes
@@ -2059,6 +2076,30 @@ auto Fight::prayer_pulse(const d2d::rules::Skill& skill, int lvl, const d2d::rul
                 if (life == pet.monster.life_fine()) continue;
                 pet.monster.set_life_fine(life);
                 ++changed;
+            }
+            // The same walk takes the party's heroes, their mercs and pets (FUN_00554de0).
+            Hero& caster = *actor;
+            for (Hero* ally : heroes) {
+                if (ally == &caster || !in_party(*ally)) continue;
+                act_as(*ally);
+                if (radius > 0 && d2d::rules::area_reach(ally->player.x.subtile() - origin_x, ally->player.y.subtile() - origin_y, radius)
+                    && player_takes(skill.aura_filter, ally->player.x, ally->player.y, dead(), true, from_x, from_y)) {
+                    auto& held = ally->character.stats.values;
+                    if (const auto life = std::min(held[kMaxLife], held[kLife] + heal); life != held[kLife]) { held[kLife] = life; ++changed; }
+                }
+                if (ally->merc && ally->merc->alive() && walks(*ally->merc))
+                    if (const int hit_points = std::min(merc_max_life(), ally->merc->hit_points + int(heal >> 8)); hit_points != ally->merc->hit_points) {
+                        ally->merc->hit_points = hit_points;
+                        ++changed;
+                    }
+                for (auto& pet : ally->pets) {
+                    if (pet.where != level || !walks(pet.monster)) continue;
+                    const int life = int(std::min<std::int64_t>(pet.monster.max_life_fine(), pet.monster.life_fine() + heal));
+                    if (life == pet.monster.life_fine()) continue;
+                    pet.monster.set_life_fine(life);
+                    ++changed;
+                }
+                act_as(caster);
             }
         }
         // Something healed: FUN_0056c110(caster, cost) takes the cost off its

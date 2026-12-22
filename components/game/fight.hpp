@@ -905,7 +905,7 @@ struct Fight {
     // The merc as a fighter: its hireling damage, attack rating, defense.
     [[nodiscard]] d2d::rules::Fighter merc_fighter() const;
     // The friendly auras (do 65) covering (x, y) cells: the player's, the
-    // merc's and a totem's, each while (x, y) is within its aurarangecalc
+    // merc's and a totem's, and its party's, each while (x, y) is within its aurarangecalc
     // subtiles of its holder, at the holder's level and calc env.
     // `by_hero`: the hero itself holds it (its own aura or its gear's), so its passivestats are its too.
     struct AuraOn { const d2d::rules::Skill* skill = nullptr; int level = 0; d2d::rules::CalcEnv env; bool by_hero = false; };
@@ -930,6 +930,10 @@ struct Fight {
     [[nodiscard]] std::vector<AuraOn> enemy_auras(const Monster& monster) const;
     // `taker`: for an enemy aura, the monster its filter must take.
     [[nodiscard]] std::vector<AuraOn> auras_at(float x, float y, bool enemy, const Monster* taker = nullptr) const;
+    // One of each state from `auras`: the highest level's, the first at an equal one.
+    [[nodiscard]] static std::vector<AuraOn> one_a_state(std::vector<AuraOn> auras);
+    // Whether `other` is the actor or in its party (FUN_00554de0 for two players).
+    [[nodiscard]] bool in_party(const Hero& other) const;
     // An enemy aura's pulse (do 66 / 81 with an EType): its element at every
     // live monster within its aurarange of (x, y), struck by `striker`.
     void enemy_pulse(const d2d::rules::Skill& skill, int lvl, const d2d::rules::CalcEnv& env, float x, float y, const std::array<int, 4>& pierce, int striker, std::uint32_t now_ms);

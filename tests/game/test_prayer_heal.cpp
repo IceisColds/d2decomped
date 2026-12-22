@@ -4,8 +4,8 @@
 // (FUN_005cf010 -> FUN_0056b740 on the caster, FUN_0056b7e0 -> FUN_0056b3e0 on
 // the rest, FUN_005cedc0): replays frozen game.exe 1.14d oracle cases from
 // tests/prayer_heal_cases.inc against Fight::aura_pulse (the player's and the
-// merc's Prayer). Other players (local co-op) aren't in Fight: a player-cast
-// case with a player ally is skipped.
+// merc's Prayer). A player-cast case's player allies are other heroes in the
+// caster's party.
 
 #include <ai/units.hpp>
 #include <d2s_items.hpp>
@@ -34,6 +34,7 @@ constexpr int kPrayer = 99;
 constexpr int kOrigin = 100;
 constexpr int kModeAlive = 1;
 constexpr int kModeDead = 0xC;
+constexpr int kModePlayerDead = 17;     // a player's DD
 
 float centre(int subtile) { return (float(subtile) + 0.5f) / 5.f; }
 
@@ -41,10 +42,6 @@ const char* mode_name(int mode) { return mode == kModeAlive ? "NU" : (mode == kM
 
 void run_case(const PrayerHealCase& row) {
     const bool merc_cast = row.caster_kind == 1;
-    int players = 0;
-    for (int idx = 0; idx < row.count; ++idx) players += row.allies[idx].kind == 0 ? 1 : 0;
-    if (!merc_cast && players > 0) return;   // other players aren't in Fight
-    assert(players <= 1);
 
     d2d::test::TestData test;
     auto& skill = test.skill(kPrayer, "Prayer");
@@ -107,8 +104,21 @@ void run_case(const PrayerHealCase& row) {
     };
 
     int pet_slots[3] = { -1, -1, -1 };
+    World::Player* others[3] = {};
     for (int idx = 0; idx < row.count; ++idx) {
         const auto& spec = row.allies[idx];
+        if (spec.kind == 0 && !merc_cast) {
+            auto& other = world.add_player();
+            others[idx] = &other;
+            actor.party = other.party = 3;
+            other.player.x = centre(kOrigin + spec.dx);
+            other.player.y = centre(kOrigin + spec.dy);
+            other.character.stats.values[d2d::d2s::kLife] = spec.hp;
+            other.character.stats.values[d2d::d2s::kMaxLife] = spec.maxhp;
+            if (spec.mode == kModePlayerDead) other.pmode = kModeDD;
+            world.act_as(actor);
+            continue;
+        }
         if (spec.kind == 0) {
             actor.player.x = centre(kOrigin + spec.dx);
             actor.player.y = centre(kOrigin + spec.dy);
@@ -139,7 +149,7 @@ void run_case(const PrayerHealCase& row) {
     for (int idx = 0; idx < row.count; ++idx) {
         const auto& spec = row.allies[idx];
         if (spec.kind == 0) {
-            check("player", int(values[d2d::d2s::kLife]), row.want_hp[idx + 1]);
+            check("player", int((others[idx] ? others[idx]->character.stats.values : values)[d2d::d2s::kLife]), row.want_hp[idx + 1]);
             continue;
         }
         if (spec.align != 2) continue;

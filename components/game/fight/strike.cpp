@@ -676,11 +676,49 @@ auto Fight::aura_states_of(int own_aura, const std::vector<AuraOn>& auras) const
 // town, Holy Freeze's slow not on a prime evil.
 auto Fight::enemy_auras(const Monster& monster) const -> std::vector<AuraOn> { return auras_at(monster.unit.x, monster.unit.y, true, &monster); }
 
+// Every hero here is a source, not the acting one alone: a friendly aura goes on each ally in range (FUN_005cf010 ->
+// FUN_0056b7e0; FUN_00554de0: one party), an enemy one's stats are the monster's, whoever strikes it (FUN_005cf3a0).
+// A dead hero's aura is off. The acting hero's come first, so its own stands at an equal level (one_a_state).
 auto Fight::auras_at(float x, float y, bool enemy, const Monster* taker) const -> std::vector<AuraOn> {
-        return auras_of(*actor, x, y, enemy, [&](const d2d::rules::Skill& skill, float from_x, float from_y) {
+        auto found = auras_of(*actor, x, y, enemy, [&](const d2d::rules::Skill& skill, float from_x, float from_y) {
             return !taker || aura_takes(skill, *taker, from_x, from_y, enemy ? taker->align == 2 : true);   // a friendly one on a pet: as an ally; an enemy query skips a converted monster
         });
+        bool shared = false;
+        for (const Hero* other : heroes) {
+            if (other == actor || other->pmode == kModeDT || other->pmode == kModeDD || (!enemy && !in_party(*other))) continue;
+            auto theirs = auras_of(*other, x, y, enemy, [&](const d2d::rules::Skill& skill, float from_x, float from_y) {
+                return taker ? aura_takes(skill, *taker, from_x, from_y, enemy ? taker->align == 2 : true)
+                             : player_takes(skill.aura_filter, x, y, false, true, from_x, from_y);
+            });
+            for (auto& aura : theirs) {
+                aura.by_hero = false;                          // its passivestats are its holder's alone
+                found.push_back(std::move(aura));
+                shared = true;
+            }
+        }
+        return shared ? one_a_state(std::move(found)) : found;
     }
+
+// FUN_005cedc0 puts an aura's state through FUN_0056e970 (do 65 on allies; do 66's FUN_005cf2a0, 0x5cf349, and Holy
+// Freeze's FUN_005d07c0, 0x5d0885, on enemies): a unit holds one list per state, a second source failing under a
+// higher stored level and only extending an equal one. So of two sources of one aura (the player's and the merc's
+// Holy Freeze) one's stats count, the higher level's; each caster's pulse still hits (aura_pulse).
+// At an equal level game.exe keeps the first list but each pulse rewrites its stats (FUN_00627150, 0x5cef1e); here the first
+// listed (the player's). The two can differ only by a caster-dependent value at one level, and none of the Act 2
+// mercs' auras (Hireling.txt: Prayer, Defiance, Blessed Aim, Thorns, Holy Freeze, Might) has one: their aurastats
+// are ln34 / dm34 and Prayer's edns with no EDmgSymPerCalc, its level's alone.
+auto Fight::one_a_state(std::vector<AuraOn> auras) -> std::vector<AuraOn> {
+        std::vector<AuraOn> one_each;
+        const auto state = [](const AuraOn& aura) -> const std::string& { return !aura.skill->auratarget.empty() ? aura.skill->auratarget : aura.skill->aurastate; };
+        for (auto& aura : auras) {
+            const auto held = std::ranges::find_if(one_each, [&](const AuraOn& other) { return state(other) == state(aura); });
+            if (held == one_each.end()) one_each.push_back(std::move(aura));
+            else if (aura.level > held->level) *held = std::move(aura);
+        }
+        return one_each;
+    }
+
+auto Fight::in_party(const Hero& other) const -> bool { return &other == actor || (actor->party >= 0 && other.party == actor->party); }
 
 // Another hero's auras go at its own levels (hero_level: its +skills, shrine and self states) and calc env.
 auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraFilter& takes) const -> std::vector<AuraOn> {
@@ -726,22 +764,7 @@ auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraF
         for (const auto& pet : from.pets)
             if (pet.monster.alive() && pet.where == level)
                 add(pet.aura, pet.aura_level, { base, levels, no_skills, int(from.character.stats.get(kLevel)), nullptr }, pet.monster.unit.x, pet.monster.unit.y);
-        // FUN_005cedc0 puts an aura's state through FUN_0056e970 (do 65 on allies; do 66's FUN_005cf2a0, 0x5cf349, and Holy
-        // Freeze's FUN_005d07c0, 0x5d0885, on enemies): a unit holds one list per state, a second source failing under a
-        // higher stored level and only extending an equal one. So of two sources of one aura (the player's and the merc's
-        // Holy Freeze) one's stats count, the higher level's; each caster's pulse still hits (aura_pulse).
-        // At an equal level game.exe keeps the first list but each pulse rewrites its stats (FUN_00627150, 0x5cef1e); here the first
-        // listed (the player's). The two can differ only by a caster-dependent value at one level, and none of the Act 2
-        // mercs' auras (Hireling.txt: Prayer, Defiance, Blessed Aim, Thorns, Holy Freeze, Might) has one: their aurastats
-        // are ln34 / dm34 and Prayer's edns with no EDmgSymPerCalc, its level's alone.
-        std::vector<AuraOn> one_each;
-        const auto state = [](const AuraOn& aura) -> const std::string& { return !aura.skill->auratarget.empty() ? aura.skill->auratarget : aura.skill->aurastate; };
-        for (auto& aura : out) {
-            const auto held = std::ranges::find_if(one_each, [&](const AuraOn& other) { return state(other) == state(aura); });
-            if (held == one_each.end()) one_each.push_back(std::move(aura));
-            else if (aura.level > held->level) *held = std::move(aura);
-        }
-        return one_each;
+        return one_a_state(std::move(out));
     }
 
 auto Fight::merc_calc_env() -> d2d::rules::CalcEnv { return hireling_env(*actor, &rng); }
