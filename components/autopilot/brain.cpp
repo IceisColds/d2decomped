@@ -97,7 +97,7 @@ void Brain::new_game() {
     errand_ = {};
     errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
     town_at_ = -100000;
-    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = false;
+    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = false;
     loot_item_ = -1;
     left_items_.clear();
     given_up_.clear();
@@ -308,6 +308,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // Once the altar's touched there's no way home, and a party that came up dry lost there.
     if (!going_home_ && !stocked_ && !world.rite.fighting && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
         stocked_ = going_home_ = true;
+        walker_.reset();
+    }
+    if (!going_home_ && !baal_stocked_ && world.eve.baal_in && world.level->id == d2d::rules::level_ids::kThroneOfDestruction
+        && errand.level == d2d::rules::level_ids::kWorldstoneChamber && fighter_.hostiles(world, 12.f) == 0 && party_short_of_potions(world)) {
+        baal_stocked_ = going_home_ = true;
         walker_.reset();
     }
     if (going_home_) status_.objective = "Back to town";

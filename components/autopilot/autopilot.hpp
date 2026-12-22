@@ -192,6 +192,7 @@ private:
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
     std::int64_t progress_ = -1;
     bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
+    bool baal_stocked_ = false;
     bool stocked_ = false;                         // home for potions before the Ancients, once a game
     int portal_at_ = -1000;
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
