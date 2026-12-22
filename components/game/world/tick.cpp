@@ -446,6 +446,7 @@ auto World::tick(std::span<const Order> orders, std::uint32_t now_ms, std::uint3
                 step_client_ring(*game_data, fight.spawning, room_positions);   // each active act's client frame (FUN_0044c790 -> FUN_0061b920)
                 ground_expiry_frame(quest_clock.frame - std::uint32_t(day_frames.size() - 1 - at));   // FUN_0052d310, last in the frame
             }
+            reopen_doors();                                  // a level laid again stands as its preset left it
         };
         first_turn = true;
         if (!split_levels) {
@@ -524,6 +525,7 @@ auto World::hand_out_announced() -> void {
 auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std::uint32_t last_ms) -> void {
         const float elapsed = float(now_ms - last_ms) / 1000.f;
         now = now_ms;
+        reopen_doors();                                      // split levels: this one laid again since its last turn
         // The look follows what's worn (compcode::look, the save header's bytes).
         if (!game_data->item_pieces.empty() && !game_data->comp.empty())
             each_player([&](Player& player) {
