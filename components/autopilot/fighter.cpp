@@ -29,6 +29,9 @@ constexpr int kLongFightTicks = 500;        // an ordinary one that kept three q
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
+constexpr float kCurseReach = 8.f;          // cells
+constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
+constexpr int kCurseTicks = 25;             // between two curses
 constexpr int kFieldTicks = 12;             // between two Static Fields
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
@@ -256,7 +259,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
-    if (static_field(world, walker, commands)) return true;
+    if (curse(world, commands) || static_field(world, walker, commands)) return true;
     if (yields && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
@@ -304,6 +307,37 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
     else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    return true;
+}
+
+// Amplify Damage doubles what the others' weapons do to them: where most uncursed ones stand, three at least, or on
+// a unique. The build has it below level 24, while the party fights with weapons. Later curses cost more than they
+// gave: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2.
+bool Fighter::curse(World& world, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    if (lead.character.character_class != d2d::d2s::kNecromancer || now_ - cursed_at_ < kCurseTicks) return false;
+    const int skill = skill_named(world, "Amplify Damage");
+    if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
+    // Its own spells need the mana more.
+    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+    if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 4 > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    const auto open = [&](const Monster& monster) {
+        return hostile(world, monster) && !(monster.curse.skill == skill && world.now < monster.curse.until);
+    };
+    const Monster* best = nullptr;
+    int most = kPack - 1;
+    for (const auto& monster : world.fight.monsters) {
+        if (!open(monster) || off_player(world, monster) > kCurseReach || (monster.id == cursed_ && now_ - cursed_at_ < 3 * kCurseTicks)) continue;
+        if (!clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
+        int worth = int(std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
+            return open(other) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kCurseSpan; }));
+        if (monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique) worth += kPack;
+        if (worth > most) { most = worth; best = &monster; }
+    }
+    if (!best) return false;
+    cursed_ = best->id;
+    cursed_at_ = now_;
+    commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
     return true;
 }
 

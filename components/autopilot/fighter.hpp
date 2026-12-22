@@ -75,6 +75,9 @@ private:
     void leave(int monster, int ticks);          // alone for so long, twice that the next time
     // Walks out of the pack pressing on the hero, to the ground fewest are near. Whether it went.
     bool step_out(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // A Necromancer's Amplify Damage on a pack or a boss.
+    bool curse(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
     // A Sorceress's Static Field on a boss, or the short step in to it.
     bool static_field(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     int fielded_at_ = -100;

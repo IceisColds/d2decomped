@@ -28,7 +28,7 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Teleport", 1 }, { "Fire Bolt", 12 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Teeth", 5 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Teeth", 12 },
+        { "Teeth", 5 }, { "Amplify Damage", 3 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Teeth", 12 },
     };
     static const std::vector<SkillPlan> kPaladin{
         { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
