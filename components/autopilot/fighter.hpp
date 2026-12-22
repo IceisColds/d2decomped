@@ -64,7 +64,8 @@ private:
     int target_ = -1, target_life_ = 0;
     float target_off_ = 0;
     int no_progress_ = 0;
-    int sent_ = 0, since_ = 0;     // when the last attack went out, and when it took this target up
+    int sent_ = 0, since_ = 0;     // when the last attack went out, and when it took this target up (a long fight's last look at it)
+    int since_life_ = 0;           // the target's life then
     int retreat_ = 0;              // ticks of stepping back left
     struct Seen { int tick = -1000; std::int64_t life = 0; };
     std::array<Seen, 25> lives_{};  // the hero's life over the last second, a tick a slot

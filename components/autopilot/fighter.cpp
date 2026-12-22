@@ -23,7 +23,7 @@ constexpr int kAttackTicks = 12;            // an attack under way is asked for 
 constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this long: leave it
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
-constexpr int kLongFightTicks = 500;        // an ordinary one still up after these (a barricade's tower) isn't worth it
+constexpr int kLongFightTicks = 500;        // an ordinary one that kept three quarters of its life through these (a barricade's tower) isn't worth it
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr int kPack = 3;                    // this many pressing is a pack
@@ -185,8 +185,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         sent_ = -100;
         casts_ = 0;
         since_ = now_;
+        since_life_ = monster.hit_points;
     } else if (index != wanted && monster.boss == d2d::rules::Boss::none && now_ - since_ > kLongFightTicks) {
-        leave(monster.id, 8 * kIgnoreTicks);
+        if (std::int64_t(monster.hit_points) * 4 > std::int64_t(since_life_) * 3) leave(monster.id, 8 * kIgnoreTicks);
+        since_ = now_;
+        since_life_ = monster.hit_points;
         return true;
     } else if (monster.hit_points < target_life_ || distance < target_off_ - 1.f) {
         if (const auto left = ignored_.find(monster.id); left != ignored_.end() && monster.hit_points < target_life_) left->second.dropped = 0;
