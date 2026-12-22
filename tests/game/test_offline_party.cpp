@@ -272,7 +272,11 @@ int main(int argc, char** argv) try {
         assert(member->character.stats.get(d2d::d2s::kGold) < 500);
         member->character.stats.values[d2d::d2s::kStamina] = 0;
     }
-    for (int tick = 0; tick < 100; ++tick) step();
+    // It comes back once they stop walking, which is when the leader's in range of something.
+    const auto rested = [&] {
+        return std::ranges::all_of(trip.players, [](const auto& member) { return member->character.stats.get(d2d::d2s::kStamina) > 0; });
+    };
+    for (int tick = 0; tick < 200 && !rested(); ++tick) step();
     for (const auto& member : trip.players) {
         assert(std::ranges::count(member->character.items, "vps", &d2d::d2s::Item::code) == 2);
         assert(member->character.stats.get(d2d::d2s::kStamina) > 0);

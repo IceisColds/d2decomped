@@ -132,14 +132,16 @@ int main() try {
         member.raising = -1;
     }
 
-    // A monster 4.5 cells off a standing leader: the hero goes to it and stays
-    // on it, neither pulled back to the leader's side nor jumped there.
-    {
+    // A monster 4.5 cells off a standing leader, and one 6.5 off, where a
+    // caster leading kills from: the hero goes to it and stays on it, neither
+    // pulled back to the leader's side nor jumped there.
+    std::uint32_t now = 3000 * kTickMs;
+    for (const float foe_x : { 44.5f, 46.5f }) {
         Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
         std::ranges::fill(open.walk, std::uint16_t(0));
         world.level = &open;
         world.fight.enter(&open);
-        std::uint32_t now = 3000 * kTickMs;
+        now += 10 * kSecond * kTickMs;                              // the last swing done with
         world.tick({}, now, now - kTickMs);
         place(leader, 40.f, 40.f);
         place(member, 41.f, 40.f);
@@ -154,7 +156,7 @@ int main() try {
         foe.stun_until = ~0u;                                       // it stands and doesn't strike back
         world.fight.monsters.clear();
         world.fight.monsters.push_back(std::move(foe));
-        world.fight.monsters[0].unit.x = 44.5f;
+        world.fight.monsters[0].unit.x = foe_x;
         world.fight.monsters[0].unit.y = 40.f;
         d2d::autopilot::Brain brain;
         int pulled = 0;
@@ -170,7 +172,7 @@ int main() try {
             else if (out && off < 2.5f) { out = false; ++pulled; }
             place(leader, 40.f, 40.f);                              // the leader stands
         }
-        const float at_foe = std::hypot(member.player.x - 44.5f, member.player.y - 40.f);
+        const float at_foe = std::hypot(member.player.x - foe_x, member.player.y - 40.f);
         std::printf("fighting hero: %d pulls back, %.1f cells from the monster, its life %d\n", pulled, double(at_foe),
                     world.fight.monsters[0].hit_points);
         assert(pulled == 0);

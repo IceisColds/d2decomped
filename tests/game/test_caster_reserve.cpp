@@ -5,7 +5,8 @@
 // With a follower on the monster, a Sorceress short of mana neither casts Fire
 // Bolt nor walks up to swing at it four cells off: she stands. One beside her she
 // strikes with her weapon. Alone, with the follower away from it, or with mana to
-// spare, she casts, and Frozen Armor too (Fighter::buff). In Act 5 a leader casting every
+// spare, she casts, and Frozen Armor too (Fighter::buff). With followers she
+// comes within six cells first, where they fight along; alone she casts from 7.5. In Act 5 a leader casting every
 // spell it could drank twenty mana potions a minute and went home for more.
 
 #include <autopilot.hpp>
@@ -138,6 +139,13 @@ int main() try {
     const int spare = first_cast(43.f, 44.f, moved);
     std::printf("mana to spare, a follower beside the monster: skill %d\n", spare);
     assert(spare == bolt->second);
+
+    const int distant = first_cast(36.f, 47.5f, moved);
+    assert(distant < 0 && moved);
+    guard.offline_follower = false;
+    const int distant_alone = first_cast(36.f, 47.5f, moved);
+    guard.offline_follower = true;
+    assert(distant_alone == bolt->second);
 
     const auto armor = data->skills.by_name.find("Frozen Armor");
     assert(armor != data->skills.by_name.end());

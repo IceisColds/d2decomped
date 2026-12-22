@@ -50,6 +50,8 @@ public:
     // Whether the monster it's fighting is still hostile and within `reach` cells of (x, y).
     [[nodiscard]] bool engaged_near(const d2d::game::World& world, float spot_x, float spot_y, float reach) const;
     void forget();
+    // Only what's within `reach` cells of (x, y) is fought from now on: a follower's leader stands there.
+    void guard(float spot_x, float spot_y, float reach) { guard_x_ = spot_x; guard_y_ = spot_y; guard_reach_ = reach; }
     void tick() { ++now_; }
 
 private:
@@ -58,6 +60,7 @@ private:
     [[nodiscard]] const Attack* attack_for(d2d::game::World& world, const d2d::game::Monster& monster, float distance, int& skill, bool& saving) const;
 
     int now_ = 0;
+    float guard_x_ = 0, guard_y_ = 0, guard_reach_ = 0;      // guard()'s, 0 anywhere
     int target_ = -1, target_life_ = 0;
     float target_off_ = 0;
     int no_progress_ = 0;

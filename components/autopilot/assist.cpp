@@ -62,7 +62,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // A follower fighting beside a standing leader may stand further off than it
     // follows: pulled back at 2.8 cells, it went for the monster again, back and
     // forth, till a ranged hero killed it. Nor is it stuck while it swings.
-    constexpr float kFightLeash = 6.f;
+    // As far as the shared screen lets them apart (World::leash) and a caster leading kills
+    // from: at 4 cells a Sorceress fought Act 5 alone, the four with her idle.
+    constexpr float kFightLeash = 7.f;
     const bool engaged = !leader.player.walking && fighter_.engaged_near(world, leader.player.x, leader.player.y, kFightLeash);
     const float leash = engaged ? kFightLeash : 2.8f;
     if (distance <= leash || member.raising >= 0 || member.pmode >= 0 || leader.ghost || leader.body || member.body) {
@@ -194,7 +196,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         return;
     }
     if (member.held && tidy_bags(snap, decision)) { finish(); return; }
-    if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, 4.f))) {
+    fighter_.guard(leader.player.x, leader.player.y, kFightLeash);
+    const float fight_reach = leader.player.walking ? 4.f : 2.f * kFightLeash;       // the guard's the limit while the leader stands
+    if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, fight_reach))) {
         finish();
         return;
     }

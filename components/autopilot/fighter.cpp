@@ -24,6 +24,7 @@ constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this 
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
 constexpr int kLongFightTicks = 500;        // an ordinary one still up after these (a barricade's tower) isn't worth it
+constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr int kPack = 3;                    // this many pressing is a pack
 
@@ -99,6 +100,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
+        if (guard_reach_ > 0 && std::hypot(float(monster.unit.x) - guard_x_, float(monster.unit.y) - guard_y_) > guard_reach_) continue;
         const float distance = off_player(world, monster);
         // Not the next level's, which walks its own ground.
         const bool elite = leveling && monster.boss != d2d::rules::Boss::none && world.level->inside(float(monster.unit.x), float(monster.unit.y));
@@ -239,7 +241,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
             return true;
         }
     }
-    const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= attack->range && sight;
+    // Leading a party it comes as near as its followers go with it (Brain::assist): from
+    // further off it fought alone.
+    const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
+    const float range = leading ? std::min(attack->range, kPartyRange) : attack->range;
+    const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
     if (!in_range) {
         // Round the corner till there's a clear line, however close it is already.
         const float reach = sight ? std::max(std::min(attack->range, 6.f) - 0.5f, 0.8f) : 0.8f;
