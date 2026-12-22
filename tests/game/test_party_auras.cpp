@@ -38,6 +38,7 @@ int main() try {
     constexpr int kSeed = 4660;
     auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, kSeed);
     assert(data);
+    if (!data->patched) return D2D_TEST_SKIPPED;                // the rows are 1.14d's
     d2d::rules::Rng rng(kSeed);
     const auto make = [&](int cls, const char* name) {
         auto fresh = new_character(*data, cls, name, false, true, rng);
