@@ -166,6 +166,8 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             ++town_.wait_ticks;
         }
     }
+    if (ticks_ % 10 == 0)
+        for (auto& reward : own_reward(world)) issue(std::move(reward));
     if (ticks_ % 3 != 1) return;
 
     const auto snap = snapshot_from(world);

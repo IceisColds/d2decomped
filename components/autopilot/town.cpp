@@ -8,6 +8,7 @@
 #include <d2s_items.hpp>
 #include <inventory.hpp>
 #include <item_price.hpp>
+#include <level.hpp>
 #include <monster_ids.hpp>
 #include <object_ids.hpp>
 #include <protocol.hpp>
@@ -178,7 +179,6 @@ bool walk_to(TownMemory& town, const Snapshot& snap, Decision& decision, float g
     return town.walker.to(*snap.world, decision.commands, goal_x, goal_y, radius) != Walker::State::walking;
 }
 
-bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
 bool party_worn_down(World& world) {
     auto& before = *world.actor;
     const bool found = std::ranges::any_of(world.players, [&](const auto& player) {
@@ -190,6 +190,7 @@ bool party_worn_down(World& world) {
     return found;
 }
 
+bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
     if (shop.smith) return gear_worn_down(snap) || (snap.world && (wealth(snap) > 400 || party_worn_down(*snap.world)));
     if (shop.gambles && can_gamble(snap, town)) return true;
     return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
@@ -393,15 +394,15 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
 }
 
 bool respeccing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
-    if (status.build != Build::automatic || town.respecced || snap.act != 0 || !wants_respec(snap)) return false;
+    if (status.build != Build::automatic || town.respecced || snap.act != 0 || !(wants_respec(snap) || (snap.world && party_wants_respec(*snap.world)))) return false;
     const auto spot = whereabouts(snap, who::kAkara);
     if (!spot) return false;
     status.objective = "Akara: skills reset";
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
     const auto* akara = find_npc(snap, who::kAkara);
     if (!akara) { town.respecced = true; return false; }
-    decision.commands.emplace_back(cmd::Respec{ akara->index });
-    town.respecced = true;
+    if (wants_respec(snap)) { decision.commands.emplace_back(cmd::Respec{ akara->index }); return true; }
+    if (++town.respec_ticks > 250) town.respecced = true;    // the followers ask for theirs (own_reward)
     return true;
 }
 
@@ -429,6 +430,48 @@ void reset_town(TownMemory& town) {
 
 bool wants_respec(const Snapshot& snap) {
     return snap.level >= kEndgameLevel && d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 1) && misspent_points(snap) >= 8;
+}
+
+bool party_wants_respec(World& world) {
+    auto& before = *world.actor;
+    bool found = false;
+    for (const auto& player : world.players) {
+        if (player.get() != &world.lead() && !player->offline_follower) continue;
+        world.act_as(*player);
+        auto snap = snapshot_from(world);
+        namespace quest = d2d::rules::quest;
+        const auto& bits = world.quests();
+        found = found || (snap.level >= kEndgameLevel && misspent_points(snap) >= 8
+            && (quest::bit(bits, d2d::rules::kRespecQuest, 1) || quest::bit(bits, d2d::rules::DenQuest::kQuest, 1)));
+    }
+    world.act_as(before);
+    return found;
+}
+
+std::vector<d2d::game::Command> own_reward(World& world) {
+    namespace quest = d2d::rules::quest;
+    auto& hero = *world.actor;
+    if (hero.held || hero.pmode >= 0 || hero.ghost || hero.body) return {};
+    for (const auto& item : hero.character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && (item.code == "ass" || item.code == "xyz" || item.code == "tr2")) return { cmd::UseItem{ item.id } };
+    if (!d2d::game::in_town(world.level)) return {};
+    for (std::size_t npc = 0; npc < world.level->npcs.size() && npc < world.npc_states.size(); ++npc) {
+        const auto& townsman = world.level->npcs[npc];
+        const auto& state = world.npc_states[npc];
+        if (townsman.root == "objects" || state.hidden) continue;
+        const float npc_x = townsman.path.empty() ? townsman.x : state.x, npc_y = townsman.path.empty() ? townsman.y : state.y;
+        if (std::hypot(npc_x - hero.player.x, npc_y - hero.player.y) > 5.f) continue;
+        if (townsman.hc_idx == who::kAkara && wants_respec(snapshot_from(world))) return { cmd::Respec{ int(npc) } };
+        const auto due = world.quest_talk(townsman.hc_idx, false);
+        world.act_as(world.lead());
+        const bool leaders = !world.quest_talk(townsman.hc_idx, false).empty();       // it speaks first
+        world.act_as(hero);
+        if (due.empty() || leaders) continue;
+        std::vector<d2d::game::Command> heard;                                        // all of them: a greeting never runs out
+        for (const auto& line : due) heard.emplace_back(cmd::QuestMessage{ int(npc), line.string });
+        return heard;
+    }
+    return {};
 }
 
 bool town_has_code(const Snapshot& snap, std::string_view code) {

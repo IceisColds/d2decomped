@@ -94,6 +94,7 @@ inline constexpr int kPartyShopTicks = 40;         // and in this many goes at m
 struct TownMemory {
     bool in_visit = false;
     bool healed = false, gambled = false, stashed = false, hired = false, respecced = false;
+    int respec_ticks = 0;           // beside Akara, for the followers to ask for theirs
     int vendor = 0;                 // which of the act's shops is next
     bool opened = false;            // its window was asked for
     bool bought_gear = false, repaired = false, gambling = false;
@@ -111,6 +112,11 @@ struct TownMemory {
 void reset_town(TownMemory& town);
 // Akara's reset is there to take and the points are in the wrong places.
 [[nodiscard]] bool wants_respec(const Snapshot& snap);
+// Whether a hero of the party wants Akara's reset, or will once she has paid them for the Den.
+[[nodiscard]] bool party_wants_respec(d2d::game::World& world);
+// What the acting follower has coming that the leader has had already: a reward to ask a townsman
+// beside it for, one to use, Akara's reset.
+[[nodiscard]] std::vector<d2d::game::Command> own_reward(d2d::game::World& world);
 [[nodiscard]] bool town_has_code(const Snapshot& snap, std::string_view code);
 // True when the visit's chores are done and the brain may leave town.
 [[nodiscard]] bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision);
@@ -196,6 +202,7 @@ private:
     bool stocked_ = false;                         // home for potions before the Ancients, once a game
     int portal_at_ = -1000;
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
+    int respec_trips_ = 0;                 // to Akara for the party's resets, this character
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in

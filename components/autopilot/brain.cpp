@@ -163,10 +163,14 @@ void Brain::spend_points(const Snapshot& snap, Decision& decision) {
     if (snap.stat_points > 0)
         if (const int stat = next_stat(snap); stat >= 0) decision.commands.emplace_back(cmd::StatPoint{ stat, 1 });
     if (snap.skill_points > 0) {
-        // Past the endgame level but with the reset still to come, the leveling plan goes on.
+        // Past the endgame level but with the reset still to come, the leveling plan goes on, and with
+        // none to come till it's full: a Paladin with one point in Blessed Hammer threw that instead of
+        // its Zeal and Holy Fire.
         const bool endgame = status_.build == Build::endgame
-            || (status_.build == Build::automatic && snap.level >= kEndgameLevel && !wants_respec(snap));
-        if (const int skill = next_skill_index(snap, endgame); skill >= 0) decision.commands.emplace_back(cmd::SkillPoint{ skill });
+            || (status_.build == Build::automatic && snap.level >= kEndgameLevel && misspent_points(snap) < 8);
+        int skill = next_skill_index(snap, endgame);
+        if (skill < 0 && !endgame && status_.build == Build::automatic && snap.level >= kEndgameLevel) skill = next_skill_index(snap, true);
+        if (skill >= 0) decision.commands.emplace_back(cmd::SkillPoint{ skill });
     }
 }
 
@@ -268,6 +272,11 @@ Errand Brain::next(const Snapshot& snap) {
     if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + kGrindTicks; }
     if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
+    // The party's resets: a trip to Akara from town, by waypoint.
+    if (snap.in_town && respec_trips_ < 3 && status_.build == Build::automatic && world.level->id != d2d::rules::level_ids::kRogueEncampment
+        && next_hop_to(world, graph_, d2d::rules::level_ids::kRogueEncampment, false).kind == Hop::Kind::waypoint && party_wants_respec(world))
+        return { .kind = Kind::reach, .label = "Akara: skills reset", .level = d2d::rules::level_ids::kRogueEncampment };
+    if (world.level->id == d2d::rules::level_ids::kRogueEncampment && errand_.label == "Akara: skills reset") ++respec_trips_;
     return errand;
 }
 
@@ -396,6 +405,8 @@ Decision Brain::tick(const Snapshot& snap) {
         if (monster.hit_points <= 0 && monster.align == 0) slain_.insert(monster.super >= 0 ? kSuperUnique + monster.super : monster.type);
     if (snap.level_id != level_at_) {
         level_at_ = snap.level_id;
+        // From one town to another by waypoint: this one's chores are still to do.
+        if (snap.in_town && errand_.label == "Akara: skills reset") { town_done_ = false; reset_town(town_); }
         stage_ = 0;
         if (visited_.insert(snap.level_id).second) still_ = 0;
         walker_.reset();
