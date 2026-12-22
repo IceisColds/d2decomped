@@ -41,12 +41,6 @@ bool has_portal(const d2d::game::World& world) {
     return std::ranges::any_of(world.lead().character.items, [](const auto& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
 }
 
-int carried_potion(const Snapshot& snap, auto&& wanted) {
-    for (const auto& item : snap.items)
-        if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory && wanted(item.code)) return item.id;
-    return -1;
-}
-
 // d2d's own (game.exe has no offline party): gold by a follower poorer than
 // half the leader's purse is left for it to walk onto (Brain::assist).
 bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y, std::int64_t purse) {
@@ -137,12 +131,7 @@ void Brain::note_danger(const Snapshot& snap) {
 void Brain::survive(const Snapshot& snap, Decision& decision) {
     if (snap.in_town) return;
     const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
-    const auto drink = [&](bool healing, bool for_mana, bool rejuv, auto&& wanted) {
-        if (const int slot = belt_slot_for(snap, healing, for_mana, rejuv); slot >= 0) { decision.commands.emplace_back(cmd::UseBelt{ slot, false }); return true; }
-        if (const int item = carried_potion(snap, wanted); item >= 0) { decision.commands.emplace_back(cmd::UseItem{ item }); return true; }
-        return false;
-    };
-    if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(false, false, true, [](std::string_view code) { return is_rejuv(code); })) { heal_at_ = ticks_; return; }
+    if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(snap, decision, false, false, true)) { heal_at_ = ticks_; return; }
     const int leave_at = snap.difficulty >= 2 ? 30 : 25;
     if (life <= leave_at && (snap.world == nullptr || fighter_.hostiles(*snap.world, 10.f) > 0)) {
         ++status_.chickens;
@@ -166,8 +155,8 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     const bool hurry = life <= (farming ? 65 : 50) && snap.level >= kEndgameLevel;
     const int heal_below = farming ? 85 : snap.level >= kEndgameLevel ? 70 : 65;
     if (life <= heal_below && ticks_ - heal_at_ >= (hurry ? kPotionTicks / 3 : kPotionTicks)
-        && drink(true, false, false, [](std::string_view code) { return is_healing(code) && !is_rejuv(code); })) heal_at_ = ticks_;
-    if (mana <= 25 && ticks_ - mana_at_ >= kPotionTicks && drink(false, true, false, [](std::string_view code) { return is_mana(code); })) mana_at_ = ticks_;
+        && drink(snap, decision, true, false, false)) heal_at_ = ticks_;
+    if (mana <= 25 && ticks_ - mana_at_ >= kPotionTicks && drink(snap, decision, false, true, false)) mana_at_ = ticks_;
 }
 
 void Brain::spend_points(const Snapshot& snap, Decision& decision) {

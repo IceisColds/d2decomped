@@ -83,11 +83,32 @@ int potion_count(const Snapshot& snap, bool healing) {
     return count;
 }
 
+namespace {
+
+bool wanted_potion(std::string_view code, bool healing, bool mana, bool rejuv) {
+    return is_rejuv(code) ? rejuv : is_healing(code) ? healing : is_mana(code) && mana;
+}
+
+}  // namespace
+
+bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bool rejuv) {
+    if (const int slot = belt_slot_for(snap, healing, mana, rejuv); slot >= 0) {
+        decision.commands.emplace_back(d2d::game::cmd::UseBelt{ slot, false });
+        return true;
+    }
+    for (const auto& item : snap.items) {
+        if (item.location != d2d::d2s::item_location::kStored || item.panel != d2d::d2s::item_panel::kInventory || !wanted_potion(item.code, healing, mana, rejuv)) continue;
+        decision.commands.emplace_back(d2d::game::cmd::UseItem{ item.id });
+        return true;
+    }
+    return false;
+}
+
 int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv) {
     for (const auto& item : snap.items) {
         // The front row: a key drinks the bottom box of its column.
         if (item.location != d2d::d2s::item_location::kBelt || item.slot < 0 || item.slot > 3) continue;
-        if (is_rejuv(item.code) ? rejuv : is_healing(item.code) ? healing : is_mana(item.code) && mana) return item.slot;
+        if (wanted_potion(item.code, healing, mana, rejuv)) return item.slot;
     }
     return -1;
 }

@@ -148,12 +148,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     };
     const bool hurt = snap.max_life > 0 && snap.life * 2 < snap.max_life;
     const bool low_mana = snap.max_mana > 0 && snap.mana * 4 < snap.max_mana;
-    if ((hurt || low_mana) && ticks_ - heal_at_ >= 35) {
-        if (const int slot = belt_slot_for(snap, hurt, !hurt && low_mana, hurt); slot >= 0) {
-            commands.emplace_back(cmd::UseBelt{ slot, false });
-            heal_at_ = ticks_;
-        }
-    }
+    if ((hurt || low_mana) && ticks_ - heal_at_ >= 35 && drink(snap, decision, hurt, !hurt && low_mana, hurt)) heal_at_ = ticks_;
     // A busy hero can have UseSkill rejected by World::apply. Leave the
     // resurrection for a partner who can actually start the channel.
     for (const auto& fallen : world.players) {

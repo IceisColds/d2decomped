@@ -61,6 +61,9 @@ inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] int potion_count(const Snapshot& snap, bool healing);
 [[nodiscard]] int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv);
 
+// Drinks a potion of a kind asked for, the belt's first, else the bags'. Whether there was one.
+bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bool rejuv);
+
 // Who does what in each act's town (MonStats hcIdx), -1 nobody.
 [[nodiscard]] int healer_npc(int act);
 // Whether the purse runs to the dead mercenary's revival, with as much again left over.
