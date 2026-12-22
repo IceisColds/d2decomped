@@ -30,6 +30,11 @@ namespace d2d::autopilot {
 bool supply_run(d2d::game::World& world);
 // Whether the acting hero has nothing left to heal with.
 [[nodiscard]] bool out_of_potions(const d2d::game::World& world);
+// What the acting hero wears most in need of the open smith's hammer, for `budget` gold at the most:
+// its weapon first, then the worst; by its id, -1 nothing.
+[[nodiscard]] int mend_want(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
+// Whether something the acting hero wears is down to half its durability or less.
+[[nodiscard]] bool worn_down(const d2d::game::World& world);
 // Something in the acting hero's bags to sell, by its id, -1 nothing.
 [[nodiscard]] int bag_junk(const d2d::game::World& world);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.

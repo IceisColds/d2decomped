@@ -60,16 +60,20 @@ bool share_gold(d2d::game::World& world) {
     auto& before = *world.actor;
     auto& purse = world.lead().character.stats;
     const std::int64_t trip = 600 + purse.get(kLevel) * 60;
+    const bool town = d2d::game::in_town(world.level);
+    const std::int64_t bank = town ? purse.get(kGoldBank) : 0;      // the stash is only there
     for (const auto& member : world.players) {
         if (!member->offline_follower || member->ghost || member->body || !world.here(*member)) continue;
         auto& theirs = member->character.stats;
         const std::int64_t lent = trip - theirs.get(kGold) - theirs.get(kGoldBank);
-        if (lent * 2 <= trip || purse.get(kGold) < trip + lent) continue;
+        if (lent * 2 <= trip || purse.get(kGold) + bank < trip + lent) continue;
         world.act_as(*member);
-        const bool dry = short_of_potions(world);
+        const bool dry = short_of_potions(world) || (town && worn_down(world));
         world.act_as(before);
         if (!dry) continue;
-        purse.values[kGold] -= lent;
+        const std::int64_t banked = std::min(bank, lent);
+        purse.values[kGoldBank] -= banked;
+        purse.values[kGold] -= lent - banked;
         theirs.values[kGold] += lent;
         return true;
     }

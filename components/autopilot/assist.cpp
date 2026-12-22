@@ -148,6 +148,14 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             ++town_.wait_ticks;
             return;
         }
+        const auto& purse = member.character.stats;
+        if (const int worn = mend_want(world, leader.store, purse.get(d2d::d2s::kGold) + purse.get(d2d::d2s::kGoldBank)); worn >= 0) {
+            issue(cmd::OpenTrade{ leader.store.npc, false });
+            issue(cmd::Repair{ worn });
+            issue(cmd::CloseTrade{});
+            ++town_.wait_ticks;
+            return;
+        }
         int potion = stamina_purchase(world, leader.store);
         if (potion < 0) potion = potion_purchase(world, leader.store);
         if (potion < 0 && !leader.store.gamble) potion = party_gear_want(snapshot_from(world));

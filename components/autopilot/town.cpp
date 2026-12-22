@@ -179,7 +179,18 @@ bool walk_to(TownMemory& town, const Snapshot& snap, Decision& decision, float g
 }
 
 bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
-    if (shop.smith) return gear_worn_down(snap) || (snap.world && wealth(snap) > 400);
+bool party_worn_down(World& world) {
+    auto& before = *world.actor;
+    const bool found = std::ranges::any_of(world.players, [&](const auto& player) {
+        if (!player->offline_follower) return false;
+        world.act_as(*player);
+        return worn_down(world);
+    });
+    world.act_as(before);
+    return found;
+}
+
+    if (shop.smith) return gear_worn_down(snap) || (snap.world && (wealth(snap) > 400 || party_worn_down(*snap.world)));
     if (shop.gambles && can_gamble(snap, town)) return true;
     return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
 }

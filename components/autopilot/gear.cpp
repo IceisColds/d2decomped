@@ -30,6 +30,10 @@ namespace body = d2d::d2s::body_location;
 namespace stat = d2d::d2s;
 
 const d2d::rules::ItemInfo* info_of(const World& world, const Item& item) { return d2d::rules::info_of(world.game_data->rules, item); }
+// The smiths, by act.
+constexpr std::array kSmiths{ d2d::rules::monster_ids::kCharsi, d2d::rules::monster_ids::kFara, d2d::rules::monster_ids::kHratli, d2d::rules::monster_ids::kHalbu,
+                              d2d::rules::monster_ids::kLarzuk };
+
 
 bool is_type(const World& world, const Item& item, std::string_view type) {
     const auto* info = info_of(world, item);
@@ -138,6 +142,8 @@ float gain_of(const World& world, const Item& item) {
         const Item* left = worn_at(world, body::kLeftArm);
         now = 0;
         for (const Item* hand : { right, left }) {
+        // A shield is no weapon: not in place of the only one, however worn.
+        if (!weapon && right && info_of(world, *right) && info_of(world, *right)->two_handed) return 0.f;
             if (!hand) continue;
             const auto* held = info_of(world, *hand);
             const bool same = held && (held->kind == 2) == weapon;
@@ -154,7 +160,12 @@ bool casts_spells(const World& world) {
     const auto& character = world.actor->character;
     switch (character.character_class) {
     case d2d::d2s::kSorceress: case d2d::d2s::kNecromancer: case d2d::d2s::kDruid: return true;
-    case d2d::d2s::kPaladin: return character.stats.get(d2d::d2s::kLevel) >= 24;       // Blessed Hammer (builds.cpp)
+    case d2d::d2s::kPaladin: {                                                            // once it has Blessed Hammer (builds.cpp)
+        const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kPaladin)];
+        const auto hammer = world.game_data->skills.by_name.find("Blessed Hammer");
+        const auto index = hammer == world.game_data->skills.by_name.end() ? ids.end() : std::ranges::find(ids, hammer->second);
+        return index != ids.end() && character.stats.skills[std::size_t(index - ids.begin())] > 0;
+    }
     case d2d::d2s::kAssassin: return character.stats.get(d2d::d2s::kLevel) >= 6;        // Fire Blast, then the sentries
     default: return false;
     }
@@ -217,6 +228,30 @@ bool out_of_potions(const World& world) {
 }
 
 int bag_junk(const World& world) {
+int mend_want(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
+    const auto* town = world.level ? world.game_data->town_of(world.level->id) : nullptr;
+    if (!town || store.npc < 0 || std::size_t(store.npc) >= town->npcs.size() || store.gamble
+        || !std::ranges::contains(kSmiths, town->npcs[std::size_t(store.npc)].hc_idx)) return -1;
+    int worst = -1, worst_left = 75;
+    for (const auto& item : world.actor->character.items) {
+        if (!d2d::rules::repair_all_takes(world.game_data->rules, item) || item.max_durability <= 0) continue;
+        const auto* info = info_of(world, item);
+        const int left = item.durability * 100 / item.max_durability - (info && info->kind == 2 ? 100 : 0);
+        if (left >= worst_left || item.durability * 4 >= item.max_durability * 3) continue;
+        const int price = d2d::rules::repair_cost(world.game_data->rules, item, store.npc_id, store.header, store.reduced);
+        if (price <= 0 || price > budget) continue;
+        worst = item.id;
+        worst_left = left;
+    }
+    return worst;
+}
+
+bool worn_down(const World& world) {
+    return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
+        return item.max_durability > 0 && item.durability * 2 <= item.max_durability && d2d::rules::repair_all_takes(world.game_data->rules, item);
+    });
+}
+
     for (const auto& item : world.actor->character.items)
         if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell) return item.id;
     return -1;
@@ -264,6 +299,17 @@ bool supply_run(World& world) {
     }
     static_cast<void>(d2d::rules::pay(stats, scroll));            // the gold and the junk cover it
     for (int bought = 0; bought < 40; ++bought) {
+    // The smith's too, for half of what's left: in broken gear the potions only drag it out.
+    std::int64_t budget = (stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank)) / 2;
+    if (world.open_trade_away(kSmiths[act]))
+        for (int worn = mend_want(world, hero.store, budget); worn >= 0; worn = mend_want(world, hero.store, budget)) {
+            const auto before = stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
+            if (!world.deal(d2d::game::cmd::Repair{ worn }, world.now)) break;
+            const auto paid = before - stats.get(d2d::d2s::kGold) - stats.get(d2d::d2s::kGoldBank);
+            if (paid <= 0) break;
+            budget -= paid;
+        }
+    if (!world.open_trade_away(kPotionSellers[act])) return true;
         const int potion = potion_purchase(world, store);
         if (potion < 0 || !world.deal(d2d::game::cmd::Buy{ potion, false }, world.now)) break;
     }
@@ -275,7 +321,9 @@ bool follower_buying(World& world) {
     const auto& leader = world.lead();
     return any_hero(world, [&](const World::Player& player) {
         return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= kPartyShopReach
-            && potion_purchase(world, leader.store) >= 0;
+            && (potion_purchase(world, leader.store) >= 0
+                || mend_want(world, leader.store, player.character.stats.get(d2d::d2s::kGold) + player.character.stats.get(d2d::d2s::kGoldBank)) >= 0
+                || (!leader.store.gamble && party_gear_want(snapshot_from(world)) >= 0));
     });
 }
 
