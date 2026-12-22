@@ -151,7 +151,9 @@ private:
         const int tombs = rules::SevenTombsQuest::kQuest;
         const bool staff_in = done(rules::HoradricStaffQuest::kQuest) || world_.tombs.staff_placed || world_.tombs.lair_open;
         if (!done(tombs)) {
-            if (!staff_in) sanctuary();
+            // The staff placed in an earlier game too: its tomb opens again by itself, but not the way there.
+            const bool to_duriel = world_.tombs.state < 3 && !bit(tombs, 3) && world_.portal[6].level == nullptr;
+            if (!staff_in || to_duriel) sanctuary();
             if (!staff_in) add({ .kind = Kind::orifice, .label = "The Horadric Staff's orifice", .quest = tombs, .level = world_.tombs.true_tomb, .object = 152, .operate = operate_fn::kOrifice, .code = "hst" });
             if (world_.tombs.state < 3 && !bit(tombs, 3)) {
                 ready(1);
@@ -185,7 +187,7 @@ private:
         if (beyond || world_.portal[4].level || waypoint_lit(world_, ids::kCanyonOfTheMagi)) return;
         const bool in_palace = world_.level && world_.level->id >= ids::kHaremLevel1 && world_.level->id <= ids::kPalaceCellarLevel3;
         const bool in_sanctuary = world_.level && world_.level->id == ids::kArcaneSanctuary;
-        if (!in_palace && !in_sanctuary && !waypoint_lit(world_, ids::kArcaneSanctuary)) {
+        if (!in_palace && !in_sanctuary && !done(quest) && !waypoint_lit(world_, ids::kArcaneSanctuary)) {
             if (world_.arcane.state < 2) talk("Arcane Sanctuary: Drognan", quest, town, who::kDrognan);
             if (world_.arcane.state < 3) talk("Arcane Sanctuary: Jerhyn", quest, town, who::kJerhyn);
         }

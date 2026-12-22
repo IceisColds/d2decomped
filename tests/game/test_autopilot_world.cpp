@@ -285,6 +285,24 @@ int main() try {
     }
     world.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "autopilot test");
 
+    // The staff placed in an earlier game, Duriel still to kill and the Canyon's waypoint unlit: through
+    // the Arcane Sanctuary again, not a wait in town for a way down that only opens in the tomb.
+    {
+        using Kind = d2d::autopilot::Errand::Kind;
+        namespace ids = d2d::rules::level_ids;
+        World back(&*data, -1, -1);
+        back.enter(character);
+        auto& hero = back.lead().character;
+        hero.stats.values[d2d::d2s::kLevel] = 40;
+        for (const int done : { 7, 9, 10, 11, 12, 13 }) d2d::rules::quest::set(hero.header.quests[0], done, 0);
+        back.set_waypoint(waypoint_index(*data, ids::kLutGholein));       // the Sanctuary's unlit too: its quest is done, nobody to ask
+        back.tombs.staff_placed = true;
+        const auto journal = d2d::autopilot::next_errand(back, [](const auto& errand) { return errand.optional; });
+        assert(journal.kind == Kind::operate && journal.level == ids::kArcaneSanctuary);
+        back.set_waypoint(waypoint_index(*data, ids::kCanyonOfTheMagi));
+        assert(d2d::autopilot::next_errand(back, [](const auto& errand) { return errand.optional; }).kind == Kind::wait);
+    }
+
     // Three setbacks while gearing up must not renew the fifteen minutes.
     {
         using namespace d2d::autopilot;
