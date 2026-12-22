@@ -4,6 +4,7 @@
 #include "autopilot.hpp"
 
 #include <d2s.hpp>
+#include <d2s_items.hpp>
 #include <level.hpp>
 #include <quests_act5.hpp>
 
@@ -56,6 +57,15 @@ float off_player(const World& world, const Monster& monster) {
 
 bool hostile(const World& world, const Monster& monster) {
     return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
+}
+
+// A follower under a third of its life with nothing left to heal it.
+bool spent(const World& world) {
+    const auto& hero = *world.actor;
+    const auto& stats = hero.character.stats;
+    return hero.offline_follower && stats.get(d2d::d2s::kLife) * 3 < stats.get(d2d::d2s::kMaxLife)
+        && std::ranges::none_of(hero.character.items, [](const d2d::d2s::Item& item) {
+               return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
 }
 
 }  // namespace
@@ -225,7 +235,12 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (attack->style != AttackStyle::melee && (peak - life) * 4 > lead.character.stats.fixed(d2d::d2s::kMaxLife) && hostiles(world, kPressed) >= kPack
         && step_out(world, commands))
         return true;
+    // Most of the Throne's dead stood among the monsters, spent, for seconds before they fell. One leaves
+    // the melee to the others and shoots from where it's clear; cornered it still fights.
+    const bool yields = spent(world);
+    if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
+    if (yields && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
     if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
