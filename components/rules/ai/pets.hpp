@@ -140,7 +140,8 @@ public:
                 if (area_at_(own_x, own_y, x, y) != area) continue;   // seen from the owner's room
                 pace(0, pct, 0x28);
                 if (set_out(x, y, move_mode)) return true;
-                if (set_out(int(std::uint32_t(pet_x + x) >> 1), int(std::uint32_t(pet_y + y) >> 1), move_mode)) return true;
+                // Signed: a level's own subtiles go below 0 past its edge, the act's (halved unsigned) never do.
+                if (set_out((pet_x + x) >> 1, (pet_y + y) >> 1, move_mode)) return true;
             }
             if (wander(pet_x, pet_y, 4)) return true;
             if (run && set_out((pet_x + own_x) / 2, (pet_y + own_y) / 2, kMonsterRun)) return true;
