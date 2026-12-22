@@ -7,6 +7,7 @@
 #include "cof_anim.hpp"
 #include "game.hpp"
 #include "level.hpp"
+#include "level_order.hpp"
 #include "log.hpp"
 #include "npc.hpp"
 #include "spawning.hpp"
@@ -891,8 +892,12 @@ std::vector<std::pair<const Level*, std::size_t>> sweep_idle_rooms(const GameDat
             if (!std::ranges::contains(held, key)) held.push_back(key);
         }
     }
+    // By level id: a lay reads its neighbours' (next_door_pick, Level::lays), so which goes first shows in the
+    // tiles and in who is laid again. The table's own order is the levels' addresses, another each run.
+    const auto by_id = in_level_order(spawning.levels);
     std::vector<const Level*> changed_levels;
-    for (auto& [level, state] : spawning.levels) {
+    for (auto* const entry : by_id) {
+        auto& [level, state] = *entry;
         if (!level || state.live.empty()) continue;
         bool changed = false;
         for (std::size_t room = 0; room < state.live.size(); ++room) {
@@ -907,7 +912,8 @@ std::vector<std::pair<const Level*, std::size_t>> sweep_idle_rooms(const GameDat
     // Lay each changed level once, after every retirement: a level's shared
     // edge comes from its neighbours' current lay orders (camp_rooms), so it
     // is laid again too when one of its nearby levels changed.
-    for (auto& [level, state] : spawning.levels) {
+    for (auto* const entry : by_id) {
+        auto& [level, state] = *entry;
         if (!level || state.live.empty()) continue;
         const bool stale = std::ranges::contains(changed_levels, level) ||
                            std::ranges::any_of(level->nearby, [&](const Level::Near& near_level) { return std::ranges::contains(changed_levels, near_level.level); });
@@ -1565,8 +1571,8 @@ void compose_tiles(Level& level, const std::vector<d2d::drlg::Outdoor::RoomSeed>
         }
     std::vector<const Spawning::Repick*> taken;                 // every level's, in the order the rooms came up
     if (repicked)
-        for (const auto& [repicker, list] : *repicked)
-            for (const auto& repick : list) taken.push_back(&repick);
+        for (const auto* const entry : in_level_order(*repicked))
+            for (const auto& repick : entry->second) taken.push_back(&repick);
     std::ranges::stable_sort(taken, {}, &Spawning::Repick::step);
     for (const auto* const each : taken) {
         const auto& repick = *each;
@@ -1871,7 +1877,8 @@ std::vector<const Level*> lay_up(Level& level, const std::vector<std::size_t>& c
                 theirs[origin.level].push_back({ tile.x - origin.dx, tile.y - origin.dy, tile.layer, tile.orient, tile.word,
                                                  share.old_file, share.old_index, share.file, share.index, server_rooms[room].step });
             }
-        for (auto& [beside, list] : theirs) {
+        for (auto* const entry : in_level_order(theirs)) {
+            auto& [beside, list] = *entry;
             std::ranges::stable_sort(list, {}, &Spawning::Repick::step);
             auto& kept = spawning->levels[beside].repicked[&level];
             if (kept != list) { kept = std::move(list); stale.push_back(beside); }
@@ -1965,7 +1972,8 @@ static std::vector<const Level*> lay_again(Level& level, const std::vector<std::
                 theirs[origin.level].push_back({ tile.x - origin.dx, tile.y - origin.dy, tile.layer, tile.orient, tile.word,
                                                  share.old_file, share.old_index, share.file, share.index, built[room].step });
             }
-        for (auto& [next, list] : theirs) {
+        for (auto* const entry : in_level_order(theirs)) {
+            auto& [next, list] = *entry;
             std::ranges::stable_sort(list, {}, &Spawning::Repick::step);
             auto& kept = spawning->levels[next].repicked[&level];
             if (kept != list) { kept = std::move(list); stale.push_back(next); }

@@ -13,6 +13,7 @@
 #include "internal.hpp"
 #include "inventory.hpp"
 #include "level.hpp"
+#include "level_order.hpp"
 #include "log.hpp"
 #include "loot.hpp"
 #include "npc.hpp"
@@ -332,7 +333,7 @@ auto World::ground_expiry_frame(std::uint32_t frame, bool rooms_came_up) -> void
             });
         };
         sweep_floor(loot.ground_level, loot.ground);
-        for (auto& [kept_level, items] : loot.kept) sweep_floor(kept_level, items);
+        for (auto* const entry : in_level_order(loot.kept)) sweep_floor(entry->first, entry->second);   // a woken item takes the next id
     }
 
 // A client makes its player on S->C 0x59 (FUN_00466200) after the act's rooms
@@ -392,7 +393,8 @@ auto World::replenish_ground_frame() -> void {
     }
 
 auto World::drop_new_gold() -> void {
-        for (auto& [floor, state] : fight.spawning.levels) {
+        for (auto* const entry : in_level_order(fight.spawning.levels)) {   // a pile takes the next id
+            auto& [floor, state] = *entry;
             if (fight.remote_monsters) state.gold.clear();
             for (const auto& [at_x, at_y, coins] : state.gold) {
                 Loot::GroundItem pile;
