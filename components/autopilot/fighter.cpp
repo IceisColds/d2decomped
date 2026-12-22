@@ -200,7 +200,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const std::int64_t life = lead.character.stats.fixed(d2d::d2s::kLife);
     std::int64_t peak = life;
     for (const auto& seen : lives_)
-        if (seen.at > now_ - int(lives_.size())) peak = std::max(peak, seen.life);
+        if (seen.tick > now_ - int(lives_.size())) peak = std::max(peak, seen.life);
     lives_[std::size_t(now_) % lives_.size()] = { now_, life };
     if (retreat_ > 0) {
         --retreat_;

@@ -63,7 +63,7 @@ private:
     int no_progress_ = 0;
     int sent_ = 0, since_ = 0;     // when the last attack went out, and when it took this target up
     int retreat_ = 0;              // ticks of stepping back left
-    struct Seen { int at = -1000; std::int64_t life = 0; };
+    struct Seen { int tick = -1000; std::int64_t life = 0; };
     std::array<Seen, 25> lives_{};  // the hero's life over the last second, a tick a slot
     int casts_ = 0;
     int aura_ = -1, aura_at_ = -100;
