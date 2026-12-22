@@ -55,4 +55,25 @@ bool share_potion(d2d::game::World& world, bool from_leader) {
     return false;
 }
 
+bool share_gold(d2d::game::World& world) {
+    using namespace d2d::d2s;
+    auto& before = *world.actor;
+    auto& purse = world.lead().character.stats;
+    const std::int64_t trip = 600 + purse.get(kLevel) * 60;
+    for (const auto& member : world.players) {
+        if (!member->offline_follower || member->ghost || member->body || !world.here(*member)) continue;
+        auto& theirs = member->character.stats;
+        const std::int64_t lent = trip - theirs.get(kGold) - theirs.get(kGoldBank);
+        if (lent * 2 <= trip || purse.get(kGold) < trip + lent) continue;
+        world.act_as(*member);
+        const bool dry = short_of_potions(world);
+        world.act_as(before);
+        if (!dry) continue;
+        purse.values[kGold] -= lent;
+        theirs.values[kGold] += lent;
+        return true;
+    }
+    return false;
+}
+
 }  // namespace d2d::autopilot

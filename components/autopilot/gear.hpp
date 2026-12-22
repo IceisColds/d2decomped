@@ -28,6 +28,10 @@ namespace d2d::autopilot {
 // The acting follower to town and back alone, paying for a portal scroll and the potions it lacks
 // (World::step_out). False: not from here, not now or not with this purse, and nothing's paid.
 bool supply_run(d2d::game::World& world);
+// Whether the acting hero has nothing left to heal with.
+[[nodiscard]] bool out_of_potions(const d2d::game::World& world);
+// Something in the acting hero's bags to sell, by its id, -1 nothing.
+[[nodiscard]] int bag_junk(const d2d::game::World& world);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.
 [[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
 // Whether a follower by the leader still has potions to buy from the leader's open shop.

@@ -190,6 +190,13 @@ int potions_carried(const World& world, bool healing) {
     }));
 }
 
+// A bought potion goes to the belt first (rules::store_buy), so a free box there is room too.
+bool potion_room(const World& world) {
+    const auto& items = world.actor->character.items;
+    const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, items))].boxes;
+    return free_cells(world) > 0 || std::ranges::count(items, int(place::kBelt), &Item::location) < boxes;
+}
+
 // Whether `wanted` holds for a hero of the party on their feet, asked with that hero acting.
 bool any_hero(World& world, auto&& wanted) {
     auto& before = *world.actor;
@@ -205,6 +212,16 @@ bool any_hero(World& world, auto&& wanted) {
 
 }  // namespace
 
+bool out_of_potions(const World& world) {
+    return std::ranges::none_of(world.actor->character.items, [](const Item& item) { return is_healing(item.code) || is_rejuv(item.code); });
+}
+
+int bag_junk(const World& world) {
+    for (const auto& item : world.actor->character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell) return item.id;
+    return -1;
+}
+
 bool short_of_potions(const World& world) {
     return potions_carried(world, true) * 2 < potions_wanted(world, true)
         || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
@@ -217,12 +234,14 @@ bool party_short_of_potions(World& world) {
 // d2d's own: only the leader's trips took the party to town, and a follower drank dry between them.
 // One goes at a time, never with a body to raise, and not from a boss's own level. The Throne's
 // between the waves: most of Act 5's deaths came there and in the Chamber, with no potions left.
+// It sells what it picked up first: only the leader did, and the followers' bags filled while they were too
+// poor to buy. 164 of 194 followers dead in Act 2 and on had no healing left, 121 of them no gold either.
 bool supply_run(World& world) {
     namespace ids = d2d::rules::level_ids;
     constexpr std::uint32_t kAwayMs = 15000;
     static constexpr std::array kPotionSellers{ d2d::rules::monster_ids::kAkara, 202, d2d::rules::monster_ids::kOrmus, d2d::rules::monster_ids::kJamella, d2d::rules::monster_ids::kMalah };   // 202 Lysander
     auto& hero = *world.actor;
-    if (!hero.offline_follower || hero.pmode >= 0 || world.rite.fighting || !free_cells(world)) return false;
+    if (!hero.offline_follower || hero.pmode >= 0 || world.rite.fighting) return false;
     if (std::ranges::contains(std::array{ ids::kDurielsLair, ids::kArreatSummit, ids::kWorldstoneChamber }, world.level->id)) return false;
     if (std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0 || player->ghost || player->body; })) return false;
     const auto act = std::size_t(ids::act_of(world.level->id));
@@ -233,9 +252,17 @@ bool supply_run(World& world) {
     const std::int64_t scroll = std::max<std::int64_t>(d2d::rules::item_price(world.game_data->rules, portal_scroll, store.npc_id, false, store.header, store.reduced), 0);
     auto& stats = hero.character.stats;
     const auto gold = stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
+    std::int64_t junk_worth = 0;
+    for (const auto& item : hero.character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell)
+            junk_worth += d2d::rules::item_price(world.game_data->rules, item, store.npc_id, true, store.header, store.reduced);
     // Worth a trip: the scroll and a few potions after it.
-    if (gold < scroll + 500 || potion_purchase(world, store) < 0 || !world.step_out(kAwayMs)) { hero.store = {}; return false; }
-    static_cast<void>(d2d::rules::pay(stats, scroll));            // `gold` covers it
+    if (gold + junk_worth < scroll + 500 || (junk_worth <= 0 && potion_purchase(world, store) < 0) || !world.step_out(kAwayMs)) { hero.store = {}; return false; }
+    for (int junk = bag_junk(world); junk >= 0; junk = bag_junk(world)) {
+        const auto carried = hero.character.items.size();
+        if (!world.deal(d2d::game::cmd::Sell{ junk }, world.now) || hero.character.items.size() == carried) break;
+    }
+    static_cast<void>(d2d::rules::pay(stats, scroll));            // the gold and the junk cover it
     for (int bought = 0; bought < 40; ++bought) {
         const int potion = potion_purchase(world, store);
         if (potion < 0 || !world.deal(d2d::game::cmd::Buy{ potion, false }, world.now)) break;
@@ -256,7 +283,7 @@ bool follower_buying(World& world) {
 // follower buys from the leader's open shop with its own gold: healing first,
 // then mana, up to potions_wanted, the dearest at a thirtieth of its purse.
 int potion_purchase(const World& world, const d2d::rules::Store& store) {
-    if (store.npc < 0 || store.gamble || world.actor->held || !free_cells(world)) return -1;
+    if (store.npc < 0 || store.gamble || world.actor->held || !potion_room(world)) return -1;
     const auto& character = world.actor->character;
     const auto gold = character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank);
     for (const bool healing : { true, false }) {

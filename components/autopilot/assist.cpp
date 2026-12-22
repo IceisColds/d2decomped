@@ -24,8 +24,9 @@ bool waiting_for_rescue(const d2d::game::World& world) {
 }
 
 Decision Brain::tick_party(d2d::game::World& world) {
-    // The leader gives its spares too, while it's the autopilot's to give.
+    // The leader gives its spares and lends gold too, while they're the autopilot's to give.
     if (enabled() && !paused()) {
+        if (ticks_ % 25 == 0) share_gold(world);
         auto& was = *world.actor;
         for (const auto& member : world.players) {
             if (!member->offline_follower) continue;
@@ -126,6 +127,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             issue(cmd::Move{ goal_x, goal_y, true });
     };
     if (member.ghost) { follow(); return; }
+    constexpr int kBlockedTicks = 50;
     constexpr int kSupplyAgainTicks = 1500;            // a run, or a try that came to nothing, isn't made again sooner
     if (world.fight.dead()) return;
     if (member.raising >= 0) {
@@ -139,6 +141,13 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // attempts per visit even if the vendor refuses a purchase.
     if (leader.store.npc < 0) town_.wait_ticks = 0;
     if (leader.store.npc >= 0 && town_.wait_ticks < kPartyShopTicks && distance <= kPartyShopReach && in_town(world.level)) {
+        if (const int junk = leader.store.gamble ? -1 : bag_junk(world); junk >= 0) {
+            issue(cmd::OpenTrade{ leader.store.npc, false });
+            issue(cmd::Sell{ junk });
+            issue(cmd::CloseTrade{});
+            ++town_.wait_ticks;
+            return;
+        }
         int potion = stamina_purchase(world, leader.store);
         if (potion < 0) potion = potion_purchase(world, leader.store);
         if (potion < 0 && !leader.store.gamble) potion = party_gear_want(snapshot_from(world));
@@ -188,8 +197,11 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         finish();
         return;
     }
-    if (ticks_ >= supply_at_ && fighter_.hostiles(world, 12.f) == 0 && short_of_potions(world)) {
-        supply_at_ = ticks_ + kSupplyAgainTicks;
+    // With nothing left to heal with it goes from the middle of a fight: waiting for the monsters to be dead, it died.
+    if (ticks_ >= supply_at_ && member.pmode < 0 && short_of_potions(world) && (out_of_potions(world) || fighter_.hostiles(world, 12.f) == 0)) {
+        // Someone down or away is over sooner than a purse fills.
+        const bool blocked = std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0 || player->ghost || player->body; });
+        supply_at_ = ticks_ + (blocked ? kBlockedTicks : kSupplyAgainTicks);
         if (supply_run(world)) return;
     }
     // Gold is walked onto, as the leader takes it: a hero poorer than the

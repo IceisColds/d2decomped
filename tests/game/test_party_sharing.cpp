@@ -135,6 +135,23 @@ int main() try {
             assert(items.front().id == kept && received.front().id == first);
         }
     }
+    // The leader lends a dry follower with no gold a trip's worth, and keeps as much.
+    const auto purse = [](World::Player& hero) -> std::int64_t& { return hero.character.stats.values[d2d::d2s::kGold]; };
+    for (const auto& player : world.players) { player->character.items.clear(); purse(*player) = 0; }
+    donor.ghost = true;
+    const auto lend = [&](std::int64_t has, bool played) {
+        purse(world.lead()) = has;
+        purse(receiver) = 0;
+        d2d::autopilot::Brain driver;
+        driver.set_enabled(played);
+        for (int tick = 0; tick < 25; ++tick) static_cast<void>(driver.tick_party(world));
+        assert(purse(world.lead()) + purse(receiver) == has);
+        return purse(receiver);
+    };
+    assert(lend(5000, false) == 0);
+    assert(lend(900, true) == 0);
+    const auto lent = lend(5000, true);
+    assert(lent >= 600 && lent < 2500 && world.actor == &world.lead());
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_sharing: %s\n", error.what());
