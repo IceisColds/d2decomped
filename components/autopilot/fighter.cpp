@@ -27,6 +27,7 @@ constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
 constexpr int kLongFightTicks = 500;        // an ordinary one that kept three quarters of its life through these (a barricade's tower) isn't worth it
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
+constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr int kPack = 3;                    // this many pressing is a pack
 
@@ -57,6 +58,12 @@ float off_player(const World& world, const Monster& monster) {
 
 bool hostile(const World& world, const Monster& monster) {
     return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
+}
+
+// A Fallen Shaman, a fetish's or a Greater Mummy: it has the skill that raises the others.
+bool raises_dead(const World& world, const Monster& monster) {
+    return std::ranges::any_of(world.game_data->monsters.types[std::size_t(monster.type)].skill, [](const std::string& skill) {
+        return skill == "Resurrect" || skill == "Resurrect2"; });
 }
 
 // A follower under a third of its life with nothing left to heal it.
@@ -108,6 +115,9 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     const auto& player = world.actor->player;
     int best = -1;
     float best_score = std::numeric_limits<float>::max();
+    // A party's: alone, a Sorceress left the Den of Evil half cleared. Not in the Throne, where a
+    // wave comes all at once: 24 runs there lost 208 heroes going for its raisers, 177 without.
+    const bool hunts_raisers = world.level->id != d2d::rules::EveQuest::kThrone && std::ranges::any_of(world.players, &World::Player::offline_follower);
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
@@ -127,6 +137,9 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
             // A nearer double or tentacle can keep the whole party busy while Baal casts again.
             return int(index);
         }
+        // Killed first, its dead stay dead: in Act 1 the party fought the same Fallen over and over.
+        if (hunts_raisers && distance <= kRaiserReach && raises_dead(world, monster)
+            && clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) score -= 6.f;
         if (int(index) == wanted) score -= 2.f;
         if (monster.id == target_) score -= 1.5f;
         if (score < best_score) { best_score = score; best = int(index); }
