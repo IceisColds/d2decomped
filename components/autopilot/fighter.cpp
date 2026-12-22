@@ -35,6 +35,7 @@ constexpr int kCurseTicks = 25;             // between two curses
 constexpr int kFieldTicks = 12;             // between two Static Fields
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
+constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
 constexpr int kPack = 3;                    // this many pressing is a pack
 
 int skill_named(const World& world, std::string_view name) {
@@ -55,6 +56,10 @@ bool party_on(const World& world, const Monster& monster) {
         return member->offline_follower && world.here(*member) && member.get() != world.actor && !member->ghost && !member->body
             && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= 5.f;
     });
+}
+
+bool act_boss(const World& world, const Monster& monster) {
+    return world.game_data->monsters.types[std::size_t(monster.type)].boss_column;
 }
 
 float off_player(const World& world, const Monster& monster) {
@@ -162,10 +167,10 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     // hold the line while it comes back (`saving`: a spell was passed over for it). Kept for
     // everything, the party stood at Shenk's towers till a new game. In Act 5 a Sorceress casting
     // all she could drank twenty mana potions a minute, under the 25% she drinks at, and the
-    // party went home for more each time.
+    // party went home for more each time. An act's boss is what it was kept for.
     saving = false;
     const auto& hero = *world.actor;
-    const bool keep = !hero.offline_follower && party_on(world, monster);
+    const bool keep = !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster);
     const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
     for (const auto& attack : attacks_of(hero.character.character_class)) {
         const int found = skill_named(world, attack.name);
@@ -342,8 +347,9 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
 }
 
 // Static Field takes a quarter of what life is left (FUN_005c9800), so it's worth most on what has most: a unique
-// or an act's boss over two fifths of its life, and over the difficulty's floor (StaticFieldMin). It reaches a few
-// cells from her: she steps in for it with seven tenths of her own life.
+// over two fifths of its life, or an act's boss down to a twelfth (Diablo has 41,000, and killed whole parties that
+// had him at a fifth), and over the difficulty's floor (StaticFieldMin). It reaches a few cells from her: she steps
+// in for it with seven tenths of her own life.
 bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kSorceress || now_ - fielded_at_ <= kFieldTicks) return false;
@@ -353,12 +359,13 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
     const float reach = float(d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].aurarange, {}, skill, level)) / 5.f - 0.2f;
     if (reach < kFieldReach) return false;
-    const int least = std::max(world.game_data->static_field_min[std::size_t(std::clamp(world.fight.game_difficulty, 0, 2))] + 10, 40);
+    const int floor = world.game_data->static_field_min[std::size_t(std::clamp(world.fight.game_difficulty, 0, 2))];
     const Monster* boss = nullptr;
     for (const auto& monster : world.fight.monsters) {
         if (!hostile(world, monster)) continue;
         const bool big = monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique
-            || world.game_data->monsters.types[std::size_t(monster.type)].boss_column;
+            || act_boss(world, monster);
+        const int least = act_boss(world, monster) ? std::max(floor + 5, 8) : std::max(floor + 10, 40);
         if (!big || std::int64_t(monster.hit_points) * 100 <= std::int64_t(monster.stats.hit_points) * least) continue;
         if (monster.target(*world.game_data).res[3] >= 75) continue;                      // lightning
         if (!boss || off_player(world, monster) < off_player(world, *boss)) boss = &monster;
@@ -370,7 +377,7 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
         commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
         return true;
     }
-    if (distance > reach + kFieldStep || lead.character.stats.fixed(d2d::d2s::kLife) * 10 <= lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7) return false;
+    if (distance > reach + (act_boss(world, *boss) ? kBossFieldStep : kFieldStep) || lead.character.stats.fixed(d2d::d2s::kLife) * 10 <= lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7) return false;
     walker.to(world, commands, float(boss->unit.x), float(boss->unit.y), reach - 0.3f);
     return true;
 }

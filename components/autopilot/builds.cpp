@@ -7,6 +7,8 @@
 #include "fighter.hpp"
 
 #include <d2s.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
 #include <rules.hpp>
 #include <skills.hpp>
 
@@ -25,7 +27,7 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
     };
     static const std::vector<SkillPlan> kSorceress{
         { "Fire Bolt", 3 }, { "Warmth", 2 }, { "Frozen Armor", 1 }, { "Static Field", 1 }, { "Fire Ball", 20 },
-        { "Teleport", 1 }, { "Fire Bolt", 12 },
+        { "Teleport", 1 }, { "Static Field", 5 }, { "Fire Bolt", 12 },
     };
     static const std::vector<SkillPlan> kNecromancer{
         { "Teeth", 5 }, { "Amplify Damage", 3 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Teeth", 12 },
@@ -67,7 +69,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
-        { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
+        { "Blessed Hammer", 6 }, { "Resist Fire", 1 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
         { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{
@@ -241,6 +243,9 @@ int aura_for(const d2d::game::World& world, bool fighting) {
     };
     if (!fighting)
         if (const int vigor = learned("Vigor"); vigor >= 0) return vigor;
+    // What kills in the Chaos Sanctuary burns: the Venom Lords' Inferno and Diablo's fire.
+    if (fighting && world.level && world.level->id == d2d::rules::level_ids::kChaosSanctuary)
+        if (const int resist = learned("Resist Fire"); resist >= 0) return resist;
     if (learned("Blessed Hammer") >= 0)
         if (const int concentration = learned("Concentration"); concentration >= 0) return concentration;
     for (const std::string_view name : { "Holy Fire", "Might" })
