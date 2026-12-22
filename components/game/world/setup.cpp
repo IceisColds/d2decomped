@@ -267,10 +267,16 @@ auto World::bring_party(const Level* from, const Level* destination, float x, fl
 auto World::catch_up() -> void {
     const Player& leader = lead();
     if (actor == &leader || !level) return;
+    stand_by_leader(level);
+    d2d::log::info("{} catches up with {}", actor->character.name, leader.character.name);
+}
+
+auto World::stand_by_leader(const Level* from) -> void {
+    const Player& leader = lead();
     static constexpr std::array<std::pair<float, float>, 4> kAround{ { { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f }, { 0.f, -1.f } } };
     const auto& [across, down] = kAround[std::size_t(actor->id) % kAround.size()];
     const auto [spot_x, spot_y] = level->nearest_free(leader.player.x + across, leader.player.y + down);
-    fight.pets_relocate(level, level, actor->player.x - spot_x, actor->player.y - spot_y, spot_x, spot_y);
+    fight.pets_relocate(from, level, actor->player.x - spot_x, actor->player.y - spot_y, spot_x, spot_y);
     actor->player.x = spot_x; actor->player.y = spot_y;
     actor->player.walking = false; actor->player.path.clear();
     actor->target_x = spot_x; actor->target_y = spot_y;
@@ -280,7 +286,36 @@ auto World::catch_up() -> void {
         std::tie(actor->merc->unit.x, actor->merc->unit.y) = level->nearest_free(spot_x + 1, spot_y + 1);
     }
     actor->interact_npc = actor->pick_item = actor->take_warp = actor->take_portal = -1;
-    d2d::log::info("{} catches up with {}", actor->character.name, leader.character.name);
+}
+
+// d2d's own, for the offline party: one screen can't show a follower in town while the rest fight
+// on, so a supply run has it out of the ticks (World::tick), as a player on another level is in a
+// split game. No portal on the Summit, where opening one ends the Rite, nor back to it.
+auto World::step_out(std::uint32_t for_ms) -> bool {
+    if (split_levels || !actor->offline_follower || actor->away_until != 0 || !level || in_town(level) || level->id == d2d::rules::RiteQuest::kSummit) return false;
+    close_portal_pair(actor->portal_pair);
+    if (!open_portal_at(actor->player.x, actor->player.y, now)) return false;
+    actor->away_until = now + for_ms;
+    actor->away_from = level;
+    actor->player.walking = false; actor->player.path.clear();
+    actor->attack_mon = actor->merc_target = -1;
+    for (auto& pet : actor->pets) pet.target = -1;
+    d2d::log::info("{} goes to town for supplies", actor->character.name);
+    return true;
+}
+
+auto World::step_in() -> void {
+    if (std::exchange(actor->away_until, 0) == 0) return;
+    const Level* from = std::exchange(actor->away_from, nullptr);
+    if (from && d2d::rules::level_ids::act_of(from->id) != act()) {      // the party crossed into another act meanwhile
+        set_act(act());
+        actor->player.client_seeded = false;
+    }
+    if (from != level) owe_returns(*level);
+    stand_by_leader(from);
+    close_portal_pair(actor->portal_pair);
+    if (level->id != d2d::rules::RiteQuest::kSummit) open_portal_at(actor->player.x, actor->player.y, now);
+    d2d::log::info("{} is back from town", actor->character.name);
 }
 
 auto World::quests() -> d2d::rules::QuestBits& { return actor->character.header.quests[std::size_t(std::clamp(actor->character.header.active_difficulty(), 0, 2))]; }

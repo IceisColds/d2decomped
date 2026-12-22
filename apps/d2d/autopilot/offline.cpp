@@ -225,7 +225,7 @@ void OfflineParty::draw(std::vector<std::uint8_t>& framebuffer, const ClientSess
         box(84, top, 632, 40);
         text(94, top + 12, slot ? slot->name : session.hero.character.name, member != nullptr);
         text(216, top + 12, kClasses[cls]);
-        if (member) text(350, top + 12, member->ghost ? "Ghost" : std::to_string(member->character.stats.get(d2d::d2s::kLevel)));
+        if (member) text(350, top + 12, member->ghost ? "Ghost" : member->away_until != 0 ? "In town" : std::to_string(member->character.stats.get(d2d::d2s::kLevel)));
         box(446, top + 4, 159, 32, true);
         text(455, top + 12, build_name(build, cls), true);
         if (slot) box(612, top + 4, 99, 32, member == nullptr);

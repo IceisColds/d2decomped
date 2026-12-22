@@ -211,6 +211,27 @@ auto World::hand_skills(std::uint32_t now_ms) -> void {
     }
 
 // The actor's NPC, trade, merc, waypoint, chat and quest-message commands; true when it took the command.
+auto World::open_trade_away(int hc_idx) -> bool {
+        const Level* town = level ? game_data->town_of(level->id) : nullptr;
+        if (!town) return false;
+        const auto vendor = std::ranges::find(town->npcs, hc_idx, &Npc::hc_idx);
+        if (vendor == town->npcs.end()) return false;
+        const int npc = int(vendor - town->npcs.begin());
+        if (const auto kept = stocks.find({ town->id, npc }); kept != stocks.end()) actor->store = kept->second;
+        else {
+            const int clvl = int(actor->character.stats.get(d2d::d2s::kLevel));
+            actor->store = open_store(*game_data, *town, npc, act(), actor->character.header.active_difficulty(), clvl, actor->character.expansion,
+                                      fight.spawning.proxy, fight.spawning.game, &loot.found_uniques);
+        }
+        actor->store.npc = npc;
+        actor->store.mode = 0;
+        actor->store.first_tab();
+        actor->store.header = actor->character.header;
+        store_ids();
+        stocks[{ town->id, npc }] = actor->store;
+        return true;
+    }
+
 auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
         const auto& item_rules = game_data->rules;
         const int clvl = int(actor->character.stats.get(d2d::d2s::kLevel));

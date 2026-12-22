@@ -7,6 +7,7 @@
 #include <item_price.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <monster_ids.hpp>
 #include <wear.hpp>
 
 #include <algorithm>
@@ -194,7 +195,7 @@ bool any_hero(World& world, auto&& wanted) {
     auto& before = *world.actor;
     bool found = false;
     for (const auto& player : world.players) {
-        if (found || player->ghost || player->body || (player.get() != &world.lead() && !player->offline_follower)) continue;
+        if (found || !world.here(*player) || player->ghost || player->body || (player.get() != &world.lead() && !player->offline_follower)) continue;
         world.act_as(*player);
         found = wanted(*player);
     }
@@ -204,11 +205,43 @@ bool any_hero(World& world, auto&& wanted) {
 
 }  // namespace
 
+bool short_of_potions(const World& world) {
+    return potions_carried(world, true) * 2 < potions_wanted(world, true)
+        || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
+}
+
 bool party_short_of_potions(World& world) {
-    return any_hero(world, [&](const World::Player&) {
-        return potions_carried(world, true) * 2 < potions_wanted(world, true)
-            || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
-    });
+    return any_hero(world, [&](const World::Player&) { return short_of_potions(world); });
+}
+
+// d2d's own: only the leader's trips took the party to town, and a follower drank dry between them.
+// One goes at a time, never with a body to raise, and not from a boss's own level. The Throne's
+// between the waves: most of Act 5's deaths came there and in the Chamber, with no potions left.
+bool supply_run(World& world) {
+    namespace ids = d2d::rules::level_ids;
+    constexpr std::uint32_t kAwayMs = 15000;
+    static constexpr std::array kPotionSellers{ d2d::rules::monster_ids::kAkara, 202, d2d::rules::monster_ids::kOrmus, d2d::rules::monster_ids::kJamella, d2d::rules::monster_ids::kMalah };   // 202 Lysander
+    auto& hero = *world.actor;
+    if (!hero.offline_follower || hero.pmode >= 0 || world.rite.fighting || !free_cells(world)) return false;
+    if (std::ranges::contains(std::array{ ids::kDurielsLair, ids::kArreatSummit, ids::kWorldstoneChamber }, world.level->id)) return false;
+    if (std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0 || player->ghost || player->body; })) return false;
+    const auto act = std::size_t(ids::act_of(world.level->id));
+    if (act >= kPotionSellers.size() || !world.open_trade_away(kPotionSellers[act])) return false;
+    const auto& store = hero.store;
+    Item portal_scroll;                                  // Lysander stocks none: Drognan's costs the same
+    portal_scroll.code = "tsc";
+    const std::int64_t scroll = std::max<std::int64_t>(d2d::rules::item_price(world.game_data->rules, portal_scroll, store.npc_id, false, store.header, store.reduced), 0);
+    auto& stats = hero.character.stats;
+    const auto gold = stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
+    // Worth a trip: the scroll and a few potions after it.
+    if (gold < scroll + 500 || potion_purchase(world, store) < 0 || !world.step_out(kAwayMs)) { hero.store = {}; return false; }
+    static_cast<void>(d2d::rules::pay(stats, scroll));            // `gold` covers it
+    for (int bought = 0; bought < 40; ++bought) {
+        const int potion = potion_purchase(world, store);
+        if (potion < 0 || !world.deal(d2d::game::cmd::Buy{ potion, false }, world.now)) break;
+    }
+    hero.store = {};
+    return true;
 }
 
 bool follower_buying(World& world) {

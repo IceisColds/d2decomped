@@ -317,6 +317,8 @@ struct World {
         bool  companion_blocked = false;       // an unreadable sidecar could not be backed up
         const CharacterStore* save_store = nullptr;   // where this player is saved; nullptr: the World's `characters`
         bool  offline_follower = false;        // follows the local leader across levels without tiring
+        std::uint32_t away_until = 0;          // an offline follower on a supply run (World::step_out): back then, 0 with the party
+        const Level* away_from = nullptr;      // where it left
         bool  running = false;                 // run / walk (game.exe's 0x53 / 0x54)
         int   take_warp = -1;                  // the warp of `level` the player is walking to
         bool  walk_pending = false;            // a walk to an item or warp may be issued once more when it ends (unit +0x150, FUN_00548a50)
@@ -542,6 +544,13 @@ struct World {
     void bring_party(const Level* from, const Level* destination, float x, float y, bool keep_map, bool tell = true);
     // The offline party's catch-up: the actor (not the leader) stands beside the leader, merc and pets along.
     void catch_up();
+    void stand_by_leader(const Level* from);    // the actor, last on `from`
+    // An offline follower's supply run: the actor out through its own portal, no part of the
+    // ticks for `for_ms`, then in by the leader. False: no portal here.
+    bool step_out(std::uint32_t for_ms);
+    void step_in();
+    // The actor's trade with `hc_idx` of the act's town, wherever the actor is. False: not there.
+    bool open_trade_away(int hc_idx);
     const GameData* game_data = nullptr;
     const Level* level = nullptr;          // where the player is: the town, the Blood Moor, the Den of Evil
     std::vector<UnitState> npc_states;     // the level's NPCs as they patrol
@@ -1197,7 +1206,7 @@ struct World {
     void hand_out_announced();
     void swap_to(const Level* destination);
     void go_alone(const Level* destination, float arrive_x, float arrive_y, const char* how);
-    [[nodiscard]] bool here(const Player& player) const { return !split_levels || !player.on_level || player.on_level == level; }
+    [[nodiscard]] bool here(const Player& player) const { return player.away_until == 0 && (!split_levels || !player.on_level || player.on_level == level); }
     // The local player a town NPC looks at on this level's turn (FUN_004b13a0's): the lead, or none when it's elsewhere.
     [[nodiscard]] const UnitState* look_viewer() const;
     void tick_level(std::span<const Order> orders, std::uint32_t now_ms, std::uint32_t last_ms);

@@ -44,7 +44,7 @@ bool learned(const World& world, int skill) {
 // An offline party hero up and within five cells of the monster: someone already on it.
 bool party_on(const World& world, const Monster& monster) {
     return std::ranges::any_of(world.players, [&](const auto& member) {
-        return member->offline_follower && member.get() != world.actor && !member->ghost && !member->body
+        return member->offline_follower && world.here(*member) && member.get() != world.actor && !member->ghost && !member->body
             && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= 5.f;
     });
 }

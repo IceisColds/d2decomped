@@ -44,7 +44,7 @@ Decision Brain::tick_party(d2d::game::World& world) {
 
 void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders) {
     using namespace d2d::game;
-    if (!world.level || &member == &world.lead() || member.own_screen || world.split_levels) return;
+    if (!world.level || &member == &world.lead() || member.own_screen || world.split_levels || member.away_until != 0) return;
     struct Restore {
         World& world;
         World::Player& previous;
@@ -114,6 +114,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             issue(cmd::Move{ goal_x, goal_y, true });
     };
     if (member.ghost) { follow(); return; }
+    constexpr int kSupplyAgainTicks = 1500;            // a run, or a try that came to nothing, isn't made again sooner
     if (world.fight.dead()) return;
     if (member.raising >= 0) {
         const auto* fallen = world.player_by_id(member.raising);
@@ -173,6 +174,10 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         commands.emplace_back(cmd::UseSkill{ kResurrectSkill, body.x, body.y, fallen->id });
         finish();
         return;
+    }
+    if (ticks_ >= supply_at_ && fighter_.hostiles(world, 12.f) == 0 && short_of_potions(world)) {
+        supply_at_ = ticks_ + kSupplyAgainTicks;
+        if (supply_run(world)) return;
     }
     // Gold is walked onto, as the leader takes it: a hero poorer than the
     // leader goes for a pile close by, the leader walking on or not

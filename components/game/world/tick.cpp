@@ -452,7 +452,36 @@ auto World::tick(std::span<const Order> orders, std::uint32_t now_ms, std::uint3
         };
         first_turn = true;
         if (!split_levels) {
-            tick_level(orders, now_ms, last_ms);
+            // Offline followers on a supply run (step_out) sit the tick out, as a split game's players on
+            // other levels do. In early once the party's in town, or the leader's down: a lone
+            // leader's death is another one than a party's (shared_screen).
+            for (const auto& player : players)
+                if (player->away_until != 0 && (now_ms >= player->away_until || in_town(level) || lead().pmode == kModeDT || lead().pmode == kModeDD)) {
+                    act_as(*player);
+                    step_in();
+                    act_as(lead());
+                }
+            if (std::ranges::any_of(players, [](const auto& player) { return player->away_until != 0; })) {
+                auto everyone = std::move(players);
+                std::vector<Fight::Hero*> all_heroes = fight.heroes;
+                std::vector<std::size_t> slots;
+                players.clear();
+                fight.heroes.clear();
+                for (std::size_t slot = 0; slot < everyone.size(); ++slot) {
+                    if (everyone[slot]->away_until != 0) { elsewhere.push_back(everyone[slot].get()); continue; }
+                    slots.push_back(slot);
+                    fight.heroes.push_back(everyone[slot].get());
+                    players.push_back(std::move(everyone[slot]));
+                }
+                fight.players_elsewhere = int(elsewhere.size());
+                act_as(*players.front());
+                tick_level(orders, now_ms, last_ms);
+                for (std::size_t index = 0; index < slots.size(); ++index) everyone[slots[index]] = std::move(players[index]);
+                players = std::move(everyone);
+                fight.heroes = std::move(all_heroes);
+                elsewhere.clear();
+                fight.players_elsewhere = 0;
+            } else tick_level(orders, now_ms, last_ms);
             sweep_rooms();
             gidbinn_due = false;                             // a3q3's one look (FUN_005b9a30): this tick's turns only
             hand_out_announced();

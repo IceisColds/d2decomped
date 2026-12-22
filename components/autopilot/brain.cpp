@@ -45,7 +45,7 @@ bool has_portal(const d2d::game::World& world) {
 // half the leader's purse is left for it to walk onto (Brain::assist).
 bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y, std::int64_t purse) {
     return std::ranges::any_of(world.players, [&](const auto& member) {
-        return member->offline_follower && member.get() != world.actor && !member->ghost && !member->body
+        return member->offline_follower && world.here(*member) && member.get() != world.actor && !member->ghost && !member->body
             && member->character.stats.get(d2d::d2s::kGold) * 2 < purse
             && std::hypot(gold_x - member->player.x, gold_y - member->player.y) <= kPartyGoldReach;
     });
