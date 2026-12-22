@@ -3,6 +3,7 @@
 #include "autopilot.hpp"
 
 #include "gear.hpp"
+#include "sharing.hpp"
 
 #include <d2s_items.hpp>
 #include <level.hpp>
@@ -122,6 +123,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             issue(cmd::Move{ leader.player.x, leader.player.y, true });
         return;
     }
+    if (share_potion(world)) return;
     // Use the leader's current stock but each member's own purse. Bound
     // attempts per visit even if the vendor refuses a purchase.
     if (leader.store.npc < 0) town_.wait_ticks = 0;
