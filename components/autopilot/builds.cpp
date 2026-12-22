@@ -60,7 +60,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Dodge", 3 }, { "Avoid", 3 }, { "Evade", 3 }, { "Lightning Bolt", 20 }, { "Jab", 10 },
     };
     static const std::vector<SkillPlan> kSorceress{
-        { "Frozen Orb", 20 }, { "Static Field", 1 }, { "Frozen Armor", 1 }, { "Warmth", 3 }, { "Teleport", 1 }, { "Fire Ball", 20 },
+        { "Frozen Orb", 9 }, { "Static Field", 6 }, { "Frozen Orb", 20 }, { "Frozen Armor", 1 }, { "Warmth", 3 }, { "Teleport", 1 }, { "Fire Ball", 20 },
         { "Cold Mastery", 5 }, { "Fire Mastery", 12 }, { "Fire Bolt", 20 }, { "Meteor", 20 }, { "Cold Mastery", 17 },
     };
     static const std::vector<SkillPlan> kNecromancer{

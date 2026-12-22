@@ -29,6 +29,9 @@ constexpr int kLongFightTicks = 500;        // an ordinary one that kept three q
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
+constexpr int kFieldTicks = 12;             // between two Static Fields
+constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
+constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr int kPack = 3;                    // this many pressing is a pack
 
 int skill_named(const World& world, std::string_view name) {
@@ -253,6 +256,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
+    if (static_field(world, walker, commands)) return true;
     if (yields && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
@@ -300,6 +304,40 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
     else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    return true;
+}
+
+// Static Field takes a quarter of what life is left (FUN_005c9800), so it's worth most on what has most: a unique
+// or an act's boss over two fifths of its life, and over the difficulty's floor (StaticFieldMin). It reaches a few
+// cells from her: she steps in for it with seven tenths of her own life.
+bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    if (lead.character.character_class != d2d::d2s::kSorceress || now_ - fielded_at_ <= kFieldTicks) return false;
+    const int skill = skill_named(world, "Static Field");
+    if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
+    const auto& tables = world.game_data->skills;
+    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+    const float reach = float(d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].aurarange, {}, skill, level)) / 5.f - 0.2f;
+    if (reach < kFieldReach) return false;
+    const int least = std::max(world.game_data->static_field_min[std::size_t(std::clamp(world.fight.game_difficulty, 0, 2))] + 10, 40);
+    const Monster* boss = nullptr;
+    for (const auto& monster : world.fight.monsters) {
+        if (!hostile(world, monster)) continue;
+        const bool big = monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique
+            || world.game_data->monsters.types[std::size_t(monster.type)].boss_column;
+        if (!big || std::int64_t(monster.hit_points) * 100 <= std::int64_t(monster.stats.hit_points) * least) continue;
+        if (monster.target(*world.game_data).res[3] >= 75) continue;                      // lightning
+        if (!boss || off_player(world, monster) < off_player(world, *boss)) boss = &monster;
+    }
+    if (!boss) return false;
+    const float distance = off_player(world, *boss);
+    if (distance <= reach) {
+        fielded_at_ = now_;
+        commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
+        return true;
+    }
+    if (distance > reach + kFieldStep || lead.character.stats.fixed(d2d::d2s::kLife) * 10 <= lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7) return false;
+    walker.to(world, commands, float(boss->unit.x), float(boss->unit.y), reach - 0.3f);
     return true;
 }
 

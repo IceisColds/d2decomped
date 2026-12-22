@@ -75,6 +75,9 @@ private:
     void leave(int monster, int ticks);          // alone for so long, twice that the next time
     // Walks out of the pack pressing on the hero, to the ground fewest are near. Whether it went.
     bool step_out(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // A Sorceress's Static Field on a boss, or the short step in to it.
+    bool static_field(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
+    int fielded_at_ = -100;
     std::unordered_map<int, Left> ignored_;      // by monster id
     std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
     Walker approach_;
