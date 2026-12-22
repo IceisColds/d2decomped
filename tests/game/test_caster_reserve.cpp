@@ -4,7 +4,8 @@
 // it's needed (Fighter::attack_for, d2d's own: game.exe has no offline party).
 // With a follower on the monster, a Sorceress short of mana neither casts Fire
 // Bolt nor walks up to swing at it four cells off: she stands. One beside her she
-// strikes with her weapon. Alone, or with the follower away from it, she casts. In Act 5 a leader casting every
+// strikes with her weapon. Alone, with the follower away from it, or with mana to
+// spare, she casts, and Frozen Armor too (Fighter::buff). In Act 5 a leader casting every
 // spell it could drank twenty mana potions a minute and went home for more.
 
 #include <autopilot.hpp>
@@ -133,6 +134,24 @@ int main() try {
     const int close = first_cast(42.f, 41.f, moved);
     std::printf("the monster beside her: skill %d\n", close);
     assert(close == 0);
+    leader.character.stats.values[d2d::d2s::kMana] = 200 << 8;
+    const int spare = first_cast(43.f, 44.f, moved);
+    std::printf("mana to spare, a follower beside the monster: skill %d\n", spare);
+    assert(spare == bolt->second);
+
+    const auto armor = data->skills.by_name.find("Frozen Armor");
+    assert(armor != data->skills.by_name.end());
+    const auto armor_slot = std::ranges::find(sorceress, armor->second);
+    assert(armor_slot != sorceress.end());
+    leader.character.stats.skills[std::size_t(armor_slot - sorceress.begin())] = 1;
+    const auto buffs = [&] {
+        d2d::autopilot::Fighter fighter;
+        std::vector<Command> commands;
+        return fighter.buff(world, commands, true);
+    };
+    assert(buffs());
+    leader.character.stats.values[d2d::d2s::kMana] = 8 << 8;    // over a third of it: the attacks come first
+    assert(!buffs());
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_caster_reserve: %s\n", error.what());

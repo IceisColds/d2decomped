@@ -131,7 +131,7 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     saving = false;
     const auto& hero = *world.actor;
     const bool keep = !hero.offline_follower && party_on(world, monster);
-    const std::int64_t mana = hero.character.stats.fixed(d2d::d2s::kMana), reserve = hero.character.stats.fixed(d2d::d2s::kMaxMana) * 3 / 10;
+    const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
     for (const auto& attack : attacks_of(hero.character.character_class)) {
         const int found = skill_named(world, attack.name);
         if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
@@ -305,7 +305,7 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
         if (world.fight.skill_status(skill, world.now) != 0) continue;
         // Not at the cost of the attacks: a third of the mana at hand at the most.
         const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
-        if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 3 > lead.character.stats.fixed(d2d::d2s::kMana)) continue;
+        if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 3 > lead.character.stats.get(d2d::d2s::kMana)) continue;
         buffed_[name] = now_;
         commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
         return true;
