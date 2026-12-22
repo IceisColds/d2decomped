@@ -97,7 +97,7 @@ void Brain::new_game() {
     errand_ = {};
     errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
     town_at_ = -100000;
-    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = false;
+    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = false;
     loot_item_ = -1;
     left_items_.clear();
     given_up_.clear();
@@ -305,6 +305,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool hunting = errand.kind == Kind::clear || errand.kind == Kind::kill || errand.kind == Kind::level_up || errand.kind == Kind::wait;
     const int wanted = errand.kind == Kind::kill && world.level->id == errand.level ? quarry(world, errand.monster) : -1;
     if (!going_home_ && !world.rite.fighting && wants_town(snap)) { going_home_ = true; walker_.reset(); }
+    // Once the altar's touched there's no way home, and a party that came up dry lost there.
+    if (!going_home_ && !stocked_ && !world.rite.fighting && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
+        stocked_ = going_home_ = true;
+        walker_.reset();
+    }
     if (going_home_) status_.objective = "Back to town";
     if (!going_home_ && fighter_.buff(world, decision.commands, fighter_.hostiles(world, 12.f) > 0)) { phase_ = Phase::combat; return; }
     const bool sweep = errand.kind == Kind::clear && world.level->id == errand.level;

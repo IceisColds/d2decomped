@@ -179,6 +179,46 @@ int stamina_purchase(const World& world, const d2d::rules::Store& store) {
     return -1;
 }
 
+namespace {
+
+bool potion_kind(std::string_view code, bool healing) { return !is_rejuv(code) && (healing ? is_healing(code) : is_mana(code)); }
+
+int potions_carried(const World& world, bool healing) {
+    return int(std::ranges::count_if(world.actor->character.items, [healing](const Item& item) {
+        return potion_kind(item.code, healing) && (item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory));
+    }));
+}
+
+// Whether `wanted` holds for a hero of the party on their feet, asked with that hero acting.
+bool any_hero(World& world, auto&& wanted) {
+    auto& before = *world.actor;
+    bool found = false;
+    for (const auto& player : world.players) {
+        if (found || player->ghost || player->body || (player.get() != &world.lead() && !player->offline_follower)) continue;
+        world.act_as(*player);
+        found = wanted(*player);
+    }
+    world.act_as(before);
+    return found;
+}
+
+}  // namespace
+
+bool party_short_of_potions(World& world) {
+    return any_hero(world, [&](const World::Player&) {
+        return potions_carried(world, true) * 2 < potions_wanted(world, true)
+            || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
+    });
+}
+
+bool follower_buying(World& world) {
+    const auto& leader = world.lead();
+    return any_hero(world, [&](const World::Player& player) {
+        return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= kPartyShopReach
+            && potion_purchase(world, leader.store) >= 0;
+    });
+}
+
 // d2d's own: the offline party's heroes don't shop for themselves, so a
 // follower buys from the leader's open shop with its own gold: healing first,
 // then mana, up to potions_wanted, the dearest at a thirtieth of its purse.
@@ -187,11 +227,8 @@ int potion_purchase(const World& world, const d2d::rules::Store& store) {
     const auto& character = world.actor->character;
     const auto gold = character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank);
     for (const bool healing : { true, false }) {
-        const auto kind = [healing](std::string_view code) { return !is_rejuv(code) && (healing ? is_healing(code) : is_mana(code)); };
-        const auto carried = std::ranges::count_if(character.items, [&](const Item& item) {
-            return kind(item.code) && (item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory));
-        });
-        if (carried >= potions_wanted(world, healing)) continue;
+        const auto kind = [healing](std::string_view code) { return potion_kind(code, healing); };
+        if (potions_carried(world, healing) >= potions_wanted(world, healing)) continue;
         int best = -1;
         std::int64_t best_price = -1;
         for (const auto& tab : store.tabs)

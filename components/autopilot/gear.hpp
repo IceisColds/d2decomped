@@ -23,6 +23,10 @@ namespace d2d::autopilot {
 [[nodiscard]] int stamina_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
 // A follower's healing or mana potion from the leader's open shop while it carries too few, -1 none.
 [[nodiscard]] int potion_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
+// Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.
+[[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
+// Whether a follower by the leader still has potions to buy from the leader's open shop.
+[[nodiscard]] bool follower_buying(d2d::game::World& world);
 void drink_stamina(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the lead player, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);

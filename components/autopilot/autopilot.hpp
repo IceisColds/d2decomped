@@ -86,6 +86,9 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 // this game, `cleared`: the levels done.
 [[nodiscard]] Errand farm_errand(const d2d::game::World& world, std::string_view key, const std::set<int>& slain, const std::set<int>& cleared);
 
+inline constexpr float kPartyShopReach = 2.5f;     // cells: a follower this near the leader buys from its open shop
+inline constexpr int kPartyShopTicks = 40;         // and in this many goes at most
+
 // One stay in town: each chore runs once, and a vendor window stays
 // open until shopping is done so it cannot flash open and closed.
 struct TownMemory {
@@ -96,6 +99,7 @@ struct TownMemory {
     bool bought_gear = false, repaired = false, gambling = false;
     int pieces = 0;                 // of gear bought from this one
     int wait_ticks = 0, heal_ticks = 0;
+    int held_ticks = 0;             // this window kept open for the followers
     int last_item_count = -1;
     int buys_without_gain = 0;
     int gambles = 0;
@@ -187,6 +191,7 @@ private:
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
     std::int64_t progress_ = -1;
     bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
+    bool stocked_ = false;                         // home for potions before the Ancients, once a game
     int portal_at_ = -1000;
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick

@@ -187,7 +187,7 @@ bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& sho
 void next_shop(TownMemory& town) {
     ++town.vendor;
     town.opened = town.gambling = town.bought_gear = false;
-    town.wait_ticks = town.buys_without_gain = town.pieces = 0;
+    town.wait_ticks = town.held_ticks = town.buys_without_gain = town.pieces = 0;
     town.last_item_count = -1;
 }
 
@@ -237,6 +237,8 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
                 return;
             }
     }
+    // The followers buy from this window too, one thing at a time (Brain::assist).
+    if (snap.world && !town.gambling && town.held_ticks++ < kPartyShopTicks && follower_buying(*snap.world)) return;
     commands.emplace_back(cmd::CloseTrade{});
     if (shop.gambles && !town.gambling && can_gamble(snap, town)) {
         town.gambling = true;                                // the same vendor, his other list
@@ -257,7 +259,7 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
     }
     while (std::size_t(town.vendor) < shops.size()) {
         const auto& shop = shops[std::size_t(town.vendor)];
-        const bool supplies = (snap.world && stamina_needed(*snap.world) > 0) || potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
+        const bool supplies = (snap.world && party_short_of_potions(*snap.world)) || (snap.world && stamina_needed(*snap.world) > 0) || potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
             || short_of(snap, "tbk", "tsc") || short_of(snap, "ibk", "isc");
         const auto spot = whereabouts(snap, shop.npc);
         if (!spot || (!town.opened && !worth_a_visit(town, snap, shop, supplies))) { next_shop(town); continue; }
