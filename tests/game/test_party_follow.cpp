@@ -4,7 +4,8 @@
 // the way (Brain::assist's follow). The leader stands still; the hero starts
 // within the party's leash, out of a straight line's reach of the leader,
 // where the path round is well over the straight distance. They must be back
-// beside the leader within 15 seconds.
+// beside the leader within 15 seconds. So must a ghost, whose mode stays the
+// dead one: left behind a wall it held the whole party on its screen.
 
 #include <autopilot.hpp>
 #include <ds1.hpp>
@@ -138,23 +139,37 @@ int main() try {
         player.target_x = player.player.goal_x = spot_x;
         player.target_y = player.player.goal_y = spot_y;
     };
-    place(leader, found->leader_x, found->leader_y);
-    place(member, start.x, start.y);
-
-    d2d::autopilot::Brain brain;
     std::uint32_t now = 60 * kTickMs;
     constexpr int kLimit = 15 * 25;   // ticks: 15 seconds
-    int back = -1;
-    for (int tick = 0; tick < 4 * kLimit; ++tick, now += kTickMs) {
-        if (std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y) <= 3.f) { back = tick; break; }
-        std::vector<Order> orders;
-        brain.assist(world, member, orders);
-        assert(world.actor == &world.lead());
-        world.tick(orders, now + kTickMs, now);
+    // A town raises its ghosts: the same map, taken for the moor.
+    Level field = *world.level;
+    for (const bool ghost : { false, true }) {
+        if (ghost) {
+            field.id = d2d::rules::level_ids::kBloodMoor;
+            world.level = &field;
+            world.fight.enter(&field);
+            world.fight.monsters.clear();
+        }
+        place(leader, found->leader_x, found->leader_y);
+        place(member, start.x, start.y);
+        if (ghost) {
+            world.become_ghost(member);
+            member.pmode = kModeDD;
+        }
+        d2d::autopilot::Brain brain;
+        int back = -1;
+        for (int tick = 0; tick < 4 * kLimit; ++tick, now += kTickMs) {
+            if (std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y) <= 3.f) { back = tick; break; }
+            std::vector<Order> orders;
+            brain.assist(world, member, orders);
+            assert(world.actor == &world.lead());
+            world.tick(orders, now + kTickMs, now);
+        }
+        std::printf("%s back beside the leader after %d ticks (limit %d); now %.1f cells away\n", ghost ? "a ghost" : "a hero", back, kLimit,
+                    double(std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y)));
+        assert(back >= 0 && back <= kLimit);
+        assert(member.ghost == ghost);
     }
-    std::printf("back beside the leader after %d ticks (limit %d); now %.1f cells away\n", back, kLimit,
-                double(std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y)));
-    assert(back >= 0 && back <= kLimit);
     std::printf("party_follow: ok\n");
     return 0;
 } catch (const std::exception& error) {

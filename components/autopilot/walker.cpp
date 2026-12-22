@@ -194,7 +194,7 @@ Walker::State Walker::follow(World& world, std::vector<Command>& commands, int k
         if (path_.points.empty()) return neighbour_ >= 0 ? State::stuck : State::arrived;
     }
     ++since_sent_;
-    if (world.actor->pmode >= 0) return State::walking;
+    if (world.actor->pmode >= 0 && !world.actor->ghost) return State::walking;       // a ghost walks in its dead mode
     if (open_door(world, commands) || step_aside(world, commands)) return State::walking;
     // Straight on as far as no wall's in the way, off the warps' click boxes.
     std::size_t ahead = std::min(next_ + 36, path_.points.size() - 1);
