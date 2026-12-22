@@ -14,6 +14,7 @@ import ctypes
 import os
 import socket
 import sys
+import time
 
 
 def isolated(home):
@@ -28,7 +29,19 @@ def isolated(home):
 
 
 def connect(path, timeout):
-    """A connected stream socket on d2d's control socket at `path`."""
+    """A connected stream socket on d2d's control socket at `path`. The socket's file is there a moment
+    before d2d listens on it (bind, then listen): refused, it asks again for up to two seconds."""
+    deadline = time.monotonic() + min(timeout, 2)
+    while True:
+        try:
+            return _connect(path, timeout)
+        except ConnectionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+def _connect(path, timeout):
     if hasattr(socket, "AF_UNIX"):
         sock = socket.socket(socket.AF_UNIX)
         sock.settimeout(timeout)
