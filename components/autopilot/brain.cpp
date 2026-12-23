@@ -251,7 +251,8 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
 }
 
 // d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
-// worn, the party goes back for her from town while some are short, a new game each time; `story` once it's done.
+// worn, till Act 5, the party goes back for her from town while some are short, a new game each time; `story` once
+// it's done.
 Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     constexpr int kStealthLevel = 17, kRuneRuns = 6;
     using Kind = Errand::Kind;
@@ -263,6 +264,7 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     if (countess.kind == Kind::none) return rune_run_ && rune_runs_ + 1 < kRuneRuns ? Errand{} : story;       // dead: her loot, then a new game
     if (given_up_.contains(countess.label) || rune_runs_ >= kRuneRuns) return story;
     if (rune_run_) return countess;
+    if (snap.act >= 4) return story;
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
     if (!snap.in_town || errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || stealth_runes_short(world) == 0) return story;
     rune_run_ = true;
