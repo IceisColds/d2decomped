@@ -55,6 +55,8 @@ void drink_stamina(const Snapshot& snap, Decision& decision);
 // How much, in points: 0 where it wouldn't.
 [[nodiscard]] float wear_gain(const d2d::game::World& world, const d2d::d2s::Item& item);
 // What to do with an item in the bags.
+// Whether the autopilot leads an offline party.
+[[nodiscard]] bool leads_party(const d2d::game::World& world);
 [[nodiscard]] ItemFate fate_of(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether an item on the floor is worth the walk and the room.
 [[nodiscard]] bool worth_picking(const d2d::game::World& world, const d2d::d2s::Item& item);

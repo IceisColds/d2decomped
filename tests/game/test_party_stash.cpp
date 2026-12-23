@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -92,6 +93,31 @@ int main() try {
     assert(d2d::autopilot::stash_junk(world) != sword);
     assert(d2d::autopilot::share_gear(world) && has(barbarian, sword) && has(lead, club));
     assert(d2d::autopilot::stash_junk(world) == club);
+    // A socketed shield nobody waits for goes too, and before a club the bags have no room for.
+    const int shield = stash("lrg", 2);
+    auto& base = *std::ranges::find(lead.character.items, shield, &d2d::d2s::Item::id);
+    base.socketed = true;
+    base.sockets = 2;
+    assert(d2d::autopilot::fate_of(world, base) == d2d::autopilot::ItemFate::sell);
+    lead.autopiloted = false;
+    assert(d2d::autopilot::fate_of(world, base) == d2d::autopilot::ItemFate::stash);
+    lead.autopiloted = true;
+    {
+        const auto before = lead.character.items;
+        d2d::d2s::Item filler;
+        filler.code = "mp1";
+        filler.quality = 2;
+        filler.location = d2d::d2s::item_location::kStored;
+        filler.panel = panel::kInventory;
+        std::erase_if(lead.character.items, [&](const auto& item) { return item.id == shield; });
+        for (auto spot = d2d::autopilot::room_in(world, panel::kInventory, filler); spot.first >= 0; spot = d2d::autopilot::room_in(world, panel::kInventory, filler)) {
+            filler.id = ++next_id;
+            std::tie(filler.column, filler.row) = spot;
+            lead.character.items.push_back(filler);
+        }
+        assert(d2d::autopilot::stash_junk(world) < 0);
+        lead.character.items = before;
+    }
     assert(world.actor == &lead && !d2d::autopilot::share_gear(world));
 
     // A visit to town: the club's sold, the rest stays.
@@ -99,7 +125,7 @@ int main() try {
     d2d::autopilot::Brain runner, helper;
     runner.set_enabled(true);
     std::uint32_t now = 1000;
-    for (int tick = 0; tick < 3000 && has(lead, club); ++tick) {
+    for (int tick = 0; tick < 3000 && (has(lead, club) || has(lead, shield)); ++tick) {
         auto decision = runner.tick_party(world);
         std::vector<Order> orders;
         for (auto& command : decision.commands) orders.push_back({ lead.id, std::move(command) });
@@ -109,7 +135,7 @@ int main() try {
         now += kTickMs;
     }
     std::printf("gold %lld -> %lld\n", static_cast<long long>(purse), static_cast<long long>(lead.character.stats.get(d2d::d2s::kGold)));
-    assert(!has(lead, club) && has(lead, rune) && (has(lead, unique) || has(barbarian, unique)));
+    assert(!has(lead, club) && !has(lead, shield) && has(lead, rune) && (has(lead, unique) || has(barbarian, unique)));
     const auto worn = std::ranges::find(barbarian.character.items, sword, &d2d::d2s::Item::id);
     assert(worn != barbarian.character.items.end() && worn->location == d2d::d2s::item_location::kEquipped);
     std::puts("OK: gear to whom it helps, the rest out of the stash");

@@ -126,16 +126,21 @@ bool share_gear(d2d::game::World& world) {
     return given;
 }
 
-// d2d's own: rares went into the stash and never out. Full from Act 5 on, it left the bags full of runes and bases.
+// d2d's own: rares went into the stash and never out. Full from Act 5 on, it left the bags full of runes and bases, so
+// that no rare fit there on its way to a shop either. The first that fits there, a base nobody wants among them.
 int stash_junk(d2d::game::World& world) {
     auto& lead = world.lead();
-    if (!lead.autopiloted || world.players.size() < 2 || std::ranges::none_of(world.players, [](const auto& hero) { return hero->offline_follower; })) return -1;
+    if (!leads_party(world)) return -1;
     auto& before = *world.actor;
     world.act_as(lead);
     const auto level = lead.character.stats.get(d2d::d2s::kLevel);
     const auto junk = std::ranges::find_if(lead.character.items, [&](const d2d::d2s::Item& item) {
-        return item.panel == d2d::d2s::item_panel::kStash && (item.quality == 4 || item.quality == 6) && item.socketed_items.empty() && loose_gear(world, item)
-            && d2d::game::required_level(*world.game_data, item, lead.character.character_class) <= level && fate_of(world, item) == ItemFate::sell && !heir_to(world, lead, item);
+        if (item.panel != d2d::d2s::item_panel::kStash || !item.socketed_items.empty() || fate_of(world, item) != ItemFate::sell) return false;
+        const auto* info = d2d::rules::info_of(world.game_data->rules, item);
+        const bool spare = info && !item.runeword && info->kind != 0 && item.quality <= 3;
+        const bool outgrown = (item.quality == 4 || item.quality == 6) && loose_gear(world, item)
+            && d2d::game::required_level(*world.game_data, item, lead.character.character_class) <= level;
+        return (spare || (outgrown && !heir_to(world, lead, item))) && room_in(world, d2d::d2s::item_panel::kInventory, item).first >= 0;
     });
     world.act_as(before);
     return junk == lead.character.items.end() ? -1 : junk->id;

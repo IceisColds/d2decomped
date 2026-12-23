@@ -554,6 +554,10 @@ int sale_price(const World& world, const Item& item) {
 
 }  // namespace
 
+bool leads_party(const World& world) {
+    return world.lead().autopiloted && std::ranges::any_of(world.players, [](const auto& hero) { return hero->offline_follower; });
+}
+
 ItemFate fate_of(const World& world, const Item& item) {
     const int level = int(world.actor->character.stats.get(d2d::d2s::kLevel));
     if (item.location == place::kEquipped) return ItemFate::wear;
@@ -579,7 +583,8 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (fate == ItemFate::stash && info && info->kind != 0 && item.quality <= 3) {
         // A socketed base: worth its place only if a few runes could finish it.
         if (item.runeword) return world.actor->offline_follower ? ItemFate::sell : ItemFate::stash;      // a follower has no stash
-        return item.sockets <= 4 && suits_class(world, item) ? ItemFate::stash : ItemFate::sell;
+        // In a party those it can use are wanted (base_wanted) and each hero finds its own: the rest filled the stash.
+        return item.sockets <= 4 && suits_class(world, item) && !leads_party(world) ? ItemFate::stash : ItemFate::sell;
     }
     if (fate == ItemFate::keep && item.identified && item.quality >= 4 && info && (info->kind != 0 || is_type(world, item, "ring") || is_type(world, item, "amul")))
         return ItemFate::sell;                                                // magic, and no better than what's worn
