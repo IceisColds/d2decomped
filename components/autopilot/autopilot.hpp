@@ -206,6 +206,7 @@ private:
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in
+    bool broke_ = false;              // the party has no potions and no gold for any: it earns some before the story goes on
     int setbacks_ = 0, grind_to_ = 0, grind_till_ = 0, gear_gold_till_ = 0;     // close calls; the level to gain first, or till this tick
     int grind_spot_ = 0, grind_at_ = -1000, grind_key_ = -1;       // grind_spot's answer, when, and for what
     int loot_item_ = -1, loot_ticks_ = 0;

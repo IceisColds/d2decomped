@@ -3,6 +3,7 @@
 // next errand. journey.cpp carries the errands out.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "sharing.hpp"
 
 #include <d2s_items.hpp>
 #include <level.hpp>
@@ -111,7 +112,7 @@ void Brain::new_game() {
     errand_ = {};
     errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
     town_at_ = -100000;
-    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = false;
+    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = broke_ = false;
     loot_item_ = -1;
     left_items_.clear();
     given_up_.clear();
@@ -287,6 +288,13 @@ Errand Brain::next(const Snapshot& snap) {
     if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + kGrindTicks; }
     if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
+    // Broke and out of potions it only dies again, and stays broke: gold from somewhere it's strong first.
+    constexpr int kBrokeFromLevel = 18, kBrokeUnder = 20, kBrokeTill = 80;       // gold a hero, a level
+    const std::int64_t each = gold_each(world);
+    if (snap.level < kBrokeFromLevel || each >= std::int64_t(snap.level) * kBrokeTill) broke_ = false;
+    else if (each < std::int64_t(snap.level) * kBrokeUnder && party_short_of_potions(world)) broke_ = true;
+    if (broke_ && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
+        errand = { .kind = Kind::level_up, .label = "Earning gold" };
     // The party's resets: a trip to Akara from town, by waypoint.
     if (snap.in_town && respec_trips_ < 3 && status_.build == Build::automatic && world.level->id != d2d::rules::level_ids::kRogueEncampment
         && next_hop_to(world, graph_, d2d::rules::level_ids::kRogueEncampment, false).kind == Hop::Kind::waypoint && party_wants_respec(world))

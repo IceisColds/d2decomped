@@ -7,6 +7,7 @@
 
 #include <d2s_items.hpp>
 #include <level.hpp>
+#include <object_ids.hpp>
 
 #include <algorithm>
 #include <array>
@@ -166,6 +167,13 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
             ++town_.wait_ticks;
         }
     }
+    if (ticks_ % 10 == 0 && in_town(world.level))
+        if (const auto spare = spare_gold(world); spare > 0) {
+            constexpr float kStashReach = 5.f;         // beside the leader, who stops at the stash for it
+            const auto here = snapshot_from(world);
+            const auto* stash = find_operate(here, d2d::rules::operate_fn::kStash);
+            if (stash && std::hypot(stash->x - member.player.x, stash->y - member.player.y) <= kStashReach) issue(cmd::StashGold{ int(spare), true });
+        }
     if (ticks_ % 10 == 0)
         for (auto& reward : own_reward(world)) issue(std::move(reward));
     if (ticks_ % 3 != 1) return;

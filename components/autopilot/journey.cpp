@@ -200,7 +200,7 @@ int Brain::grind_spot(const Snapshot& snap) {
     // the moor it has just emptied, and the healer asks nothing.
     const bool poor = snap.level >= 10 && potion_count(snap, true) < 2 && snap.gold + snap.world->lead().character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(snap.level) * 20;
     const bool gearing = ticks_ < gear_up_till_;
-    const int suited = gearing && farm_difficulty_ < 0 ? std::max(snap.level - 20, 1) : poor ? std::max(snap.level - 4, 1) : snap.level;
+    const int suited = gearing && farm_difficulty_ < 0 ? std::max(snap.level - 20, 1) : broke_ ? std::max(snap.level - 8, 1) : poor ? std::max(snap.level - 4, 1) : snap.level;
     const int key = (suited * 1000 + snap.level_id) * 200 + int(cleared_.size());
     if (key == grind_key_ && ticks_ - grind_at_ < 250) return grind_spot_;
     grind_key_ = key;

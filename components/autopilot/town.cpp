@@ -4,6 +4,7 @@
 // once per shop and stays open until the shopping there is done.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "sharing.hpp"
 
 #include <d2s_items.hpp>
 #include <inventory.hpp>
@@ -317,15 +318,14 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
     const auto& lead = world.lead();
     auto stash = find_operate(snap, d2d::rules::operate_fn::kStash) ? std::optional<Spot>(Spot{ find_operate(snap, d2d::rules::operate_fn::kStash)->x, find_operate(snap, d2d::rules::operate_fn::kStash)->y })
                                                                     : placed_operate(*world.game_data, *world.level, d2d::rules::operate_fn::kStash, snap.x, snap.y);
-    const auto carried_gold = lead.character.stats.get(d2d::d2s::kGold);
-    const std::int64_t spare = carried_gold - std::int64_t(snap.level) * 1000;
+    const std::int64_t spare = spare_gold(world);
     const int keepsake = bag_item(snap, ItemFate::stash);
     const auto words = runeword_plan(world);
-    if (!stash || town.moves > 60 || (!lead.held && keepsake < 0 && spare < 500 && words.base < 0)) { town.stashed = true; return false; }
+    if (!stash || town.moves > 60 || (!lead.held && keepsake < 0 && !party_spare_gold(world) && words.base < 0)) { town.stashed = true; return false; }
     status.objective = "Stash";
     if (!walk_to(town, snap, decision, stash->first, stash->second)) return true;
     ++town.moves;
-    if (spare >= 500 && lead.character.stats.get(d2d::d2s::kGoldBank) < 2500000) decision.commands.emplace_back(cmd::StashGold{ int(spare), true });
+    if (spare > 0) decision.commands.emplace_back(cmd::StashGold{ int(spare), true });
     if (words.base >= 0 && !words.runes.empty() && !lead.held) {
         // All in one go, so nothing else sees a base half filled.
         for (const int rune : words.runes) {
