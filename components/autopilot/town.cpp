@@ -453,6 +453,7 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         if (name < 0 && !revive) return false;
     }
     if (name < 0 && !affords_revival(snap)) return false;
+    if (name < 0 && revival_price(world) * 2 > wealth(snap) && !pool_gold(world, revival_price(world) + trip_cost(world.lead().character.stats))) return false;
     status.objective = name < 0 ? "Reviving the mercenary" : "Hiring a mercenary";
     town.hired = false;
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
@@ -507,8 +508,8 @@ bool affords_revival(const Snapshot& snap) {
     if (!snap.world) return false;
     const auto& world = *snap.world;
     const std::int64_t price = revival_price(world);
-    // Insight's mana is the whole party's: that one is back as soon as it leaves a trip's potions.
-    return price * 2 <= wealth(snap) || (holds_insight(world, world.lead()) && price + trip_cost(world.lead().character.stats) <= wealth(snap));
+    // Insight's mana is the whole party's: everyone pays to have that one back, as soon as it leaves a trip's potions.
+    return price * 2 <= wealth(snap) || (guard_for_insight(world) && price + trip_cost(world.lead().character.stats) <= wealth(snap) + party_spare(world));
 }
 
 // What's left for gear stays: a new game's visit isn't a new budget.

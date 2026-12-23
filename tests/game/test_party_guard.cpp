@@ -2,7 +2,7 @@
 // test-links: autopilot
 // The leader's mercenary (d2d's own: hiring): in Nightmare's Lut Gholein the autopilot takes on Act 2's guard with
 // Holy Freeze in place of a rogue, once; a rogue who wears something of its own stays.
-// A leader with a polearm for Insight and too little gold has him paid for by the party.
+// A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -89,8 +89,16 @@ int main() try {
         d2d::autopilot::Brain brain, helper;
         brain.set_enabled(true);
         std::uint32_t now = 1000;
-        int hired = 0;
+        int hired = 0, fallen = -1;
         for (int tick = 0; tick < 6000; ++tick) {
+            if (polearm && fallen < 0 && hired == 1 && world.lead().merc) {     // paid for: he falls, the purse empty
+                fallen = tick;
+                world.lead().merc->hit_points = 0;
+                world.lead().character.header.merc_dead = true;
+                world.lead().character.stats.values[d2d::d2s::kGoldBank] = world.lead().character.stats.values[d2d::d2s::kGold] = 0;
+                brain = {};
+                brain.set_enabled(true);
+            }
             std::vector<Order> orders;
             for (auto& command : brain.tick_party(world).commands) {
                 if (std::holds_alternative<cmd::Hire>(command)) ++hired;
@@ -107,6 +115,7 @@ int main() try {
                     static_cast<long long>(lead.character.stats.get(d2d::d2s::kGold) + lead.character.stats.get(d2d::d2s::kGoldBank)));
         std::fflush(stdout);
         assert(freezes == (hired == 1) && hired <= 1);
+        assert(!polearm || (fallen > 0 && !lead.character.header.merc_dead));
         return freezes;
     };
     assert(visit(false));

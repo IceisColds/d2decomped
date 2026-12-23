@@ -22,6 +22,8 @@ bool share_gear(d2d::game::World& world);
 // as much for itself. One follower a call; whether it did.
 bool share_gold(d2d::game::World& world);
 
+// What the followers have over a trip's worth of gold each, together.
+[[nodiscard]] std::int64_t party_spare(const d2d::game::World& world);
 // In town: the followers chip in what they have over a trip's worth, the richest first, till the leader has `wanted`.
 // Nothing if it isn't enough together. Whether the leader has it.
 bool pool_gold(d2d::game::World& world, std::int64_t wanted);

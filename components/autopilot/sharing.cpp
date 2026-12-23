@@ -167,19 +167,31 @@ bool share_gold(d2d::game::World& world) {
     return false;
 }
 
+namespace {
+
+std::int64_t spare_of(const d2d::game::World& world, const Hero& hero) {
+    const auto& purse = hero.character.stats;
+    if (!hero.offline_follower || !world.here(hero) || hero.ghost || hero.body) return 0;
+    return std::max<std::int64_t>(purse.get(d2d::d2s::kGold) + purse.get(d2d::d2s::kGoldBank) - trip_cost(purse), 0);
+}
+
+}  // namespace
+
+std::int64_t party_spare(const d2d::game::World& world) {
+    std::int64_t together = 0;
+    for (const auto& hero : world.players) together += spare_of(world, *hero);
+    return together;
+}
+
 bool pool_gold(d2d::game::World& world, std::int64_t wanted) {
     using namespace d2d::d2s;
-    const auto held = [](const Stats& purse) { return purse.get(kGold) + purse.get(kGoldBank); };
-    const auto over = [&](const Hero& hero) { return hero.offline_follower && world.here(hero) && !hero.ghost && !hero.body ? std::max<std::int64_t>(held(hero.character.stats) - trip_cost(hero.character.stats), 0) : 0; };
     auto& lead = world.lead().character.stats;
-    std::int64_t missing = wanted - held(lead);
+    std::int64_t missing = wanted - lead.get(kGold) - lead.get(kGoldBank);
     if (missing <= 0) return true;
-    std::int64_t together = 0;
-    for (const auto& hero : world.players) together += over(*hero);
-    if (!d2d::game::in_town(world.level) || together < missing) return false;
+    if (!d2d::game::in_town(world.level) || party_spare(world) < missing) return false;
     while (missing > 0) {
-        const auto richest = std::ranges::max_element(world.players, {}, [&](const auto& hero) { return over(*hero); });
-        const std::int64_t part = std::min(over(**richest), missing);
+        const auto richest = std::ranges::max_element(world.players, {}, [&](const auto& hero) { return spare_of(world, *hero); });
+        const std::int64_t part = std::min(spare_of(world, **richest), missing);
         auto& theirs = (*richest)->character.stats.values;
         const std::int64_t banked = std::min<std::int64_t>(theirs[kGoldBank], part);
         theirs[kGoldBank] -= banked;
