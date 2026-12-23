@@ -541,6 +541,9 @@ struct World {
     // party already too wide is let through.
     static constexpr float kLeashWidth = 620, kLeashHeight = 380;
     void leash(std::span<const std::pair<float, float>> before);
+    // d2d's own (deviations.md 26, `party_teleport`): the offline party lands with its leader's Teleport.
+    bool party_teleport = true;
+    void land_with_leader();
     // The other players come to `destination` round (x, y) with their mercs and pets (one screen, one level.
     void bring_party(const Level* from, const Level* destination, float x, float y, bool keep_map, bool tell = true);
     // The offline party's catch-up: the actor (not the leader) stands beside the leader, merc and pets along.

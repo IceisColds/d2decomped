@@ -201,6 +201,7 @@ auto World::raise_step(float elapsed, std::uint32_t now_ms) -> void {
 
 auto World::leash(std::span<const std::pair<float, float>> before) -> void {
     if (before.size() != players.size()) return;
+    if (party_teleport && lead().reassigned) land_with_leader();
     std::vector<std::size_t> party;                     // the players on this screen (a LAN joiner has its own)
     for (std::size_t slot = 0; slot < players.size(); ++slot) if (!players[slot]->own_screen) party.push_back(slot);
     if (party.size() < 2) return;
@@ -269,6 +270,14 @@ auto World::catch_up() -> void {
     if (actor == &leader || !level) return;
     stand_by_leader(level);
     d2d::log::info("{} catches up with {}", actor->character.name, leader.character.name);
+}
+
+// The leader's Teleport takes the offline followers along, ghosts too: they stand round where it landed, as one
+// catching up does. With one of them left behind the leash would undo it.
+auto World::land_with_leader() -> void {
+    each_player([&](Player& player) {
+        if (player.offline_follower) stand_by_leader(level);
+    });
 }
 
 auto World::stand_by_leader(const Level* from) -> void {

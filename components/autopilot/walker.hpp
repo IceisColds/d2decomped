@@ -13,6 +13,9 @@
 
 namespace d2d::autopilot {
 
+// The acting player's learnt Teleport, where their level allows it; -1 none.
+[[nodiscard]] int teleport_here(const d2d::game::World& world);
+
 class Walker {
 public:
     enum class State { walking, arrived, stuck };
@@ -30,11 +33,14 @@ public:
     // How far it is along the rest of the path.
     [[nodiscard]] float left() const;
     [[nodiscard]] PathFinder& finder() { return finder_; }
+    // Whether it may Teleport along the path, for who has learnt it.
+    void set_jumps(bool jumps) { jumps_ = jumps; }
 
 private:
     State follow(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int keep_off_warps_but);
     bool open_door(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool step_aside(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    bool jump(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 
     PathFinder finder_;
     PathFinder::Path path_;
@@ -45,6 +51,8 @@ private:
     std::size_t best_ = 0;                  // the furthest it got
     float sent_x_ = -1, sent_y_ = -1;       // the last Move
     float held_x_ = -1, held_y_ = -1;       // where someone stood in the way
+    bool jumps_ = false;
+    int jump_wait_ = 0;                     // ticks till another Teleport's tried
     int since_sent_ = 0, no_headway_ = 0, replans_ = 0, door_wait_ = 0, door_asks_ = 0, warp_tries_ = 0, edge_tries_ = 0;
 };
 

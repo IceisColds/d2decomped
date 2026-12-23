@@ -20,6 +20,11 @@ constexpr int kMoveTicks = 20;          // a Move is sent again after this many 
 constexpr int kNoHeadwayTicks = 60;     // ticks on one spot before another path is tried
 constexpr int kHeldTicks = 20;          // and before a step aside, each given kAsideTicks
 constexpr int kAsideTicks = 10;
+constexpr float kJumpReach = 7;         // cells a Teleport goes at most: the rooms round the player, and the screen
+constexpr float kJumpClear = 4;         // and no monster this near where it lands
+constexpr std::size_t kJumpPoints = 200, kJumpLeast = 18;       // subtiles of path it saves, at most and at least
+constexpr int kJumpTicks = 15;          // between two
+constexpr int kJumpManaLeft = 40;       // percent of the mana kept
 constexpr int kReplans = 4;             // other paths tried before giving up
 
 float off_player(const World& world, float spot_x, float spot_y) {
@@ -42,6 +47,17 @@ int gap_to(const d2d::game::Npc& object, float spot_x, float spot_y) {
 }
 
 }  // namespace
+
+int teleport_here(const World& world) {
+    if (world.level->teleport != 1 || d2d::game::in_town(world.level)) return -1;
+    const auto& skills = world.game_data->skills;
+    const auto found = skills.by_name.find("Teleport");
+    if (found == skills.by_name.end()) return -1;
+    const auto& character = world.actor->character;
+    const auto& ids = skills.class_ids[std::size_t(std::clamp(character.character_class, 0, 6))];
+    const auto slot = std::ranges::find(ids, found->second);
+    return slot != ids.end() && character.stats.skills[std::size_t(slot - ids.begin())] > 0 ? found->second : -1;
+}
 
 void Walker::reset() {
     path_ = {};
@@ -169,6 +185,32 @@ bool Walker::step_aside(World& world, std::vector<Command>& commands) {
     return true;
 }
 
+// Teleport to the furthest spot of the path within reach that no monsters stand round, while there's mana for a
+// fight left: past packs, doors and the way round a wall. Not away from a hero who's down.
+bool Walker::jump(World& world, std::vector<Command>& commands) {
+    if (jump_wait_ > 0) { --jump_wait_; return false; }
+    const auto& hero = *world.actor;
+    const int skill = jumps_ && !hero.ghost ? teleport_here(world) : -1;
+    if (skill < 0 || std::ranges::any_of(world.players, [](const auto& member) { return member->ghost || member->body; })) return false;
+    const int level = d2d::game::skill_level(*world.game_data, hero.character, skill, {});
+    const std::int64_t left = hero.character.stats.get(d2d::d2s::kMana) - d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level);
+    if (left * 100 < hero.character.stats.get(d2d::d2s::kMaxMana) * kJumpManaLeft) return false;
+    const auto crowded = [&](const Spot& spot) {
+        return std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
+            return monster.alive() && monster.align == 0 && std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second) < kJumpClear; });
+    };
+    const std::size_t last = std::min(next_ + kJumpPoints, path_.points.size() - 1);
+    for (std::size_t step = last; step >= next_ + kJumpLeast; --step) {
+        const auto& spot = path_.points[step];
+        if (off_player(world, spot.first, spot.second) > kJumpReach || on_any_warp(world, spot.first, spot.second) || crowded(spot)) continue;
+        jump_wait_ = kJumpTicks;
+        sent_x_ = -1;
+        commands.emplace_back(cmd::UseSkill{ skill, spot.first, spot.second, -1, false });
+        return true;
+    }
+    return false;
+}
+
 Walker::State Walker::follow(World& world, std::vector<Command>& commands, int keep_off_warps_but) {
     const auto& player = world.actor->player;
     if (path_.points.empty()) return State::arrived;
@@ -195,6 +237,7 @@ Walker::State Walker::follow(World& world, std::vector<Command>& commands, int k
     }
     ++since_sent_;
     if (world.actor->pmode >= 0 && !world.actor->ghost) return State::walking;       // a ghost walks in its dead mode
+    if (jump(world, commands)) return State::walking;
     if (open_door(world, commands) || step_aside(world, commands)) return State::walking;
     // Straight on as far as no wall's in the way, off the warps' click boxes.
     std::size_t ahead = std::min(next_ + 36, path_.points.size() - 1);

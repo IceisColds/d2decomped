@@ -407,8 +407,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool holding = sweep && errand.quest == d2d::rules::DenQuest::kQuest && tries_ == 0 && !d2d::game::every_room_populated(world.fight.spawning, *world.level)
         && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;
     const bool leveling = errand.kind == Kind::level_up;
-    const bool passing = leveling ? world.level->id != grind_spot(snap)
-                                  : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level;
+    // To the Countess for runes, past everyone on the way.
+    const bool jumping = world.party_teleport && rune_run_ && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
+    walker_.set_jumps(jumping);
+    const bool passing = jumping || (leveling ? world.level->id != grind_spot(snap)
+                                              : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
     // On the way to a clear quest, stop only within melee engagement
