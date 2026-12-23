@@ -224,13 +224,16 @@ bool guard_weapon(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     if (!hero.offline_follower || hero.companion.hired || !item.identified || item.runeword) return false;
     if (merc_slot_for(world, hero, item) != body::kRightArm || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return false;
+    const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
+    const bool armed = worn != hero.character.merc_items.end();
+    if (armed && (kept(*worn) || cube_polearm(world, *worn))) return false;
+    if (cube_polearm(world, item) && (!armed || worn->quality < 4)) return true;      // made for it
     if (improves(world, item) || base_wanted(world, item)) return false;
     const auto strength = [&](const Item& weapon) {
         const auto base = world.game_data->rules.item_base.find(weapon.code);
         return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h;
     };
-    const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
-    return strength(item) > (worn == hero.character.merc_items.end() ? 0 : strength(*worn)) && (worn == hero.character.merc_items.end() || !kept(*worn));
+    return strength(item) > (armed ? strength(*worn) : 0);
 }
 
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.

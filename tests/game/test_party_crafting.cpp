@@ -235,6 +235,37 @@ int main() try {
     assert(d2d::autopilot::mercenary_takes(world, lead, *weapon));
     assert(turn() && !lead.held && std::ranges::contains(lead.character.merc_items, polearm, &Item::id));
     assert(d2d::autopilot::outfitted_here(world, lead) && !d2d::autopilot::worth_picking(world, chip) && !turn());
+
+    // A follower's guard gets one too, through the follower, and keeps it over a plain weapon that hits harder.
+    barbarian.character.header.merc_seed = 78;
+    barbarian.character.header.merc_type = std::uint16_t(hire_id);
+    barbarian.character.header.merc_exp = lead.character.header.merc_exp;
+    world.act_as(barbarian);
+    world.spawn_merc();
+    world.act_as(lead);
+    assert(barbarian.merc);
+    const auto made = [&](World::Player& hero) { return std::ranges::count_if(hero.character.items, [&](const Item& item) { return d2d::autopilot::cube_polearm(world, item); }); };
+    for (int attempt = 0; attempt < 10 && made(barbarian) == 0; ++attempt) {              // some need more strength than it has
+        std::erase_if(lead.character.items, [&](const Item& item) { return d2d::autopilot::cube_polearm(world, item); });
+        for (const char* code : { "kri", "sst", "lbl", "gcw" }) give(lead, code);
+        assert(turn() && !turn());                                        // its unit id comes with the next tick
+        assert(!turn());
+    }
+    assert(made(lead) == 0 && made(barbarian) == 1);
+    const auto arm = [&] {
+        world.act_as(barbarian);
+        std::vector<Order> given;
+        for (const auto& order : d2d::autopilot::arm_mercenary(world)) given.push_back({ barbarian.id, order });
+        world.act_as(lead);
+        world.tick(given, now + kTickMs, now);
+        now += kTickMs;
+        world.act_as(lead);
+        return !given.empty();
+    };
+    const auto guard_has = [&] { return std::ranges::any_of(barbarian.character.merc_items, [&](const Item& item) { return d2d::autopilot::cube_polearm(world, item); }); };
+    assert(arm() && made(barbarian) == 0 && guard_has());
+    give(barbarian, "vou");
+    assert(!arm() && guard_has() && !turn());
     std::puts("OK: runes climb to the ones wanted, loot becomes gear for whom it helps");
     return 0;
 } catch (const std::exception& error) {

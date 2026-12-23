@@ -258,7 +258,15 @@ std::vector<d2d::game::Command> hand_polearm(World& world) {
     for (const auto& hero : world.players) {
         if (!shares(world, *hero) || !hero->merc || hero->merc->hit_points <= 0 || !lacks_polearm(world, *hero) || !mercenary_takes(world, *hero, *found)) continue;
         if (hero.get() == &lead) return { cmd::ToCursor{ found->id }, cmd::MercItem{ 0 } };
-        // ponytail: a follower's own hire (none yet) would get it here, by its chores.
+        world.act_as(*hero);
+        const auto [column, row] = room_in(world, panel::kInventory, *found);
+        world.act_as(lead);
+        if (column < 0) continue;
+        auto& gift = hero->character.items.emplace_back(std::move(*found));      // into the guard's hand by its own chores (arm_mercenary)
+        gift.column = column;
+        gift.row = row;
+        lead.character.items.erase(found);
+        return {};
     }
     return {};
 }
