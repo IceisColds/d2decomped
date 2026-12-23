@@ -3,7 +3,8 @@
 // An offline party hero who can't get back to the leader jumps beside them, as
 // a hireling does (Brain::assist, World::catch_up: d2d's own, game.exe has no
 // offline party). A hero held in place five cells away (its walks never
-// applied) is beside the leader within four seconds, and not before two. A
+// applied) is beside the leader within four seconds, and not before two. So is
+// one pacing 1.7 cells back and forth, getting nowhere. A
 // hero walking back on open ground never jumps. One channelling a revival
 // stays where it is.
 
@@ -100,6 +101,22 @@ int main() try {
             if (apart(member, leader) <= 1.6f) beside = tick;
         }
         std::printf("held hero beside the leader after %d ticks\n", beside);
+        assert(beside >= 2 * kSecond && beside <= 4 * kSecond);
+    }
+
+    // Pacing 1.7 cells back and forth, 20 ticks each way.
+    {
+        d2d::autopilot::Brain brain;
+        int beside = -1;
+        for (int tick = 0; tick < 6 * kSecond && beside < 0; ++tick) {
+            const int step = tick % 40;
+            place(member, start->first + 1.7f * float(step < 20 ? step : 40 - step) / 20.f, start->second);
+            assert(apart(member, leader) > 2.8f);
+            std::vector<Order> orders;
+            brain.assist(world, member, orders);
+            if (apart(member, leader) <= 1.6f) beside = tick;
+        }
+        std::printf("pacing hero beside the leader after %d ticks\n", beside);
         assert(beside >= 2 * kSecond && beside <= 4 * kSecond);
     }
 

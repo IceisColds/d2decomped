@@ -98,9 +98,12 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     const auto& leader = world.lead();
     const float distance = std::hypot(member.player.x - leader.player.x, member.player.y - leader.player.y);
     // d2d's own (game.exe has no offline party): a hero following (more than 2.8 cells off, where
-    // it does nothing else) that hasn't moved a cell in three seconds jumps beside the leader, as a
-    // hireling does. Not while a revival is under way, the leader's or its own channel.
+    // it does nothing else) that hasn't got 2.5 cells away in three seconds jumps beside the leader, as a
+    // hireling does. Not while a revival is under way, the leader's or its own channel. Within one cell, two
+    // pacing 1.7 cells back and forth behind a wall in the Flayer Dungeon never jumped, and the shared screen
+    // held the leader there for up to 3,000 ticks, till a new game.
     constexpr int kCatchUpTicks = 3000 / int(kTickMs);
+    constexpr float kPaceCells = 2.5f;
     // A follower fighting beside a standing leader may stand further off than it
     // follows: pulled back at 2.8 cells, it went for the monster again, back and
     // forth, till a ranged hero killed it. Nor is it stuck while it swings.
@@ -110,7 +113,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     const float leash = engaged ? kFightLeash : 2.8f;
     if (distance <= leash || member.raising >= 0 || member.pmode >= 0 || leader.ghost || leader.body || member.body) {
         behind_ticks_ = 0;
-    } else if (behind_ticks_ == 0 || std::hypot(member.player.x - behind_x_, member.player.y - behind_y_) >= 1.f) {
+    } else if (behind_ticks_ == 0 || std::hypot(member.player.x - behind_x_, member.player.y - behind_y_) >= kPaceCells) {
         behind_ticks_ = 1;
         behind_x_ = member.player.x;
         behind_y_ = member.player.y;
