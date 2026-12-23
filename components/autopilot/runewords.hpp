@@ -28,6 +28,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool for_mercenary(const d2d::game::World& world, const d2d::d2s::Item& item);
 // The orders that hand the mercenary what's for it, a follower's find brought over first in town.
 [[nodiscard]] std::vector<d2d::game::Command> arm_mercenary(d2d::game::World& world);
+// Whether the hero's mercenary wears nothing but what arm_mercenary gives.
+[[nodiscard]] bool outfitted_here(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether a hire id is a desert guard, with this aura or (empty) any.
 [[nodiscard]] bool guard_with(const d2d::game::World& world, int hire_id, int level, std::string_view aura);
 

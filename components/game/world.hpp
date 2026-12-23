@@ -317,6 +317,7 @@ struct World {
         bool  companion_blocked = false;       // an unreadable sidecar could not be backed up
         const CharacterStore* save_store = nullptr;   // where this player is saved; nullptr: the World's `characters`
         bool  offline_follower = false;        // follows the local leader across levels without tiring
+        bool  autopiloted = false;             // the autopilot plays this one now, not a person: what it has is the party's to use
         std::uint32_t away_until = 0;          // an offline follower on a supply run (World::step_out): back then, 0 with the party
         const Level* away_from = nullptr;      // where it left
         bool  running = false;                 // run / walk (game.exe's 0x53 / 0x54)

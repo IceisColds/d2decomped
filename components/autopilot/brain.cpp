@@ -258,7 +258,8 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     auto& world = *snap.world;
     if (snap.difficulty != 0 || snap.level < kStealthLevel || !world.lead().character.expansion || world.players.size() < 2) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
-    if (rune_run_ && (given_up_.contains("Countess") || rune_runs_ >= kRuneRuns || stealth_runes_short(world) == 0)) rune_run_ = false;
+    if (rune_run_ && given_up_.contains("Countess")) { rune_run_ = false; ++rune_runs_; }
+    if (rune_run_ && (rune_runs_ >= kRuneRuns || stealth_runes_short(world) == 0)) rune_run_ = false;
     if (countess.kind == Kind::none) return rune_run_ && rune_runs_ + 1 < kRuneRuns ? Errand{} : story;       // dead: her loot, then a new game
     if (given_up_.contains(countess.label) || rune_runs_ >= kRuneRuns) return story;
     if (rune_run_) return countess;
@@ -407,6 +408,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
 
 Decision Brain::tick(const Snapshot& snap) {
     Decision decision;
+    if (snap.world) snap.world->lead().autopiloted = enabled() && !paused();
     ++ticks_;
     status_.difficulty = snap.difficulty;
     status_.character_level = snap.level;

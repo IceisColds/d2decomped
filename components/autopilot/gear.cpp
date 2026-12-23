@@ -567,7 +567,8 @@ ItemFate fate_of(const World& world, const Item& item) {
     const auto* info = info_of(world, item);
     if (fate == ItemFate::stash && info && info->kind != 0 && item.quality <= 3) {
         // A socketed base: worth its place only if a few runes could finish it.
-        return !item.runeword && item.sockets <= 4 && suits_class(world, item) ? ItemFate::stash : ItemFate::sell;
+        if (item.runeword) return world.actor->offline_follower ? ItemFate::sell : ItemFate::stash;      // a follower has no stash
+        return item.sockets <= 4 && suits_class(world, item) ? ItemFate::stash : ItemFate::sell;
     }
     if (fate == ItemFate::keep && item.identified && item.quality >= 4 && info && (info->kind != 0 || is_type(world, item, "ring") || is_type(world, item, "amul")))
         return ItemFate::sell;                                                // magic, and no better than what's worn

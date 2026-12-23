@@ -3,6 +3,7 @@
 // The offline party's runewords (d2d's own: rune_kept, base_wanted, make_word, arm_mercenary): runes needed are kept
 // when gold is short, brought to whoever has the base, a caster first, set and worn; the mercenary gets Insight with
 // ladder_runewords on and the helm that steals the most life, a follower's find too; Nightmare's guard freezes.
+// A leader a person plays keeps their runes, and their mercenary its unique.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -98,6 +99,17 @@ int main() try {
         world.act_as(lead);
     };
 
+    // Led by hand: the leader's runes stay theirs, whoever has a base for them.
+    const int own_tal = give(lead, "r07"), own_eth = give(lead, "r05"), waiting = give(barbarian, "qui", 2);
+    world.act_as(barbarian);
+    assert(d2d::autopilot::make_word(world).empty());
+    world.act_as(lead);
+    assert(find(lead, own_tal) && find(lead, own_eth));
+    lead.character.items.clear();
+    assert(find(barbarian, waiting));
+    barbarian.character.items.clear();
+    lead.autopiloted = true;
+
     // One Tal and one Eth, the Barbarian's: the Sorceress' armor comes first.
     lead.character.stats.values[d2d::d2s::kGold] = 100;
     const int tal = give(barbarian, "r07"), eth = give(barbarian, "r05"), spare = give(barbarian, "r01");
@@ -137,6 +149,22 @@ int main() try {
     assert(find(lead, polearm)->runeword && fate_of(world, *find(lead, polearm)) == ItemFate::keep);
     run(lead, d2d::autopilot::arm_mercenary(world));
     assert(!find(lead, polearm) && std::ranges::contains(lead.character.merc_items, polearm, &d2d::d2s::Item::id));
+
+    // A unique it wears with no life to steal is someone's gift.
+    auto& gift = lead.character.merc_items.emplace_back();
+    gift.id = ++next_id;
+    gift.code = "hlm";
+    gift.quality = 7;
+    gift.identified = true;
+    gift.location = d2d::d2s::item_location::kEquipped;
+    gift.slot = d2d::d2s::body_location::kHead;
+    assert(!d2d::autopilot::outfitted_here(world, lead));
+    const int tempting = give(lead, "hlm", 0, 7);
+    find(lead, tempting)->props.push_back({ .stat = d2d::d2s::kLifeDrainMinDamage, .value = 3 });
+    assert(!d2d::autopilot::for_mercenary(world, *find(lead, tempting)));
+    std::erase_if(lead.character.items, [&](const auto& item) { return item.id == tempting; });
+    lead.character.merc_items.pop_back();
+    assert(d2d::autopilot::outfitted_here(world, lead));
 
     // Helms: the Barbarian's find goes over, and one that steals less stays off.
     const int helm = give(barbarian, "hlm", 0, 7), weaker = give(lead, "hlm", 0, 7);

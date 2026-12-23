@@ -44,6 +44,7 @@ int main() try {
     set_map_seed(*data, seed, 0);
     World world(&*data, -1, -1);
     world.enter(std::move(character));
+    world.lead().autopiloted = true;
     auto& stats = world.lead().character.stats.values;
     const auto hero = [&](int level, int gold) {
         stats[d2d::d2s::kLevel] = level;
