@@ -443,6 +443,16 @@ void Brain::pick(const Snapshot& snap, Decision& decision, const Errand& errand)
     if (wait_ > kTries * kAskTicks) failed(errand, decision);
 }
 
+// What the last one dropped is worth more than the seconds: the Countess's runes stayed behind with every run, the
+// new game begun as she fell. These ticks go by only while there's nothing to fight or pick up (field).
+bool Brain::lingers(const Snapshot& snap) {
+    constexpr int kLingerTicks = 125;
+    if (snap.in_town || wait_ >= kLingerTicks) return false;
+    ++wait_;
+    phase_ = Phase::loot;
+    return true;
+}
+
 void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
@@ -487,6 +497,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
         return;
     }
     case Kind::next_difficulty:
+        if (world.level->id == d2d::rules::level_ids::kWorldstoneChamber && lingers(snap)) return;       // Baal's
         decision.action = ClientAction::next_difficulty;
         status_.objective = "On to the next difficulty";
         phase_ = Phase::restart;
@@ -498,6 +509,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
         phase_ = Phase::restart;
         return;
     case Kind::none: case Kind::finished:
+        if (lingers(snap)) return;
         // A target it couldn't get to is no run.
         if (status_.mode == Mode::farming && std::ranges::any_of(given_up_, [](const auto& label) { return label != "Waypoint"; })) { restart(decision, "No way there: a new game"); return; }
         if (status_.mode == Mode::farming) ++status_.runs;

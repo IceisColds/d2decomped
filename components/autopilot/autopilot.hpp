@@ -168,6 +168,8 @@ private:
     void field(const Snapshot& snap, Decision& decision);
     void restart(Decision& decision, std::string_view why);
     [[nodiscard]] bool loot(const Snapshot& snap, Decision& decision);
+    // Whether it still waits for what fell, before a new game.
+    bool lingers(const Snapshot& snap);
     [[nodiscard]] bool wants_town(const Snapshot& snap) const;
     [[nodiscard]] bool needs_town(const Snapshot& snap) const;
     [[nodiscard]] Errand next(const Snapshot& snap);

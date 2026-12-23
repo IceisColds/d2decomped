@@ -213,6 +213,36 @@ int main() try {
     std::vector<int> lows;
     for (const char* rune : { "r08", "r03", "r07" }) lows.push_back(give(follower, rune));
     assert(!d2d::autopilot::insight_low_runes_short(world) && !back() && countess());
+    // She's dead, and what falls a moment later comes along before the new game.
+    {
+        const auto before = lead.character.items;
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        settle(areas::kRogueEncampment);
+        assert(play(brain, 3000, [&](const auto&) { return brain.status().objective == "Countess"; }));
+        settle(areas::kTowerCellarLevel5);
+        world.fight.monsters.clear();
+        auto& fallen = world.fight.monsters.emplace_back();
+        using MonType = decltype(data->monsters.types)::value_type;
+        const auto kind = std::ranges::find_if(data->monsters.types, [](const MonType& row) { return row.is_att && row.size == 1; });
+        assert(kind != data->monsters.types.end());
+        fallen.type = int(kind - data->monsters.types.begin());
+        fallen.id = 0x7ffff0;
+        fallen.mode = "DD";
+        fallen.unit.x = lead.player.x + 3;
+        fallen.unit.y = lead.player.y;
+        fallen.hit_points = 0;
+        fallen.super = d2d::rules::TowerQuest::kCountess;
+        const auto held = [&](const World::Player& hero) { return std::ranges::contains(hero.character.items, "r12", &d2d::d2s::Item::code); };
+        int ticks = 0;
+        assert(play(brain, 2000, [&](const auto& decision) {
+            world.fight.monsters.clear();
+            if (++ticks == 20) world.loot.put({ .code = "r12" }, lead.player.x + 3, lead.player.y, world.level->id, world.fight.spawning.game, now);
+            assert(decision.action == ClientAction::none);
+            return held(lead); }));
+        lead.character.items = before;
+        settle(areas::kRogueEncampment);
+    }
     std::erase_if(follower.character.items, [&](const auto& item) { return std::ranges::contains(lows, item.id); });
 
     // The only Tal is Insight's, though the Fighter's shield has the rest of its Ancients' Pledge; a second goes in it.

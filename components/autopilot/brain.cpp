@@ -394,7 +394,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool own_hand = errand.kind == Kind::cube || errand.kind == Kind::orifice || errand.kind == Kind::orb || errand.kind == Kind::forge;
     const bool hunting = errand.kind == Kind::clear || errand.kind == Kind::kill || errand.kind == Kind::level_up || errand.kind == Kind::wait;
     const int wanted = errand.kind == Kind::kill && world.level->id == errand.level ? quarry(world, errand.monster) : -1;
-    if (!going_home_ && !world.rite.fighting && wants_town(snap)) { going_home_ = true; walker_.reset(); }
+    if (!going_home_ && !world.rite.fighting && errand.kind != Kind::none && wants_town(snap)) { going_home_ = true; walker_.reset(); }
     // Once the altar's touched there's no way home, and a party that came up dry lost there.
     if (!going_home_ && !stocked_ && !world.rite.fighting && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
         stocked_ = going_home_ = true;
