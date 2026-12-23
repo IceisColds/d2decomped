@@ -566,7 +566,17 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
         const auto* type_info = actor->merc->type >= 0 ? &game_data->monsters.types[std::size_t(actor->merc->type)] : nullptr;
         if ((actor->merc->mode == "WL" || actor->merc->mode == "RN") && actor->merc_chase) {       // at a foe: in reach (or it's gone), think again
             const bool gone = actor->merc_target < 0 || !monsters[std::size_t(actor->merc_target)].alive();
-            if (gone || std::hypot(monsters[std::size_t(actor->merc_target)].unit.x - unit.x, monsters[std::size_t(actor->merc_target)].unit.y - unit.y) <= reach) {
+            // In melee as the attack think below tests it (FUN_00622c40, merc-ai.md "The attack think"), as a pet's
+            // walk ends (pets.cpp). `reach`, wider, stopped it five subtiles off a foe that held its ground, and it
+            // set off again every tick without a step or a blow.
+            const auto near_enough = [&] {
+                const auto& foe = monsters[std::size_t(actor->merc_target)];
+                if (archer || actor->companion_unit || !type_info || foe.type < 0)
+                    return std::hypot(foe.unit.x - unit.x, foe.unit.y - unit.y) <= reach;
+                const auto off = [](float own, float other) { return int(std::floor(other * 5)) - int(std::floor(own * 5)); };
+                return d2d::rules::unit_distance(off(unit.x, foe.unit.x), off(unit.y, foe.unit.y), type_info->size, game_data->monsters.types[std::size_t(foe.type)].size) <= type_info->melee_rng + 1;
+            };
+            if (gone || near_enough()) {
                 set("NU");
                 actor->merc_chase = false;
                 actor->merc->next_act = now_ms;
