@@ -66,12 +66,20 @@ int main() try {
     purse[d2d::d2s::kGold] = 0;
     purse[d2d::d2s::kGoldBank] = 20000;
     guard.character.stats.values[d2d::d2s::kGold] = 0;
+    std::vector<int> own;
+    for (const auto& item : guard.character.items)
+        if (wearing(item)) own.push_back(item.id);
     wear_out(guard);
+    // It may buy a new piece in place of a broken one: a piece of its own mended, and nothing worn a smith would mend.
+    const auto served = [&] {
+        return std::ranges::any_of(guard.character.items, [&](const d2d::d2s::Item& item) { return wearing(item) && std::ranges::contains(own, item.id) && item.durability == item.max_durability; })
+            && std::ranges::all_of(guard.character.items, [&](const d2d::d2s::Item& item) { return !wearing(item) || item.durability * 4 >= item.max_durability * 3; });
+    };
 
     d2d::autopilot::Brain runner, helper;
     runner.set_enabled(true);
     std::uint32_t now = 60 * kTickMs;
-    for (int tick = 0; tick < 2000 && in_town(world.level) && !mended(guard); ++tick) {
+    for (int tick = 0; tick < 2000 && in_town(world.level) && !served(); ++tick) {
         auto decision = runner.tick_party(world);
         std::vector<Order> orders;
         for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
@@ -79,8 +87,8 @@ int main() try {
         world.tick(orders, now + kTickMs, now);
         now += kTickMs;
     }
-    std::printf("in town: mended %d, the leader's bank %lld\n", int(mended(guard)), static_cast<long long>(purse[d2d::d2s::kGoldBank]));
-    assert(mended(guard) && purse[d2d::d2s::kGoldBank] < 20000);
+    std::printf("in town: mended %d, the leader's bank %lld\n", int(served()), static_cast<long long>(purse[d2d::d2s::kGoldBank]));
+    assert(served() && purse[d2d::d2s::kGoldBank] < 20000);
 
     // Away, on a trip of its own.
     const Level* moor = data->level(d2d::rules::level_ids::kBloodMoor);
