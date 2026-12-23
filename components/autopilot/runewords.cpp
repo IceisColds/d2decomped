@@ -448,6 +448,10 @@ int stealth_runes_short(const World& world) {
     return std::max(0, wanted - held.at(stealth.runes[0])) + std::max(0, wanted - held.at(stealth.runes[1]));
 }
 
+bool polearm_wanted(const World& world, const Item& item) {
+    return world.actor == &world.lead() && !polearm_ready(world) && (for_larzuk(world, item) || (item.sockets == length(kInsight) && fits(world, item, kInsight))) && base_wanted(world, item);
+}
+
 bool base_wanted(const World& world, const Item& item) {
     if (world.actor == &world.lead() && for_larzuk(world, item) && polearm_sought(world)) {
         const int held = socketing_base(world);

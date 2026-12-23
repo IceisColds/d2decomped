@@ -17,6 +17,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool rune_kept(const d2d::game::World& world, std::string_view code);
 // How many runes of this code the party holds over what its runewords want; under 0, how many it's short.
 [[nodiscard]] int rune_spare(const d2d::game::World& world, std::string_view code);
+// Whether it's a polearm for the leader's Insight, which full bags make room for.
+[[nodiscard]] bool polearm_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How many Tal and Eth runes the party lacks to give everyone due one a Stealth.

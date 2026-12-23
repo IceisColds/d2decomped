@@ -100,6 +100,8 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item) {
         return had.panel != panel::kStash && (healing ? is_healing(had.code) : is_mana(had.code)); }) <= potions_wanted(world, healing);
 }
 
+}  // namespace
+
 // d2d's own: in full bags the cheapest things were laid down one by one, wherever they lay, till a Flail's two by three
 // cells happened to be free: every potion went, and with none left to go the quest began again. Of all the places of
 // `wanted`'s size, the one that costs least is cleared, a thing a tick: moved to other free cells, or laid down.
@@ -170,8 +172,6 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
     commands.insert(commands.end(), std::make_move_iterator(first.begin()), std::make_move_iterator(first.end()));
     return !first.empty();
 }
-
-}  // namespace
 
 bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach) { return std::hypot(spot_x - snap.x, spot_y - snap.y) > reach; }
 

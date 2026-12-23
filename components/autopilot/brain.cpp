@@ -230,7 +230,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
         // The one it's on its way to stays the one, though the way there leads round a wall.
         if (lying.id == loot_item_) { item = lying.id; gold = lying.gold; item_x = lying.x; item_y = lying.y; nearest = off; break; }
         if (off >= nearest) continue;
-        if (lying.gold > 0 ? off > 9.f || (lying.gold < snap.level * 4 && off > 3.f) || left_to_follower(world, lying.x, lying.y, snap.gold) : !worth_picking(world, lying.item)) continue;
+        if (lying.gold > 0 ? off > 9.f || (lying.gold < snap.level * 4 && off > 3.f) || left_to_follower(world, lying.x, lying.y, snap.gold) : !worth_picking(world, lying.item) && !polearm_wanted(world, lying.item)) continue;
         nearest = off;
         item = lying.id;
         gold = lying.gold;
@@ -250,7 +250,11 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     if (nearest > 3.f) { left_items_.insert(item); return false; }
     if (loot_ticks_ % 12 == 1) {
         if (gold > 0) decision.commands.emplace_back(cmd::Move{ item_x, item_y, true });
-        else decision.commands.emplace_back(cmd::Pickup{ item, false });
+        else if (const auto found = std::ranges::find(world.loot.ground, item, &d2d::game::Loot::GroundItem::id); found != world.loot.ground.end()
+                 && room_in(world, d2d::d2s::item_panel::kInventory, found->item).first < 0) {
+            if (!make_way(world, found->item, decision.commands)) left_items_.insert(item);
+            return true;                                          // a thing at a time
+        } else decision.commands.emplace_back(cmd::Pickup{ item, false });
         loot_ticks_ += 24;                                        // a dozen goes at the most
     }
     return true;

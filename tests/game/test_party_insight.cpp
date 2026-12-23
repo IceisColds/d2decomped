@@ -180,10 +180,32 @@ int main() try {
         assert(d2d::autopilot::worth_picking(world, lying));
         const int found = give(lead, "vou", 38);
         assert(!d2d::autopilot::worth_picking(world, lying));
+        drop(found);
+        {
+            // Bags full of potions: some make way for it.
+            const auto before = lead.character.items;
+            d2d::autopilot::Brain third;
+            third.set_enabled(true);
+            settle(areas::kTowerCellarLevel5);
+            d2d::d2s::Item potion;
+            potion.code = "mp1";
+            const auto room = [&] { return d2d::autopilot::room_in(world, d2d::d2s::item_panel::kInventory, potion).first >= 0; };
+            while (room()) give(lead, "mp1");
+            world.loot.put({ .code = "vou" }, lead.player.x + 2, lead.player.y, world.level->id, world.fight.spawning.game, now);
+            world.loot.ground.back().item = lying;
+            const auto held = [&] { return d2d::autopilot::socketing_base(world) >= 0; };
+            assert(d2d::autopilot::polearm_wanted(world, world.loot.ground.back().item) && !held());
+            int ticks = 0;
+            assert(play(third, 1500, [&](const auto&) { ++ticks; world.fight.monsters.clear(); return held(); }));
+            std::printf("polearm in the full bags after %d ticks\n", ticks);
+            lead.character.items = before;
+            settle(areas::kRogueEncampment);
+        }
+        const int again = give(lead, "vou", 38);
         d2d::autopilot::Brain second;
         second.set_enabled(true);
         assert(play(second, 6000, [&](const auto& decision) { return decision.action == ClientAction::previous_difficulty; }));
-        drop(found);
+        drop(again);
     }
 
     // Four sockets and a guard: the Countess for the runes, not with them, nor without a guard.
