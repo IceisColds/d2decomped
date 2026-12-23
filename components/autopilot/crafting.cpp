@@ -65,15 +65,26 @@ const CubeRecipe* recipe_for(const World& world, const std::vector<const Item*>&
     return row < 0 ? nullptr : &world.game_data->cube_recipes[std::size_t(row)];
 }
 
-// The rune three of `code` and nothing else make, empty none (from Thul up a gem goes with them).
-std::string next_rune(const World& world, const std::string& code) {
+// What three runes of a kind make, and the chipped gem that goes with them from Thul up (empty none).
+struct Climb { std::string rune, gem; };
+
+Climb next_rune(const World& world, const std::string& code) {
     Item rune;
     rune.code = code;
     rune.quality = 2;
     rune.identified = true;
     d2d::rules::CubeMatch match;
-    const auto* recipe = recipe_for(world, { &rune, &rune, &rune }, match);
-    return recipe && recipe->outputs[0].kind == d2d::rules::cube_out::kCode ? recipe->outputs[0].code : std::string{};
+    Item gem;
+    gem.quality = 2;
+    gem.identified = true;
+    for (const char* chipped : { "", "gcy", "gcv", "gcb", "gcg", "gcr", "gcw", "skc" }) {
+        gem.code = chipped;
+        std::vector<const Item*> cube(3, &rune);
+        if (!gem.code.empty()) cube.push_back(&gem);
+        const auto* recipe = recipe_for(world, cube, match);
+        if (recipe && recipe->outputs[0].kind == d2d::rules::cube_out::kCode) return { recipe->outputs[0].code, gem.code };
+    }
+    return {};
 }
 
 // Loot nobody wears nor keeps, runes the runewords want among it.
@@ -156,7 +167,7 @@ std::vector<d2d::game::Command> transmute(World& world, const std::vector<Part>&
 }
 
 // Three spare runes into the next up, on the way to one the party's runewords are short of, the lowest first: Eth, then
-// Tal. Only if there are enough of them to get there.
+// Tal, Insight's Sol in Nightmare. Only if there are enough of them, and the gems, to get there.
 std::vector<d2d::game::Command> climb(World& world) {
     std::vector<Part> runes;
     for (const auto& hero : world.players)
@@ -169,19 +180,36 @@ std::vector<d2d::game::Command> climb(World& world) {
         return found;
     };
     if (std::ranges::none_of(runes, [&](const Part& part) { return with_code(item_of(part)->code).size() >= 3; })) return {};
-    std::vector<std::pair<std::string, int>> spares;                  // a rune and how many are over (under 0: short)
-    for (std::string code = "r01"; !code.empty() && spares.size() < 33; code = next_rune(world, code)) spares.emplace_back(code, rune_spare(world, code));
+    const auto gem_held = [&](const std::string& code) {
+        for (const auto& hero : world.players)
+            if (shares(world, *hero))
+                for (const auto& item : hero->character.items)
+                    if (item.code == code && item.location == place::kStored && (item.panel == panel::kInventory || item.panel == panel::kStash)) return Part{ hero.get(), item.id };
+        return Part{};
+    };
+    struct Step { std::string rune; int spare; Part gem; bool open; };           // how many are over (under 0: short), the next one's gem, and whether it's there
+    std::vector<Step> spares;
+    for (std::string code = "r01"; !code.empty() && spares.size() < 33;) {
+        auto up = next_rune(world, code);
+        const auto gem = up.gem.empty() ? Part{} : gem_held(up.gem);
+        const bool open = up.gem.empty() || gem.hero != nullptr;
+        const int spare = rune_spare(world, code);
+        spares.push_back({ std::move(code), spare, gem, open });
+        code = std::move(up.rune);
+    }
     int carried = 0;
     for (std::size_t target = 0; target < spares.size(); ++target) {
-        if (spares[target].second < 0 && carried > 0)
+        if (spares[target].spare < 0 && carried > 0)
             for (std::size_t from = target; from-- > 0;) {
-                if (spares[from].second < 3) continue;
-                auto parts = with_code(spares[from].first);
+                if (!spares[from].open) break;
+                if (spares[from].spare < 3) continue;
+                auto parts = with_code(spares[from].rune);
                 if (parts.size() < 3) continue;
                 parts.resize(3);
-                return transmute(world, parts, spares[from].first);
+                if (spares[from].gem.hero) parts.push_back(spares[from].gem);
+                return transmute(world, parts, spares[from].rune);
             }
-        carried = std::max(spares[target].second + carried, 0) / 3;
+        carried = spares[target].open ? std::max(spares[target].spare + carried, 0) / 3 : 0;
     }
     return {};
 }
@@ -368,6 +396,17 @@ bool polearm_part(const World& world, const Item& item) {
     if (std::ranges::none_of(world.players, [&](const auto& hero) { return lacks_polearm(world, *hero); })) return false;
     const auto held = part_held(world, *input);
     return !held.hero || held.id == item.id;
+}
+
+bool sol_gem(const World& world, const Item& item) {
+    // Amn's topaz and Sol's amethyst (cubemain.txt), one of each.
+    if ((item.code != "gcy" && item.code != "gcv") || !sol_sought(world) || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
+    for (const auto& hero : world.players) {
+        if (!hero->autopiloted && !hero->offline_follower) continue;
+        const auto held = std::ranges::find_if(hero->character.items, [&](const Item& other) { return other.code == item.code && other.location == place::kStored; });
+        if (held != hero->character.items.end()) return held->id == item.id;
+    }
+    return true;
 }
 
 bool cube_polearm(const World& world, const Item& item) {

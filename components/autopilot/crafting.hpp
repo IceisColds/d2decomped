@@ -12,6 +12,8 @@ namespace d2d::autopilot {
 // Whether `item` is the party's one part so far for a polearm a mercenary lacks: a kris, a diamond of any grade, a
 // plain staff or belt. False without the Cube, or once the mercenary has a weapon of worth.
 [[nodiscard]] bool polearm_part(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Whether `item` is the party's one chipped topaz or amethyst, to cube Thul and Amn up to the Sol its Insight waits for.
+[[nodiscard]] bool sol_gem(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether `item` is the polearm the Cube makes of those: magic, with the prefix the recipe gives.
 [[nodiscard]] bool cube_polearm(const d2d::game::World& world, const d2d::d2s::Item& item);
 // In town, the leader acting with an empty Cube: a recipe's parts brought into it from the party's bags and the stash,

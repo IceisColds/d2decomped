@@ -360,6 +360,24 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
     return true;
 }
 
+// Larzuk's reward goes into the polearm for the leader's Insight.
+bool socketing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    constexpr int kSocketTicks = 50, kAskTicks = 25;
+    if (snap.act != 4 || !snap.world || town.socket_ticks >= kSocketTicks || !sockets_waiting(*snap.world, snap.difficulty)) return false;
+    const int base = socketing_base(*snap.world);
+    const auto spot = whereabouts(snap, who::kLarzuk);
+    if (base < 0 || !spot || snap.world->lead().held) return false;
+    status.objective = "Larzuk's sockets";
+    if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
+    const auto* larzuk = find_npc(snap, who::kLarzuk);
+    if (town.socket_ticks++ % kAskTicks == 0 && larzuk) {
+        decision.commands.emplace_back(cmd::ToCursor{ base });
+        decision.commands.emplace_back(cmd::Imbue{ larzuk->index, base });
+    }
+    town.wait_ticks = 0;
+    return true;
+}
+
 int revival_price(const World& world) {
     const auto& lead = world.lead();
     if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
@@ -589,6 +607,7 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
     }
     if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
     if (shopping(town, snap, status, decision)) return false;
+    if (socketing(town, snap, status, decision)) return false;
     if (hiring(town, snap, status, decision)) return false;
     if (party_hiring(town, snap, status, decision)) return false;
     if (respeccing(town, snap, status, decision)) return false;

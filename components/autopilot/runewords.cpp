@@ -9,6 +9,7 @@
 #include <item_price.hpp>
 #include <level.hpp>
 #include <merc.hpp>
+#include <quests.hpp>
 
 #include <algorithm>
 #include <array>
@@ -138,12 +139,16 @@ Runes held_runes(const World& world) {
 
 struct Claim { const Hero* hero; const Word* word; };
 
+bool guard_takes(const World& world, const Hero& hero, const Item& weapon);
+
 // Whether the hero could make it once the runes come: a base of its own, or for Insight a guard to hold it.
 bool prepared(const World& world, const Hero& hero, const Word& word) {
     const auto& header = hero.character.header;
     if (word.role == Role::mercenary && !(header.merc_seed != 0 && guard_with(world, int(header.merc_type), merc_level(world, hero), {}))) return false;
     return std::ranges::any_of(hero.character.items, [&](const Item& item) {
-        return stored(item) && item.sockets == length(word) && plain_base(item) && made_of(world, item, word).runeword; });
+        if (!stored(item) || item.sockets != length(word) || !plain_base(item)) return false;
+        const auto made = made_of(world, item, word);
+        return made.runeword && (word.role != Role::mercenary || guard_takes(world, hero, made)); });
 }
 
 // Who can make what with the runes held, first come by kWords' order. A set not whole yet keeps what there is of it.
@@ -231,6 +236,29 @@ bool guard_holds(const World& world, int hire_id, std::uint32_t experience, cons
     return guard_with(world, hire_id, stats.level, {}) && d2d::rules::merc_slot(tables, item, kDesertGuard, int(stats.str), int(stats.dex), stats.level) == body::kRightArm;
 }
 
+// The guard of a difficulty (1..3) the hero would hire, about its level, nullptr none for sale; its experience in `learnt`.
+const d2d::rules::Hireling* guard_for_hire(const World& world, const Hero& hero, int difficulty, std::uint32_t& learnt) {
+    const auto& rows = world.game_data->rules.hirelings;
+    const auto guard = std::ranges::find_if(rows, [&](const auto& row) { return row.version >= 100 && row.cls == kDesertGuard && row.difficulty == difficulty; });
+    if (guard == rows.end()) return nullptr;
+    constexpr int kLevelsUnder = 5;                 // the hero's level: what's for hire is about there
+    const std::int64_t level = std::max<std::int64_t>(hero.character.stats.get(d2d::d2s::kLevel) - kLevelsUnder, 1);
+    learnt = std::uint32_t((level + 1) * guard->exp_per_level * level * level);
+    return &*guard;
+}
+
+// Whether the hero's guard could hold it, dead or alive, or while it has none, or Normal's, the one Nightmare has for hire.
+bool guard_takes(const World& world, const Hero& hero, const Item& weapon) {
+    if (merc_slot_for(world, hero, weapon) == body::kRightArm) return true;
+    const auto& header = hero.character.header;
+    const bool guarded = header.merc_seed != 0 && guard_with(world, int(header.merc_type), merc_level(world, hero), {});
+    if (guarded && guard_holds(world, int(header.merc_type), header.merc_exp, weapon)) return true;
+    if (guarded && header.active_difficulty() > 0) return false;
+    std::uint32_t learnt = 0;
+    const auto* guard = guard_for_hire(world, hero, std::max(header.active_difficulty(), 1) + 1, learnt);
+    return guard && guard_holds(world, guard->id, learnt, weapon);
+}
+
 // A magic spear or polearm at least, that the acting follower has no use for itself.
 bool worth_arming(const World& world, const Item& item) {
     return item.identified && !item.runeword && item.quality >= 4 && strength_of(world, item) > 0 && !improves(world, item) && !base_wanted(world, item);
@@ -241,13 +269,9 @@ bool worth_arming(const World& world, const Item& item) {
 bool awaits_guard(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     if (!hero.character.expansion || insight_first(world) || world.act() > 1 || !worth_arming(world, item)) return false;
-    const auto& rows = world.game_data->rules.hirelings;
-    const int difficulty = hero.character.header.active_difficulty() + 1;
-    const auto guard = std::ranges::find_if(rows, [&](const auto& row) { return row.version >= 100 && row.cls == kDesertGuard && row.difficulty == difficulty; });
-    if (guard == rows.end()) return false;
-    constexpr int kLevelsUnder = 5;                 // the hero's level: what's for hire is about there
-    const std::int64_t level = std::max<std::int64_t>(hero.character.stats.get(d2d::d2s::kLevel) - kLevelsUnder, 1);
-    if (!guard_holds(world, guard->id, std::uint32_t((level + 1) * guard->exp_per_level * level * level), item)) return false;
+    std::uint32_t learnt = 0;
+    const auto* guard = guard_for_hire(world, hero, hero.character.header.active_difficulty() + 1, learnt);
+    if (!guard || !guard_holds(world, guard->id, learnt, item)) return false;
     return std::ranges::none_of(hero.character.items, [&](const Item& other) {
         const int more = strength_of(world, other) - strength_of(world, item);
         return other.id != item.id && stored(other) && (more > 0 || (more == 0 && other.id < item.id)) && worth_arming(world, other);
@@ -280,7 +304,7 @@ bool fits(const World& world, const Item& item, const Word& word) {
         return !(word.role == Role::caster && paladin && !is_shield(world, item)) && improves(world, made);
     }
     // A polearm in a guard's hand: nobody else's weapon hand takes one.
-    return merc_slot_for(world, hero, made) > 0;
+    return guard_takes(world, hero, made);
 }
 
 // The base the acting hero has for it already, nullptr none.
@@ -290,9 +314,44 @@ const Item* base_held(const World& world, const Word& word) {
     return held == items.end() ? nullptr : &*held;
 }
 
+// Whether the leader's Insight waits on its Sol alone, or on others too: the polearm's there.
+bool polearm_ready(const World& world) { return due(world, world.lead(), kInsight) && prepared(world, world.lead(), kInsight); }
+
+// Ort, Thul and Amn: three of each make the next, and three Amn a Sol.
+bool on_the_way_to_sol(std::string_view code) { return code == "r09" || code == "r10" || code == "r11"; }
+
+// Whether Larzuk would make the leader's Insight polearm of it: four sockets, by its kind and item level.
+bool for_larzuk(const World& world, const Item& item) {
+    if (item.quality != 2 && item.quality != 3) return false;
+    if (!item.identified || item.runeword || !d2d::rules::socketable(world.game_data->rules, item)) return false;
+    const auto made = d2d::rules::socket_item(world.game_data->rules, item);
+    if (made.sockets != length(kInsight)) return false;
+    const auto word = made_of(world, made, kInsight);
+    return word.runeword && guard_takes(world, world.lead(), word);
+}
+
+// Whether the leader has a polearm of four empty sockets, for the guard it has or will hire.
+bool four_sockets(const World& world) {
+    const auto& lead = world.lead();
+    return std::ranges::any_of(lead.character.items, [&](const Item& item) {
+        return stored(item) && plain_base(item) && item.sockets == length(kInsight) && guard_takes(world, lead, made_of(world, item, kInsight)); });
+}
+
+// Whether the leader looks for a polearm to take to Larzuk: he owes it sockets, here or a difficulty down, or will soon.
+bool polearm_sought(const World& world) {
+    const auto& lead = world.lead();
+    const int difficulty = lead.character.header.active_difficulty();
+    constexpr int kFromAct = 3;                     // the fourth: item levels are high enough
+    const auto& siege = lead.character.header.quests[std::size_t(std::clamp(difficulty, 0, 2))];
+    const bool soon = world.act() >= kFromAct && !d2d::rules::quest::bit(siege, d2d::rules::SiegeQuest::kQuest, 0);
+    return sockets_waiting(world, difficulty) || sockets_waiting(world, difficulty - 1) || (soon && lead.autopiloted && due(world, lead, kInsight) && !four_sockets(world));
+}
+
 int runes_wanted(const World& world, std::string_view code) {
     int wanted = 0;
+    const bool for_sol = on_the_way_to_sol(code) && sol_sought(world);       // Insight before the casters' Spirits
     for (const auto& word : kWords) {
+        if (for_sol && word.role == Role::caster) continue;
         const auto uses = std::ranges::count(word.runes, code);
         if (uses == 0) continue;
         for (const auto& hero : world.players)
@@ -303,7 +362,31 @@ int runes_wanted(const World& world, std::string_view code) {
 
 }  // namespace
 
+bool sol_sought(const World& world) {
+    return world.lead().character.header.active_difficulty() > 0 && polearm_ready(world) && held_runes(world).at("r12") == 0;
+}
+
+bool insight_runes_short(const World& world) {
+    if (!polearm_ready(world)) return false;
+    const auto held = held_runes(world);
+    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return held.at(rune) == 0; });
+}
+
+bool sockets_waiting(const World& world, int difficulty) {
+    const auto& lead = world.lead();
+    return difficulty >= 0 && difficulty <= 2 && lead.autopiloted && due(world, lead, kInsight) && !four_sockets(world)
+        && d2d::rules::quest::bit(lead.character.header.quests[std::size_t(difficulty)], d2d::rules::SiegeQuest::kQuest, 1);
+}
+
+int socketing_base(const World& world) {
+    const Item* best = nullptr;
+    for (const auto& item : world.lead().character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && for_larzuk(world, item) && (!best || strength_of(world, item) > strength_of(world, *best))) best = &item;
+    return best ? best->id : -1;
+}
+
 bool rune_kept(const World& world, std::string_view code) {
+    if (on_the_way_to_sol(code) && sol_sought(world)) return true;
     const int wanted = runes_wanted(world, code);
     if (wanted == 0) return false;
     const auto held = held_runes(world);
@@ -326,6 +409,11 @@ int stealth_runes_short(const World& world) {
 }
 
 bool base_wanted(const World& world, const Item& item) {
+    if (world.actor == &world.lead() && for_larzuk(world, item) && polearm_sought(world)) {
+        const int held = socketing_base(world);
+        const auto best = std::ranges::find(world.lead().character.items, held, &Item::id);
+        return held < 0 || held == item.id || strength_of(world, item) > strength_of(world, *best);
+    }
     if (!plain_base(item)) return false;
     return std::ranges::any_of(kWords, [&](const Word& word) {
         if (item.sockets != length(word) || !due(world, *world.actor, word) || !fits(world, item, word)) return false;

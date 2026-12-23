@@ -13,6 +13,7 @@
 #include <character.hpp>
 #include <world.hpp>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -94,6 +95,7 @@ inline constexpr int kPartyShopTicks = 40;         // and in this many goes at m
 struct TownMemory {
     bool in_visit = false;
     bool healed = false, gambled = false, stashed = false, hired = false, party_hired = false, respecced = false;
+    int socket_ticks = 0;           // beside Larzuk with a polearm for him
     int hire_ticks = 0;             // beside the hire NPC, for the followers' own mercenaries
     int respec_ticks = 0;           // beside Akara, for the followers to ask for theirs
     int vendor = 0;                 // which of the act's shops is next
@@ -167,6 +169,7 @@ private:
     [[nodiscard]] bool needs_town(const Snapshot& snap) const;
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
+    [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
@@ -207,7 +210,9 @@ private:
     int portal_at_ = -1000;
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
     int respec_trips_ = 0;                 // to Akara for the party's resets, this character
-    int rune_runs_ = 0;                    // to the Countess for Stealth's runes, this character
+    std::array<int, 2> rune_runs_{};       // to the Countess for Stealth's runes, and Nightmare's for Insight's, this character
+    int socket_games_ = 0;                 // new games to take Larzuk a polearm, this character
+    bool awaiting_sockets_ = false;        // this one's
     bool rune_run_ = false;                // one's on
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to

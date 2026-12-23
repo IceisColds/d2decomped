@@ -552,7 +552,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (item.location == place::kBelt) return ItemFate::belt;
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
-    if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item)) return ItemFate::keep;
+    if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
     ItemView view;
     view.code = item.code;
     view.quality = item.quality;
@@ -614,7 +614,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;
     if (item.quality == 5 || item.quality >= 7) return true;                    // sets, uniques
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
-    if (polearm_part(world, item)) return true;
+    if (polearm_part(world, item) || sol_gem(world, item)) return true;
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
     if (base_wanted(world, item) || for_mercenary(world, item)) return true;
     if (info->kind == 0 || !suits_class(world, item)) return false;

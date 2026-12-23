@@ -21,6 +21,14 @@ namespace d2d::autopilot {
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How many Tal and Eth runes the party lacks to give everyone due one a Stealth.
 [[nodiscard]] int stealth_runes_short(const d2d::game::World& world);
+// Whether the leader has its Insight's polearm ready, a guard to hold it, and some of its runes missing.
+[[nodiscard]] bool insight_runes_short(const d2d::game::World& world);
+// Whether, from Nightmare on, that polearm waits for a Sol: lesser runes are cubed up to one.
+[[nodiscard]] bool sol_sought(const d2d::game::World& world);
+// Whether Larzuk still owes the leader sockets in this difficulty (0..2), and its Insight has no polearm yet.
+[[nodiscard]] bool sockets_waiting(const d2d::game::World& world, int difficulty);
+// The best polearm in the leader's bags he'd put four sockets in, -1 none.
+[[nodiscard]] int socketing_base(const d2d::game::World& world);
 // Such a base in the open shop for `budget` gold at most, -1 none: once the party holds the hero's runes for it, or
 // ahead of them while it's cheap (vendors have none from character level 20 but in Normal's Acts 1 and 2).
 [[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
