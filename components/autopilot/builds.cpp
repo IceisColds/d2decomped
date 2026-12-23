@@ -69,7 +69,8 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
-        { "Blessed Hammer", 6 }, { "Resist Fire", 1 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
+        // Resist Fire for the Chaos Sanctuary: at one point it reaches three cells, short of half the party.
+        { "Blessed Hammer", 6 }, { "Resist Fire", 3 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
         { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{

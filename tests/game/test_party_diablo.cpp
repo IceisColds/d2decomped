@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -88,6 +89,20 @@ int main() try {
     assert(d2d::autopilot::aura_for(world, true) == concentration);
     const int resist = learn(guard.character, "Resist Fire", 1);
     assert(d2d::autopilot::aura_for(world, true) == resist && d2d::autopilot::aura_for(world, false) != resist);
+    // Off again with the hero's death, though it stays the right button's: a hero raised puts it on once more.
+    const auto puts_on = [&] {
+        d2d::autopilot::Fighter fighter;
+        std::vector<Command> commands;
+        static_cast<void>(fighter.buff(world, commands, true));
+        return std::ranges::any_of(commands, [&](const Command& command) {
+            const auto* select = std::get_if<cmd::SelectSkill>(&command);
+            return select && select->skill == resist; });
+    };
+    guard.character.header.right_skill = std::uint32_t(resist);
+    guard.aura = resist;
+    assert(!puts_on());
+    guard.aura = 0;
+    assert(puts_on());
     send_to(areas::kRiverOfFlame);
     world.act_as(guard);
     assert(d2d::autopilot::aura_for(world, true) == concentration);

@@ -418,7 +418,8 @@ bool Fighter::step_out(const World& world, std::vector<Command>& commands) {
 bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
     const auto& lead = *world.actor;
     if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
-    if (const int aura = aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && int(lead.character.header.right_skill) != aura) {
+    // The one that is on, not the one selected: a death ends it and leaves it selected, and a Paladin raised gave none.
+    if (const int aura = aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && lead.aura != aura) {
         aura_at_ = now_;
         commands.emplace_back(cmd::SelectSkill{ aura, false });
     }
