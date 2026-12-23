@@ -569,6 +569,7 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
             // In melee as the attack think below tests it (FUN_00622c40, merc-ai.md "The attack think"), as a pet's
             // walk ends (pets.cpp). `reach`, wider, stopped it five subtiles off a foe that held its ground, and it
             // set off again every tick without a step or a blow.
+            // ponytail: FUN_005ded00 stops the run MonStats2 +0xe off; that it's this distance isn't traced.
             const auto near_enough = [&] {
                 const auto& foe = monsters[std::size_t(actor->merc_target)];
                 if (archer || actor->companion_unit || !type_info || foe.type < 0)
