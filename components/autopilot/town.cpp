@@ -135,6 +135,8 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
     if (!snap.world) return -1;
     const auto& store = snap.world->lead().store;
     const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
+    // A weapon broken for good, or past paying for: another for up to half the purse, the potions' reserve or not.
+    const std::int64_t rearm = weapon_failing(*snap.world) ? std::max(budget, wealth(snap) / 2) : budget;
     int best = -1, best_price = 0;
     float best_worth = 0;
     for (const auto& tab : store.tabs)
@@ -142,7 +144,7 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
             const auto* info = d2d::rules::info_of(snap.game_data->rules, good);
             if (!info || info->kind == 0 || !improves(*snap.world, good) || room_in(*snap.world, panel::kInventory, good).first < 0) continue;
             const int price = d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced);
-            if (price > budget) continue;
+            if (price > (info->kind == 2 ? rearm : budget)) continue;
             const float worth = gear_score(*snap.world, good);
             if (worth > best_worth) { best_worth = worth; best = good.id; best_price = price; }
         }

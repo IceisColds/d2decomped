@@ -103,6 +103,17 @@ int main() try {
     assert(d2d::autopilot::worn_down(world) && d2d::autopilot::supply_run(world));
     assert(mended(guard) && !d2d::autopilot::worn_down(world));
 
+    // Potions enough and its weapon about to break: it goes for that alone.
+    world.act_as(guard);
+    guard.away_until = 0;
+    const auto weapon = std::ranges::find_if(guard.character.items, [](const d2d::d2s::Item& item) {
+        return item.location == d2d::d2s::item_location::kEquipped && item.slot == d2d::d2s::body_location::kRightArm; });
+    assert(weapon != guard.character.items.end() && !d2d::autopilot::short_of_potions(world) && !d2d::autopilot::weapon_failing(world));
+    weapon->durability = weapon->max_durability / 5;
+    assert(d2d::autopilot::weapon_failing(world));
+    guard.character.stats.values[d2d::d2s::kGold] = 5000;
+    assert(d2d::autopilot::supply_run(world) && !d2d::autopilot::weapon_failing(world));
+
     // Blessed Hammer, not the level, makes a Paladin a caster.
     guard.character.stats.values[d2d::d2s::kLevel] = 30;
     assert(!d2d::autopilot::casts_spells(world));
@@ -136,6 +147,22 @@ int main() try {
     carry(9002, "bsh", d2d::d2s::item_location::kStored, 0);
     amazon.character.items.back().defense = 30;
     assert(d2d::autopilot::fate_of(world, amazon.character.items.back()) != d2d::autopilot::ItemFate::wear);
+
+    // The broken one can't be mended (ethereal): with less gold than gear's reserve, another off the shelf.
+    auto& broken = amazon.character.items.front();
+    broken.ethereal = true;
+    auto& store = world.lead().store;
+    store = {};
+    store.npc = 0;
+    auto& shelf = store.tabs[1].emplace_back(broken);
+    shelf.id = 9100;
+    shelf.ethereal = false;
+    shelf.durability = shelf.max_durability;
+    stats[d2d::d2s::kGold] = 4000;
+    stats[d2d::d2s::kGoldBank] = 0;
+    assert(d2d::autopilot::party_gear_want(d2d::autopilot::snapshot_from(world)) == shelf.id);
+    amazon.character.items.front().durability = amazon.character.items.front().max_durability;
+    assert(d2d::autopilot::party_gear_want(d2d::autopilot::snapshot_from(world)) < 0);
     std::printf("party_repairs: ok\n");
     return 0;
 } catch (const std::exception& error) {

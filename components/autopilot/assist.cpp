@@ -252,7 +252,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         return;
     }
     // With nothing left to heal with it goes from the middle of a fight: waiting for the monsters to be dead, it died.
-    if (ticks_ >= supply_at_ && member.pmode < 0 && short_of_potions(world) && (out_of_potions(world) || fighter_.hostiles(world, 12.f) == 0)) {
+    // A weapon about to break is worth the trip too, while a smith can still mend it.
+    const bool dry = short_of_potions(world), failing = !dry && weapon_failing(world) && worn_down(world);
+    if (ticks_ >= supply_at_ && member.pmode < 0 && (dry || failing) && (out_of_potions(world) || fighter_.hostiles(world, 12.f) == 0)) {
         // Someone down or away is over sooner than a purse fills.
         const bool blocked = std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0 || player->ghost || player->body; });
         supply_at_ = ticks_ + (blocked ? kBlockedTicks : kSupplyAgainTicks);

@@ -256,6 +256,14 @@ bool worn_down(const World& world) {
     });
 }
 
+bool weapon_failing(const World& world) {
+    return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
+        const auto* info = info_of(world, item);
+        return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm && info && info->kind == 2
+            && item.max_durability > 0 && item.durability * 5 <= item.max_durability;
+    });
+}
+
 int bag_junk(const World& world) {
     for (const auto& item : world.actor->character.items)
         if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell) return item.id;
@@ -297,7 +305,7 @@ bool supply_run(World& world) {
         if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell)
             junk_worth += d2d::rules::item_price(world.game_data->rules, item, store.npc_id, true, store.header, store.reduced);
     // Worth a trip: the scroll and a few potions after it.
-    if (gold + junk_worth < scroll + 500 || (junk_worth <= 0 && potion_purchase(world, store) < 0) || !world.step_out(kAwayMs)) { hero.store = {}; return false; }
+    if (gold + junk_worth < scroll + 500 || (junk_worth <= 0 && potion_purchase(world, store) < 0 && !weapon_failing(world)) || !world.step_out(kAwayMs)) { hero.store = {}; return false; }
     for (int junk = bag_junk(world); junk >= 0; junk = bag_junk(world)) {
         const auto carried = hero.character.items.size();
         if (!world.deal(d2d::game::cmd::Sell{ junk }, world.now) || hero.character.items.size() == carried) break;

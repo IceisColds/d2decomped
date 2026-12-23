@@ -36,6 +36,8 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] int mend_want(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // Whether something the acting hero wears is down to half its durability or less.
 [[nodiscard]] bool worn_down(const d2d::game::World& world);
+// Whether its weapon has a fifth of its durability left or less.
+[[nodiscard]] bool weapon_failing(const d2d::game::World& world);
 // Something in the acting hero's bags to sell, by its id, -1 nothing.
 [[nodiscard]] int bag_junk(const d2d::game::World& world);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.
