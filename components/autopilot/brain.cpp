@@ -225,6 +225,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     float item_x = 0, item_y = 0, nearest = kLootRadius;
     for (const auto& lying : world.loot.ground) {
         if (left_items_.contains(lying.id) || lying.put_down) continue;
+        if (errand_.kind == Errand::Kind::pick && lying.item.code == errand_.code) continue;       // pick()'s, which makes room for it
         const float off = std::hypot(lying.x - snap.x, lying.y - snap.y);
         // The one it's on its way to stays the one, though the way there leads round a wall.
         if (lying.id == loot_item_) { item = lying.id; gold = lying.gold; item_x = lying.x; item_y = lying.y; nearest = off; break; }

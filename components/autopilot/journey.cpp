@@ -3,8 +3,10 @@
 // waypoints and portals, then the talk, the kill, the chest or the lever.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "runewords.hpp"
 
 #include <d2s_items.hpp>
+#include <item_price.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <monster_ids.hpp>
@@ -13,13 +15,17 @@
 #include <quests_act3.hpp>
 #include <quests_act4.hpp>
 #include <quests_act5.hpp>
+#include <wear.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace d2d::autopilot {
@@ -79,6 +85,90 @@ std::vector<std::string_view> parts_of(std::string_view code) {
     if (code == "hst") return { "msf", "vip" };
     if (code == "qf2") return { "qf1", "qey", "qbr", "qhr" };
     return { "leg", "tbk" };
+}
+
+// What the leader never lays down: quest items, the Cube and the tomes, runes, and the potions it wants to carry.
+bool never_dropped(const World& world, const d2d::d2s::Item& item) {
+    const auto base = world.game_data->rules.item_base.find(item.code);
+    if ((base != world.game_data->rules.item_base.end() && base->second.quest > 0) || item.code == "box" || item.code == "tbk" || item.code == "ibk") return true;
+    if (const auto* info = d2d::rules::info_of(world.game_data->rules, item); info && d2d::rules::type_is(world.game_data->rules, info->type, "rune"))
+        return rune_kept(world, item.code) || fate_of(world, item) != ItemFate::sell;
+    if (is_rejuv(item.code)) return true;
+    if (!is_healing(item.code) && !is_mana(item.code)) return false;
+    const bool healing = is_healing(item.code);
+    return std::ranges::count_if(world.lead().character.items, [&](const auto& had) {
+        return had.panel != panel::kStash && (healing ? is_healing(had.code) : is_mana(had.code)); }) <= potions_wanted(world, healing);
+}
+
+// d2d's own: in full bags the cheapest things were laid down one by one, wherever they lay, till a Flail's two by three
+// cells happened to be free: every potion went, and with none left to go the quest began again. Of all the places of
+// `wanted`'s size, the one that costs least is cleared, a thing a tick: moved to other free cells, or laid down.
+// False when nothing may go.
+bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands) {
+    constexpr std::int64_t kMoved = 1, kDropped = 10, kDear = 1000000;       // what isn't for sale goes last
+    struct Packed { const d2d::d2s::Item* item; int width, height; bool stays; std::int64_t worth; };
+    const auto& tables = world.game_data->rules;
+    const auto& character = world.lead().character;
+    const auto& layout = world.game_data->inv_layout[std::size_t(character.header.cls % 7)];
+    std::vector<Packed> bags;
+    for (const auto& item : character.items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory) continue;
+        const auto [width, height] = d2d::rules::item_size(tables, item.code);
+        const bool cheap = is_potion(item.code) || item.code == "tsc" || item.code == "isc" || fate_of(world, item) == ItemFate::sell;
+        const std::int64_t price = std::max(d2d::rules::item_price(tables, item, "akara", true, character.header), 0);
+        bags.push_back({ &item, width, height, never_dropped(world, item), kDropped + price + (cheap ? 0 : kDear) });
+    }
+    std::ranges::stable_sort(bags, [](const Packed& one, const Packed& other) { return std::pair(one.stays, one.worth) > std::pair(other.stays, other.worth); });
+    std::vector<bool> taken(std::size_t(layout.cols * layout.rows));
+    const auto fill = [&](std::vector<bool>& cells, int column, int row, int width, int height) {
+        for (int down = row; down < std::min(row + height, layout.rows); ++down)
+            for (int across = column; across < std::min(column + width, layout.cols); ++across) cells[std::size_t(down * layout.cols + across)] = true;
+    };
+    const auto free_in = [&](const std::vector<bool>& cells, int width, int height) {
+        for (int row = 0; row + height <= layout.rows; ++row)
+            for (int column = 0; column + width <= layout.cols; ++column) {
+                bool open = true;
+                for (int cell = 0; open && cell < width * height; ++cell) open = !cells[std::size_t((row + cell / width) * layout.cols + column + cell % width)];
+                if (open) return std::pair{ column, row };
+            }
+        return std::pair{ -1, -1 };
+    };
+    for (const auto& one : bags) fill(taken, one.item->column, one.item->row, one.width, one.height);
+    const auto [width, height] = d2d::rules::item_size(tables, wanted.code);
+    std::int64_t least = std::numeric_limits<std::int64_t>::max();
+    std::vector<d2d::game::Command> first;                     // of the best place, its first step
+    for (int row = 0; row + height <= layout.rows; ++row)
+        for (int column = 0; column + width <= layout.cols; ++column) {
+            auto cells = taken;
+            fill(cells, column, row, width, height);
+            std::int64_t cost = 0;
+            std::vector<d2d::game::Command> step;
+            bool clears = true;
+            for (const auto& one : bags) {
+                if (one.item->column >= column + width || one.item->column + one.width <= column || one.item->row >= row + height || one.item->row + one.height <= row) continue;
+                const auto [to_column, to_row] = free_in(cells, one.width, one.height);
+                if (to_column < 0 && one.stays) { clears = false; break; }
+                cost += to_column < 0 ? one.worth : kMoved;
+                if (to_column >= 0) fill(cells, to_column, to_row, one.width, one.height);
+                if (!step.empty()) continue;
+                step.emplace_back(cmd::ToCursor{ one.item->id });
+                if (to_column < 0) step.emplace_back(cmd::Drop{ one.item->id });
+                else step.emplace_back(cmd::ToGrid{ panel::kInventory, to_column, to_row });
+            }
+            if (!clears || step.empty() || cost >= least) continue;
+            least = cost;
+            first = std::move(step);
+        }
+    // Rather than something dear in that place, or with none to clear, what sells for least goes from anywhere: the
+    // rest can move there.
+    if (least >= kDear)
+        if (const auto cheapest = std::ranges::find(bags.rbegin(), bags.rend(), false, &Packed::stays); cheapest != bags.rend() && cheapest->worth < least) {
+            first.clear();
+            first.emplace_back(cmd::ToCursor{ cheapest->item->id });
+            first.emplace_back(cmd::Drop{ cheapest->item->id });
+        }
+    commands.insert(commands.end(), std::make_move_iterator(first.begin()), std::make_move_iterator(first.end()));
+    return !first.empty();
 }
 
 }  // namespace
@@ -427,16 +517,8 @@ void Brain::pick(const Snapshot& snap, Decision& decision, const Errand& errand)
     const auto lying = std::ranges::find_if(world.loot.ground, [&](const auto& item) { return item.item.code == errand.code; });
     if (lying == world.loot.ground.end() || world.lead().held) return;
     if (off_reach(snap, lying->x, lying->y, 2.f) && !to(snap, decision, lying->x, lying->y, 1.f)) return;
-    if (room_in(world, panel::kInventory, lying->item).first < 0) {          // no room: the cheapest thing makes way
-        const d2d::d2s::Item* least = nullptr;
-        for (const auto& item : world.lead().character.items) {
-            if (item.location != place::kStored || item.panel != panel::kInventory) continue;
-            if (const auto fate = fate_of(world, item); fate != ItemFate::sell && fate != ItemFate::stash && !is_potion(item.code)) continue;
-            if (!least || gear_score(world, item) < gear_score(world, *least)) least = &item;
-        }
-        if (!least) { failed(errand, decision); return; }
-        decision.commands.emplace_back(cmd::ToCursor{ least->id });
-        decision.commands.emplace_back(cmd::Drop{ least->id });
+    if (room_in(world, panel::kInventory, lying->item).first < 0) {          // no room: what is worth least makes way
+        if (!make_way(world, lying->item, decision.commands)) failed(errand, decision);
         return;
     }
     if (wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::Pickup{ lying->id, false });
