@@ -50,6 +50,8 @@ void drink_stamina(const Snapshot& snap, Decision& decision);
 [[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Whether `item` would be put on in place of what's worn now.
 [[nodiscard]] bool improves(const d2d::game::World& world, const d2d::d2s::Item& item);
+// How much, in points: 0 where it wouldn't.
+[[nodiscard]] float wear_gain(const d2d::game::World& world, const d2d::d2s::Item& item);
 // What to do with an item in the bags.
 [[nodiscard]] ItemFate fate_of(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether an item on the floor is worth the walk and the room.

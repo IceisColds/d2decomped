@@ -15,6 +15,8 @@ namespace d2d::autopilot {
 
 // Whether the party still wants a rune of this code for a runeword it plans, spares aside.
 [[nodiscard]] bool rune_kept(const d2d::game::World& world, std::string_view code);
+// How many runes of this code the party holds over what its runewords want; under 0, how many it's short.
+[[nodiscard]] int rune_spare(const d2d::game::World& world, std::string_view code);
 // Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How many Tal and Eth runes the party lacks to give everyone due one a Stealth.
@@ -28,7 +30,9 @@ namespace d2d::autopilot {
 [[nodiscard]] bool for_mercenary(const d2d::game::World& world, const d2d::d2s::Item& item);
 // The orders that hand the mercenary what's for it, a follower's find brought over first in town.
 [[nodiscard]] std::vector<d2d::game::Command> arm_mercenary(d2d::game::World& world);
-// Whether the hero's mercenary wears nothing but what arm_mercenary gives.
+// Whether the hero's mercenary could wear the item now.
+[[nodiscard]] bool mercenary_takes(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);
+// Whether the hero's mercenary wears nothing but what arm_mercenary and use_cube give.
 [[nodiscard]] bool outfitted_here(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether a hire id is a desert guard, with this aura or (empty) any.
 [[nodiscard]] bool guard_with(const d2d::game::World& world, int hire_id, int level, std::string_view aura);

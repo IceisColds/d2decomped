@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runewords.hpp"
 
+#include "crafting.hpp"
 #include "gear.hpp"
 
 #include <gamedata.hpp>
@@ -225,9 +226,7 @@ const Item* base_held(const World& world, const Word& word) {
     return held == items.end() ? nullptr : &*held;
 }
 
-}  // namespace
-
-bool rune_kept(const World& world, std::string_view code) {
+int runes_wanted(const World& world, std::string_view code) {
     int wanted = 0;
     for (const auto& word : kWords) {
         const auto uses = std::ranges::count(word.runes, code);
@@ -235,9 +234,24 @@ bool rune_kept(const World& world, std::string_view code) {
         for (const auto& hero : world.players)
             if (in_party(*hero) && due(world, *hero, word)) wanted += int(uses);
     }
+    return wanted;
+}
+
+}  // namespace
+
+bool rune_kept(const World& world, std::string_view code) {
+    const int wanted = runes_wanted(world, code);
     if (wanted == 0) return false;
     const auto held = held_runes(world);
     return held.at(code) <= wanted;
+}
+
+int rune_spare(const World& world, std::string_view code) {
+    int held = 0;
+    for (const auto& hero : world.players)
+        if (in_party(*hero))
+            held += int(std::ranges::count_if(hero->character.items, [&](const Item& item) { return item.code == code && stored(item); }));
+    return held - runes_wanted(world, code);
 }
 
 int stealth_runes_short(const World& world) {
@@ -377,8 +391,10 @@ std::vector<d2d::game::Command> arm_mercenary(World& world) {
 bool outfitted_here(const World& world, const World::Player& hero) {
     const auto insight = sample_of(world, kInsight, kInsight.sample);
     return std::ranges::all_of(hero.character.merc_items, [&](const Item& worn) {
-        return worn.slot == body::kHead ? life_stolen(worn) > 0 : worn.runeword && worn.runeword_id == insight.runeword_id; });
+        return worn.slot == body::kHead ? life_stolen(worn) > 0 : cube_polearm(world, worn) || (worn.runeword && worn.runeword_id == insight.runeword_id); });
 }
+
+bool mercenary_takes(const World& world, const World::Player& hero, const Item& item) { return merc_slot_for(world, hero, item) > 0; }
 
 bool guard_with(const World& world, int hire_id, int level, std::string_view aura) {
     const auto* row = d2d::rules::hireling_row(world.game_data->rules, hire_id, level);
