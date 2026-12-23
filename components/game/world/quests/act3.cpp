@@ -152,8 +152,10 @@ auto World::act3_said(int hc_idx, int message_string) -> void {
             give_item(Blade::kRing, now, Blade::kRingLevel[std::size_t(std::clamp(actor->character.header.active_difficulty(), 0, 2))], 6);
             d2d::log::info("The Blade of the Old Religion: Ormus's ring");
         }
-        if (blade_heard.merc) {
-            // FUN_00579180: the first one for hire, free, the list rolled anew.
+        // FUN_00579180: the first one for hire, free, the list rolled anew. As kashya_merc: nothing with a
+        // merc already, in LoD a dead one too (quests-act1.md, "Kashya's reward").
+        const auto& save = actor->character.header;
+        if (blade_heard.merc && !(save.merc_seed && (actor->character.expansion || !save.merc_dead))) {
             auto offers = hire_offers(act());
             if (!offers.empty()) {
                 auto free_offer = offers.front();
