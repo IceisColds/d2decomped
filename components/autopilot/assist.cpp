@@ -26,7 +26,18 @@ bool waiting_for_rescue(const d2d::game::World& world) {
 }
 
 constexpr float kFightLeash = 7.f;
+constexpr float kCrowdLeash = 4.f;             // cells from the leader a follower picks its fights in, a crowd about
+constexpr float kCrowdReach = 10.f;            // cells round the leader the crowd is counted in
+constexpr int kCrowd = 6;
 constexpr float kRaiseClear = 6.f;             // cells round a hero with no monster in them, to raise another
+
+// d2d's own (game.exe has no offline party): the monsters round the leader are a crowd. Four in five of Nightmare's dead
+// fell in fights with ten or more about: the followers went out to meet them, and each had its own half dozen.
+static bool crowd_about(const d2d::game::World& world) {
+    const auto& spot = world.lead().player;
+    return std::ranges::count_if(world.fight.monsters, [&](const d2d::game::Monster& monster) {
+        return monster.alive() && monster.align == 0 && monster.targetable() && std::hypot(monster.unit.x - spot.x, monster.unit.y - spot.y) <= kCrowdReach; }) >= kCrowd;
+}
 
 // It fights on and drinks within reach of the body. It stood there for the channel's ten seconds, and
 // with whoever raised as still, one death took three of five out of the fight.
@@ -277,7 +288,8 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         return;
     }
     if (member.held && tidy_bags(snap, decision)) { finish(); return; }
-    fighter_.guard(leader.player.x, leader.player.y, kFightLeash);
+    // The crowd comes to it, beside the others.
+    fighter_.guard(leader.player.x, leader.player.y, crowd_about(world) ? kCrowdLeash : kFightLeash);
     const float fight_reach = leader.player.walking ? 4.f : 2.f * kFightLeash;       // the guard's the limit while the leader stands
     if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, fight_reach))) {
         finish();
