@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The offline party's shooting (d2d's own: the autopilot's): a leading Sorceress with mana potions at hand keeps no mana
-// back, and from level 24 a Necromancer shoots into a crowd that the others wait for.
+// back, and from level 24 a Necromancer shoots into a crowd that the others wait for, and blows up a corpse beside two.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -147,6 +147,23 @@ int main() try {
     assert(!shoots());
     grown(24);
     assert(shoots());
+
+    // A corpse beside two goes up; one with nobody by it doesn't.
+    const int explosion = data->skills.by_name.at("Corpse Explosion");
+    learn(nox, "Corpse Explosion", 1);
+    const auto beside_corpse = [&](float offset) {
+        world.fight.monsters.clear();
+        put(44.f, 40.f);
+        put(44.4f, 40.4f);
+        auto& corpse = put(44.f + offset, 40.4f);
+        corpse.hit_points = 0;
+        corpse.mode = "DD";
+        return uses(nox);
+    };
+    assert(beside_corpse(0.f) == explosion);
+    assert(beside_corpse(-3.f) == spear);
+    grown(23);
+    assert(beside_corpse(0.f) == spear);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_damage: %s\n", error.what());

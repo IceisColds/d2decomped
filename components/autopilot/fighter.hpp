@@ -81,6 +81,8 @@ private:
     bool leave_blast(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // A Necromancer's Amplify Damage on a pack or a boss.
     bool curse(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // A Necromancer's Corpse Explosion, where it does more than the attack would to the monster.
+    static bool explode(d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster, const Attack& attack, int attack_skill);
     int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
     // A Sorceress's Static Field on a boss, or the short step in to it.
     bool static_field(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);

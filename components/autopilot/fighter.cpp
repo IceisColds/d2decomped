@@ -32,6 +32,7 @@ constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots fr
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr float kCurseReach = 8.f;          // cells
+constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
 constexpr int kCurseTicks = 25;             // between two curses
 constexpr int kFieldTicks = 12;             // between two Static Fields
@@ -314,7 +315,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
-    if (curse(world, commands) || static_field(world, walker, commands)) return true;
+    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || static_field(world, walker, commands)) return true;
     if (left_to_party(world, monster)) {
         if (distance < kPressed && step_out(world, commands)) return true;
         if (distance > 1.5f) { approach_.reset(); return true; }
@@ -384,6 +385,43 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
     if (!best) return false;
     cursed_ = best->id;
     cursed_at_ = now_;
+    commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
+    return true;
+}
+
+// Corpse Explosion does 70 to 120% of the dead one's life, half as fire, to those within half its range: with one point
+// and two beside the corpse that's more than a Bone Spear of 20 does to the one it's thrown at.
+// ponytail: a Bone Spear through several counts as one hit.
+bool Fighter::explode(World& world, std::vector<Command>& commands, const Monster& monster, const Attack& attack, int attack_skill) {
+    const auto& lead = *world.actor;
+    if (lead.character.character_class != d2d::d2s::kNecromancer || lead.character.stats.get(d2d::d2s::kLevel) < kEndgameLevel) return false;
+    const int skill = skill_named(world, "Corpse Explosion");
+    if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
+    const auto& tables = world.game_data->skills;
+    const auto& row = tables.rows[std::size_t(skill)];
+    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+    if (std::int64_t(d2d::rules::mana_cost(row, level)) * 3 > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    const auto shot = d2d::rules::missile_damage(tables, tables.rows[std::size_t(attack_skill)], world.fight.calc_env(),
+                                                 d2d::game::skill_level(*world.game_data, lead.character, attack_skill, {}));
+    const int resist = std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100);
+    float most = float(shot.elo + shot.ehi) / 512.f * float(100 - resist) / 100.f;       // 256ths, both ends
+    const float reach = float(d2d::rules::eval_calc(tables, row.aurarange, {}, skill, level)) / 10.f;
+    const int percent = (d2d::rules::eval_calc(tables, row.calc[0], {}, skill, level) + d2d::rules::eval_calc(tables, row.calc[1], {}, skill, level)) / 2;
+    const Monster* best = nullptr;
+    for (const auto& corpse : world.fight.monsters) {
+        if (!corpse.usable_corpse() || off_player(world, corpse) > kCorpseReach) continue;
+        const float blast = float(d2d::rules::corpse_life_fine(world.game_data->monsters, corpse.type, corpse.difficulty, corpse.stats.level)) / 256.f * float(percent) / 100.f;
+        float worth = 0.f;
+        for (const auto& other : world.fight.monsters) {
+            if (!hostile(world, other) || std::hypot(other.unit.x - corpse.unit.x, other.unit.y - corpse.unit.y) > reach) continue;
+            const auto resists = other.target(*world.game_data).res;
+            worth += std::min(blast * float(200 - std::min(resists[0], 100) - std::min(resists[2], 100)) / 200.f, float(other.hit_points));
+        }
+        if (worth <= most || !clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(corpse.unit.x), float(corpse.unit.y), kMissileMask)) continue;
+        most = worth;
+        best = &corpse;
+    }
+    if (!best) return false;
     commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
     return true;
 }
