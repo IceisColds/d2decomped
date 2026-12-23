@@ -58,6 +58,20 @@ int main() try {
     const float act4 = d2d::autopilot::gear_score(world, ring);
     std::printf("fire ring: %.1f in Act 1, %.1f in Act 4\n", double(act1), double(act4));
     assert(std::abs((act4 - act1) - 30.f * (1.1f - 0.6f)) < 0.01f);
+    // A rune gives what it gives in that item: Ral in a shield, 35 fire resistance (gems.txt), though it has no
+    // properties of its own.
+    d2d::d2s::Item shield;
+    shield.code = "kit";
+    shield.quality = 2;
+    shield.identified = true;
+    const float bare = d2d::autopilot::gear_score(world, shield);
+    d2d::d2s::Item rune;
+    rune.code = "r08";
+    rune.identified = true;
+    shield.socketed_items.push_back(std::move(rune));
+    const float filled = d2d::autopilot::gear_score(world, shield);
+    std::printf("kite shield: %.1f bare, %.1f with a Ral\n", double(bare), double(filled));
+    assert(filled > bare + 20.f);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_gear_resist: %s\n", error.what());

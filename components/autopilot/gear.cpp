@@ -408,7 +408,7 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
         }
     };
     add(item.props);
-    for (const auto& filler : item.socketed_items) add(filler.props);
+    for (const auto& filler : item.socketed_items) add(d2d::rules::socket_props(world.game_data->rules, item, filler));
     const auto& bases = world.game_data->rules.item_base;
     const auto base = bases.find(item.code);
     if (info->kind == 1) {
