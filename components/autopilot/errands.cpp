@@ -297,6 +297,8 @@ private:
         const int siege = rules::SiegeQuest::kQuest, rescue = rules::RescueQuest::kQuest, prison = rules::PrisonQuest::kQuest;
         const int betrayal = rules::BetrayalQuest::kQuest, rite = rules::RiteQuest::kQuest, eve = rules::EveQuest::kQuest;
         if (has("tr2")) add({ .kind = Kind::use, .label = "Scroll of Resistance", .code = "tr2", .optional = true });
+        else if (lies("tr2", town) && bit(prison, 8) && !bit(prison, 7))                 // hers, not yet read: fallen from full bags
+            add({ .kind = Kind::pick, .label = "Scroll of Resistance", .quest = prison, .level = town, .code = "tr2", .optional = true });
         // a5q1 -> a5q2 -> a5q3 -> a5q4 -> a5q5: the Rite stays shut till Rescue is
         // rewarded, Prison is thawed, and Nihlathak is dead (World::act5_chain).
         if (!done(siege) && !bit(siege, 5)) {

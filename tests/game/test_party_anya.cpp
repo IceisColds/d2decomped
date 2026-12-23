@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The offline party and Prison of Ice (d2d's own: game.exe has no offline party): Malah's Potion picked up
-// though it fell from full bags, as she gives one a game, and the way to frozen Anya taken from the river's
+// though it fell from full bags, as she gives one a game, her Scroll of Resistance too, and read; and the way to frozen Anya taken from the river's
 // marker before she's made there.
 
 #include <autopilot.hpp>
@@ -94,6 +94,29 @@ int main() try {
     }
     assert(!restarted && world.carries(PrisonQuest::kPotionCode));
     std::puts("OK: Malah's Potion picked up off the ground");
+
+    // Her scroll the same, and she reads it.
+    auto& words = lead.character.header.quests[0];
+    const auto carried = lead.character.items;          // the potion among them
+    for (int potion = 0; potion < 80; ++potion) world.give_item("hp1", now);
+    world.loot.ground.clear();
+    quest::set(words, PrisonQuest::kQuest, 1);         // Anya's thawed, Malah has thanked her
+    quest::set(words, PrisonQuest::kQuest, 8);
+    world.give_item(PrisonQuest::kScrollCode, now);
+    assert(!world.carries(PrisonQuest::kScrollCode) && !quest::bit(words, PrisonQuest::kQuest, 7));
+    for (int tick = 0; tick < 1500 && !quest::bit(words, PrisonQuest::kQuest, 7); ++tick) {
+        auto decision = brain.tick(d2d::autopilot::snapshot_from(world));
+        std::vector<Order> orders;
+        for (auto& command : decision.commands) orders.push_back({ lead.id, std::move(command) });
+        world.tick(orders, now + kTickMs, now);
+        now += kTickMs;
+    }
+    assert(quest::bit(words, PrisonQuest::kQuest, 7));
+    std::puts("OK: the Scroll of Resistance picked up and read");
+    lead.character.items = carried;
+    quest::set(words, PrisonQuest::kQuest, 1, false);
+    quest::set(words, PrisonQuest::kQuest, 7, false);
+    quest::set(words, PrisonQuest::kQuest, 8, false);
 
     // On the river: straight to the marker, though nothing is there yet.
     arrive(d2d::rules::level_ids::kFrozenRiver);
