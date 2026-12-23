@@ -91,7 +91,11 @@ std::optional<d2d::game::Command> mercenary_deal(World& world) {
         }
         if (best >= 0) return cmd::Hire{ best };
     }
-    if (hired && header.merc_dead && d2d::rules::merc_resurrect_cost(own_level) <= budget) return cmd::ResurrectMerc{ int(npc - world.level->npcs.begin()) };
+    // One far under its hero falls again in minutes: a rogue of Normal's, back 38 times in one game's Nightmare, took
+    // the gold for potions.
+    constexpr int kLevelsBehind = 10;
+    const bool keeps_up = own_level + kLevelsBehind >= hero.character.stats.get(d2d::d2s::kLevel);
+    if (hired && header.merc_dead && keeps_up && d2d::rules::merc_resurrect_cost(own_level) <= budget) return cmd::ResurrectMerc{ int(npc - world.level->npcs.begin()) };
     return {};
 }
 

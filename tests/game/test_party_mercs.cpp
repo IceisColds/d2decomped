@@ -15,6 +15,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <merc.hpp>
+#include <mercenaries.hpp>
 #include <runewords.hpp>
 #include <world.hpp>
 
@@ -246,6 +247,13 @@ int main(int argc, char** argv) try {
     rurik.character.stats.values[d2d::d2s::kGoldBank] = kLittle;
     rurik.character.stats.values[d2d::d2s::kGold] = 0;
     world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
+    // One far under its hero's level isn't worth its price: it falls again at once.
+    world.act_as(galen);
+    assert(d2d::autopilot::mercenary_deal(world));
+    const auto its_own = std::exchange(galen.character.header.merc_exp, 0u);
+    assert(!d2d::autopilot::mercenary_deal(world));
+    galen.character.header.merc_exp = its_own;
+    world.act_as(lead);
     visit();
     assert(galen.merc && galen.merc->alive() && !galen.character.header.merc_dead);
     assert(!rurik.merc && rurik.character.header.merc_dead);
