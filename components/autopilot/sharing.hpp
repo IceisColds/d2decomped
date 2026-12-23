@@ -22,6 +22,10 @@ bool share_gear(d2d::game::World& world);
 // as much for itself. One follower a call; whether it did.
 bool share_gold(d2d::game::World& world);
 
+// In town: the followers chip in what they have over a trip's worth, the richest first, till the leader has `wanted`.
+// Nothing if it isn't enough together. Whether the leader has it.
+bool pool_gold(d2d::game::World& world, std::int64_t wanted);
+
 // What a trip to town for potions costs, by the purse's level.
 [[nodiscard]] std::int64_t trip_cost(const d2d::d2s::Stats& purse);
 // The gold the acting hero carries over a trip's worth, for the stash: 0 if it isn't worth the walk.

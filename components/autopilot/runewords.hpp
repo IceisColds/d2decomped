@@ -21,6 +21,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How many Tal and Eth runes the party lacks to give everyone due one a Stealth.
 [[nodiscard]] int stealth_runes_short(const d2d::game::World& world);
+// Whether the leader has a polearm for Insight, or Insight itself, and no guard to hold it.
+[[nodiscard]] bool polearm_lacks_guard(const d2d::game::World& world);
 // Whether the leader has its Insight's polearm ready, a guard to hold it, and some of its runes missing.
 [[nodiscard]] bool insight_runes_short(const d2d::game::World& world);
 // Whether, from Nightmare on, that polearm waits for a Sol: lesser runes are cubed up to one.

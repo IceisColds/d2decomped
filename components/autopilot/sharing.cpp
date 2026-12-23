@@ -167,6 +167,29 @@ bool share_gold(d2d::game::World& world) {
     return false;
 }
 
+bool pool_gold(d2d::game::World& world, std::int64_t wanted) {
+    using namespace d2d::d2s;
+    const auto held = [](const Stats& purse) { return purse.get(kGold) + purse.get(kGoldBank); };
+    const auto over = [&](const Hero& hero) { return hero.offline_follower && world.here(hero) && !hero.ghost && !hero.body ? std::max<std::int64_t>(held(hero.character.stats) - trip_cost(hero.character.stats), 0) : 0; };
+    auto& lead = world.lead().character.stats;
+    std::int64_t missing = wanted - held(lead);
+    if (missing <= 0) return true;
+    std::int64_t together = 0;
+    for (const auto& hero : world.players) together += over(*hero);
+    if (!d2d::game::in_town(world.level) || together < missing) return false;
+    while (missing > 0) {
+        const auto richest = std::ranges::max_element(world.players, {}, [&](const auto& hero) { return over(*hero); });
+        const std::int64_t part = std::min(over(**richest), missing);
+        auto& theirs = (*richest)->character.stats.values;
+        const std::int64_t banked = std::min<std::int64_t>(theirs[kGoldBank], part);
+        theirs[kGoldBank] -= banked;
+        theirs[kGold] -= part - banked;
+        lead.values[kGoldBank] += part;
+        missing -= part;
+    }
+    return true;
+}
+
 // A death drops the whole purse where it happened (FUN_005359f0), and the whole party's leaves it behind for a new
 // game: one lost 28,000 gold at the start of Act 4, had none for potions and died there 160 times. What's stashed
 // stays, and shops and smiths take it from there. The leader keeps a second trip's worth to lend.

@@ -2,6 +2,7 @@
 // test-links: autopilot
 // The leader's mercenary (d2d's own: hiring): in Nightmare's Lut Gholein the autopilot takes on Act 2's guard with
 // Holy Freeze in place of a rogue, once; a rogue who wears something of its own stays.
+// A leader with a polearm for Insight and too little gold has him paid for by the party.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -35,7 +36,7 @@ int main() try {
     const auto* town = data->level(d2d::rules::level_ids::kLutGholein);
     assert(town);
     // Whether the leader has the freezing guard after a visit to town, its rogue wearing `helm` or not.
-    const auto visit = [&](bool helm) {
+    const auto visit = [&](bool helm, bool chip_in = false, bool polearm = false) {
         d2d::rules::Rng rng(seed);
         auto fresh = new_character(*data, d2d::d2s::kSorceress, "Leader", false, true, rng);
         Character character;
@@ -47,7 +48,7 @@ int main() try {
         character.header.merc_type = 0;                                  // Act 1's rogue
         character.stats = fresh.stats;
         character.stats.values[d2d::d2s::kLevel] = 45;
-        character.stats.values[d2d::d2s::kGoldBank] = 400000;
+        character.stats.values[d2d::d2s::kGoldBank] = chip_in ? 1000 : 400000;
         if (helm) {
             auto& worn = character.merc_items.emplace_back();
             worn.id = 700;
@@ -61,10 +62,31 @@ int main() try {
         character.fresh = true;
         character.expansion = true;
         World world(&*data, -1, -1);
+        auto friend_of = character;
         world.enter(std::move(character));
+        if (chip_in) {
+            friend_of.name = "Rich";
+            friend_of.items.clear();
+            friend_of.header.merc_seed = 0;
+            friend_of.stats.values[d2d::d2s::kGoldBank] = 400000;
+            world.join(std::move(friend_of)).offline_follower = true;
+            world.act_as(world.lead());
+        }
         world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
         world.spawn_merc();
-        d2d::autopilot::Brain brain;
+        if (polearm) {
+            auto& base = world.lead().character.items.emplace_back();
+            base.id = 701;
+            base.code = "vou";
+            base.quality = 2;
+            base.ilvl = 40;
+            base.identified = base.socketed = true;
+            base.sockets = 4;
+            base.durability = base.max_durability = 50;
+            base.location = d2d::d2s::item_location::kStored;
+            base.panel = d2d::d2s::item_panel::kInventory;
+        }
+        d2d::autopilot::Brain brain, helper;
         brain.set_enabled(true);
         std::uint32_t now = 1000;
         int hired = 0;
@@ -74,6 +96,7 @@ int main() try {
                 if (std::holds_alternative<cmd::Hire>(command)) ++hired;
                 orders.push_back({ world.lead().id, std::move(command) });
             }
+            if (chip_in) helper.assist(world, *world.players.back(), orders);
             world.tick(orders, now + kTickMs, now);
             now += kTickMs;
             if (!in_town(world.level)) break;
@@ -88,6 +111,9 @@ int main() try {
     };
     assert(visit(false));
     assert(!visit(true));
+    data->rules.ladder_runewords = true;
+    assert(!visit(false, true));
+    assert(visit(false, true, true));
     std::puts("OK: Holy Freeze hired in Nightmare");
     return 0;
 } catch (const std::exception& error) {

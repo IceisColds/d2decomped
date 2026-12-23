@@ -366,6 +366,16 @@ bool sol_sought(const World& world) {
     return world.lead().character.header.active_difficulty() > 0 && polearm_ready(world) && held_runes(world).at("r12") == 0;
 }
 
+bool polearm_lacks_guard(const World& world) {
+    const auto& lead = world.lead();
+    if (!lead.autopiloted || lead.companion.hired || holds_insight(world, lead)) return false;
+    const auto& header = lead.character.header;
+    if (header.merc_seed != 0 && guard_with(world, int(header.merc_type), merc_level(world, lead), {})) return false;
+    const auto made = sample_of(world, kInsight, kInsight.sample);
+    if (!made.runeword) return false;
+    return four_sockets(world) || std::ranges::any_of(lead.character.items, [&](const Item& item) { return stored(item) && item.runeword && item.runeword_id == made.runeword_id; });
+}
+
 bool insight_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);

@@ -440,8 +440,10 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         int best_level = 0;
         for (const auto& offer : world.hire_offers(snap.act)) {
             if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
-            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2) continue;
             const bool frozen = cold && freezes(offer.id, offer.level);
+            // The guard for Insight is everyone's mana: everyone pays for him.
+            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2
+                && !(frozen && polearm_lacks_guard(world) && (!swap || offer.level + kLevelsLost >= merc_level) && pool_gold(world, offer.cost + trip_cost(world.lead().character.stats)))) continue;
             if (frozen != best_freezes ? best_freezes : offer.level < best_level) continue;
             if (swap && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
             best_freezes = frozen;
