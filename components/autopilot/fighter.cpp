@@ -38,6 +38,7 @@ constexpr int kFieldTicks = 12;             // between two Static Fields
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
+constexpr int kManaAtHand = 4;              // mana potions a leader casts freely with
 constexpr int kPack = 3;                    // this many pressing is a pack
 constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
 constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
@@ -214,7 +215,10 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     // at three tenths it drank nothing, and struck at Venom Lords with its staff, thirteen mana potions on it.
     saving = false;
     const auto& hero = *world.actor;
-    const bool keep = !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster)
+    // With potions at hand it drinks instead: two in five of a Sorceress's casts were Fire Bolts, for a thirtieth of her damage.
+    const bool supplied = std::ranges::count_if(hero.character.items, [](const d2d::d2s::Item& item) {
+        return item.panel != d2d::d2s::item_panel::kStash && is_mana(item.code); }) >= kManaAtHand;
+    const bool keep = !supplied && !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster)
         && std::ranges::none_of(world.players, [&](const auto& member) { return member->body && member->body->level == world.level; });
     const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
     for (const auto& attack : attacks_of(hero.character.character_class)) {
