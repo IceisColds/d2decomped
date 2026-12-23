@@ -3,9 +3,11 @@
 // The offline party's followers and their own mercenaries (d2d's own: mercenary_deal). With gold to spare over its
 // potions, repairs and gear each hires one of Act 2's guards, no aura twice, and one short of gold none; a dead one is
 // brought back on the same terms. A follower's mercenary fights, gains levels, comes along through a supply run and a
-// change of level, and is in the save and the next game. A follower's guard gets the helm the leader's has no use for.
+// change of level, and is in the save and the next game. A follower's guard gets the weapon its hero can't use, and
+// the helm the leader's has no use for.
 // `--time` prints what a tick costs with five of them in a fight and with none.
 
+#include <ai.hpp>
 #include <autopilot.hpp>
 #include <character_store.hpp>
 #include <gamedata.hpp>
@@ -133,6 +135,57 @@ int main(int argc, char** argv) try {
     };
     assert(shown() == 3 && std::ranges::all_of(world.players, [&](const auto& hero) { return hero.get() == &kira || beside(*hero); }));
 
+    int next_id = 9000;
+    const auto bag = [&](World::Player& hero, const char* code) -> d2d::d2s::Item& {
+        std::erase_if(hero.character.items, [](const d2d::d2s::Item& item) { return item.location == d2d::d2s::item_location::kStored; });
+        hero.held.reset();
+        auto& item = hero.character.items.emplace_back();
+        item.id = ++next_id;
+        item.code = code;
+        item.quality = 2;
+        item.identified = true;
+        item.durability = item.max_durability = 40;
+        item.location = d2d::d2s::item_location::kStored;
+        item.panel = d2d::d2s::item_panel::kInventory;
+        return item;
+    };
+    const auto helm = [&](World::Player& hero, int stolen) {
+        auto& item = bag(hero, "hlm");
+        item.quality = 7;
+        item.props.push_back({ .stat = d2d::d2s::kLifeDrainMinDamage, .value = stolen });
+        return next_id;
+    };
+    const auto arm = [&](World::Player& hero) {
+        world.act_as(hero);
+        std::vector<Order> orders;
+        for (auto& command : d2d::autopilot::arm_mercenary(world)) orders.push_back({ hero.id, std::move(command) });
+        world.act_as(lead);
+        world.fight.monsters.clear();
+        world.tick(orders, now + kTickMs, now);
+        now += kTickMs;
+        return !orders.empty();
+    };
+
+    // Hired bare-handed, a guard deals next to nothing: what its hero finds and can't use goes to its hand, the
+    // stronger one after, and never over a unique.
+    auto& armed = *world.players[1];
+    const auto in_hand = [&] {
+        const auto& worn = armed.character.merc_items;
+        const auto found = std::ranges::find(worn, int(d2d::d2s::body_location::kRightArm), &d2d::d2s::Item::slot);
+        return found == worn.end() ? std::string{} : found->code;
+    };
+    bag(armed, "spr");
+    assert(in_hand().empty() && arm(armed) && in_hand() == "spr");
+    bag(armed, "vou");
+    assert(arm(armed) && in_hand() == "vou");
+    bag(armed, "spr");
+    assert(!arm(armed) && in_hand() == "vou");
+    armed.character.merc_items.front().quality = 7;
+    bag(armed, "pax");
+    assert(!arm(armed) && in_hand() == "vou");
+    armed.character.merc_items.front().quality = 2;
+    for (std::size_t slot = 2; slot < 4; ++slot) world.players[slot]->character.merc_items = armed.character.merc_items;
+
     // Each kills by itself, and what it kills is its own experience, up a level.
     for (std::size_t slot = 1; slot < 4; ++slot) {
         auto& hero = *world.players[slot];
@@ -147,14 +200,23 @@ int main(int argc, char** argv) try {
             other->merc->mode = "GH";
             other->merc->mode_until = now + 3600000;
         }
-        auto beast = make_monster(*data, 0, float(hero.merc->unit.x) + 1.f, float(hero.merc->unit.y), rng, kNightmare, true, 1, valley->id);
+        const float from_x = float(hero.merc->unit.x), from_y = float(hero.merc->unit.y);
+        std::pair<float, float> beside_it{ 0.f, 0.f };       // a cell off, on open ground
+        for (const auto& [side_x, side_y] : { std::pair{ 1.f, 0.f }, std::pair{ -1.f, 0.f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
+            bool open = true;
+            for (const float along : { 0.4f, 0.6f, 0.8f, 1.f, 1.2f }) open = open && !valley->blocked(from_x + side_x * along, from_y + side_y * along);
+            if (open) beside_it = { from_x + side_x, from_y + side_y };
+        }
+        assert(beside_it.first > 0);
+        auto beast = make_monster(*data, 0, beside_it.first, beside_it.second, rng, kNightmare, true, 1, valley->id);
         beast.hit_points = 1;
         world.fight.add_monster(std::move(beast), world.level);
         for (int tick = 0; tick < 1500 && hero.merc_st.level == level; ++tick) {
             world.tick({}, now + kTickMs, now);
             now += kTickMs;
         }
-        std::printf("%s's mercenary: level %d, then %d\n", hero.character.name.c_str(), level, hero.merc_st.level);
+        std::printf("%s's mercenary: level %d, then %d, experience %u, was %lld\n", hero.character.name.c_str(), level, hero.merc_st.level, hero.character.header.merc_exp,
+                    static_cast<long long>(std::int64_t(next + 1) * row->exp_per_level * next * next - 1));
         std::fflush(stdout);
         assert(hero.merc_st.level == next);
         for (const auto& other : world.players)
@@ -190,31 +252,6 @@ int main(int argc, char** argv) try {
     std::puts("OK: they fight, level, come along, and are brought back by who can pay");
 
     // Life steal, a follower's find: the leader's mercenary first, then a follower's guard.
-    int next_id = 9000;
-    const auto helm = [&](World::Player& hero, int stolen) {
-        std::erase_if(hero.character.items, [](const d2d::d2s::Item& item) { return item.location == d2d::d2s::item_location::kStored; });
-        hero.held.reset();
-        auto& item = hero.character.items.emplace_back();
-        item.id = ++next_id;
-        item.code = "hlm";
-        item.quality = 7;
-        item.identified = true;
-        item.durability = item.max_durability = 40;
-        item.location = d2d::d2s::item_location::kStored;
-        item.panel = d2d::d2s::item_panel::kInventory;
-        item.props.push_back({ .stat = d2d::d2s::kLifeDrainMinDamage, .value = stolen });
-        return next_id;
-    };
-    const auto arm = [&](World::Player& hero) {
-        world.act_as(hero);
-        std::vector<Order> orders;
-        for (auto& command : d2d::autopilot::arm_mercenary(world)) orders.push_back({ hero.id, std::move(command) });
-        world.act_as(lead);
-        world.fight.monsters.clear();
-        world.tick(orders, now + kTickMs, now);
-        now += kTickMs;
-        return !orders.empty();
-    };
     lead.held.reset();
     lead.character.merc_items.clear();
     galen.character.merc_items.clear();
@@ -280,7 +317,7 @@ int main(int argc, char** argv) try {
             for (int tick = 0; tick < kTicks; ++tick) {
                 for (auto& monster : field.fight.monsters) monster.hit_points = 1000000;
                 for (const auto& player : field.players) {
-                    player->character.stats.values[d2d::d2s::kLife] = player->character.stats.values[d2d::d2s::kMaxLife];
+                    for (const int life : { d2d::d2s::kLife, d2d::d2s::kMaxLife }) player->character.stats.values[std::size_t(life)] = 1000000;   // both runs with all five on their feet
                     if (player->merc) player->merc->hit_points = 1000;
                 }
                 field.tick({}, clock + kTickMs, clock);

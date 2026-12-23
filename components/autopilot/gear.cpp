@@ -616,7 +616,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
     if (polearm_part(world, item)) return true;
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
-    if (base_wanted(world, item)) return true;
+    if (base_wanted(world, item) || for_mercenary(world, item)) return true;
     if (info->kind == 0 || !suits_class(world, item)) return false;
     if (item.quality == 6) return true;
     // Magic: to wear while leveling, or for the gold while that's short.

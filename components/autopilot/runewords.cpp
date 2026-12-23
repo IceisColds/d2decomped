@@ -218,6 +218,21 @@ const Hero* helm_for(const World& world, const Item& item) {
     return found == world.players.end() ? nullptr : found->get();
 }
 
+// A spear or polearm for the acting follower's guard, one the hero has no use for: a guard's own damage counts only
+// with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one.
+bool guard_weapon(const World& world, const Item& item) {
+    const auto& hero = *world.actor;
+    if (!hero.offline_follower || hero.companion.hired || !item.identified || item.runeword) return false;
+    if (merc_slot_for(world, hero, item) != body::kRightArm || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return false;
+    if (improves(world, item) || base_wanted(world, item)) return false;
+    const auto strength = [&](const Item& weapon) {
+        const auto base = world.game_data->rules.item_base.find(weapon.code);
+        return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h;
+    };
+    const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
+    return strength(item) > (worn == hero.character.merc_items.end() ? 0 : strength(*worn)) && (worn == hero.character.merc_items.end() || !kept(*worn));
+}
+
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
 bool fits(const World& world, const Item& item, const Word& word) {
     if (!plain_base(item)) return false;
@@ -367,7 +382,7 @@ bool for_mercenary(const World& world, const Item& item) {
             && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.slot == body::kRightArm && kept(worn); });
     }
     // Its life comes back by what it strikes: a helm for the life it steals, whoever found it.
-    return helm_for(world, item) != nullptr;
+    return helm_for(world, item) != nullptr || guard_weapon(world, item);
 }
 
 std::vector<d2d::game::Command> arm_mercenary(World& world) {
@@ -375,7 +390,7 @@ std::vector<d2d::game::Command> arm_mercenary(World& world) {
     auto& hero = *world.actor;
     if ((&hero != &world.lead() && !hero.offline_follower) || hero.held || !hero.merc || hero.merc->hit_points <= 0) return {};
     const auto wanted = [&](const Item& item) {
-        return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, hero, item) > 0 && (item.runeword ? for_mercenary(world, item) : helm_for(world, item) == &hero);
+        return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, hero, item) > 0 && (item.runeword ? for_mercenary(world, item) : helm_for(world, item) == &hero || guard_weapon(world, item));
     };
     if (const auto own = std::ranges::find_if(hero.character.items, wanted); own != hero.character.items.end())
         return { cmd::ToCursor{ own->id }, cmd::MercItem{ 0 } };
