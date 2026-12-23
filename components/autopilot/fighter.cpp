@@ -2,6 +2,7 @@
 #include "fighter.hpp"
 
 #include "autopilot.hpp"
+#include "gear.hpp"
 
 #include <d2s.hpp>
 #include <d2s_items.hpp>
@@ -86,6 +87,19 @@ bool spent(const World& world) {
                return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
 }
 
+// d2d's own (game.exe has no offline party): one none of a leading caster's spells can hurt, with a follower on it.
+// A Sorceress went for Witch Doctor Endugu, who's immune to fire, with her staff, through his six dolls, and
+// stood beside him when he blew up.
+bool left_to_party(const World& world, const Monster& monster) {
+    const auto& hero = *world.actor;
+    if (hero.offline_follower || !casts_spells(world) || !party_on(world, monster)) return false;
+    const auto resists = monster.target(*world.game_data).res;
+    return std::ranges::none_of(attacks_of(hero.character.character_class), [&](const Attack& attack) {
+        const int found = skill_named(world, attack.name);
+        return found >= 0 && learned(world, found) && resists[std::size_t(attack.resist)] < 100;
+    });
+}
+
 }  // namespace
 
 void Fighter::forget() {
@@ -148,8 +162,10 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
             // A nearer double or tentacle can keep the whole party busy while Baal casts again.
             return int(index);
         }
+        const bool others = left_to_party(world, monster);
+        if (others) score += 10.f;
         // Killed first, its dead stay dead: in Act 1 the party fought the same Fallen over and over.
-        if (hunts_raisers && distance <= kRaiserReach && raises_dead(world, monster)
+        if (hunts_raisers && !others && distance <= kRaiserReach && raises_dead(world, monster)
             && clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) score -= 6.f;
         if (int(index) == wanted) score -= 2.f;
         if (monster.id == target_) score -= 1.5f;
@@ -267,6 +283,10 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
     if (curse(world, commands) || static_field(world, walker, commands)) return true;
+    if (left_to_party(world, monster)) {
+        if (distance < kPressed && step_out(world, commands)) return true;
+        if (distance > 1.5f) { approach_.reset(); return true; }
+    }
     if (yields && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
