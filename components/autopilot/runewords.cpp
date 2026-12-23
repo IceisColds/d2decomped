@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "runewords.hpp"
+
+#include "gear.hpp"
+
+#include <gamedata.hpp>
+#include <item_gen.hpp>
+#include <item_price.hpp>
+#include <level.hpp>
+#include <merc.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <map>
+#include <string>
+#include <utility>
+
+namespace d2d::autopilot {
+
+namespace {
+
+using d2d::d2s::Item;
+using d2d::game::World;
+using Hero = d2d::game::World::Player;
+namespace body = d2d::d2s::body_location;
+namespace place = d2d::d2s::item_location;
+namespace panel = d2d::d2s::item_panel;
+
+constexpr int kDesertGuard = 338;               // Hireling.txt Class: Act 2's, a spear or polearm in hand
+
+enum class Role { anyone, shield, melee_shield, caster, mercenary };
+
+// In the order the runes go: Stealth while the party levels, the mercenary's Meditation for everyone, Spirit for the
+// casters, Rhyme's Cannot Be Frozen for whoever strikes from close by, Ancients' Pledge for the shields left.
+struct Word {
+    Role role;
+    const char* sample;                          // a base to weigh it on
+    int slot;
+    std::array<std::string_view, 4> runes;
+};
+constexpr std::array kWords{
+    Word{ Role::anyone, "qui", body::kTorso, { "r07", "r05" } },                     // Stealth: Tal Eth
+    Word{ Role::mercenary, "hal", 0, { "r08", "r03", "r07", "r12" } },               // Insight: Ral Tir Tal Sol
+    Word{ Role::caster, "crs", body::kRightArm, { "r07", "r10", "r09", "r11" } },    // Spirit: Tal Thul Ort Amn
+    Word{ Role::melee_shield, "bsh", body::kLeftArm, { "r13", "r05" } },             // Rhyme: Shael Eth
+    Word{ Role::shield, "kit", body::kLeftArm, { "r08", "r09", "r07" } },            // Ancients' Pledge: Ral Ort Tal
+};
+constexpr const Word& kInsight = kWords[1];
+constexpr const Word& kPledge = kWords[4];
+
+int length(const Word& word) { return int(std::ranges::count_if(word.runes, [](std::string_view rune) { return !rune.empty(); })); }
+
+bool plain_base(const Item& item) {
+    return item.identified && item.socketed && !item.runeword && item.socketed_items.empty() && (item.quality == 2 || item.quality == 3);
+}
+
+// `base` with the word's runes in it; no runeword (the ladder's, a wrong kind of base): as it was.
+Item made_of(const World& world, Item base, const Word& word) {
+    if (base.sockets != length(word)) return base;
+    for (const auto rune : word.runes) {
+        if (rune.empty()) break;
+        auto& filler = base.socketed_items.emplace_back();
+        filler.code = rune;
+        filler.identified = true;
+        filler.location = place::kSocketed;
+    }
+    if (!d2d::rules::make_runeword(world.game_data->rules, base)) base.socketed_items.clear();
+    return base;
+}
+
+Item sample_of(const World& world, const Word& word, const char* code) {
+    Item base;
+    base.code = code;
+    base.identified = base.socketed = true;
+    base.sockets = length(word);
+    return made_of(world, std::move(base), word);
+}
+
+const Item* worn_at(const Hero& hero, int slot) {
+    const auto found = std::ranges::find_if(hero.character.items, [&](const Item& item) { return item.location == place::kEquipped && item.slot == slot; });
+    return found == hero.character.items.end() ? nullptr : &*found;
+}
+
+bool stored(const Item& item) { return item.location == place::kStored; }
+
+bool is_shield(const World& world, const Item& item) {
+    const auto* info = d2d::rules::info_of(world.game_data->rules, item);
+    return info && info->kind == 1;
+}
+
+bool in_party(const World& world, const Hero& hero) { return &hero == &world.lead() || hero.offline_follower; }
+
+// Whether the hero is due the word: its kind of hero, and the word better than what it wears or has made already.
+bool due(const World& world, const Hero& hero, const Word& word) {
+    const bool paladin = hero.character.character_class == d2d::d2s::kPaladin;
+    const auto& items = hero.character.items;
+    // The Paladin's Spirit is a shield of his own kind: his weapon hand has the skills already.
+    const bool spirit_shield = word.role == Role::caster && paladin;
+    const auto made = sample_of(world, word, spirit_shield ? "pa3" : word.sample);
+    if (!made.runeword) return false;
+    const auto same = [&](const Item& item) { return item.runeword && item.runeword_id == made.runeword_id; };
+    if (std::ranges::any_of(items, same)) return false;
+    if (word.role == Role::mercenary) return &hero == &world.lead() && !hero.companion.hired && std::ranges::none_of(hero.character.merc_items, same);
+    const int slot = spirit_shield ? int(body::kLeftArm) : word.slot;
+    const auto* worn = worn_at(hero, slot);
+    const bool caster = casts_spells(world, hero);
+    if (word.role == Role::caster && !caster) return false;
+    if (word.role == Role::melee_shield && caster) return false;
+    if ((word.role == Role::shield || word.role == Role::melee_shield) && (!worn || !is_shield(world, *worn))) return false;
+    return !worn || gear_score(world, hero, made) > gear_score(world, hero, *worn) * 1.05f + 1.f;
+}
+
+using Runes = std::map<std::string_view, int>;
+
+// Every rune in the party's bags and the leader's stash.
+Runes held_runes(const World& world) {
+    Runes held;
+    for (const auto& word : kWords)
+        for (const auto rune : word.runes)
+            if (!rune.empty()) held.emplace(rune, 0);
+    for (const auto& hero : world.players) {
+        if (!in_party(world, *hero)) continue;
+        for (const auto& item : hero->character.items)
+            if (const auto rune = held.find(item.code); rune != held.end() && stored(item)) ++rune->second;
+    }
+    return held;
+}
+
+struct Claim { const Hero* hero; const Word* word; };
+
+// Who can make what with the runes held, first come by kWords' order. A set not whole yet keeps what there is of it.
+// From Nightmare on a whole Insight goes first of all: its Meditation is everyone's mana. A whole Ancients' Pledge is
+// next: Qual-Kehk gives its three runes for the prisoners.
+std::vector<Claim> claims(const World& world) {
+    auto held = held_runes(world);
+    std::vector<Claim> ready;
+    const auto take = [&](const Hero& hero, const Word& word, bool part) {
+        auto left = held;
+        bool whole = true;
+        for (const auto rune : word.runes) {
+            if (rune.empty()) break;
+            auto& count = left[rune];
+            if (count > 0) --count;
+            else whole = false;
+        }
+        if (whole) ready.push_back({ &hero, &word });
+        if (whole || part) held = std::move(left);
+        return whole;
+    };
+    const auto each = [&](const Word& word, bool part) {
+        for (const bool casters : { true, false })
+            for (const auto& hero : world.players)
+                if (in_party(world, *hero) && casts_spells(world, *hero) == casters && due(world, *hero, word)
+                    && std::ranges::none_of(ready, [&](const Claim& claim) { return claim.hero == hero.get() && claim.word == &word; }))
+                    take(*hero, word, part);
+    };
+    if (world.lead().character.header.active_difficulty() > 0) each(kInsight, false);
+    each(kPledge, false);
+    for (const auto& word : kWords) each(word, true);
+    return ready;
+}
+
+// Where the hero's mercenary would wear it, 0 nowhere (merc_slot).
+int merc_slot_for(const World& world, const Hero& hero, const Item& item) {
+    if (!hero.merc) return 0;
+    const auto gear = world.fight.merc_gear(hero);
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, int(hero.character.header.merc_type), hero.merc_st.level);
+    return !row ? 0 : d2d::rules::merc_slot(world.game_data->rules, item, row->cls, int(hero.merc_st.str + gear.sum[std::size_t(d2d::d2s::kStr)]),
+                                            int(hero.merc_st.dex + gear.sum[std::size_t(d2d::d2s::kDex)]), hero.merc_st.level);
+}
+
+int life_stolen(const Item& item) {
+    int percent = 0;
+    for (const auto& prop : item.props)
+        if (prop.stat == d2d::d2s::kLifeDrainMinDamage) percent += int(prop.value);
+    return percent;
+}
+
+// Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
+bool fits(const World& world, const Item& item, const Word& word) {
+    if (!plain_base(item)) return false;
+    const auto made = made_of(world, item, word);
+    if (!made.runeword) return false;
+    const auto& hero = *world.actor;
+    if (word.role != Role::mercenary) {
+        const bool paladin = hero.character.character_class == d2d::d2s::kPaladin;
+        return !(word.role == Role::caster && paladin && !is_shield(world, item)) && improves(world, made);
+    }
+    // A polearm in a guard's hand: nobody else's weapon hand takes one.
+    return merc_slot_for(world, hero, made) > 0;
+}
+
+// The base the acting hero has for it already, nullptr none.
+const Item* base_held(const World& world, const Word& word) {
+    const auto& items = world.actor->character.items;
+    const auto held = std::ranges::find_if(items, [&](const Item& item) { return stored(item) && fits(world, item, word); });
+    return held == items.end() ? nullptr : &*held;
+}
+
+}  // namespace
+
+bool rune_kept(const World& world, std::string_view code) {
+    int wanted = 0;
+    for (const auto& word : kWords) {
+        const auto uses = std::ranges::count(word.runes, code);
+        if (uses == 0) continue;
+        for (const auto& hero : world.players)
+            if (in_party(world, *hero) && due(world, *hero, word)) wanted += int(uses);
+    }
+    if (wanted == 0) return false;
+    const auto held = held_runes(world);
+    return held.at(code) <= wanted;
+}
+
+bool base_wanted(const World& world, const Item& item) {
+    if (!plain_base(item)) return false;
+    return std::ranges::any_of(kWords, [&](const Word& word) {
+        if (item.sockets != length(word) || !due(world, *world.actor, word) || !fits(world, item, word)) return false;
+        const auto* held = base_held(world, word);
+        return !held || held->id == item.id; });
+}
+
+int base_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
+    if (store.npc < 0 || store.gamble || world.actor->held) return -1;
+    const auto ready = claims(world);
+    int best = -1;
+    std::int64_t best_price = budget + 1;
+    for (const auto& claim : ready) {
+        if (claim.hero != world.actor || base_held(world, *claim.word)) continue;
+        for (const auto& tab : store.tabs)
+            for (const auto& item : tab) {
+                if (item.sockets != length(*claim.word) || !fits(world, item, *claim.word) || room_in(world, panel::kInventory, item).first < 0) continue;
+                const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
+                if (price <= 0 || price >= best_price) continue;
+                best = item.id;
+                best_price = price;
+            }
+    }
+    return best;
+}
+
+std::vector<d2d::game::Command> make_word(World& world) {
+    namespace cmd = d2d::game::cmd;
+    auto& hero = *world.actor;
+    if (hero.held || !d2d::game::in_town(world.level)) return {};
+    for (const auto& claim : claims(world)) {
+        if (claim.hero != &hero) continue;
+        const auto& word = *claim.word;
+        const auto base = std::ranges::find_if(hero.character.items, [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && fits(world, item, word); });
+        if (base == hero.character.items.end()) continue;
+        const int base_id = base->id;
+        std::vector<int> set;
+        const auto usable = [&](const Item& item, std::string_view code) { return item.code == code && stored(item) && !std::ranges::contains(set, item.id); };
+        for (const auto rune : word.runes) {
+            if (rune.empty()) break;
+            // Its own bags first, then whoever has one, the leader's stash too: they're in town together.
+            Item* found = nullptr;
+            std::vector<Item>* from = nullptr;
+            for (const bool own : { true, false })
+                for (const auto& other : world.players) {
+                    if (found || (other.get() == &hero) != own || !in_party(world, *other) || !world.here(*other)) continue;
+                    const auto held = std::ranges::find_if(other->character.items, [&](const Item& item) { return usable(item, rune); });
+                    if (held != other->character.items.end()) { found = &*held; from = &other->character.items; }
+                }
+            if (!found) break;
+            const int rune_id = found->id;
+            if (from != &hero.character.items || found->panel != panel::kInventory) {
+                const auto [column, row] = room_in(world, panel::kInventory, *found);
+                if (column < 0) return {};
+                auto gift = std::move(*found);
+                std::erase_if(*from, [&](const Item& item) { return &item == found; });
+                gift.panel = panel::kInventory;
+                gift.column = column;
+                gift.row = row;
+                hero.character.items.push_back(std::move(gift));
+            }
+            set.push_back(rune_id);
+        }
+        if (int(set.size()) != length(word)) continue;
+        std::vector<d2d::game::Command> orders;
+        for (const int rune : set) {
+            orders.emplace_back(cmd::ToCursor{ rune });
+            orders.emplace_back(cmd::Socket{ base_id });
+        }
+        return orders;
+    }
+    return {};
+}
+
+bool for_mercenary(const World& world, const Item& item) {
+    const auto& lead = world.lead();
+    if (lead.companion.hired) return false;
+    if (item.runeword) {
+        const auto made = sample_of(world, kInsight, kInsight.sample);
+        return &lead == world.actor && made.runeword && item.runeword_id == made.runeword_id
+            && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.runeword && worn.runeword_id == made.runeword_id; });
+    }
+    // Its life comes back by what it strikes: a helm for the life it steals, whoever found it.
+    const int stolen = life_stolen(item);
+    if (stolen <= 0 || merc_slot_for(world, lead, item) != body::kHead) return false;
+    const auto worn = std::ranges::find(lead.character.merc_items, int(body::kHead), &Item::slot);
+    return worn == lead.character.merc_items.end() || life_stolen(*worn) < stolen;
+}
+
+std::vector<d2d::game::Command> arm_mercenary(World& world) {
+    namespace cmd = d2d::game::cmd;
+    auto& lead = world.lead();
+    if (world.actor != &lead || lead.held || !lead.merc || lead.merc->hit_points <= 0) return {};
+    const auto wanted = [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, lead, item) > 0 && for_mercenary(world, item); };
+    if (const auto own = std::ranges::find_if(lead.character.items, wanted); own != lead.character.items.end())
+        return { cmd::ToCursor{ own->id }, cmd::MercItem{ 0 } };
+    if (!d2d::game::in_town(world.level)) return {};
+    for (const auto& other : world.players) {
+        if (other.get() == &lead || !other->offline_follower || !world.here(*other)) continue;
+        auto& items = other->character.items;
+        const auto found = std::ranges::find_if(items, wanted);
+        if (found == items.end()) continue;
+        const auto [column, row] = room_in(world, panel::kInventory, *found);
+        if (column < 0) return {};
+        auto gift = std::move(*found);
+        items.erase(found);
+        gift.column = column;
+        gift.row = row;
+        const int gift_id = gift.id;
+        lead.character.items.push_back(std::move(gift));
+        return { cmd::ToCursor{ gift_id }, cmd::MercItem{ 0 } };
+    }
+    return {};
+}
+
+bool guard_with(const World& world, int hire_id, int level, std::string_view aura) {
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hire_id, level);
+    return row && row->cls == kDesertGuard && (aura.empty() || std::ranges::any_of(row->skills, [&](const auto& skill) { return skill.name == aura; }));
+}
+
+}  // namespace d2d::autopilot

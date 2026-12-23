@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The offline party's runewords: which hero is due which, the runes kept for them, the bases to
+// look for, and the making. docs/autopilot.md.
+#pragma once
+
+#include <world.hpp>
+
+#include <d2s_items.hpp>
+
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+namespace d2d::autopilot {
+
+// Whether the party still wants a rune of this code for a runeword it plans, spares aside.
+[[nodiscard]] bool rune_kept(const d2d::game::World& world, std::string_view code);
+// Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
+[[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Such a base in the open shop, once the party holds the hero's runes for it, for `budget` gold at most; -1 none.
+[[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
+// In town: the runes for the acting hero's base brought over from the party, and the orders that set them.
+[[nodiscard]] std::vector<d2d::game::Command> make_word(d2d::game::World& world);
+// Whether `item` is for the leader's mercenary: its finished runeword, or a helm that steals more life than its own.
+[[nodiscard]] bool for_mercenary(const d2d::game::World& world, const d2d::d2s::Item& item);
+// The orders that hand the mercenary what's for it, a follower's find brought over first in town.
+[[nodiscard]] std::vector<d2d::game::Command> arm_mercenary(d2d::game::World& world);
+// Whether a hire id is a desert guard, with this aura or (empty) any.
+[[nodiscard]] bool guard_with(const d2d::game::World& world, int hire_id, int level, std::string_view aura);
+
+}  // namespace d2d::autopilot

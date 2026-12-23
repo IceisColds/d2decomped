@@ -16,6 +16,7 @@ namespace d2d::autopilot {
 
 // A caster lives off its spells: its weapon's damage counts for little.
 [[nodiscard]] bool casts_spells(const d2d::game::World& world);
+[[nodiscard]] bool casts_spells(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // How many healing and mana potions to carry: a spell build lives on mana.
 [[nodiscard]] int potions_wanted(const d2d::game::World& world, bool healing);
 // Early runners keep a small supply in their belt or backpack.
@@ -42,8 +43,9 @@ bool supply_run(d2d::game::World& world);
 // Whether a follower by the leader still has potions to buy from the leader's open shop.
 [[nodiscard]] bool follower_buying(d2d::game::World& world);
 void drink_stamina(const Snapshot& snap, Decision& decision);
-// Points for `item` worn by the lead player, requirements aside.
+// Points for `item` worn by the acting hero, or by `hero`, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
+[[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);
 // Queue the best wearable bag upgrade, including storage for anything displaced.
 [[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Whether `item` would be put on in place of what's worn now.

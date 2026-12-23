@@ -2,6 +2,7 @@
 #include "gear.hpp"
 
 #include "autopilot.hpp"
+#include "runewords.hpp"
 
 #include <inventory.hpp>
 #include <item_price.hpp>
@@ -64,15 +65,15 @@ bool suits_class(const World& world, const Item& item) {
     return true;
 }
 
-float prop_score(const World& world, const d2d::d2s::ItemProp& prop, bool caster) {
-    const int cls = world.actor->character.character_class;
+float prop_score(const World& world, const World::Player& hero, const d2d::d2s::ItemProp& prop, bool caster) {
+    const int cls = hero.character.character_class;
     const float value = float(prop.value);
     // The penalty grows 40, then 60 more points with the difficulty, and the elements with it.
     // Acts 4 and 5 (Diablo's fire and lightning, Baal's) count as the next difficulty's: in
     // Normal's Act 4 the party went to Diablo with next to no resistance and died in seconds.
     static constexpr float kResistWorth[] = { 0.6f, 1.1f, 1.8f };
     const int late = world.level && d2d::rules::level_ids::act_of(world.level->id) >= 3 ? 1 : 0;
-    const float resist = kResistWorth[std::size_t(std::clamp(world.actor->character.header.active_difficulty() + late, 0, 2))];
+    const float resist = kResistWorth[std::size_t(std::clamp(hero.character.header.active_difficulty() + late, 0, 2))];
     switch (prop.stat) {
     case stat::kStr: return value * 0.6f;
     case stat::kDex: return value * 0.6f;
@@ -106,7 +107,7 @@ float prop_score(const World& world, const d2d::d2s::ItemProp& prop, bool caster
     case stat::kSingleSkill: return value * 5.f;
     case stat::kCrushingBlow: return caster ? 0.f : value * 1.2f;
     case stat::kDeadlyStrike: return caster ? 0.f : value;
-    case stat::kCannotBeFrozen: return 12.f;
+    case stat::kCannotBeFrozen: return caster ? 12.f : 50.f;                  // chilled among them it strikes at half speed
     default: return 0.f;
     }
 }
@@ -157,8 +158,10 @@ float gain_of(const World& world, const Item& item) {
 
 }  // namespace
 
-bool casts_spells(const World& world) {
-    const auto& character = world.actor->character;
+bool casts_spells(const World& world) { return casts_spells(world, *world.actor); }
+
+bool casts_spells(const World& world, const World::Player& hero) {
+    const auto& character = hero.character;
     switch (character.character_class) {
     case d2d::d2s::kSorceress: case d2d::d2s::kNecromancer: case d2d::d2s::kDruid: return true;
     case d2d::d2s::kPaladin: {                                                            // once it has Blessed Hammer (builds.cpp)
@@ -381,15 +384,17 @@ int potions_wanted(const World& world, bool healing) {
     return boxes / 2 + (casts_spells(world) ? character.stats.get(d2d::d2s::kLevel) >= 24 ? 12 : character.stats.get(d2d::d2s::kLevel) >= 12 ? 8 : 4 : 1);
 }
 
-float gear_score(const World& world, const Item& item) {
+float gear_score(const World& world, const Item& item) { return gear_score(world, *world.actor, item); }
+
+float gear_score(const World& world, const World::Player& hero, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info) return 0.f;
-    const bool caster = casts_spells(world);
+    const bool caster = casts_spells(world, hero);
     float score = 0.5f;
     int enhanced = 0;
     const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
         for (const auto& prop : props) {
-            score += prop_score(world, prop, caster);
+            score += prop_score(world, hero, prop, caster);
             if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
         }
     };
@@ -521,12 +526,30 @@ int free_cells(const World& world) {
     return cells;
 }
 
+namespace {
+
+constexpr int kLootForGoldLevel = 30;           // below it magic is still picked up to wear
+
+bool short_of_gold(const World& world) {
+    constexpr std::int64_t kShort = 20000;
+    const auto& stats = world.actor->character.stats;
+    return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < kShort;
+}
+
+// What a vendor gives for it: any will do, they differ by little.
+int sale_price(const World& world, const Item& item) {
+    return d2d::rules::item_price(world.game_data->rules, item, "akara", true, world.actor->character.header, 0);
+}
+
+}  // namespace
+
 ItemFate fate_of(const World& world, const Item& item) {
     const int level = int(world.actor->character.stats.get(d2d::d2s::kLevel));
     if (item.location == place::kEquipped) return ItemFate::wear;
     if (item.location == place::kBelt) return ItemFate::belt;
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
+    if (base_wanted(world, item) || for_mercenary(world, item)) return ItemFate::keep;
     ItemView view;
     view.code = item.code;
     view.quality = item.quality;
@@ -548,6 +571,12 @@ ItemFate fate_of(const World& world, const Item& item) {
     }
     if (fate == ItemFate::keep && item.identified && item.quality >= 4 && info && (info->kind != 0 || is_type(world, item, "ring") || is_type(world, item, "amul")))
         return ItemFate::sell;                                                // magic, and no better than what's worn
+    // Heroes too poor for potions carried perfect gems worth 30000 through Nightmare, and rares no use to them. What
+    // the stash holds stays there, and uniques, sets and the runes from Hel up are kept.
+    if (fate == ItemFate::stash && level >= kLootForGoldLevel) {
+        if (item.identified && item.quality == 6 && info && info->kind != 0 && gain_of(world, item) <= 1.f) return ItemFate::sell;
+        if (short_of_gold(world) && (is_type(world, item, "gem") || (is_type(world, item, "rune") && item.code < "r15" && !rune_kept(world, item.code)))) return ItemFate::sell;
+    }
     if (fate == ItemFate::stash && item.identified && item.quality == 4 && !is_type(world, item, "rune")) return ItemFate::sell;
     return fate;
 }
@@ -576,10 +605,13 @@ bool worth_picking(const World& world, const Item& item) {
     }
     const auto* info = info_of(world, item);
     if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
+    // Short of gold, whatever sells well, for whichever class: they walked past what sold for 13000.
+    if (level >= kLootForGoldLevel && short_of_gold(world) && free_cells(world) >= 12 && sale_price(world, item) >= level * 20) return true;
     if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;
     if (item.quality == 5 || item.quality >= 7) return true;                    // sets, uniques
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
+    if (base_wanted(world, item)) return true;
     if (info->kind == 0 || !suits_class(world, item)) return false;
     if (item.quality == 6) return true;
     // Magic: to wear while leveling, or for the gold while that's short.
@@ -604,7 +636,7 @@ RunewordPlan runeword_plan(const World& world) {
             for (const auto& code : row.runes) {
                 const auto rune = std::ranges::find_if(character.items, [&](const Item& item) {
                     return item.code == code && item.location == place::kStored && !std::ranges::contains(plan.runes, item.id); });
-                if (rune == character.items.end()) break;
+                if (rune == character.items.end() || rune_kept(world, code)) break;                // make_word's
                 plan.runes.push_back(rune->id);
                 made.socketed_items.push_back(*rune);
             }

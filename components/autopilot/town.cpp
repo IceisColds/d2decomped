@@ -4,6 +4,7 @@
 // once per shop and stays open until the shopping there is done.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "runewords.hpp"
 #include "sharing.hpp"
 
 #include <d2s_items.hpp>
@@ -242,6 +243,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             town.last_item_count = -1;
             return;
         }
+        if (snap.world && may_buy)
+            if (const int base = base_purchase(*snap.world, snap.world->actor->store, wealth(snap) - std::int64_t(snap.level) * snap.level * 8); base >= 0) {
+                commands.emplace_back(cmd::Buy{ base, false });
+                return;
+            }
         if (may_buy && town.pieces < kMaxPieces)
             if (const int want = gear_want(snap, town.gear_gold); want >= 0) {
                 town.bought_gear = true;
@@ -364,31 +370,38 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     if (!spot || !snap.world) return false;
     auto& world = *snap.world;
     const bool revive = snap.merc_hired && snap.merc_dead;
+    // In Nightmare, Act 2's guard with Holy Freeze in place of whoever's along: a guard's gear goes on to it, and another kind's
+    // would be no use, so one of those who wears something stays.
+    const auto freezes = [&](int hire_id, int level) { return guard_with(world, hire_id, level, "Holy Freeze"); };
+    const auto& header = world.lead().character.header;
+    const bool swap = snap.merc_hired && !world.lead().companion.hired && snap.act == 1 && header.active_difficulty() == 1
+        && (world.lead().character.merc_items.empty() || guard_with(world, int(header.merc_type), world.lead().merc_st.level, {}))
+        && !freezes(int(header.merc_type), d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level);
     int name = -1;
-    if (!revive) {
+    if (!revive || swap) {
         // Nobody along: the strongest the purse runs to. Act 1's rogues join
         // once Blood Raven's dead or a character's level 8 (kashya's menu).
-        if (snap.merc_hired || (snap.act == 0 && snap.level < 8 && !d2d::rules::quest::bit(snap.quests, d2d::rules::BurialQuest::kQuest, 0))) return false;
+        if ((snap.merc_hired && !swap) || (snap.act == 0 && snap.level < 8 && !d2d::rules::quest::bit(snap.quests, d2d::rules::BurialQuest::kQuest, 0))) return false;
         world.hire_list(snap.act);
         int best_level = 0;
         for (const auto& offer : world.hire_offers(snap.act)) {
             if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
             if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2 || offer.level < best_level) continue;
+            if (swap && !freezes(offer.id, offer.level)) continue;
             best_level = offer.level;
             name = offer.name;
         }
-        if (name < 0) return false;
-    } else {
-        if (!affords_revival(snap)) return false;
+        if (name < 0 && !revive) return false;
     }
-    status.objective = revive ? "Reviving the mercenary" : "Hiring a mercenary";
+    if (name < 0 && !affords_revival(snap)) return false;
+    status.objective = name < 0 ? "Reviving the mercenary" : "Hiring a mercenary";
     town.hired = false;
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
     town.hired = true;
     town.wait_ticks = 0;
     const auto* npc = find_npc(snap, hire_npc(snap.act));
     if (!npc) return false;
-    if (revive) decision.commands.emplace_back(cmd::ResurrectMerc{ npc->index });
+    if (name < 0) decision.commands.emplace_back(cmd::ResurrectMerc{ npc->index });
     else decision.commands.emplace_back(cmd::Hire{ name });
     return true;
 }
@@ -414,6 +427,7 @@ bool respeccing(TownMemory& town, const Snapshot& snap, Status& status, Decision
 int party_gear_want(const Snapshot& snap) {
     if (!snap.world || bag_item(snap, ItemFate::wear) >= 0) return -1;
     std::int64_t budget = wealth(snap);
+    if (const int base = base_purchase(*snap.world, snap.world->lead().store, budget - std::int64_t(snap.level) * snap.level * 8); base >= 0) return base;
     return gear_want(snap, budget);
 }
 
@@ -504,6 +518,8 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
             }
         }
     }
+    for (auto* chore : { &arm_mercenary, &make_word })
+        if (const auto orders = chore(world); !orders.empty()) { commands.insert(commands.end(), orders.begin(), orders.end()); return true; }
     if (equip_upgrade(world, commands)) return true;
     // Potions to the belt: healing in columns 0 and 1, mana in 2 and 3, as
     // long as a box is free.

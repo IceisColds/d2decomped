@@ -13,6 +13,7 @@ add_library(autopilot STATIC
     journey.cpp
     npcs.cpp
     route.cpp
+    runewords.cpp
     sharing.cpp
     snapshot.cpp
     town.cpp

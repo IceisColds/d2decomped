@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// The offline party's runewords (d2d's own: rune_kept, base_wanted, make_word, arm_mercenary): runes needed are kept
+// when gold is short, brought to whoever has the base, a caster first, set and worn; the mercenary gets Insight with
+// ladder_runewords on and the helm that steals the most life, a follower's find too; Nightmare's guard freezes.
+
+#include <autopilot.hpp>
+#include <character_store.hpp>
+#include <gamedata.hpp>
+#include <gamedata_load.hpp>
+#include <gear.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
+#include <merc.hpp>
+#include <runewords.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <utility>
+#include <vector>
+
+using namespace d2d::game;
+
+int main() try {
+    namespace fs = std::filesystem;
+    using d2d::autopilot::fate_of;
+    using d2d::autopilot::ItemFate;
+    const char* root = std::getenv("D2_MPQ_DIR");
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    const char* patch = std::getenv("D2_PATCH_INSTALLER");
+    constexpr int seed = 4660;
+    auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
+    assert(data);
+    d2d::rules::Rng rng(seed);
+    const auto make = [&](int cls, const char* name) {
+        auto fresh = new_character(*data, cls, name, false, true, rng);
+        Character character;
+        character.name = name;
+        character.character_class = cls;
+        character.header = std::move(fresh.header);
+        character.stats = fresh.stats;
+        character.stats.values[d2d::d2s::kLevel] = 35;
+        character.stats.values[d2d::d2s::kStr] = 80;
+        character.stats.values[d2d::d2s::kDex] = 60;
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.fresh = true;
+        character.expansion = true;
+        return character;
+    };
+    set_map_seed(*data, seed, 0);
+    World world(&*data, -1, -1);
+    world.enter(make(d2d::d2s::kSorceress, "Leader"));
+    auto& barbarian = world.join(make(d2d::d2s::kBarbarian, "Fighter"));
+    barbarian.offline_follower = true;
+    auto& lead = world.lead();
+    const auto* camp = data->level(d2d::rules::level_ids::kRogueEncampment);
+    assert(camp);
+    world.arrive(camp, camp->start.first, camp->start.second, "Rogue Encampment");
+    world.act_as(lead);
+    int next_id = 9000;
+    const auto give = [&](World::Player& hero, const char* code, int sockets = 0, int quality = 2) {
+        d2d::d2s::Item item;
+        item.id = ++next_id;
+        item.code = code;
+        item.quality = quality;
+        item.identified = true;
+        item.ilvl = 40;
+        item.sockets = sockets;
+        item.socketed = sockets > 0;
+        if (item.code.front() != 'r' || item.code.size() != 3) item.durability = item.max_durability = 40;
+        item.location = d2d::d2s::item_location::kStored;
+        item.panel = d2d::d2s::item_panel::kInventory;
+        world.act_as(hero);
+        const auto [column, row] = d2d::autopilot::room_in(world, d2d::d2s::item_panel::kInventory, item);
+        assert(column >= 0);
+        item.column = column;
+        item.row = row;
+        hero.character.items.push_back(std::move(item));
+        world.act_as(lead);
+        return next_id;
+    };
+    const auto find = [](World::Player& hero, int item_id) -> d2d::d2s::Item* {
+        const auto found = std::ranges::find(hero.character.items, item_id, &d2d::d2s::Item::id);
+        return found == hero.character.items.end() ? nullptr : &*found;
+    };
+    std::uint32_t now = 1000;
+    const auto run = [&](World::Player& hero, const std::vector<Command>& orders) {
+        std::vector<Order> given;
+        for (const auto& order : orders) given.push_back({ hero.id, order });
+        world.tick(given, now + kTickMs, now);
+        now += kTickMs;
+        world.act_as(lead);
+    };
+
+    // One Tal and one Eth, the Barbarian's: the Sorceress' armor comes first.
+    lead.character.stats.values[d2d::d2s::kGold] = 100;
+    const int tal = give(barbarian, "r07"), eth = give(barbarian, "r05"), spare = give(barbarian, "r01");
+    world.act_as(barbarian);
+    assert(d2d::autopilot::rune_kept(world, "r07") && fate_of(world, *find(barbarian, tal)) != ItemFate::sell);
+    assert(fate_of(world, *find(barbarian, eth)) != ItemFate::sell && fate_of(world, *find(barbarian, spare)) == ItemFate::sell);
+    world.act_as(lead);
+    const int armor = give(lead, "qui", 2), second = give(lead, "qui", 2), other = give(barbarian, "qui", 2);
+    assert(fate_of(world, *find(lead, armor)) == ItemFate::keep && fate_of(world, *find(lead, second)) != ItemFate::keep);
+    world.act_as(barbarian);
+    assert(d2d::autopilot::base_wanted(world, *find(barbarian, other)) && d2d::autopilot::make_word(world).empty());
+    world.act_as(lead);
+    run(lead, d2d::autopilot::make_word(world));
+    assert(find(lead, armor)->runeword && !find(barbarian, tal) && !find(barbarian, eth));
+    assert(fate_of(world, *find(lead, armor)) == ItemFate::wear);
+
+    // The guard Nightmare's Act 2 hires out with Holy Freeze, and Insight in its hand.
+    int hire_id = -1;
+    for (const auto& row : data->rules.hirelings)
+        if (row.version >= 100 && row.difficulty == 2 && d2d::autopilot::guard_with(world, row.id, 40, "Holy Freeze")) hire_id = row.id;
+    assert(hire_id >= 0 && !d2d::autopilot::guard_with(world, hire_id, 40, "Thorns"));
+    lead.character.header.merc_seed = 77;
+    lead.character.header.merc_type = std::uint16_t(hire_id);
+    lead.character.header.merc_exp = 100 * 41 * 40 * 40;
+    world.spawn_merc();
+    assert(lead.merc);
+    std::printf("guard %d level %d str %d\n", hire_id, lead.merc_st.level, lead.merc_st.str);
+    const int polearm = give(lead, "hal", 4);
+    for (const char* rune : { "r08", "r03", "r07", "r12" }) give(barbarian, rune);
+    assert(!d2d::autopilot::base_wanted(world, *find(lead, polearm)) && d2d::autopilot::make_word(world).empty());      // the ladder's
+    data->rules.ladder_runewords = true;
+    assert(d2d::autopilot::base_wanted(world, *find(lead, polearm)));
+    assert(d2d::autopilot::make_word(world).empty());                    // in Normal the Tal is the Barbarian's armor's
+    lead.character.header.difficulty = { 0, 0x80, 0 };                   // Nightmare
+    assert(lead.character.header.active_difficulty() == 1);
+    run(lead, d2d::autopilot::make_word(world));
+    assert(find(lead, polearm)->runeword && fate_of(world, *find(lead, polearm)) == ItemFate::keep);
+    run(lead, d2d::autopilot::arm_mercenary(world));
+    assert(!find(lead, polearm) && std::ranges::contains(lead.character.merc_items, polearm, &d2d::d2s::Item::id));
+
+    // Helms: the Barbarian's find goes over, and one that steals less stays off.
+    const int helm = give(barbarian, "hlm", 0, 7), weaker = give(lead, "hlm", 0, 7);
+    find(barbarian, helm)->props.push_back({ .stat = d2d::d2s::kLifeDrainMinDamage, .value = 8 });
+    find(lead, weaker)->props.push_back({ .stat = d2d::d2s::kLifeDrainMinDamage, .value = 4 });
+    run(lead, d2d::autopilot::arm_mercenary(world));
+    run(lead, d2d::autopilot::arm_mercenary(world));
+    for (int turn = 0; turn < 2 && lead.held; ++turn) {
+        const auto [column, row] = d2d::autopilot::room_in(world, d2d::d2s::item_panel::kInventory, *lead.held);
+        run(lead, { cmd::ToGrid{ d2d::d2s::item_panel::kInventory, column, row } });
+        run(lead, d2d::autopilot::arm_mercenary(world));
+    }
+    assert(std::ranges::contains(lead.character.merc_items, helm, &d2d::d2s::Item::id) && find(lead, weaker));
+    assert(d2d::autopilot::arm_mercenary(world).empty());
+    std::puts("OK: runes to the base, a caster's first, and the mercenary armed");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_party_runewords: %s\n", error.what());
+    return 1;
+}
