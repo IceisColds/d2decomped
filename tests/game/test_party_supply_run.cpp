@@ -5,7 +5,7 @@
 // fifteen seconds, back beside the leader wherever that is, with potions its own
 // gold and the junk it carried paid for. One at a time; not with a monster near
 // unless it has nothing left to heal with, nor with nothing to pay; back at once
-// when the party comes to town.
+// when the party comes to town, its portal still open for the way back.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -137,6 +137,8 @@ int main() try {
                     double(std::hypot(away.player.x - leader.player.x, away.player.y - leader.player.y)));
         assert(away.away_until == 0 && world.here(away) && world.players.size() == 3);
         assert(what == Case::town ? waited <= 2 : waited > 250);
+        const Level* back_to = world.portal[away.portal_pair].level;
+        assert(what == Case::town ? back_to == moor && world.portal[away.portal_pair + 1].level == next : back_to != moor);
         assert(std::hypot(away.player.x - leader.player.x, away.player.y - leader.player.y) < 4.f);
         assert(world.fight.heroes.size() == 3 && world.elsewhere.empty());
     }

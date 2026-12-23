@@ -313,7 +313,8 @@ auto World::step_in() -> void {
     }
     if (from != level) owe_returns(*level);
     stand_by_leader(from);
-    close_portal_pair(actor->portal_pair);
+    // With the party in town it stays open: it may be the one the leader came by, and the only way back.
+    if (!in_town(level)) close_portal_pair(actor->portal_pair);
     if (level->id != d2d::rules::RiteQuest::kSummit) open_portal_at(actor->player.x, actor->player.y, now);
     d2d::log::info("{} is back from town", actor->character.name);
 }
