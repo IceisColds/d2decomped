@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// A leading Sorceress of the offline party with mana potions at hand keeps no mana back (d2d's own: the autopilot's).
+// The offline party's shooting (d2d's own: the autopilot's): a leading Sorceress with mana potions at hand keeps no mana
+// back, and from level 24 a Necromancer shoots into a crowd that the others wait for.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -124,6 +125,28 @@ int main() try {
         potion.panel = d2d::d2s::item_panel::kInventory;
     }
     assert(uses(leader) == data->skills.by_name.at("Fire Ball"));
+
+    // Six about, the nearest six cells off: a follower that shoots waits for them only while it's young.
+    const auto grown = [&](int level) { nox.character.stats.values[d2d::d2s::kLevel] = level; };
+    const int spear = data->skills.by_name.at("Bone Spear");
+    mana(nox, 200, 200);
+    learn(nox, "Bone Spear", 1);
+    world.fight.monsters.clear();
+    put(46.f, 40.f);
+    for (int index = 0; index < 5; ++index) put(32.f, 40.f + float(index));
+    const auto shoots = [&] {
+        d2d::autopilot::Brain brain;
+        std::vector<Order> orders;
+        for (int tick = 0; tick < 6; ++tick) brain.assist(world, nox, orders);
+        return std::ranges::any_of(orders, [&](const Order& order) {
+            const auto* use = std::get_if<cmd::UseSkill>(&order.command);
+            return use && use->skill == spear;
+        });
+    };
+    grown(23);
+    assert(!shoots());
+    grown(24);
+    assert(shoots());
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_damage: %s\n", error.what());
