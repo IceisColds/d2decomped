@@ -36,11 +36,29 @@ constexpr int kGrindTicks = 30 * 60 * 25;
 constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
 constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
 
+constexpr float kEliteReach = 14, kPackReach = 12;     // cells off, a champion or unique, or a pack of
+constexpr int kPackSize = 12;             // so many, that a party with Teleport goes past
+
 int percent(std::int64_t part, std::int64_t whole) { return int(part * 100 / std::max<std::int64_t>(whole, 1)); }
 
 // A scroll or a charge of Town Portal.
 bool has_portal(const d2d::game::World& world) {
     return std::ranges::any_of(world.lead().character.items, [](const auto& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
+}
+
+// d2d's own (game.exe has no offline party): a champion, a unique or its minions close by, or a big pack. From
+// Nightmare's Act 2, twelve parties on maps of their own, 120,000 ticks: 215 deaths past these against 249, and five
+// in Act 3 against none. Past everyone they came to the bosses a level short and died there: 195 against 157.
+bool deadly_near(const d2d::game::World& world) {
+    const auto& player = world.lead().player;
+    int pack = 0;
+    for (const auto& monster : world.fight.monsters) {
+        if (!monster.alive() || monster.align != 0) continue;
+        const float off = float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
+        if (off < kEliteReach && monster.boss != d2d::rules::Boss::none) return true;
+        if (off < kPackReach) ++pack;
+    }
+    return pack >= kPackSize;
 }
 
 // d2d's own (game.exe has no offline party): gold by a follower poorer than
@@ -428,8 +446,10 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool holding = sweep && errand.quest == d2d::rules::DenQuest::kQuest && tries_ == 0 && !d2d::game::every_room_populated(world.fight.spawning, *world.level)
         && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;
     const bool leveling = errand.kind == Kind::level_up;
-    // To the Countess for runes, past everyone on the way.
-    const bool jumping = world.party_teleport && rune_run_ && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
+    // To the Countess for runes, past everyone on the way; on a party's other errands past what's deadly.
+    const bool skips = rune_run_ || (!leveling && errand.kind != Kind::clear && std::ranges::any_of(world.players, &d2d::game::World::Player::offline_follower)
+                                     && deadly_near(world));
+    const bool jumping = world.party_teleport && skips && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
     walker_.set_jumps(jumping);
     const bool passing = jumping || (leveling ? world.level->id != grind_spot(snap)
                                               : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);
