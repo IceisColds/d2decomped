@@ -598,7 +598,7 @@ RunewordPlan runeword_plan(const World& world) {
         if (base.location != place::kStored || base.runeword || !base.socketed || base.sockets < 2 || !base.socketed_items.empty() || !base.identified) continue;
         if (!suits_class(world, base)) continue;
         for (const auto& row : tables.runewords) {
-            if (!row.complete || row.ladder || int(row.runes.size()) != base.sockets) continue;
+            if (!row.complete || (row.ladder && !tables.ladder_runewords) || int(row.runes.size()) != base.sockets) continue;
             RunewordPlan plan{ base.id, {} };
             Item made = base;
             for (const auto& code : row.runes) {

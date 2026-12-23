@@ -422,6 +422,7 @@ static pad::Config g_pad_config;          // d2d.cfg pad_* (gamepad_map.hpp load
 static std::array<int, 6> g_automap_options{ 0, 0, 1, 1, 1, 0 };   // d2d.cfg automap_mode/fade/center/party/names/left (game.exe's registry)
 static bool        g_pad_controls = true;
 static bool        g_direct_casts = false;    // host opt-in for touch/controller location casts
+static bool        g_ladder_runewords = false;   // the ladder runewords in single player; off: game.exe's way (deviations.md)
 static bool        g_offline_party = false;
 static bool        g_autopilot = false;       // native autopilot; off by default (--toggle autopilot=on, --autopilot)
 static bool        g_dismiss_effects = false;   // host opt-in for effect dismissal
@@ -876,6 +877,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     session.world.autoloot_gold = g_autoloot;
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
+    if (scene) scene->rules.ladder_runewords = g_ladder_runewords;
     session.world.paladin_companion = g_paladin_companion;
     session.offline_party.fixed = g_offline_party;
     session.autopilot.set_enabled(g_autopilot);
@@ -2408,6 +2410,7 @@ int main(int argc, char** argv) try {
             { "pad_controls", &g_pad_controls },   // Configure Controls' gamepad page
             { "click_keys", &g_click_keys },       // Attack / Use and Right-hand Skill on more keys (Mouse 3..5)
             { "coop_lobby", &g_coop_lobby },       // SINGLE PLAYER / COOP, partners pick their characters on character select
+            { "ladder_runewords", &g_ladder_runewords },   // optional: Insight, Spirit and the rest outside a ladder game
             { "light_grid", &g_light_grid },       // the light grid over the whole view, not game.exe's 48 x 48
             { "splash_centre", &g_splash_centre }, // rain splashes and mud bubbles centred on their water
             { "unit_slide", &g_unit_slide },       // units slide between ticks, not step at 25 Hz
@@ -2430,7 +2433,7 @@ int main(int argc, char** argv) try {
             }
             const auto toggle = std::ranges::find(kToggles, name, &std::pair<std::string_view, bool*>::first);
             if (toggle == std::end(kToggles) || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
+                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, ladder_runewords, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
                 continue;
             }
             *toggle->second = value == "on";

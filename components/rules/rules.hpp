@@ -249,6 +249,7 @@ struct Tables {
         int save_id = -1;                                  // the save's 12 bits (item_names.runeword's rank + 27; Delirium 2718)
     };
     std::vector<Runeword> runewords;
+    bool ladder_runewords = false;                         // d2d: the `ladder` rows too (deviations.md, --toggle ladder_runewords)
     // QualityItems rows (superior): which bases take it (armor, weapon,
     // shield, scepter, wand, staff, bow, boots, gloves, belt: the record's
     // flags, FUN_0065e7d0) and its mods.

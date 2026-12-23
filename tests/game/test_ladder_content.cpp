@@ -152,6 +152,11 @@ int main() try {
         for (const char* rune : { "r07", "r10", "r09", "r11" }) sword.socketed_items.push_back(stored(0, rune, panel::kInventory, 0, 0));
         assert(!d2d::rules::runeword_row(tables, sword));
         std::printf("OK: Spirit (a ladder runeword) stays refused\n");
+        // d2d's own: made with the switch on (deviations.md #25, --toggle ladder_runewords).
+        auto open_tables = tables;
+        open_tables.ladder_runewords = true;
+        assert(d2d::rules::runeword_row(open_tables, sword) && d2d::rules::make_runeword(open_tables, sword) && sword.runeword);
+        std::printf("OK: Spirit made with ladder_runewords on\n");
     }
     // 4. A mod's skill name is matched without case: Cerebus' Blessing (ladder, index `Cerebus`) writes `feral rage` for Skills.txt's `Feral Rage`.
     {
