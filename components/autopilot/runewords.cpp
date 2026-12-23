@@ -179,10 +179,12 @@ std::vector<Claim> claims(const World& world) {
                     take(*hero, word, part);
     };
     const bool normal = world.lead().character.header.active_difficulty() == 0;
-    if (!normal) each(kInsight, false, true);
+    // Back from Nightmare for its runes (Brain::rune_run), Normal's Baal dead, it goes first there too.
+    const bool waiting = !normal || d2d::rules::quest::bit(world.lead().character.header.quests[0], d2d::rules::EveQuest::kQuest, 0);
+    if (waiting) each(kInsight, false, true);
     // One set of its runes is kept for it, whole or not, once everyone has a Stealth: a party without a Tal left
     // farmed Nightmare's Countess for one with the rest in hand.
-    const bool reserved = !normal || std::ranges::none_of(world.players, [&](const auto& hero) { return in_party(*hero) && due(world, *hero, kWords[0]); });
+    const bool reserved = waiting || std::ranges::none_of(world.players, [&](const auto& hero) { return in_party(*hero) && due(world, *hero, kWords[0]); });
     if (reserved) each(kInsight, true, false);
     each(kPledge, false, true);
     // In Normal nothing but these takes a Tal or an Eth while someone's Stealth waits for its other rune.
@@ -402,6 +404,12 @@ bool insight_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);
     return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return held.at(rune) == 0; });
+}
+
+bool insight_low_runes_short(const World& world) {
+    if (!polearm_ready(world)) return false;
+    const auto held = held_runes(world);
+    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return rune != "r12" && held.at(rune) == 0; });
 }
 
 bool sockets_waiting(const World& world, int difficulty) {

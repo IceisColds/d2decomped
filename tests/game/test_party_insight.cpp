@@ -202,7 +202,18 @@ int main() try {
         brain.set_enabled(true);
         return play(brain, 3000, [&](const auto&) { return brain.status().objective == "Countess"; });
     };
-    assert(countess());
+    // Ral, Tir and Tal are Normal's Countess's; with those it's Nightmare's, for the Sol.
+    assert(d2d::autopilot::insight_low_runes_short(world) && !countess());
+    const auto back = [&] {
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        return play(brain, 3000, [&](const auto& decision) { return decision.action == ClientAction::previous_difficulty; });
+    };
+    assert(back());
+    std::vector<int> lows;
+    for (const char* rune : { "r08", "r03", "r07" }) lows.push_back(give(follower, rune));
+    assert(!d2d::autopilot::insight_low_runes_short(world) && !back() && countess());
+    std::erase_if(follower.character.items, [&](const auto& item) { return std::ranges::contains(lows, item.id); });
 
     // The only Tal is Insight's, though the Fighter's shield has the rest of its Ancients' Pledge; a second goes in it.
     follower.character.stats.values[d2d::d2s::kStr] = 100;

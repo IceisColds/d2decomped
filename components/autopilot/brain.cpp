@@ -110,7 +110,7 @@ void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_
 
 void Brain::new_game() {
     rescue_wait_ = behind_ticks_ = 0;
-    if (rune_run_) ++rune_runs_[std::size_t(status_.difficulty > 0)];
+    if (rune_run_) ++rune_runs_[rune_kind_];
     if (awaiting_sockets_) ++socket_games_;
     awaiting_sockets_ = false;
     reset_town(town_);
@@ -258,25 +258,30 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
 // d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
 // worn, till Act 5, the party goes back for her from town while some are short, a new game each time; `story` once
 // it's done. Nightmare's drops Sol: for her too, once the leader's guard only waits for Insight's runes.
+// Short of a Ral, a Tir or a Tal of those, it goes back to Normal's first.
 Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
-    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10;
+    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8;
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const bool normal = snap.difficulty == 0;
     if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.lead().character.expansion || world.players.size() < 2) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
-    const int most = normal ? kStealthRuns : kInsightRuns;
-    int& runs = rune_runs_[std::size_t(!normal)];
-    const bool runes_short = normal ? stealth_runes_short(world) > 0 : insight_runes_short(world);
+    const bool lows_short = insight_low_runes_short(world) && rune_runs_[2] < kLowRuns;
+    const bool fetching = normal && (rune_run_ ? rune_kind_ == 2 : story.kind == Kind::next_difficulty && lows_short);
+    const std::size_t kind = fetching ? 2 : normal ? 0 : 1;
+    const int most = fetching ? kLowRuns : normal ? kStealthRuns : kInsightRuns;
+    int& runs = rune_runs_[kind];
+    const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : insight_runes_short(world);
     if (rune_run_ && given_up_.contains("Countess")) { rune_run_ = false; ++runs; }
     if (rune_run_ && (runs >= most || !runes_short)) rune_run_ = false;
     if (countess.kind == Kind::none) return rune_run_ && runs + 1 < most ? Errand{} : story;       // dead: her loot, then a new game
-    if (given_up_.contains(countess.label) || runs >= most) return story;
     if (rune_run_) return countess;
-    if (normal && snap.act >= 4) return story;
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
+    if (!normal && lows_short && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
+    if (given_up_.contains(countess.label) || runs >= most || (normal && !fetching && snap.act >= 4)) return story;
     if (!snap.in_town || errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
     rune_run_ = true;
+    rune_kind_ = kind;
     return countess;
 }
 
