@@ -190,12 +190,12 @@ std::vector<d2d::game::Command> climb(World& world) {
     struct Step { std::string rune; int spare; Part gem; bool open; };           // how many are over (under 0: short), the next one's gem, and whether it's there
     std::vector<Step> spares;
     for (std::string code = "r01"; !code.empty() && spares.size() < 33;) {
-        auto up = next_rune(world, code);
-        const auto gem = up.gem.empty() ? Part{} : gem_held(up.gem);
-        const bool open = up.gem.empty() || gem.hero != nullptr;
+        auto higher = next_rune(world, code);
+        const auto gem = higher.gem.empty() ? Part{} : gem_held(higher.gem);
+        const bool open = higher.gem.empty() || gem.hero != nullptr;
         const int spare = rune_spare(world, code);
         spares.push_back({ std::move(code), spare, gem, open });
-        code = std::move(up.rune);
+        code = std::move(higher.rune);
     }
     int carried = 0;
     for (std::size_t target = 0; target < spares.size(); ++target) {
