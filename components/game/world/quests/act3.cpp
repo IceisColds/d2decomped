@@ -156,14 +156,14 @@ auto World::act3_said(int hc_idx, int message_string) -> void {
         // merc already, in LoD a dead one too (quests-act1.md, "Kashya's reward").
         const auto& save = actor->character.header;
         if (blade_heard.merc && !(save.merc_seed && (actor->character.expansion || !save.merc_dead))) {
-            auto offers = hire_offers(act());
+            auto offers = stock_hire_offers(act());      // the Paladin companion isn't on her list
             if (!offers.empty()) {
                 auto free_offer = offers.front();
                 free_offer.cost = 0;
                 d2d::rules::hire(free_offer, actor->character.header, actor->character.stats);
                 for (auto& entry : hire_lists[std::size_t(act())]) if (d2d::rules::for_hire(entry)) { entry.hired = true; break; }
                 hire_list(act());
-                spawn_merc();
+                if (!actor->companion.hired) spawn_merc();
                 d2d::log::info("The Blade of the Old Religion: Asheara's free mercenary");
             }
         }
