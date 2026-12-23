@@ -218,22 +218,55 @@ const Hero* helm_for(const World& world, const Item& item) {
     return found == world.players.end() ? nullptr : found->get();
 }
 
+// The base's two-handed damage at most.
+int strength_of(const World& world, const Item& weapon) {
+    const auto base = world.game_data->rules.item_base.find(weapon.code);
+    return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h;
+}
+
+// Whether a guard of this hire id and experience could hold it, bare as it's hired.
+bool guard_holds(const World& world, int hire_id, std::uint32_t experience, const Item& item) {
+    const auto& tables = world.game_data->rules;
+    const auto stats = d2d::rules::merc_stats(tables, hire_id, experience);
+    return guard_with(world, hire_id, stats.level, {}) && d2d::rules::merc_slot(tables, item, kDesertGuard, int(stats.str), int(stats.dex), stats.level) == body::kRightArm;
+}
+
+// A magic spear or polearm at least, that the acting follower has no use for itself.
+bool worth_arming(const World& world, const Item& item) {
+    return item.identified && !item.runeword && item.quality >= 4 && strength_of(world, item) > 0 && !improves(world, item) && !base_wanted(world, item);
+}
+
+// A weapon to have ready for the guard the acting follower would hire then (mercenary_deal), the strongest found.
+// Only as far as Act 2, where they're for hire; after it the bags are for loot.
+bool awaits_guard(const World& world, const Item& item) {
+    const auto& hero = *world.actor;
+    if (!hero.character.expansion || insight_first(world) || world.act() > 1 || !worth_arming(world, item)) return false;
+    const auto& rows = world.game_data->rules.hirelings;
+    const int difficulty = hero.character.header.active_difficulty() + 1;
+    const auto guard = std::ranges::find_if(rows, [&](const auto& row) { return row.version >= 100 && row.cls == kDesertGuard && row.difficulty == difficulty; });
+    if (guard == rows.end()) return false;
+    constexpr int kLevelsUnder = 5;                 // the hero's level: what's for hire is about there
+    const std::int64_t level = std::max<std::int64_t>(hero.character.stats.get(d2d::d2s::kLevel) - kLevelsUnder, 1);
+    if (!guard_holds(world, guard->id, std::uint32_t((level + 1) * guard->exp_per_level * level * level), item)) return false;
+    return std::ranges::none_of(hero.character.items, [&](const Item& other) {
+        const int more = strength_of(world, other) - strength_of(world, item);
+        return other.id != item.id && stored(other) && (more > 0 || (more == 0 && other.id < item.id)) && worth_arming(world, other);
+    });
+}
+
 // A spear or polearm for the acting follower's guard, one the hero has no use for: a guard's own damage counts only
 // with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one.
 bool guard_weapon(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     if (!hero.offline_follower || hero.companion.hired || !item.identified || item.runeword) return false;
-    if (merc_slot_for(world, hero, item) != body::kRightArm || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return false;
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
     const bool armed = worn != hero.character.merc_items.end();
+    if (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return !armed && awaits_guard(world, item);
+    if (merc_slot_for(world, hero, item) != body::kRightArm) return false;
     if (armed && (kept(*worn) || cube_polearm(world, *worn))) return false;
     if (cube_polearm(world, item) && (!armed || worn->quality < 4)) return true;      // made for it
     if (improves(world, item) || base_wanted(world, item)) return false;
-    const auto strength = [&](const Item& weapon) {
-        const auto base = world.game_data->rules.item_base.find(weapon.code);
-        return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h;
-    };
-    return strength(item) > (armed ? strength(*worn) : 0);
+    return strength_of(world, item) > (armed ? strength_of(world, *worn) : 0);
 }
 
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
@@ -425,6 +458,21 @@ bool outfitted_here(const World& world, const World::Player& hero) {
     const auto insight = sample_of(world, kInsight, kInsight.sample);
     return std::ranges::all_of(hero.character.merc_items, [&](const Item& worn) {
         return worn.slot == body::kHead ? life_stolen(worn) > 0 : cube_polearm(world, worn) || (worn.runeword && worn.runeword_id == insight.runeword_id); });
+}
+
+bool holds_insight(const World& world, const World::Player& hero) {
+    const auto insight = sample_of(world, kInsight, kInsight.sample);
+    return insight.runeword && std::ranges::any_of(hero.character.merc_items, [&](const Item& worn) { return worn.runeword && worn.runeword_id == insight.runeword_id; });
+}
+
+bool insight_first(const World& world) {
+    const auto& lead = world.lead();
+    return lead.autopiloted && lead.character.expansion && !lead.companion.hired && sample_of(world, kInsight, kInsight.sample).runeword && !holds_insight(world, lead);
+}
+
+bool weapon_waits(const World& world, int hire_id, std::uint32_t experience) {
+    return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
+        return stored(item) && item.panel == panel::kInventory && worth_arming(world, item) && guard_holds(world, hire_id, experience, item); });
 }
 
 bool mercenary_takes(const World& world, const World::Player& hero, const Item& item) { return merc_slot_for(world, hero, item) > 0; }

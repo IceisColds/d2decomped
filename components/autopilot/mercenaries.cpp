@@ -64,7 +64,8 @@ std::int64_t gold_to_spare(const World& world) {
 std::optional<d2d::game::Command> mercenary_deal(World& world) {
     const auto& hero = *world.actor;
     if (!hero.offline_follower || hero.held || hero.companion.hired || !d2d::game::in_town(world.level)) return {};
-    if (short_of_potions(world) || worn_down(world)) return {};
+    // The party's gold: the mercenary with Insight first, for its mana, then only who has a weapon waiting.
+    if (insight_first(world) || short_of_potions(world) || worn_down(world)) return {};
     const int act = world.act(), npc_class = hire_npc(act);
     const auto npc = std::ranges::find(world.level->npcs, npc_class, &d2d::game::Npc::hc_idx);
     if (npc == world.level->npcs.end()) return {};
@@ -77,12 +78,13 @@ std::optional<d2d::game::Command> mercenary_deal(World& world) {
     // Act 2's guard in place of a rogue or another kind, unless that one wears a person's gifts.
     constexpr int kLevelsLost = 5;                 // at the most, for the aura (hiring)
     const bool swap = hired && act == 1 && outfitted_here(world, hero) && !guard_with(world, int(header.merc_type), own_level, {});
-    // Act 1's rogues aren't paid for: Kashya gives one away, and the guards are an act on.
-    if ((!hired && act != 0) || swap) {
+    // Act 2's guards only: the auras are theirs. Bare-handed one deals next to nothing, so its weapon is found first.
+    if ((!hired && act == 1) || swap) {
         world.hire_list(act);
-        int best = -1, best_worth = act == 1 ? 0 : -1, best_level = 0;
+        int best = -1, best_worth = 0, best_level = 0;
         for (const auto& offer : world.hire_offers(act)) {
             if (offer.name == d2d::rules::kPaladinHireName || offer.cost > budget) continue;       // the companion is the player's to ask for
+            if (!weapon_waits(world, offer.id, offer.exp)) continue;
             const int use = worth(world, offer.id, offer.level);
             if (use < best_worth || (use == best_worth && offer.level <= best_level) || (swap && (use < 2 || offer.level + kLevelsLost < own_level))) continue;
             best = offer.name;
@@ -95,7 +97,9 @@ std::optional<d2d::game::Command> mercenary_deal(World& world) {
     // the gold for potions.
     constexpr int kLevelsBehind = 10;
     const bool keeps_up = own_level + kLevelsBehind >= hero.character.stats.get(d2d::d2s::kLevel);
-    if (hired && header.merc_dead && keeps_up && d2d::rules::merc_resurrect_cost(own_level) <= budget) return cmd::ResurrectMerc{ int(npc - world.level->npcs.begin()) };
+    const bool armed = std::ranges::contains(hero.character.merc_items, int(d2d::d2s::body_location::kRightArm), &d2d::d2s::Item::slot)
+        || (hired && weapon_waits(world, int(header.merc_type), header.merc_exp));
+    if (hired && header.merc_dead && keeps_up && armed && d2d::rules::merc_resurrect_cost(own_level) <= budget) return cmd::ResurrectMerc{ int(npc - world.level->npcs.begin()) };
     return {};
 }
 

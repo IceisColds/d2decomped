@@ -454,7 +454,13 @@ int party_gear_want(const Snapshot& snap) {
     return gear_want(snap, budget);
 }
 
-bool affords_revival(const Snapshot& snap) { return snap.world && std::int64_t(revival_price(*snap.world)) * 2 <= wealth(snap); }
+bool affords_revival(const Snapshot& snap) {
+    if (!snap.world) return false;
+    const auto& world = *snap.world;
+    const std::int64_t price = revival_price(world);
+    // Insight's mana is the whole party's: that one is back as soon as it leaves a trip's potions.
+    return price * 2 <= wealth(snap) || (holds_insight(world, world.lead()) && price + trip_cost(world.lead().character.stats) <= wealth(snap));
+}
 
 // What's left for gear stays: a new game's visit isn't a new budget.
 void reset_town(TownMemory& town) {

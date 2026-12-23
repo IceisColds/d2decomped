@@ -12,6 +12,8 @@
 #include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
+#include <item_gen.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <merc.hpp>
@@ -29,6 +31,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -81,11 +84,11 @@ int main(int argc, char** argv) try {
     auto& kira = *world.players.back();
     const auto gold_of = [](const World::Player& hero) { return hero.character.stats.get(d2d::d2s::kGold) + hero.character.stats.get(d2d::d2s::kGoldBank); };
     std::uint32_t now = 1000;
-    // The town visit, till the party leaves.
-    const auto visit = [&] {
+    // The town visit, till the party leaves or `enough`.
+    const auto visit = [&](const std::function<bool()>& enough = {}) {
         std::array<d2d::autopilot::Brain, 5> brains;
         brains.front().set_enabled(true);
-        for (int tick = 0; tick < 9000 && in_town(world.level); ++tick) {
+        for (int tick = 0; tick < 9000 && in_town(world.level) && !(enough && enough()); ++tick) {
             std::vector<Order> orders;
             for (auto& command : brains.front().tick_party(world).commands) orders.push_back({ lead.id, std::move(command) });
             for (std::size_t slot = 1; slot < brains.size(); ++slot) brains[slot].assist(world, *world.players[slot], orders);
@@ -97,13 +100,75 @@ int main(int argc, char** argv) try {
             now += kTickMs;
         }
         std::fflush(stdout);
-        assert(!in_town(world.level));
+        assert(enough ? enough() : !in_town(world.level));
     };
     const auto aura_of = [&](const World::Player& hero) -> std::string_view {
         for (const std::string_view aura : { "Holy Freeze", "Might", "Thorns" })
             if (hero.merc && d2d::autopilot::guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, aura)) return aura;
         return "none";
     };
+    int next_id = 9000;
+    const auto weapon = [&](World::Player& hero) {
+        auto& item = hero.character.items.emplace_back();
+        item.id = ++next_id;
+        item.code = "vou";
+        item.quality = 4;
+        item.identified = true;
+        item.durability = item.max_durability = 40;
+        item.location = d2d::d2s::item_location::kStored;
+        item.panel = d2d::d2s::item_panel::kInventory;
+        world.act_as(hero);
+        std::erase_if(hero.character.items, [&](const d2d::d2s::Item& other) { return other.id != next_id && other.location == d2d::d2s::item_location::kStored && !d2d::autopilot::is_potion(other.code); });
+        world.act_as(lead);
+        return next_id;
+    };
+    // None is hired bare-handed. With a weapon found for it, kept till then, still none while Insight can be made and
+    // the leader's hasn't it.
+    lead.autopiloted = true;
+    constexpr int kGreiz = 198;
+    visit([&] { return std::ranges::contains(world.level->npcs, kGreiz, &Npc::hc_idx); });      // there once someone's near
+    assert(in_town(world.level) && std::ranges::none_of(world.players, [&](const auto& hero) { return hero.get() != &lead && hero->merc; }));
+    for (std::size_t slot = 1; slot < world.players.size(); ++slot) {
+        auto& hero = *world.players[slot];
+        world.act_as(hero);
+        assert(!d2d::autopilot::mercenary_deal(world));
+        const int found = weapon(hero);
+        const auto supplies = hero.character.items.size();
+        for (int potion = 0; potion < 24; ++potion) {                       // they come first
+            auto item = hero.character.items.front();
+            item.id = ++next_id;
+            item.code = potion % 2 ? "mp5" : "hp5";
+            item.location = d2d::d2s::item_location::kStored;
+            item.panel = d2d::d2s::item_panel::kInventory;
+            hero.character.items.push_back(std::move(item));
+        }
+        world.act_as(hero);
+        const auto held = [&] { return *std::ranges::find(hero.character.items, found, &d2d::d2s::Item::id); };
+        assert(d2d::autopilot::fate_of(world, held()) == d2d::autopilot::ItemFate::keep);
+        assert(d2d::autopilot::mercenary_deal(world).has_value() == (&hero != &kira));
+        data->rules.ladder_runewords = true;
+        assert(d2d::autopilot::insight_first(world) && !d2d::autopilot::mercenary_deal(world));
+        assert(d2d::autopilot::fate_of(world, held()) == d2d::autopilot::ItemFate::sell);
+        auto& insight = lead.character.merc_items.emplace_back();
+        insight.code = "hal";
+        insight.identified = insight.socketed = true;
+        insight.sockets = 4;
+        for (const char* rune : { "r08", "r03", "r07", "r12" }) {
+            auto& filler = insight.socketed_items.emplace_back();
+            filler.code = rune;
+            filler.identified = true;
+        }
+        assert(d2d::rules::make_runeword(data->rules, insight));
+        assert(d2d::autopilot::holds_insight(world, lead) && !d2d::autopilot::insight_first(world));
+        assert(d2d::autopilot::mercenary_deal(world).has_value() == (&hero != &kira));
+        lead.character.merc_items.clear();
+        data->rules.ladder_runewords = false;
+        hero.character.items.resize(supplies);
+        world.act_as(lead);
+    }
+    visit();
+    // A piece bought half worn goes to a smith before any hire: who bought one hires on the next visit.
+    world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
     visit();
     std::set<std::string_view> auras;
     for (const auto& player : world.players) {
@@ -136,7 +201,6 @@ int main(int argc, char** argv) try {
     };
     assert(shown() == 3 && std::ranges::all_of(world.players, [&](const auto& hero) { return hero.get() == &kira || beside(*hero); }));
 
-    int next_id = 9000;
     const auto bag = [&](World::Player& hero, const char* code) -> d2d::d2s::Item& {
         std::erase_if(hero.character.items, [](const d2d::d2s::Item& item) { return item.location == d2d::d2s::item_location::kStored; });
         hero.held.reset();
@@ -175,6 +239,8 @@ int main(int argc, char** argv) try {
         const auto found = std::ranges::find(worn, int(d2d::d2s::body_location::kRightArm), &d2d::d2s::Item::slot);
         return found == worn.end() ? std::string{} : found->code;
     };
+    assert(in_hand() == "vou");                             // what waited for it
+    armed.character.merc_items.clear();
     bag(armed, "spr");
     assert(in_hand().empty() && arm(armed) && in_hand() == "spr");
     bag(armed, "vou");
@@ -253,6 +319,9 @@ int main(int argc, char** argv) try {
     const auto its_own = std::exchange(galen.character.header.merc_exp, 0u);
     assert(!d2d::autopilot::mercenary_deal(world));
     galen.character.header.merc_exp = its_own;
+    const auto its_gear = std::exchange(galen.character.merc_items, {});
+    assert(!d2d::autopilot::mercenary_deal(world));                        // nor one with nothing to fight with
+    galen.character.merc_items = its_gear;
     world.act_as(lead);
     visit();
     assert(galen.merc && galen.merc->alive() && !galen.character.header.merc_dead);
@@ -261,6 +330,7 @@ int main(int argc, char** argv) try {
 
     // Life steal, a follower's find: the leader's mercenary first, then a follower's guard.
     lead.held.reset();
+    for (const auto& player : world.players) std::erase_if(player->character.items, [](const d2d::d2s::Item& item) { return item.code == "vou"; });     // Kira's still waits
     lead.character.merc_items.clear();
     galen.character.merc_items.clear();
     const int first = helm(galen, 6);

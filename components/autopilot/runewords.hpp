@@ -37,6 +37,12 @@ namespace d2d::autopilot {
 [[nodiscard]] int merc_level(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether the hero's mercenary wears nothing but what arm_mercenary and use_cube give.
 [[nodiscard]] bool outfitted_here(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Whether the hero's mercenary, dead or alive, has Insight in hand: its Meditation is mana for the whole party.
+[[nodiscard]] bool holds_insight(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Whether the followers' own mercenaries wait: Insight can be made, and a leader the autopilot plays has it on none.
+[[nodiscard]] bool insight_first(const d2d::game::World& world);
+// Whether the acting follower carries a weapon worth having for a guard of this hire id and experience.
+[[nodiscard]] bool weapon_waits(const d2d::game::World& world, int hire_id, std::uint32_t experience);
 // Whether a hire id is a desert guard, with this aura or (empty) any.
 [[nodiscard]] bool guard_with(const d2d::game::World& world, int hire_id, int level, std::string_view aura);
 
