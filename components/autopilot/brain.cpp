@@ -3,6 +3,7 @@
 // next errand. journey.cpp carries the errands out.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "runewords.hpp"
 #include "sharing.hpp"
 
 #include <d2s_items.hpp>
@@ -106,6 +107,7 @@ void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_
 
 void Brain::new_game() {
     rescue_wait_ = behind_ticks_ = 0;
+    if (rune_run_) ++rune_runs_;
     reset_town(town_);
     walker_.reset();
     fighter_.forget();
@@ -248,6 +250,24 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     return true;
 }
 
+// d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
+// worn, the party goes back for her from town while some are short, a new game each time; `story` once it's done.
+Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
+    constexpr int kStealthLevel = 17, kRuneRuns = 6;
+    using Kind = Errand::Kind;
+    auto& world = *snap.world;
+    if (snap.difficulty != 0 || snap.level < kStealthLevel || !world.lead().character.expansion || world.players.size() < 2) return story;
+    const auto countess = farm_errand(world, "countess", slain_, cleared_);
+    if (rune_run_ && (given_up_.contains("Countess") || rune_runs_ >= kRuneRuns || stealth_runes_short(world) == 0)) rune_run_ = false;
+    if (countess.kind == Kind::none) return rune_run_ && rune_runs_ + 1 < kRuneRuns ? Errand{} : story;       // dead: her loot, then a new game
+    if (given_up_.contains(countess.label) || rune_runs_ >= kRuneRuns) return story;
+    if (rune_run_) return countess;
+    const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
+    if (!snap.in_town || errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || stealth_runes_short(world) == 0) return story;
+    rune_run_ = true;
+    return countess;
+}
+
 Errand Brain::next(const Snapshot& snap) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
@@ -282,6 +302,8 @@ Errand Brain::next(const Snapshot& snap) {
         const auto run = farm_errand(world, status_.farm_target, slain_, cleared_);
         return skip(run) ? Errand{} : run;
     }
+    errand = rune_run(snap, errand);
+    if (errand.kind == Kind::none) return errand;
     // Too many close calls on the way: a level first.
     if (grind_to_ <= snap.level || ticks_ > grind_till_) grind_to_ = 0;
     if (grind_to_ > 0) setbacks_ = 0;

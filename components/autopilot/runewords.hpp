@@ -17,7 +17,10 @@ namespace d2d::autopilot {
 [[nodiscard]] bool rune_kept(const d2d::game::World& world, std::string_view code);
 // Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
-// Such a base in the open shop, once the party holds the hero's runes for it, for `budget` gold at most; -1 none.
+// How many Tal and Eth runes the party lacks to give everyone due one a Stealth.
+[[nodiscard]] int stealth_runes_short(const d2d::game::World& world);
+// Such a base in the open shop for `budget` gold at most, -1 none: once the party holds the hero's runes for it, or
+// ahead of them while it's cheap (vendors have none from character level 20 but in Normal's Acts 1 and 2).
 [[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // In town: the runes for the acting hero's base brought over from the party, and the orders that set them.
 [[nodiscard]] std::vector<d2d::game::Command> make_word(d2d::game::World& world);

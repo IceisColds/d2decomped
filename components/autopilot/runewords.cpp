@@ -107,7 +107,12 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     const bool caster = casts_spells(world, hero);
     if (word.role == Role::caster && !caster) return false;
     if (word.role == Role::melee_shield && caster) return false;
-    if ((word.role == Role::shield || word.role == Role::melee_shield) && (!worn || !is_shield(world, *worn))) return false;
+    if (word.role == Role::shield || word.role == Role::melee_shield) {
+        // Into an empty hand too, but never in place of a weapon's second hand, nor the Amazon's: hers throw and thrust.
+        const auto* weapon = worn_at(hero, body::kRightArm);
+        const auto* held = weapon ? d2d::rules::info_of(world.game_data->rules, *weapon) : nullptr;
+        if (hero.character.character_class == d2d::d2s::kAmazon || (held && held->two_handed) || (worn && !is_shield(world, *worn))) return false;
+    }
     return !worn || gear_score(world, hero, made) > gear_score(world, hero, *worn) * 1.05f + 1.f;
 }
 
@@ -213,6 +218,13 @@ bool rune_kept(const World& world, std::string_view code) {
     return held.at(code) <= wanted;
 }
 
+int stealth_runes_short(const World& world) {
+    const auto& stealth = kWords[0];
+    const int wanted = int(std::ranges::count_if(world.players, [&](const auto& hero) { return in_party(world, *hero) && due(world, *hero, stealth); }));
+    const auto held = held_runes(world);
+    return std::max(0, wanted - held.at(stealth.runes[0])) + std::max(0, wanted - held.at(stealth.runes[1]));
+}
+
 bool base_wanted(const World& world, const Item& item) {
     if (!plain_base(item)) return false;
     return std::ranges::any_of(kWords, [&](const Word& word) {
@@ -223,16 +235,18 @@ bool base_wanted(const World& world, const Item& item) {
 
 int base_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
     if (store.npc < 0 || store.gamble || world.actor->held) return -1;
+    constexpr std::int64_t kAheadShare = 10;                      // of the budget, for a base without its runes yet
     const auto ready = claims(world);
     int best = -1;
     std::int64_t best_price = budget + 1;
-    for (const auto& claim : ready) {
-        if (claim.hero != world.actor || base_held(world, *claim.word)) continue;
+    for (const auto& word : kWords) {
+        if (!due(world, *world.actor, word) || base_held(world, word)) continue;
+        const bool whole = std::ranges::any_of(ready, [&](const Claim& claim) { return claim.hero == world.actor && claim.word == &word; });
         for (const auto& tab : store.tabs)
             for (const auto& item : tab) {
-                if (item.sockets != length(*claim.word) || !fits(world, item, *claim.word) || room_in(world, panel::kInventory, item).first < 0) continue;
+                if (item.sockets != length(word) || !fits(world, item, word) || room_in(world, panel::kInventory, item).first < 0) continue;
                 const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
-                if (price <= 0 || price >= best_price) continue;
+                if (price <= 0 || price >= best_price || (!whole && price * kAheadShare > budget)) continue;
                 best = item.id;
                 best_price = price;
             }

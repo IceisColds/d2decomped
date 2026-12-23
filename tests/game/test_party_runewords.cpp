@@ -12,6 +12,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <merc.hpp>
+#include <quests.hpp>
 #include <runewords.hpp>
 #include <world.hpp>
 
@@ -150,6 +151,28 @@ int main() try {
     }
     assert(std::ranges::contains(lead.character.merc_items, helm, &d2d::d2s::Item::id) && find(lead, weaker));
     assert(d2d::autopilot::arm_mercenary(world).empty());
+
+    // A Stealth still wanted and no Eth: back to Normal's Countess, once her waypoint's lit; with the runes, no more.
+    lead.character.header.difficulty = { 0x80, 0, 0 };
+    d2d::rules::quest::set(lead.character.header.quests[0], d2d::rules::DenQuest::kQuest, 2);        // the Den's given: nobody to talk to
+    for (auto* hero : { &lead, &barbarian }) hero->character.stats.values[d2d::d2s::kGold] = 20000;           // broke, they'd earn some first
+    const auto objective = [&] {
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        for (int tick = 0; tick < 3000; ++tick) {
+            auto orders = brain.tick_party(world).commands;
+            world.act_as(lead);
+            if (brain.status().objective == "Countess") return true;
+            run(lead, orders);
+        }
+        return false;
+    };
+    assert(d2d::autopilot::stealth_runes_short(world) > 0 && !objective());
+    world.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kBlackMarsh));
+    assert(objective());
+    give(barbarian, "r07");
+    give(barbarian, "r05");
+    assert(d2d::autopilot::stealth_runes_short(world) == 0 && !objective());
     std::puts("OK: runes to the base, a caster's first, and the mercenary armed");
     return 0;
 } catch (const std::exception& error) {

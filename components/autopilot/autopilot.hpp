@@ -165,6 +165,7 @@ private:
     [[nodiscard]] bool wants_town(const Snapshot& snap) const;
     [[nodiscard]] bool needs_town(const Snapshot& snap) const;
     [[nodiscard]] Errand next(const Snapshot& snap);
+    [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
@@ -205,6 +206,8 @@ private:
     int portal_at_ = -1000;
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
     int respec_trips_ = 0;                 // to Akara for the party's resets, this character
+    int rune_runs_ = 0;                    // to the Countess for Stealth's runes, this character
+    bool rune_run_ = false;                // one's on
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in
