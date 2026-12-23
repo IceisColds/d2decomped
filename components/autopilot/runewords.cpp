@@ -120,11 +120,6 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     return !worn || gear_score(world, hero, made) > gear_score(world, hero, *worn) * 1.05f + 1.f;
 }
 
-int merc_level(const World& world, const Hero& hero) {
-    const auto& header = hero.character.header;
-    return d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
-}
-
 using Runes = std::map<std::string_view, int>;
 
 // Every rune in the party's bags and the leader's stash.
@@ -203,6 +198,24 @@ int life_stolen(const Item& item) {
     for (const auto& prop : item.props)
         if (prop.stat == d2d::d2s::kLifeDrainMinDamage) percent += int(prop.value);
     return percent;
+}
+
+// What a mercenary has of worth stays on it: a runeword, a unique or a set piece is someone's choice.
+bool kept(const Item& worn) { return worn.runeword || worn.quality == 5 || worn.quality == 7; }
+
+// Whose mercenary gets a helm for the life it steals: the leader's first, then, for a follower's find, a follower's.
+// nullptr nobody's. A leader a person plays sees to their own.
+const Hero* helm_for(const World& world, const Item& item) {
+    const int stolen = item.runeword ? 0 : life_stolen(item);
+    if (stolen <= 0) return nullptr;
+    const auto found = std::ranges::find_if(world.players, [&](const auto& hero) {
+        const bool leads = hero.get() == &world.lead();
+        if (hero->companion.hired || (leads ? !hero->autopiloted : world.actor == &world.lead() || !hero->offline_follower)) return false;
+        if (merc_slot_for(world, *hero, item) != body::kHead) return false;
+        const auto worn = std::ranges::find(hero->character.merc_items, int(body::kHead), &Item::slot);
+        return worn == hero->character.merc_items.end() || (life_stolen(*worn) < stolen && !worn->runeword && (life_stolen(*worn) > 0 || !kept(*worn)));
+    });
+    return found == world.players.end() ? nullptr : found->get();
 }
 
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
@@ -346,32 +359,29 @@ std::vector<d2d::game::Command> make_word(World& world) {
 }
 
 bool for_mercenary(const World& world, const Item& item) {
-    const auto& lead = world.lead();
-    if (lead.companion.hired || !lead.autopiloted) return false;
-    // What it has of worth stays on it: a runeword, a unique or a set piece is someone's choice.
-    const auto kept = [](const Item& worn) { return worn.runeword || worn.quality == 5 || worn.quality == 7; };
     if (item.runeword) {
+        const auto& lead = world.lead();
+        if (lead.companion.hired || !lead.autopiloted) return false;
         const auto made = sample_of(world, kInsight, kInsight.sample);
         return &lead == world.actor && made.runeword && item.runeword_id == made.runeword_id
             && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.slot == body::kRightArm && kept(worn); });
     }
     // Its life comes back by what it strikes: a helm for the life it steals, whoever found it.
-    const int stolen = life_stolen(item);
-    if (stolen <= 0 || merc_slot_for(world, lead, item) != body::kHead) return false;
-    const auto worn = std::ranges::find(lead.character.merc_items, int(body::kHead), &Item::slot);
-    return worn == lead.character.merc_items.end() || (life_stolen(*worn) < stolen && !worn->runeword && (life_stolen(*worn) > 0 || !kept(*worn)));
+    return helm_for(world, item) != nullptr;
 }
 
 std::vector<d2d::game::Command> arm_mercenary(World& world) {
     namespace cmd = d2d::game::cmd;
-    auto& lead = world.lead();
-    if (world.actor != &lead || lead.held || !lead.merc || lead.merc->hit_points <= 0) return {};
-    const auto wanted = [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, lead, item) > 0 && for_mercenary(world, item); };
-    if (const auto own = std::ranges::find_if(lead.character.items, wanted); own != lead.character.items.end())
+    auto& hero = *world.actor;
+    if ((&hero != &world.lead() && !hero.offline_follower) || hero.held || !hero.merc || hero.merc->hit_points <= 0) return {};
+    const auto wanted = [&](const Item& item) {
+        return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, hero, item) > 0 && (item.runeword ? for_mercenary(world, item) : helm_for(world, item) == &hero);
+    };
+    if (const auto own = std::ranges::find_if(hero.character.items, wanted); own != hero.character.items.end())
         return { cmd::ToCursor{ own->id }, cmd::MercItem{ 0 } };
     if (!d2d::game::in_town(world.level)) return {};
     for (const auto& other : world.players) {
-        if (other.get() == &lead || !other->offline_follower || !world.here(*other)) continue;
+        if (other.get() == &hero || !other->offline_follower || !world.here(*other)) continue;
         auto& items = other->character.items;
         const auto found = std::ranges::find_if(items, wanted);
         if (found == items.end()) continue;
@@ -382,10 +392,15 @@ std::vector<d2d::game::Command> arm_mercenary(World& world) {
         gift.column = column;
         gift.row = row;
         const int gift_id = gift.id;
-        lead.character.items.push_back(std::move(gift));
+        hero.character.items.push_back(std::move(gift));
         return { cmd::ToCursor{ gift_id }, cmd::MercItem{ 0 } };
     }
     return {};
+}
+
+int merc_level(const World& world, const Hero& hero) {
+    const auto& header = hero.character.header;
+    return d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
 }
 
 bool outfitted_here(const World& world, const World::Player& hero) {

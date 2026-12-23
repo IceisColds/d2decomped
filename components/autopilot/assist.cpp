@@ -3,6 +3,7 @@
 #include "autopilot.hpp"
 
 #include "gear.hpp"
+#include "mercenaries.hpp"
 #include "sharing.hpp"
 
 #include <d2s_items.hpp>
@@ -202,6 +203,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         }
     if (ticks_ % 10 == 0)
         for (auto& reward : own_reward(world)) issue(std::move(reward));
+    // One hire a tick in the party: the next follower chooses knowing whose aura it has.
+    if (ticks_ % 10 == 0 && std::ranges::none_of(orders, [](const Order& order) { return std::holds_alternative<cmd::Hire>(order.command); }))
+        if (auto deal = own_mercenary(world)) issue(*std::move(deal));
     if (ticks_ % 3 != 1) return;
 
     const auto snap = snapshot_from(world);

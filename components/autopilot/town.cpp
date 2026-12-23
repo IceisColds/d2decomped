@@ -5,6 +5,7 @@
 #include "autopilot.hpp"
 #include "crafting.hpp"
 #include "gear.hpp"
+#include "mercenaries.hpp"
 #include "runewords.hpp"
 #include "sharing.hpp"
 
@@ -409,6 +410,19 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     return true;
 }
 
+// The followers take on or bring back their own while the leader stands by (own_mercenary).
+bool party_hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    if (town.party_hired || !snap.world) return false;
+    const auto spot = whereabouts(snap, hire_npc(snap.act));
+    if (!spot || !party_wants_mercenary(*snap.world)) return false;
+    status.objective = "Mercenaries for the party";
+    if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
+    town.wait_ticks = 0;
+    constexpr int kHireTicks = 250;
+    if (++town.hire_ticks > kHireTicks) town.party_hired = true;
+    return true;
+}
+
 bool respeccing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (status.build != Build::automatic || town.respecced || snap.act != 0 || !(wants_respec(snap) || (snap.world && party_wants_respec(*snap.world)))) return false;
     const auto spot = whereabouts(snap, who::kAkara);
@@ -564,6 +578,7 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
     if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
     if (shopping(town, snap, status, decision)) return false;
     if (hiring(town, snap, status, decision)) return false;
+    if (party_hiring(town, snap, status, decision)) return false;
     if (respeccing(town, snap, status, decision)) return false;
     return !stashing(town, snap, status, decision);
 }

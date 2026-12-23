@@ -12,6 +12,7 @@ add_library(autopilot STATIC
     gear.cpp
     items.cpp
     journey.cpp
+    mercenaries.cpp
     npcs.cpp
     route.cpp
     runewords.cpp

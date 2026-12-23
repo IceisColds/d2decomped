@@ -55,12 +55,7 @@ bool share_potion(d2d::game::World& world, bool from_leader) {
     return false;
 }
 
-namespace {
-
-// What a trip to town for potions costs.
 std::int64_t trip_cost(const d2d::d2s::Stats& purse) { return 600 + purse.get(d2d::d2s::kLevel) * 60; }
-
-}  // namespace
 
 bool share_gold(d2d::game::World& world) {
     using namespace d2d::d2s;

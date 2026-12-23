@@ -93,7 +93,8 @@ inline constexpr int kPartyShopTicks = 40;         // and in this many goes at m
 // open until shopping is done so it cannot flash open and closed.
 struct TownMemory {
     bool in_visit = false;
-    bool healed = false, gambled = false, stashed = false, hired = false, respecced = false;
+    bool healed = false, gambled = false, stashed = false, hired = false, party_hired = false, respecced = false;
+    int hire_ticks = 0;             // beside the hire NPC, for the followers' own mercenaries
     int respec_ticks = 0;           // beside Akara, for the followers to ask for theirs
     int vendor = 0;                 // which of the act's shops is next
     bool opened = false;            // its window was asked for

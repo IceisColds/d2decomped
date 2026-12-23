@@ -26,12 +26,15 @@ namespace d2d::autopilot {
 [[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // In town: the runes for the acting hero's base brought over from the party, and the orders that set them.
 [[nodiscard]] std::vector<d2d::game::Command> make_word(d2d::game::World& world);
-// Whether `item` is for the leader's mercenary: its finished runeword, or a helm that steals more life than its own.
+// Whether `item` is for a mercenary: the leader's finished runeword for its own, or a helm that steals more life than
+// the leader's or, a follower's find, a follower's.
 [[nodiscard]] bool for_mercenary(const d2d::game::World& world, const d2d::d2s::Item& item);
-// The orders that hand the mercenary what's for it, a follower's find brought over first in town.
+// The orders that hand the acting hero's mercenary what's for it, a follower's find brought over first in town.
 [[nodiscard]] std::vector<d2d::game::Command> arm_mercenary(d2d::game::World& world);
 // Whether the hero's mercenary could wear the item now.
 [[nodiscard]] bool mercenary_takes(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);
+// The level of the hero's mercenary, dead or alive, by its experience.
+[[nodiscard]] int merc_level(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether the hero's mercenary wears nothing but what arm_mercenary and use_cube give.
 [[nodiscard]] bool outfitted_here(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether a hire id is a desert guard, with this aura or (empty) any.
