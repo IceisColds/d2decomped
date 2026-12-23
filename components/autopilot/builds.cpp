@@ -184,8 +184,9 @@ const std::vector<Attack>& attacks_of(int character_class) {
         { "Frozen Orb", AttackStyle::missile, 7.f, 4 }, { "Fire Ball", AttackStyle::missile, 8.f, 2 }, { "Fire Bolt", AttackStyle::missile, 8.f, 2 },
         { "Charged Bolt", AttackStyle::missile, 5.f, 3 }, { "Ice Bolt", AttackStyle::missile, 8.f, 4 },
     };
+    // The spear first: it goes through a whole pack, and at 20 points does over three times what a new Bone Spirit does.
     static const std::vector<Attack> kNecromancer{
-        { "Bone Spirit", AttackStyle::missile, 8.f, 1 }, { "Bone Spear", AttackStyle::missile, 8.f, 1 }, { "Teeth", AttackStyle::missile, 7.f, 1 },
+        { "Bone Spear", AttackStyle::missile, 8.f, 1 }, { "Bone Spirit", AttackStyle::missile, 8.f, 1 }, { "Teeth", AttackStyle::missile, 7.f, 1 },
     };
     static const std::vector<Attack> kPaladin{
         { "Blessed Hammer", AttackStyle::around, 1.6f, 1 }, { "Zeal", AttackStyle::melee, 1.f, 0 },

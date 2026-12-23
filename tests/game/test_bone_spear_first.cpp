@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// A Necromancer's attacks (d2d's own: the autopilot's): with 20 points in Bone Spear it threw Bone Spirit as soon as it
+// had one point in that, for a third of the damage.
+
+#include <autopilot.hpp>
+#include <d2s.hpp>
+#include <fighter.hpp>
+#include <gamedata.hpp>
+#include <gamedata_load.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
+#include <protocol.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace d2d::game;
+
+namespace {
+
+void place(World::Player& player, float spot_x, float spot_y) {
+    player.player.x = spot_x;
+    player.player.y = spot_y;
+    player.player.walking = false;
+    player.player.path.clear();
+    player.target_x = player.player.goal_x = spot_x;
+    player.target_y = player.player.goal_y = spot_y;
+}
+
+}  // namespace
+
+int main() try {
+    const char* root = std::getenv("D2_MPQ_DIR");
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    const char* patch = std::getenv("D2_PATCH_INSTALLER");
+    constexpr int seed = 4660;
+    auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
+    assert(data);
+    d2d::rules::Rng rng(seed);
+    const auto make = [&](int cls, const char* name) {
+        auto fresh = new_character(*data, cls, name, false, true, rng);
+        Character character;
+        character.name = name;
+        character.character_class = cls;
+        character.header = std::move(fresh.header);
+        character.stats = fresh.stats;
+        character.items = std::move(fresh.items);
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.fresh = true;
+        character.expansion = true;
+        return character;
+    };
+    set_map_seed(*data, seed, 0);
+    World world(&*data, -1, -1);
+    world.enter(make(d2d::d2s::kNecromancer, "Leader"));
+    auto& leader = world.lead();
+
+    Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
+    std::ranges::fill(open.walk, std::uint16_t(0));
+    world.level = &open;
+    world.fight.enter(&open);
+    const std::uint32_t now = 3000 * kTickMs;
+    world.tick({}, now, now - kTickMs);
+    world.fight.monsters.clear();
+    const auto fallen = data->monsters.by_id.find("fallen1");
+    assert(fallen != data->monsters.by_id.end());
+    auto& foe = world.fight.monsters.emplace_back();
+    foe.type = fallen->second;
+    foe.id = 1000;
+    foe.hit_points = foe.stats.hit_points = 10000;
+    foe.mode = "NU";
+    foe.unit.x = 44.f;
+    foe.unit.y = 40.f;
+    world.act_as(leader);
+    place(leader, 40.f, 40.f);
+    auto& stats = leader.character.stats;
+    stats.values[d2d::d2s::kMaxMana] = stats.values[d2d::d2s::kMana] = 200 << 8;
+    const auto& ids = data->skills.class_ids[d2d::d2s::kNecromancer];
+    // What the Necromancer throws with those points in the two.
+    const auto throws = [&](int spear, int spirit) {
+        stats.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at("Bone Spear")) - ids.begin())] = std::uint8_t(spear);
+        stats.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at("Bone Spirit")) - ids.begin())] = std::uint8_t(spirit);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        std::vector<Command> commands;
+        fighter.tick();
+        fighter.fight(world, walker, commands, 10.f);
+        const auto* use = commands.empty() ? nullptr : std::get_if<cmd::UseSkill>(&commands.front());
+        return use ? use->skill : -1;
+    };
+    assert(throws(20, 2) == data->skills.by_name.at("Bone Spear"));
+    assert(throws(0, 2) == data->skills.by_name.at("Bone Spirit"));
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_bone_spear_first: %s\n", error.what());
+    return 1;
+}
