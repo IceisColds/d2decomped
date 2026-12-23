@@ -387,11 +387,17 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         // once Blood Raven's dead or a character's level 8 (kashya's menu).
         if ((snap.merc_hired && !swap) || (snap.act == 0 && snap.level < 8 && !d2d::rules::quest::bit(snap.quests, d2d::rules::BurialQuest::kQuest, 0))) return false;
         world.hire_list(snap.act);
+        // Nightmare's first hire is the freezing one too, or it's paid for twice.
+        const bool cold = snap.act == 1 && header.active_difficulty() == 1;
+        bool best_freezes = false;
         int best_level = 0;
         for (const auto& offer : world.hire_offers(snap.act)) {
             if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
-            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2 || offer.level < best_level) continue;
+            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2) continue;
+            const bool frozen = cold && freezes(offer.id, offer.level);
+            if (frozen != best_freezes ? best_freezes : offer.level < best_level) continue;
             if (swap && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
+            best_freezes = frozen;
             best_level = offer.level;
             name = offer.name;
         }

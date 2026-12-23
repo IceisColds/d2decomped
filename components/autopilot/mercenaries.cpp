@@ -46,7 +46,10 @@ int worth(const World& world, int hire_id, int level) {
         return other.get() != world.actor && !other->companion.hired && header.merc_seed != 0
             && guard_aura(world, int(header.merc_type), merc_level(world, *other)) == aura;
     });
-    return taken ? 1 : 1 + int(kAuras.size()) - aura;
+    // Holy Freeze is the leader's to hire (hiring), and a follower may pass the seller first.
+    const auto& lead = world.lead();
+    const bool leaders = aura == 0 && lead.autopiloted && !lead.companion.hired && outfitted_here(world, lead);
+    return taken || leaders ? 1 : 1 + int(kAuras.size()) - aura;
 }
 
 // The gold left once what the potions and repairs of two trips and the gear's reserve (party_gear_want) take is put by.
