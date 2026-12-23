@@ -8,6 +8,7 @@
 #include <d2s_items.hpp>
 #include <level.hpp>
 #include <quests_act5.hpp>
+#include <uniques.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +39,8 @@ constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stan
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
 constexpr int kPack = 3;                    // this many pressing is a pack
+constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
+constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
 
 int skill_named(const World& world, std::string_view name) {
     const auto found = world.game_data->skills.by_name.find(std::string(name));
@@ -85,6 +88,29 @@ bool spent(const World& world) {
     return hero.offline_follower && stats.get(d2d::d2s::kLife) * 3 < stats.get(d2d::d2s::kMaxLife)
         && std::ranges::none_of(hero.character.items, [](const d2d::d2s::Item& item) {
                return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
+}
+
+// A hero that kills from further off than a death blast reaches.
+bool shoots(const World& world, const World::Player& hero) {
+    return hero.character.character_class != d2d::d2s::kPaladin && casts_spells(world, hero);
+}
+
+// d2d's own (game.exe has no offline party): a Fire Enchanted boss near its death whose blast (FUN_005a2620) would
+// take all the life the hero has left: Geleb's is 1,500 to 1,850 physical and as much fire on everyone within a cell.
+// With a hero who shoots about, the others leave it to that one. Four in ten of the dead in Nightmare's Act 3 fell to
+// such blasts, whole parties at once from full life. 20 games of 100,000 ticks from its start: 129 deaths, not 241, at
+// the same level; at 12% of its life, 166.
+bool about_to_blow(const World& world, const Monster& monster) {
+    if (!monster.alive() || monster.align != 0 || (monster.boss != d2d::rules::Boss::unique && monster.boss != d2d::rules::Boss::superunique)
+        || !std::ranges::contains(monster.mods, d2d::rules::umod::fire)
+        || std::int64_t(monster.hit_points) * 100 > std::int64_t(monster.stats.hit_points) * kNearDeath) return false;
+    const int most = d2d::rules::fire_blast(monster.stats.hit_points, monster.difficulty).second << 6;
+    const auto blast = d2d::rules::blast_damage(world.fight.player_fighter(), most, 0, most, 0, monster.stats.prime_evil);
+    if (blast.sum.value_or(0) < world.actor->character.stats.get(d2d::d2s::kLife)) return false;
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return world.here(*member) && !member->ghost && !member->body && shoots(world, *member)
+            && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= kFinishReach;
+    });
 }
 
 // d2d's own (game.exe has no offline party): one none of a leading caster's spells can hurt, with a follower on it.
@@ -147,6 +173,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
         if (guard_reach_ > 0 && std::hypot(float(monster.unit.x) - guard_x_, float(monster.unit.y) - guard_y_) > guard_reach_) continue;
+        if (!shoots(world, *world.actor) && about_to_blow(world, monster)) continue;
         const float distance = off_player(world, monster);
         // Not the next level's, which walks its own ground.
         const bool elite = leveling && monster.boss != d2d::rules::Boss::none && world.level->inside(float(monster.unit.x), float(monster.unit.y));
@@ -219,6 +246,7 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
 
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
+    if (leave_blast(world, commands)) return true;
     const int index = choose(world, radius, wanted, sweep, leveling);
     if (index < 0) {
         // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
@@ -300,20 +328,8 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool nova = ranged && world.level->id == d2d::rules::EveQuest::kChamber
         && (monster.type == d2d::rules::EveQuest::kBaal || world.game_data->monsters.types[std::size_t(monster.type)].id == "baalclone");
     if (ranged && (nova ? distance < 4.f : casts_ >= 3 && distance < 2.2f)) {
-        const float step = nova ? kPartyRange - 0.5f - distance : 4.f;
         casts_ = 0;
-        const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
-        const float length = std::max(std::hypot(away_x, away_y), 0.1f);
-        for (const auto& [turn_x, turn_y] : { std::pair{ 1.f, 0.f }, std::pair{ 0.7f, 0.7f }, std::pair{ 0.7f, -0.7f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
-            const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * step;
-            const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * step;
-            if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
-            // Not back through a warp: a fresh Move into its click box takes it.
-            if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
-            retreat_ = 22;
-            commands.emplace_back(cmd::Move{ to_x, to_y, true });
-            return true;
-        }
+        if (step_from(world, commands, monster, nova ? kPartyRange - 0.5f - distance : 4.f)) return true;
     }
     // Leading a party it comes as near as its followers go with it (Brain::assist): from
     // further off it fought alone.
@@ -402,6 +418,37 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
     if (distance > reach + (act_boss(world, *boss) ? kBossFieldStep : kFieldStep) || lead.character.stats.fixed(d2d::d2s::kLife) * 10 <= lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7) return false;
     walker.to(world, commands, float(boss->unit.x), float(boss->unit.y), reach - 0.3f);
     return true;
+}
+
+// Straight away from the monster, or aside where the ground doesn't let it.
+bool Fighter::step_from(const World& world, std::vector<Command>& commands, const Monster& monster, float step) {
+    const auto& player = world.actor->player;
+    const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
+    const float length = std::max(std::hypot(away_x, away_y), 0.1f);
+    for (const auto& [turn_x, turn_y] : { std::pair{ 1.f, 0.f }, std::pair{ 0.7f, 0.7f }, std::pair{ 0.7f, -0.7f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
+        const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * step;
+        const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * step;
+        if (!clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask)) continue;
+        // Not back through a warp: a fresh Move into its click box takes it.
+        if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
+        retreat_ = 22;
+        commands.emplace_back(cmd::Move{ to_x, to_y, true });
+        return true;
+    }
+    return false;
+}
+
+// Out from beside a boss about to blow up, a step further than its blast reaches (difficulty + 4 subtiles).
+bool Fighter::leave_blast(const World& world, std::vector<Command>& commands) {
+    if (retreat_ > 0 && world.actor->player.walking) return false;       // fight() counts it down
+    for (const auto& monster : world.fight.monsters) {
+        const float reach = float(monster.difficulty + 4) / 5.f + 0.6f;
+        if (off_player(world, monster) < reach && about_to_blow(world, monster) && step_from(world, commands, monster, 2.5f)) {
+            approach_.reset();
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Fighter::step_out(const World& world, std::vector<Command>& commands) {
