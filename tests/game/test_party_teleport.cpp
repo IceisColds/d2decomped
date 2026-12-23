@@ -67,9 +67,9 @@ int main() try {
         friend_of.offline_follower = true;
         world.act_as(world.lead());
         // In by the warp up, out by the one down.
-        const auto up = std::ranges::find(cellar->warps, 20, &LevelWarp::destination), down = std::ranges::find(cellar->warps, kCellar + 1, &LevelWarp::destination);
-        assert(up != cellar->warps.end() && down != cellar->warps.end());
-        const auto [start_x, start_y] = cellar->nearest_free(up->unit_x, up->unit_y);
+        const auto way_in = std::ranges::find(cellar->warps, 20, &LevelWarp::destination), way_down = std::ranges::find(cellar->warps, kCellar + 1, &LevelWarp::destination);
+        assert(way_in != cellar->warps.end() && way_down != cellar->warps.end());
+        const auto [start_x, start_y] = cellar->nearest_free(way_in->unit_x, way_in->unit_y);
         world.arrive(cellar, start_x, start_y, "Cellar");
         friend_of.ghost = fallen;
         auto& lead = world.lead();
@@ -81,7 +81,7 @@ int main() try {
         for (; ticks < kMostTicks && world.level == cellar; ++ticks, now += kTickMs) {
             std::vector<Order> orders;
             std::vector<Command> commands;
-            static_cast<void>(walker.through(world, commands, int(down - cellar->warps.begin())));
+            static_cast<void>(walker.through(world, commands, int(way_down - cellar->warps.begin())));
             for (auto& command : commands) orders.push_back({ lead.id, std::move(command) });
             if (!fallen) helper.assist(world, friend_of, orders);
             const float from_x = lead.player.x, from_y = lead.player.y;
