@@ -76,9 +76,12 @@ private:
     void talk(std::string_view label, int quest, int level, int npc, bool optional = false) {
         add({ .kind = Kind::talk, .label = label, .quest = quest, .level = level, .npc = npc, .optional = optional });
     }
+    [[nodiscard]] bool lies(std::string_view code, int level) const {
+        return world_.level && world_.level->id == level && std::ranges::any_of(world_.loot.ground, [&](const auto& lying) { return lying.item.code == code; });
+    }
     // What a chest or a boss gave lies on the floor: pick it up, else make it drop.
     void bring(std::string_view label, int quest, int level, int object, int operate, std::string_view code, bool optional = false) {
-        if (std::ranges::any_of(world_.loot.ground, [&](const auto& lying) { return lying.item.code == code; }) && world_.level && world_.level->id == level)
+        if (lies(code, level))
             add({ .kind = Kind::pick, .label = label, .quest = quest, .level = level, .code = code, .optional = optional });
         else add({ .kind = Kind::operate, .label = label, .quest = quest, .level = level, .object = object, .operate = operate, .code = code, .optional = optional });
     }
@@ -333,7 +336,9 @@ private:
             else if (world_.prison.state < 4) {
                 if (!bit(prison, 2) && !bit(prison, 3)) talk("Anya: Malah", prison, town, rules::PrisonQuest::kMalah);
                 add({ .kind = Kind::operate, .label = "Frozen Anya", .quest = prison, .level = ids::kFrozenRiver, .object = rules::PrisonQuest::kFana, .operate = operate_fn::kFrozenAnya });
-            } else talk("Thawing potion: Malah", prison, town, rules::PrisonQuest::kMalah);
+            } else if (lies(rules::PrisonQuest::kPotionCode, town))     // full bags: it fell at the leader's feet, and she gives one a game
+                add({ .kind = Kind::pick, .label = "Thawing potion", .quest = prison, .level = town, .code = rules::PrisonQuest::kPotionCode });
+            else talk("Thawing potion: Malah", prison, town, rules::PrisonQuest::kMalah);
         } else if (!done(prison)) {
             talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
         }

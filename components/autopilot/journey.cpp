@@ -335,6 +335,8 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
     Placed object;
     object.npc = nearest_npc(world, [&](const auto& npc) { return npc.root == "objects" && npc.object_id == errand.object; });
     object.spot = object.npc >= 0 ? std::optional<Spot>(spot_of(world, object.npc)) : placed_object(*world.level, errand.object);
+    // Frozen Anya is made at the river's marker once its room is up.
+    if (!object.spot && errand.object == d2d::rules::PrisonQuest::kFana) object.spot = placed_object(*world.level, d2d::rules::PrisonQuest::kRiverMarker);
     if (!object.spot && errand.operate > 0) object = operated_by(world, errand.operate);
     if (!object.spot) {
         if (explore(snap, decision)) failed(errand, decision);
