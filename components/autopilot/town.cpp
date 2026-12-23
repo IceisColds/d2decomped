@@ -428,7 +428,10 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     constexpr int kLevelsLost = 5;                  // at the most, for the aura
     const bool swap = snap.merc_hired && !world.lead().companion.hired && snap.act == 1 && header.active_difficulty() == 1
         && outfitted_here(world, world.lead()) && !freezes(int(header.merc_type), merc_level);
+    const std::int64_t trip = trip_cost(world.lead().character.stats);
     int name = -1;
+    std::int64_t price = revival_price(world);
+    bool together = price * 2 > wealth(snap);       // the followers chip in
     if (!revive || swap) {
         // Nobody along: the strongest the purse runs to. Act 1's rogues join
         // once Blood Raven's dead or a character's level 8 (kashya's menu).
@@ -442,25 +445,28 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
             if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
             const bool frozen = cold && freezes(offer.id, offer.level);
             // The guard for Insight is everyone's mana: everyone pays for him.
-            if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2
-                && !(frozen && polearm_lacks_guard(world) && (!swap || offer.level + kLevelsLost >= merc_level) && pool_gold(world, offer.cost + trip_cost(world.lead().character.stats)))) continue;
+            const bool dear = std::int64_t(offer.cost) * 3 > wealth(snap) * 2;
+            if (dear && !(frozen && polearm_lacks_guard(world) && offer.cost + trip <= wealth(snap) + party_spare(world))) continue;
             if (frozen != best_freezes ? best_freezes : offer.level < best_level) continue;
             if (swap && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
             best_freezes = frozen;
             best_level = offer.level;
             name = offer.name;
+            price = offer.cost;
+            together = dear;
         }
         if (name < 0 && !revive) return false;
     }
-    if (name < 0 && !affords_revival(snap)) return false;
-    if (name < 0 && revival_price(world) * 2 > wealth(snap) && !pool_gold(world, revival_price(world) + trip_cost(world.lead().character.stats))) return false;
+    // The gold is for the guard who'll hold Insight, not for bringing back another.
+    if (name < 0 && (polearm_lacks_guard(world) || !affords_revival(snap))) return false;
     status.objective = name < 0 ? "Reviving the mercenary" : "Hiring a mercenary";
     town.hired = false;
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
     town.hired = true;
     town.wait_ticks = 0;
     const auto* npc = find_npc(snap, hire_npc(snap.act));
-    if (!npc) return false;
+    // Only here: on the way it would go back to whoever's short (share_gold).
+    if (!npc || (together && !pool_gold(world, price + trip))) return false;
     if (name < 0) decision.commands.emplace_back(cmd::ResurrectMerc{ npc->index });
     else decision.commands.emplace_back(cmd::Hire{ name });
     return true;

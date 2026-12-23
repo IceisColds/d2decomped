@@ -2,7 +2,8 @@
 // test-links: autopilot
 // The leader's mercenary (d2d's own: hiring): in Nightmare's Lut Gholein the autopilot takes on Act 2's guard with
 // Holy Freeze in place of a rogue, once; a rogue who wears something of its own stays.
-// A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls.
+// A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls. What they
+// chip in isn't lent to a follower short of potions before he's paid.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -68,7 +69,11 @@ int main() try {
             friend_of.name = "Rich";
             friend_of.items.clear();
             friend_of.header.merc_seed = 0;
-            friend_of.stats.values[d2d::d2s::kGoldBank] = 400000;
+            auto poor = friend_of;
+            poor.name = "Poor";
+            poor.stats.values[d2d::d2s::kGoldBank] = poor.stats.values[d2d::d2s::kGold] = 0;
+            friend_of.stats.values[d2d::d2s::kGoldBank] = 24000;          // enough for him once
+            world.join(std::move(poor)).offline_follower = true;
             world.join(std::move(friend_of)).offline_follower = true;
             world.act_as(world.lead());
         }
@@ -86,7 +91,7 @@ int main() try {
             base.location = d2d::d2s::item_location::kStored;
             base.panel = d2d::d2s::item_panel::kInventory;
         }
-        d2d::autopilot::Brain brain, helper;
+        d2d::autopilot::Brain brain, helper, poor_helper;
         brain.set_enabled(true);
         std::uint32_t now = 1000;
         int hired = 0, fallen = -1;
@@ -96,6 +101,7 @@ int main() try {
                 world.lead().merc->hit_points = 0;
                 world.lead().character.header.merc_dead = true;
                 world.lead().character.stats.values[d2d::d2s::kGoldBank] = world.lead().character.stats.values[d2d::d2s::kGold] = 0;
+                world.players.back()->character.stats.values[d2d::d2s::kGoldBank] = 400000;
                 brain = {};
                 brain.set_enabled(true);
             }
@@ -104,7 +110,10 @@ int main() try {
                 if (std::holds_alternative<cmd::Hire>(command)) ++hired;
                 orders.push_back({ world.lead().id, std::move(command) });
             }
-            if (chip_in) helper.assist(world, *world.players.back(), orders);
+            if (chip_in) {
+                helper.assist(world, *world.players.back(), orders);
+                poor_helper.assist(world, *world.players[1], orders);
+            }
             world.tick(orders, now + kTickMs, now);
             now += kTickMs;
             if (!in_town(world.level)) break;
