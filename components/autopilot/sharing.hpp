@@ -11,6 +11,13 @@ namespace d2d::autopilot {
 // or with `from_leader` the leader's.
 [[nodiscard]] bool share_potion(d2d::game::World& world, bool from_leader = false);
 
+// In town: what its finder has no use for, the leader's stash too, goes to whoever in the party it improves most.
+// Whether anything did.
+bool share_gear(d2d::game::World& world);
+
+// Magic or rare gear in a party leader's stash that helps nobody, for a shop; -1 none. A person's stash isn't looked at.
+[[nodiscard]] int stash_junk(d2d::game::World& world);
+
 // The leader lends a follower short of potions and gold what a trip for some costs, and keeps
 // as much for itself. One follower a call; whether it did.
 bool share_gold(d2d::game::World& world);

@@ -5,11 +5,15 @@
 #include "gear.hpp"
 
 #include <d2s_items.hpp>
+#include <gamedata.hpp>
 #include <level.hpp>
+#include <wear.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <utility>
+#include <vector>
 
 namespace d2d::autopilot {
 
@@ -53,6 +57,87 @@ bool share_potion(d2d::game::World& world, bool from_leader) {
         }
     }
     return false;
+}
+
+namespace {
+
+using Hero = d2d::game::World::Player;
+
+bool shares_gear(const d2d::game::World& world, const Hero& hero) {
+    return (hero.offline_follower || (&hero == &world.lead() && hero.autopiloted)) && world.here(hero) && !hero.ghost && !hero.body && !hero.held;
+}
+
+// Armor, a weapon, a ring or an amulet, magic or better, that lies in a bag or the stash.
+bool loose_gear(const d2d::game::World& world, const d2d::d2s::Item& item) {
+    using namespace d2d::d2s;
+    if (item.location != item_location::kStored || (item.panel != item_panel::kInventory && item.panel != item_panel::kStash)) return false;
+    const auto& tables = world.game_data->rules;
+    const auto* info = d2d::rules::info_of(tables, item);
+    return info && item.identified && item.quality >= 4 && !item.runeword
+        && (info->kind != 0 || d2d::rules::type_is(tables, info->type, "ring") || d2d::rules::type_is(tables, info->type, "amul"));
+}
+
+// Whom but `owner` it improves most, nullptr nobody.
+Hero* heir_to(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& item) {
+    auto& before = *world.actor;
+    Hero* best = nullptr;
+    float best_gain = 0.f;
+    for (const auto& hero : world.players) {
+        if (hero.get() == &owner || !shares_gear(world, *hero)) continue;
+        world.act_as(*hero);
+        if (const float gain = wear_gain(world, item); gain > best_gain) { best_gain = gain; best = hero.get(); }
+    }
+    world.act_as(before);
+    return best;
+}
+
+}  // namespace
+
+// d2d's own: each hero judged its finds for itself, so a rare axe a Sorceress found was sold, or lay in her stash.
+bool share_gear(d2d::game::World& world) {
+    if (!d2d::game::in_town(world.level) || !shares_gear(world, world.lead())) return false;
+    auto& before = *world.actor;
+    bool given = false;
+    for (const auto& owner : world.players) {
+        if (!shares_gear(world, *owner)) continue;
+        world.act_as(*owner);
+        std::vector<int> spare;
+        for (const auto& item : owner->character.items)
+            if (loose_gear(world, item))
+                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) spare.push_back(item.id);
+        for (const int id : spare) {
+            auto& items = owner->character.items;
+            const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
+            auto* heir = item == items.end() ? nullptr : heir_to(world, *owner, *item);
+            if (!heir) continue;
+            world.act_as(*heir);
+            const auto [column, row] = room_in(world, d2d::d2s::item_panel::kInventory, *item);
+            if (column < 0) continue;
+            auto& gift = heir->character.items.emplace_back(std::move(*item));
+            items.erase(item);
+            gift.panel = d2d::d2s::item_panel::kInventory;
+            gift.column = column;
+            gift.row = row;
+            given = true;
+        }
+    }
+    world.act_as(before);
+    return given;
+}
+
+// d2d's own: rares went into the stash and never out. Full from Act 5 on, it left the bags full of runes and bases.
+int stash_junk(d2d::game::World& world) {
+    auto& lead = world.lead();
+    if (!lead.autopiloted || world.players.size() < 2 || std::ranges::none_of(world.players, [](const auto& hero) { return hero->offline_follower; })) return -1;
+    auto& before = *world.actor;
+    world.act_as(lead);
+    const auto level = lead.character.stats.get(d2d::d2s::kLevel);
+    const auto junk = std::ranges::find_if(lead.character.items, [&](const d2d::d2s::Item& item) {
+        return item.panel == d2d::d2s::item_panel::kStash && (item.quality == 4 || item.quality == 6) && item.socketed_items.empty() && loose_gear(world, item)
+            && d2d::game::required_level(*world.game_data, item, lead.character.character_class) <= level && fate_of(world, item) == ItemFate::sell && !heir_to(world, lead, item);
+    });
+    world.act_as(before);
+    return junk == lead.character.items.end() ? -1 : junk->id;
 }
 
 std::int64_t trip_cost(const d2d::d2s::Stats& purse) { return 600 + purse.get(d2d::d2s::kLevel) * 60; }

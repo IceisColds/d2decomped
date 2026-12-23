@@ -95,6 +95,9 @@ inline constexpr int kPartyShopTicks = 40;         // and in this many goes at m
 struct TownMemory {
     bool in_visit = false;
     bool healed = false, gambled = false, stashed = false, hired = false, party_hired = false, respecced = false;
+    bool shared = false;            // gear handed round the party
+    int unstashed = 0;              // pieces brought out of the stash to sell
+    int stash_piece = -1;           // the next, -1 not looked for yet
     int socket_ticks = 0;           // beside Larzuk with a polearm for him
     int hire_ticks = 0;             // beside the hire NPC, for the followers' own mercenaries
     int respec_ticks = 0;           // beside Akara, for the followers to ask for theirs

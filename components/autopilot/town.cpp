@@ -23,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -322,14 +323,18 @@ bool own_corpse(TownMemory& town, const Snapshot& snap, Status& status, Decision
     return false;
 }
 
+std::optional<Spot> stash_spot(const Snapshot& snap) {
+    if (const auto* seen = find_operate(snap, d2d::rules::operate_fn::kStash)) return Spot{ seen->x, seen->y };
+    return placed_operate(*snap.world->game_data, *snap.world->level, d2d::rules::operate_fn::kStash, snap.x, snap.y);
+}
+
 // Keepsakes into the stash, spare gold with them, runes into a base that
 // waits for them.
 bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (town.stashed || !snap.world) return false;
     auto& world = *snap.world;
     const auto& lead = world.lead();
-    auto stash = find_operate(snap, d2d::rules::operate_fn::kStash) ? std::optional<Spot>(Spot{ find_operate(snap, d2d::rules::operate_fn::kStash)->x, find_operate(snap, d2d::rules::operate_fn::kStash)->y })
-                                                                    : placed_operate(*world.game_data, *world.level, d2d::rules::operate_fn::kStash, snap.x, snap.y);
+    const auto stash = stash_spot(snap);
     const std::int64_t spare = spare_gold(world);
     const int keepsake = bag_item(snap, ItemFate::stash);
     const auto words = runeword_plan(world);
@@ -359,6 +364,28 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
     }
     if (keepsake < 0) { town.stashed = true; return false; }
     decision.commands.emplace_back(cmd::ToCursor{ keepsake });
+    return true;
+}
+
+// Out of the stash what nobody wears, for the shops that come next, as much as the bags hold.
+bool unstashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    constexpr int kMostPieces = 12;
+    if (town.unstashed >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->lead().held) return false;
+    auto& world = *snap.world;
+    const auto& items = world.lead().character.items;
+    if (town.stash_piece < 0) town.stash_piece = stash_junk(world);          // weighed on everyone: once a piece
+    const int junk = town.stash_piece;
+    const auto item = std::ranges::find(items, junk, &Item::id);
+    const auto stash = junk < 0 ? std::nullopt : stash_spot(snap);
+    const auto [column, row] = stash && item != items.end() ? room_in(world, panel::kInventory, *item) : std::pair{ -1, -1 };
+    if (column < 0) { town.unstashed = kMostPieces; return false; }
+    status.objective = "Stash";
+    if (!walk_to(town, snap, decision, stash->first, stash->second)) return true;
+    ++town.unstashed;
+    town.stash_piece = -1;
+    town.wait_ticks = 0;
+    decision.commands.emplace_back(cmd::ToCursor{ junk });
+    decision.commands.emplace_back(cmd::ToGrid{ panel::kInventory, column, row });
     return true;
 }
 
@@ -608,6 +635,8 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         town.wait_ticks = 0;
     }
     if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
+    if (!town.shared && snap.world) { town.shared = true; share_gear(*snap.world); }
+    if (unstashing(town, snap, status, decision)) return false;
     if (shopping(town, snap, status, decision)) return false;
     if (socketing(town, snap, status, decision)) return false;
     if (hiring(town, snap, status, decision)) return false;
