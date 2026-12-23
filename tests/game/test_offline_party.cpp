@@ -202,6 +202,7 @@ int main(int argc, char** argv) try {
     distant.player.x = original_x;
     distant.player.y = original_y;
     distant.pmode = original_mode;
+    world.fight.monsters.clear();             // with some about no follower is raised yet (test_party_rescue.cpp)
     std::array<d2d::autopilot::Brain, 8> defenders;
     std::vector<Order> rescue;
     for (std::size_t slot = 1; slot < defenders.size(); ++slot)

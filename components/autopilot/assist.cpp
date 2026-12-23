@@ -24,6 +24,32 @@ bool waiting_for_rescue(const d2d::game::World& world) {
     });
 }
 
+constexpr float kFightLeash = 7.f;
+constexpr float kRaiseClear = 6.f;             // cells round a hero with no monster in them, to raise another
+
+// It fights on and drinks within reach of the body. It stood there for the channel's ten seconds, and
+// with whoever raised as still, one death took three of five out of the fight.
+Decision Brain::hold(d2d::game::World& world) {
+    const auto snap = snapshot_from(world);
+    Decision decision;
+    ++ticks_;
+    fighter_.tick();
+    survive(snap, decision);
+    if (decision.action == ClientAction::none) {
+        const auto fallen = std::ranges::find_if(world.players, [](const auto& member) { return member->body && member->body->raisers > 0; });
+        if (fallen != world.players.end()) {
+            fighter_.guard((*fallen)->body->x, (*fallen)->body->y, kFightLeash);
+            static_cast<void>(fighter_.fight(world, walker_, decision.commands, 2.f * kFightLeash));
+            fighter_.guard(0, 0, 0);
+        }
+        status_.objective = "Rescue";
+        phase_ = Phase::combat;
+    }
+    status_.phase = phase_;
+    decision.status = status_;
+    return decision;
+}
+
 Decision Brain::tick_party(d2d::game::World& world) {
     // The leader gives its spares and lends gold too, while they're the autopilot's to give.
     if (enabled() && !paused()) {
@@ -41,6 +67,7 @@ Decision Brain::tick_party(d2d::game::World& world) {
         rescue_wait_ = 0;
         return tick(snapshot_from(world));
     }
+    if (!world.fight.dead() && !world.lead().ghost && !world.lead().body) { rescue_wait_ = 0; return hold(world); }
     // A body beyond a wall or the screen leash can be unreachable. A real
     // channel takes ten seconds. Never time out while it is progressing.
     constexpr int patience = 30000 / d2d::game::kTickMs;
@@ -78,7 +105,6 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // forth, till a ranged hero killed it. Nor is it stuck while it swings.
     // As far as the shared screen lets them apart (World::leash) and a caster leading kills
     // from: at 4 cells a Sorceress fought Act 5 alone, the four with her idle.
-    constexpr float kFightLeash = 7.f;
     const bool engaged = !leader.player.walking && fighter_.engaged_near(world, leader.player.x, leader.player.y, kFightLeash);
     const float leash = engaged ? kFightLeash : 2.8f;
     if (distance <= leash || member.raising >= 0 || member.pmode >= 0 || leader.ghost || leader.body || member.body) {
@@ -198,6 +224,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         if (std::hypot(fallen->body->x - leader.player.x, fallen->body->y - leader.player.y) > 4.f) continue;
         if (std::hypot(fallen->body->x - member.player.x, fallen->body->y - member.player.y) > 5.f) continue;
         if (std::ranges::any_of(world.players, [&](const auto& other) { return other->raising == fallen->id; })) continue;
+        // The leader at once, the others when the fight is over: ten seconds among the monsters killed the
+        // one who raised, and the one raised after it.
+        if (fallen.get() != &leader && fighter_.hostiles(world, kRaiseClear) > 0) continue;
         if (std::ranges::any_of(orders, [&](const Order& order) {
             const auto* use = std::get_if<cmd::UseSkill>(&order.command);
             return use && use->skill == kResurrectSkill && use->unit == fallen->id;

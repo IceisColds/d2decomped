@@ -156,6 +156,8 @@ private:
     struct Explored { std::vector<bool> rooms; int target = -1; };
 
     void survive(const Snapshot& snap, Decision& decision);
+    // Its turn as the leader while a hero raises another.
+    [[nodiscard]] Decision hold(d2d::game::World& world);
     void spend_points(const Snapshot& snap, Decision& decision);
     void field(const Snapshot& snap, Decision& decision);
     void restart(Decision& decision, std::string_view why);

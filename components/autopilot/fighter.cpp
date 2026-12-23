@@ -167,10 +167,12 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     // hold the line while it comes back (`saving`: a spell was passed over for it). Kept for
     // everything, the party stood at Shenk's towers till a new game. In Act 5 a Sorceress casting
     // all she could drank twenty mana potions a minute, under the 25% she drinks at, and the
-    // party went home for more each time. An act's boss is what it was kept for.
+    // party went home for more each time. An act's boss is what it was kept for, and a fight with someone down in it:
+    // at three tenths it drank nothing, and struck at Venom Lords with its staff, thirteen mana potions on it.
     saving = false;
     const auto& hero = *world.actor;
-    const bool keep = !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster);
+    const bool keep = !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster)
+        && std::ranges::none_of(world.players, [&](const auto& member) { return member->body && member->body->level == world.level; });
     const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
     for (const auto& attack : attacks_of(hero.character.character_class)) {
         const int found = skill_named(world, attack.name);
