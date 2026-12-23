@@ -204,6 +204,23 @@ int main() try {
     };
     assert(countess());
 
+    // The only Tal is Insight's, though the Fighter's shield has the rest of its Ancients' Pledge; a second goes in it.
+    follower.character.stats.values[d2d::d2s::kStr] = 100;
+    const auto shield = give(follower, "kit", 40, 3);
+    std::vector<int> pledge;
+    for (const char* rune : { "r08", "r08", "r09", "r07" }) pledge.push_back(give(follower, rune));
+    const auto makes = [&] {
+        world.act_as(follower);
+        const bool any = !d2d::autopilot::make_word(world).empty();
+        world.act_as(lead);
+        return any;
+    };
+    assert(!makes());
+    pledge.push_back(give(follower, "r07"));
+    assert(makes());
+    pledge.push_back(shield);
+    std::erase_if(follower.character.items, [&](const auto& item) { return std::ranges::contains(pledge, item.id); });
+
     // Three Amn and the gem make the Sol; the casters' Spirits wait. Short of gold they're kept too.
     give(lead, "box");
     lead.character.stats.values[d2d::d2s::kGold] = 100;

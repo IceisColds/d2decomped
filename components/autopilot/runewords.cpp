@@ -180,12 +180,17 @@ std::vector<Claim> claims(const World& world) {
     };
     const bool normal = world.lead().character.header.active_difficulty() == 0;
     if (!normal) each(kInsight, false, true);
+    // One set of its runes is kept for it, whole or not, once everyone has a Stealth: a party without a Tal left
+    // farmed Nightmare's Countess for one with the rest in hand.
+    const bool reserved = !normal || std::ranges::none_of(world.players, [&](const auto& hero) { return in_party(*hero) && due(world, *hero, kWords[0]); });
+    if (reserved) each(kInsight, true, false);
     each(kPledge, false, true);
     // In Normal nothing but these takes a Tal or an Eth while someone's Stealth waits for its other rune.
     for (const auto& word : kWords)
-        if (!normal || &word == &kWords[0]) each(word, false, true);
+        if ((!normal && &word != &kInsight) || &word == &kWords[0]) each(word, false, true);
     each(kPledge, false, false);
-    for (const auto& word : kWords) each(word, true, false);
+    for (const auto& word : kWords)
+        if (!reserved || &word != &kInsight) each(word, true, false);
     return ready;
 }
 
