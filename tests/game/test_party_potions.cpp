@@ -3,12 +3,14 @@
 // An offline party hero refills its potions from the leader's open shop with
 // its own gold (Brain::assist, potion_purchase: d2d's own, game.exe has no
 // offline party). A follower with no potions and a full purse leaves town
-// with healing potions bought, and less gold. One with no gold buys none.
+// with healing potions bought, and less gold. One with no gold buys half of
+// them with the leader's (share_supplies).
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
 #include <level.hpp>
 #include <world.hpp>
 
@@ -78,7 +80,7 @@ int main() try {
             assert(bought >= 3);
             assert(guard.character.stats.get(d2d::d2s::kGold) < purse);
         } else {
-            assert(bought == 0);
+            assert(bought * 2 >= d2d::autopilot::potions_wanted(trip, true));       // half of what it carries, on the leader
         }
     }
     return 0;

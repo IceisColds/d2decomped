@@ -6,6 +6,7 @@
 
 #include <d2s_items.hpp>
 #include <gamedata.hpp>
+#include <item_price.hpp>
 #include <level.hpp>
 #include <wear.hpp>
 
@@ -228,6 +229,78 @@ std::int64_t gold_each(const d2d::game::World& world) {
     std::int64_t sum = 0;
     for (const auto& member : world.players) sum += member->character.stats.get(d2d::d2s::kGold) + member->character.stats.get(d2d::d2s::kGoldBank);
     return sum / std::max<std::int64_t>(std::ssize(world.players), 1);
+}
+
+namespace {
+
+// What the hero lacks of half its healing potions, and with `mana` of half its mana potions, at a twelfth of a trip
+// each: 225 to 250 gold in Nightmare's Acts 1 and 2 at level 42.
+std::int64_t supplies_of(d2d::game::World& world, Hero& hero, bool mana) {
+    auto& before = *world.actor;
+    world.act_as(hero);
+    std::int64_t missing = 0;
+    for (const bool healing : { true, false }) {
+        if (!healing && (!mana || !casts_spells(world))) break;
+        const auto had = std::ranges::count_if(hero.character.items, [&](const d2d::d2s::Item& item) {
+            return item.panel != d2d::d2s::item_panel::kStash && (healing ? is_healing(item.code) : is_mana(item.code)); });
+        missing += std::max<std::int64_t>((potions_wanted(world, healing) + 1) / 2 - had, 0);
+    }
+    const auto cost = missing * trip_cost(hero.character.stats) / 12;
+    world.act_as(before);
+    return cost;
+}
+
+std::int64_t gold_of(const Hero& hero) { return hero.character.stats.get(d2d::d2s::kGold) + hero.character.stats.get(d2d::d2s::kGoldBank); }
+
+}  // namespace
+
+std::int64_t supplies_cost(d2d::game::World& world) {
+    std::int64_t sum = 0;
+    for (const auto& member : world.players) sum += supplies_of(world, *member, member.get() == &world.lead());
+    return sum;
+}
+
+// d2d's own: one follower two potions short kept the party earning gold for 9,000 ticks beside a leader who bought ten
+// of mana. Each keeps what its own cost; the last coin a shop doesn't take is 60 (potion_purchase).
+bool share_supplies(d2d::game::World& world) {
+    constexpr std::int64_t kLeft = 60;
+    auto& lead = world.lead();
+    if (!d2d::game::in_town(world.level) || !lead.autopiloted) return false;
+    const auto shares = [&](const Hero& hero) { return (hero.offline_follower || &hero == &lead) && world.here(hero) && !hero.ghost && !hero.body; };
+    for (const auto& member : world.players) {
+        if (!member->offline_follower || !shares(*member)) continue;
+        const std::int64_t needs = supplies_of(world, *member, false);
+        const std::int64_t lack = needs + kLeft - gold_of(*member);
+        if (needs == 0 || lack <= 0) continue;
+        Hero* giver = nullptr;
+        std::int64_t most = 0;
+        for (const auto& other : world.players) {
+            if (other == member || !shares(*other)) continue;
+            if (const auto spare = gold_of(*other) - supplies_of(world, *other, other.get() == &lead) - kLeft; spare > most) { most = spare; giver = other.get(); }
+        }
+        const std::int64_t part = std::min(lack, most);
+        if (!giver || gold_of(*member) + part < trip_cost(member->character.stats) / 12 + kLeft) continue;       // not one potion's worth
+        auto& theirs = giver->character.stats.values;
+        const std::int64_t banked = std::min<std::int64_t>(theirs[d2d::d2s::kGoldBank], part);
+        theirs[d2d::d2s::kGoldBank] -= banked;
+        theirs[d2d::d2s::kGold] -= part - banked;
+        member->character.stats.values[d2d::d2s::kGold] += part;
+        return true;
+    }
+    return false;
+}
+
+std::int64_t loot_worth(d2d::game::World& world) {
+    auto& before = *world.actor;
+    std::int64_t sum = 0;
+    for (const auto& member : world.players) {
+        world.act_as(*member);
+        for (const auto& item : member->character.items)
+            if (item.location == d2d::d2s::item_location::kStored && item.panel == d2d::d2s::item_panel::kInventory && fate_of(world, item) == ItemFate::sell)
+                sum += d2d::rules::item_price(world.game_data->rules, item, "akara", true, member->character.header);       // any vendor: they differ by little
+    }
+    world.act_as(before);
+    return sum;
 }
 
 }  // namespace d2d::autopilot

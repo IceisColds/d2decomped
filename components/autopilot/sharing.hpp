@@ -36,5 +36,11 @@ bool pool_gold(d2d::game::World& world, std::int64_t wanted);
 [[nodiscard]] bool party_spare_gold(d2d::game::World& world);
 // The party's gold, stashes included, for each hero in it.
 [[nodiscard]] std::int64_t gold_each(const d2d::game::World& world);
+// What a vendor would give for the loot in the party's bags that's only there to be sold.
+[[nodiscard]] std::int64_t loot_worth(d2d::game::World& world);
+// What the healing potions the party has under half of cost, by the level, and a casting leader's mana potions.
+[[nodiscard]] std::int64_t supplies_cost(d2d::game::World& world);
+// In town: whoever can spare it pays for the healing potions a follower lacks. One gift a call; whether there was one.
+bool share_supplies(d2d::game::World& world);
 
 }  // namespace d2d::autopilot

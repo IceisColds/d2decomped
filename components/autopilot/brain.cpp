@@ -347,10 +347,20 @@ Errand Brain::next(const Snapshot& snap) {
     if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
     // Broke and out of potions it only dies again, and stays broke: gold from somewhere it's strong first.
-    constexpr int kBrokeFromLevel = 18, kBrokeUnder = 20, kBrokeTill = 80;       // gold a hero, a level
+    // With its loot sold, though: parties went on for coins with 45,000 gold's worth in their bags, or for one
+    // follower's two potions. Once there's enough for what it lacks and half as much again, it goes to buy that.
+    constexpr int kBrokeFromLevel = 18, kBrokeUnder = 20;                       // gold a hero, a level
     const std::int64_t each = gold_each(world);
-    if (snap.level < kBrokeFromLevel || each >= std::int64_t(snap.level) * kBrokeTill) broke_ = false;
-    else if (each < std::int64_t(snap.level) * kBrokeUnder && party_short_of_potions(world)) broke_ = true;
+    const bool poor = snap.level >= kBrokeFromLevel && (broke_ || each < std::int64_t(snap.level) * kBrokeUnder);
+    if (const std::int64_t cost = poor ? supplies_cost(world) : 0; cost == 0) {
+        broke_ = false;
+        loot_worth_ = -1;
+    } else {
+        if (loot_worth_ < 0 || ticks_ % 25 == 0) loot_worth_ = loot_worth(world);
+        const bool pays = (each * std::ssize(world.players) + loot_worth_) * 2 >= cost * 3;
+        if (pays && !snap.in_town && !going_home_ && !world.rite.fighting && (broke_ || ticks_ - town_at_ >= kTownAgainTicks)) { going_home_ = true; walker_.reset(); }
+        broke_ = !pays;
+    }
     if (broke_ && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Earning gold" };
     // The party's resets: a trip to Akara from town, by waypoint.
@@ -380,6 +390,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         if (going_home_) going_home_ = fleeing_ = town_done_ = false;
         if (!town_done_) {
             phase_ = Phase::town;
+            share_supplies(world);
             if (!tick_town(town_, snap, status_, decision)) return;
             town_done_ = true;
             town_at_ = ticks_;
