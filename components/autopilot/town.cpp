@@ -58,7 +58,9 @@ int life_percent(const Snapshot& snap) { return int(snap.life * 100 / std::max<s
 int mana_percent(const Snapshot& snap) { return int(snap.mana * 100 / std::max<std::int64_t>(snap.max_mana, 1)); }
 
 std::int64_t wealth(const Snapshot& snap) {
-    return snap.world ? snap.world->lead().character.stats.get(d2d::d2s::kGold) + snap.world->lead().character.stats.get(d2d::d2s::kGoldBank) : snap.gold;
+    if (!snap.world) return snap.gold;
+    const auto& stats = snap.world->actor->character.stats;                    // a follower's own, while it acts
+    return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
 }
 
 int want_healing(const Snapshot& snap) { return snap.world ? potions_wanted(*snap.world, true) : 7; }
@@ -73,7 +75,7 @@ bool short_of(const Snapshot& snap, std::string_view tome, std::string_view scro
 
 ItemFate fate_in(const Snapshot& snap, const ItemView& view) {
     if (!snap.world) return item_fate(view, snap.level);
-    const auto& items = snap.world->lead().character.items;
+    const auto& items = snap.world->actor->character.items;
     const auto item = std::ranges::find(items, view.id, &Item::id);
     return item == items.end() ? ItemFate::keep : fate_of(*snap.world, *item);
 }
@@ -370,13 +372,13 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     if (!spot || !snap.world) return false;
     auto& world = *snap.world;
     const bool revive = snap.merc_hired && snap.merc_dead;
-    // In Nightmare, Act 2's guard with Holy Freeze in place of whoever's along: a guard's gear goes on to it, and another kind's
-    // would be no use, so one of those who wears something stays.
+    // In Nightmare, Act 2's guard with Holy Freeze in place of whoever's along, but one who wears a person's gifts stays.
     const auto freezes = [&](int hire_id, int level) { return guard_with(world, hire_id, level, "Holy Freeze"); };
     const auto& header = world.lead().character.header;
+    const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
+    constexpr int kLevelsLost = 5;                  // at the most, for the aura
     const bool swap = snap.merc_hired && !world.lead().companion.hired && snap.act == 1 && header.active_difficulty() == 1
-        && (world.lead().character.merc_items.empty() || guard_with(world, int(header.merc_type), world.lead().merc_st.level, {}))
-        && !freezes(int(header.merc_type), d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level);
+        && outfitted_here(world, world.lead()) && !freezes(int(header.merc_type), merc_level);
     int name = -1;
     if (!revive || swap) {
         // Nobody along: the strongest the purse runs to. Act 1's rogues join
@@ -387,7 +389,7 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         for (const auto& offer : world.hire_offers(snap.act)) {
             if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
             if (std::int64_t(offer.cost) * 3 > wealth(snap) * 2 || offer.level < best_level) continue;
-            if (swap && !freezes(offer.id, offer.level)) continue;
+            if (swap && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
             best_level = offer.level;
             name = offer.name;
         }

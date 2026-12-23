@@ -10,6 +10,7 @@
 #include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
 #include <level.hpp>
 #include <world.hpp>
 
@@ -68,7 +69,40 @@ int main() try {
         trip.tick(orders, now + kTickMs, now);
         now += kTickMs;
     };
-    for (int tick = 0; tick < 2000 && in_town(trip.level); ++tick) step();
+    // Offered an upgrade: not with an empty purse, whatever the leader has, nor with the same piece still in the bags.
+    // Nightmare's heroes bought one belt five times over.
+    bool weighed = false;
+    const auto weigh = [&] {
+        auto& lead = trip.lead();
+        if (weighed || lead.store.npc < 0 || lead.store.gamble) return;
+        trip.act_as(guard);
+        const auto want = [&] { return d2d::autopilot::party_gear_want(d2d::autopilot::snapshot_from(trip)); };
+        if (const int piece = want(); piece >= 0) {
+            weighed = true;
+            auto& purse = guard.character.stats.values;
+            const auto gold = std::exchange(purse[d2d::d2s::kGold], 0), bank = std::exchange(purse[d2d::d2s::kGoldBank], 0);
+            assert(want() < 0);
+            purse[d2d::d2s::kGold] = gold;
+            purse[d2d::d2s::kGoldBank] = bank;
+            const auto kept = guard.character.items;
+            for (const auto& tab : lead.store.tabs)
+                for (const auto& good : tab)
+                    if (good.id == piece) {
+                        const auto [column, row] = d2d::autopilot::room_in(trip, d2d::d2s::item_panel::kInventory, good);
+                        auto& bag = guard.character.items.emplace_back(good);
+                        bag.id = 900001;
+                        bag.location = d2d::d2s::item_location::kStored;
+                        bag.panel = d2d::d2s::item_panel::kInventory;
+                        bag.column = column;
+                        bag.row = row;
+                    }
+            assert(want() < 0);
+            guard.character.items = kept;
+        }
+        trip.act_as(lead);
+    };
+    for (int tick = 0; tick < 2000 && in_town(trip.level); ++tick) { step(); weigh(); }
+    assert(weighed);
     assert(!in_town(trip.level));
     for (int tick = 0; tick < 50; ++tick) step();      // time to put the bought piece on
     const auto bought = std::ranges::count_if(guard.character.items, [&](const d2d::d2s::Item& item) {
