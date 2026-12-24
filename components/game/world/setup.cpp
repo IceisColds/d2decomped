@@ -294,7 +294,7 @@ auto World::stand_by_leader(const Level* from) -> void {
         actor->merc->unit.path.clear();
         std::tie(actor->merc->unit.x, actor->merc->unit.y) = level->nearest_free(spot_x + 1, spot_y + 1);
     }
-    actor->interact_npc = actor->pick_item = actor->take_warp = actor->take_portal = -1;
+    actor->interact_npc = actor->pick_item = actor->take_warp = actor->take_portal = actor->raising = -1;
 }
 
 // d2d's own, for the offline party: one screen can't show a follower in town while the rest fight
