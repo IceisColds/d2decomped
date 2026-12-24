@@ -200,6 +200,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         }
         int potion = stamina_purchase(world, leader.store);
         if (potion < 0) potion = potion_purchase(world, leader.store);
+        if (potion < 0) potion = ward_purchase(world, leader.store);
         if (potion < 0 && !leader.store.gamble) potion = party_gear_want(snapshot_from(world));
         if (potion >= 0) {
             issue(cmd::OpenTrade{ leader.store.npc, false });
@@ -228,6 +229,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     if (!member.running) commands.emplace_back(cmd::Run{ true });
     spend_points(snap, decision);
     drink_stamina(snap, decision);
+    drink_ward(snap, decision);
     const auto finish = [&] {
         for (auto& command : commands) issue(std::move(command));
     };

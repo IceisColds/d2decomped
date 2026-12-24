@@ -234,6 +234,8 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
         if (snap.world && may_buy && potion_count(snap, true) >= 2) {
             const int stamina = stamina_purchase(*snap.world, snap.world->actor->store);
             if (stamina >= 0) { commands.emplace_back(cmd::Buy{ stamina, false }); return; }
+            const int ward = ward_purchase(*snap.world, snap.world->actor->store);
+            if (ward >= 0) { commands.emplace_back(cmd::Buy{ ward, false }); return; }
         }
         if (const auto* want = shop_want(snap); want && may_buy) { commands.emplace_back(cmd::Buy{ want->id, true }); return; }
         if (shop.smith && !town.repaired) {

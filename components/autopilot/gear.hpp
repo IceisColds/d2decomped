@@ -45,6 +45,11 @@ bool supply_run(d2d::game::World& world);
 // Whether a follower by the leader still has potions to buy from the leader's open shop.
 [[nodiscard]] bool follower_buying(d2d::game::World& world);
 void drink_stamina(const Snapshot& snap, Decision& decision);
+// An Antidote Potion for Andariel or a Thawing Potion for Duriel from the open shop, once the way to
+// that boss is open and the acting hero carries under two: by its id, -1 none.
+[[nodiscard]] int ward_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
+// Drinks one by that boss while none is working, and what's left once it's dead.
+void drink_ward(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the acting hero, or by `hero`, requirements aside.
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);

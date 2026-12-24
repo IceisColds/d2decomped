@@ -3,6 +3,7 @@
 
 #include "autopilot.hpp"
 #include "crafting.hpp"
+#include "route.hpp"
 #include "runewords.hpp"
 
 #include <inventory.hpp>
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -198,6 +200,62 @@ int stamina_purchase(const World& world, const d2d::rules::Store& store) {
 
 namespace {
 
+// A boss whose element a potion takes 50 % of for 30 seconds (Misc.txt antidote, thawing).
+struct Ward { std::string_view code, state; int quest, boss, level, waypoint; };
+constexpr std::array kWards{
+    Ward{ "yps", "antidote", d2d::rules::AndyQuest::kQuest, d2d::rules::monster_ids::kAndariel, d2d::rules::level_ids::kCatacombsLevel4, d2d::rules::level_ids::kJailLevel1 },
+    Ward{ "wms", "thawing", d2d::rules::SevenTombsQuest::kQuest, d2d::rules::monster_ids::kDuriel, d2d::rules::level_ids::kDurielsLair, d2d::rules::level_ids::kArcaneSanctuary },
+};
+
+bool boss_dead(const World& world, const Ward& ward) {
+    const auto& header = world.lead().character.header;
+    const auto& bits = header.quests[std::size_t(std::clamp(header.active_difficulty(), 0, 2))];
+    return d2d::rules::quest::bit(bits, ward.quest, 0) || d2d::rules::quest::bit(bits, ward.quest, 1);
+}
+
+bool carried(const Item& item) { return item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory); }
+
+}  // namespace
+
+// Two: the second for a fight gone back to. Neither runs out (Misc.txt PermStoreItem).
+int ward_purchase(const World& world, const d2d::rules::Store& store) {
+    constexpr int kWardsCarried = 2;
+    if (store.npc < 0 || store.gamble || world.actor->held || free_cells(world) < 4) return -1;
+    const auto& stats = world.actor->character.stats;
+    const auto gold = stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
+    for (const auto& ward : kWards) {
+        if (!waypoint_lit(world, ward.waypoint) || boss_dead(world, ward)) continue;
+        if (std::ranges::count_if(world.actor->character.items, [&](const Item& item) { return item.code == ward.code && carried(item); }) >= kWardsCarried) continue;
+        for (const auto& tab : store.tabs)
+            for (const auto& item : tab)
+                if (item.code == ward.code && gold >= 200 + d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced)) return item.id;
+    }
+    return -1;
+}
+
+void drink_ward(const Snapshot& snap, Decision& decision) {
+    if (!snap.world || snap.in_town) return;
+    const auto& world = *snap.world;
+    for (const auto& ward : kWards) {
+        const bool dead = boss_dead(world, ward);
+        if (!dead) {
+            constexpr float kBossNear = 12.f;
+            if (world.level->id != ward.level || std::ranges::none_of(world.fight.monsters, [&](const auto& monster) {
+                    return monster.type == ward.boss && monster.alive() && std::hypot(monster.unit.x - snap.x, monster.unit.y - snap.y) < kBossNear;
+                })) continue;
+            if (std::ranges::any_of(world.actor->potion_states, [&](const auto& state) { return state.state == ward.state && world.now < state.until; })) continue;
+        }
+        const auto& items = world.actor->character.items;
+        const auto drink = std::ranges::find_if(items, [&](const Item& item) { return item.code == ward.code && carried(item); });
+        if (drink == items.end()) continue;
+        if (drink->location == place::kStored) decision.commands.emplace_back(d2d::game::cmd::UseItem{ drink->id });
+        else if (drink->slot >= 0 && drink->slot < 4) decision.commands.emplace_back(d2d::game::cmd::UseBelt{ drink->slot, false });
+        return;
+    }
+}
+
+namespace {
+
 bool potion_kind(std::string_view code, bool healing) { return !is_rejuv(code) && (healing ? is_healing(code) : is_mana(code)); }
 
 int potions_carried(const World& world, bool healing) {
@@ -334,7 +392,7 @@ bool follower_buying(World& world) {
     const auto& leader = world.lead();
     return any_hero(world, [&](const World::Player& player) {
         return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= kPartyShopReach
-            && (potion_purchase(world, leader.store) >= 0
+            && (potion_purchase(world, leader.store) >= 0 || ward_purchase(world, leader.store) >= 0
                 || mend_want(world, leader.store, player.character.stats.get(d2d::d2s::kGold) + player.character.stats.get(d2d::d2s::kGoldBank)) >= 0
                 || (!leader.store.gamble && party_gear_want(snapshot_from(world)) >= 0));
     });
