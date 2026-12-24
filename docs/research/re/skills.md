@@ -845,7 +845,10 @@ reach asks through `FUN_00461c70`. A unit out of reach is walked to
 (`FUN_00645460` 1 or 4: the row's +0x14 range kind, 3 resolved by the
 weapon to 1 or 2; what 4 is wasn't traced): then `FUN_00461700(0)`
 swings at the spot and nothing walks (d2d: `UseSkill::stand`,
-World::apply; `tests/game/test_stand_attack.cpp`). The
+World::apply; `tests/game/test_stand_attack.cpp`). Any other kind is
+sent on the unit from where the player stands (0x461d02 to 0x461cc2): a
+missile, a spot skill and a summon alike, a trap (rng), a Hydra or a
+Valkyrie (none) (d2d: `Fight::engage`; `tests/game/test_summon_at_monster.cpp`). The
 walk's end asks again: `FUN_00461250` commands 0x15 / 0x16 ->
 `FUN_00461180` -> `FUN_004610c0`, Attack's entry kept in the slot when it
 fell back. d2d: `Fight::skill_status` / `Fight::ask`, asked at the click

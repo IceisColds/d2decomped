@@ -333,6 +333,16 @@ auto Fight::engage(std::uint32_t now_ms) -> std::optional<std::pair<float, float
             cast_missile(actor->attack_skill, target.unit.x, target.unit.y, now_ms);
             return std::nullopt;
         }
+        // A summon's too: FUN_00461c70 walks at the unit only for range kinds 1 and 4 (FUN_00645460, 0x461d02), and a trap's
+        // is rng, a Hydra's or a Valkyrie's none: the rest go out from where the player stands (0x461cc2). Raise Skeleton
+        // takes a corpse, never a live one: not traced here.
+        if (skill && summon_skill(*skill) && !skill->target_corpse) {
+            const float at_x = target.unit.x, at_y = target.unit.y;
+            actor->player.walking = false;
+            actor->attack_mon = -1;
+            static_cast<void>(cast_summon(actor->attack_skill, at_x, at_y, now_ms));
+            return std::nullopt;
+        }
         if (skill && moving_skill(*skill) && (skill->srvdofunc != ServerDoFunction::kCharge || std::hypot(target.unit.x - actor->player.x, target.unit.y - actor->player.y) > kMeleeReach)) {
             turn_toward(target.unit.x, target.unit.y);
             actor->move_x = target.unit.x; actor->move_y = target.unit.y;                  // Whirlwind to it, Charge and Leap Attack at it
