@@ -49,12 +49,13 @@ int skill_named(const World& world, std::string_view name) {
     return found == world.game_data->skills.by_name.end() ? -1 : found->second;
 }
 
-bool learned(const World& world, int skill) {
-    const auto& lead = *world.actor;
+bool learned(const World& world, const World::Player& lead, int skill) {
     const auto& ids = world.game_data->skills.class_ids[std::size_t(std::clamp(lead.character.character_class, 0, 6))];
     const auto found = std::ranges::find(ids, skill);
     return found != ids.end() && lead.character.stats.skills[std::size_t(found - ids.begin())] > 0;
 }
+
+bool learned(const World& world, int skill) { return learned(world, *world.actor, skill); }
 
 // An offline party hero up and within five cells of the monster: someone already on it.
 bool party_on(const World& world, const Monster& monster) {
@@ -97,11 +98,20 @@ bool shoots(const World& world, const World::Player& hero) {
     return hero.character.character_class != d2d::d2s::kPaladin && casts_spells(world, hero);
 }
 
+// Has a spell that hurts it.
+bool can_hurt(const World& world, const World::Player& hero, const Monster& monster) {
+    const auto resists = monster.target(*world.game_data).res;
+    return std::ranges::any_of(attacks_of(hero.character.character_class), [&](const Attack& attack) {
+        const int found = skill_named(world, attack.name);
+        return found >= 0 && learned(world, hero, found) && resists[std::size_t(attack.resist)] < 100;
+    });
+}
+
 // d2d's own (game.exe has no offline party): a Fire Enchanted boss near its death whose blast (FUN_005a2620) would
 // take all the life the hero has left: Geleb's is 1,500 to 1,850 physical and as much fire on everyone within a cell.
-// With a hero who shoots about, the others leave it to that one. Four in ten of the dead in Nightmare's Act 3 fell to
-// such blasts, whole parties at once from full life. 20 games of 100,000 ticks from its start: 129 deaths, not 241, at
-// the same level; at 12% of its life, 166.
+// With a hero who shoots about, and can hurt it, the others leave it to that one: not to a person, who may stand idle.
+// Four in ten of the dead in Nightmare's Act 3 fell to such blasts, whole parties at once from full life. 20 games of
+// 100,000 ticks from its start: 129 deaths, not 241, at the same level; at 12% of its life, 166.
 bool about_to_blow(const World& world, const Monster& monster) {
     if (!monster.alive() || monster.align != 0 || (monster.boss != d2d::rules::Boss::unique && monster.boss != d2d::rules::Boss::superunique)
         || !std::ranges::contains(monster.mods, d2d::rules::umod::fire)
@@ -110,7 +120,8 @@ bool about_to_blow(const World& world, const Monster& monster) {
     const auto blast = d2d::rules::blast_damage(world.fight.player_fighter(), most, 0, most, 0, monster.stats.prime_evil);
     if (blast.sum.value_or(0) < world.actor->character.stats.get(d2d::d2s::kLife)) return false;
     return std::ranges::any_of(world.players, [&](const auto& member) {
-        return world.here(*member) && !member->ghost && !member->body && shoots(world, *member)
+        return (member->autopiloted || member->offline_follower) && world.here(*member) && !member->ghost && !member->body && shoots(world, *member)
+            && can_hurt(world, *member, monster)
             && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= kFinishReach;
     });
 }
@@ -120,12 +131,7 @@ bool about_to_blow(const World& world, const Monster& monster) {
 // stood beside him when he blew up.
 bool left_to_party(const World& world, const Monster& monster) {
     const auto& hero = *world.actor;
-    if (hero.offline_follower || !casts_spells(world) || !party_on(world, monster)) return false;
-    const auto resists = monster.target(*world.game_data).res;
-    return std::ranges::none_of(attacks_of(hero.character.character_class), [&](const Attack& attack) {
-        const int found = skill_named(world, attack.name);
-        return found >= 0 && learned(world, found) && resists[std::size_t(attack.resist)] < 100;
-    });
+    return !hero.offline_follower && casts_spells(world) && party_on(world, monster) && !can_hurt(world, hero, monster);
 }
 
 }  // namespace

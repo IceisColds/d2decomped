@@ -68,6 +68,10 @@ int main() try {
     auto& guard = world.join(make(d2d::d2s::kBarbarian, "Guard"));
     guard.offline_follower = true;
     auto& leader = world.lead();
+    leader.autopiloted = true;
+    const auto& spells = data->skills.class_ids[d2d::d2s::kSorceress];
+    auto& firebolt = leader.character.stats.skills[std::size_t(std::ranges::find(spells, data->skills.by_name.at("Fire Bolt")) - spells.begin())];
+    firebolt = 1;
 
     Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
     std::ranges::fill(open.walk, std::uint16_t(0));
@@ -116,6 +120,13 @@ int main() try {
     assert(decide(kCouncil, 5, 3.f, true).empty());             // clear of it, and it doesn't go back
     assert(strikes(decide(kCouncil, 5, 1.f, false)));           // no blast to come
     assert(strikes(decide(2000, 5, 1.f, true)));                // one it lives through
+    leader.autopiloted = false;                                 // a person's, who may stand idle
+    assert(strikes(decide(kCouncil, 5, 1.f, true)));
+    leader.autopiloted = true;
+    firebolt = 0;                                               // nothing to hurt it with
+    assert(strikes(decide(kCouncil, 5, 1.f, true)));
+    firebolt = 1;
+    assert(leaves(decide(kCouncil, 5, 1.f, true)));
     leader.ghost = true;                                        // no one left who shoots
     assert(strikes(decide(kCouncil, 5, 1.f, true)));
     return 0;
