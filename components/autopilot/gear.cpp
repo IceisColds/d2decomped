@@ -388,10 +388,10 @@ bool supply_run(World& world) {
     return true;
 }
 
-bool follower_buying(World& world) {
+bool follower_buying(World& world, float reach) {
     const auto& leader = world.lead();
     return any_hero(world, [&](const World::Player& player) {
-        return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= kPartyShopReach
+        return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= reach
             && (potion_purchase(world, leader.store) >= 0 || ward_purchase(world, leader.store) >= 0
                 || mend_want(world, leader.store, player.character.stats.get(d2d::d2s::kGold) + player.character.stats.get(d2d::d2s::kGoldBank)) >= 0
                 || (!leader.store.gamble && party_gear_want(snapshot_from(world)) >= 0));

@@ -94,6 +94,8 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 
 inline constexpr float kPartyShopReach = 2.5f;     // cells: a follower this near the leader buys from its open shop
 inline constexpr int kPartyShopTicks = 40;         // and in this many goes at most
+inline constexpr float kPartyShopCall = 20.f;      // one this near who still has something to buy is waited for
+inline constexpr int kPartyShopWait = 125;         // this many ticks at most
 
 // One stay in town: each chore runs once, and a vendor window stays
 // open until shopping is done so it cannot flash open and closed.

@@ -266,7 +266,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             }
     }
     // The followers buy from this window too, one thing at a time (Brain::assist).
-    if (snap.world && !town.gambling && town.held_ticks++ < kPartyShopTicks && follower_buying(*snap.world)) return;
+    // One still on the way is waited for: the window shut on whoever wasn't beside the leader as it opened.
+    if (snap.world && !town.gambling) {
+        const int held = town.held_ticks++;
+        if (held < kPartyShopTicks + kPartyShopWait && follower_buying(*snap.world, held < kPartyShopWait ? kPartyShopCall : kPartyShopReach)) return;
+    }
     commands.emplace_back(cmd::CloseTrade{});
     if (shop.gambles && !town.gambling && can_gamble(snap, town)) {
         town.gambling = true;                                // the same vendor, his other list

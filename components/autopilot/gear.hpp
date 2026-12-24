@@ -42,8 +42,8 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] int bag_junk(const d2d::game::World& world);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.
 [[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
-// Whether a follower by the leader still has potions to buy from the leader's open shop.
-[[nodiscard]] bool follower_buying(d2d::game::World& world);
+// Whether a follower within `reach` cells of the leader still has something to buy from the leader's open shop.
+[[nodiscard]] bool follower_buying(d2d::game::World& world, float reach);
 void drink_stamina(const Snapshot& snap, Decision& decision);
 // An Antidote Potion for Andariel or a Thawing Potion for Duriel from the open shop, once the way to
 // that boss is open and the acting hero carries under two: by its id, -1 none.
