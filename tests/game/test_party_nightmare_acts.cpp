@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// The offline party in Nightmare's last two acts (d2d's own: game.exe has no offline party): it doesn't go
+// back for a level after three close calls.
+
+#include <ai.hpp>
+#include <autopilot.hpp>
+#include <character_store.hpp>
+#include <errands.hpp>
+#include <gamedata.hpp>
+#include <gamedata_load.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
+#include <monsters.hpp>
+#include <quests.hpp>
+#include <quests_act5.hpp>
+#include <route.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <iterator>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using namespace d2d::game;
+
+int main() try {
+    namespace fs = std::filesystem;
+    namespace areas = d2d::rules::level_ids;
+    using d2d::autopilot::Brain;
+    using d2d::autopilot::ClientAction;
+    using d2d::autopilot::Errand;
+    using d2d::rules::TerrorQuest;
+    const char* root = std::getenv("D2_MPQ_DIR");
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    const char* patch = std::getenv("D2_PATCH_INSTALLER");
+    constexpr int seed = 4660, kNightmare = 1, kLevel = 50;
+    auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
+    assert(data);
+    d2d::rules::Rng rng(seed);
+    const auto make = [&](int cls, const char* name) {
+        auto fresh = new_character(*data, cls, name, false, true, rng);
+        Character character;
+        character.name = name;
+        character.character_class = cls;
+        character.header = std::move(fresh.header);
+        character.stats = fresh.stats;
+        std::ranges::copy_if(fresh.items, std::back_inserter(character.items), [](const auto& item) { return item.location == d2d::d2s::item_location::kEquipped; });
+        character.header.difficulty = { 0, 0x80 | 4, 0 };
+        for (int quest = 1; quest <= d2d::rules::HellforgeQuest::kQuest; ++quest)      // Diablo's next
+            if (quest != TerrorQuest::kQuest) d2d::rules::quest::set(character.header.quests[kNightmare], quest, 0);
+        auto& stats = character.stats.values;
+        stats[d2d::d2s::kLevel] = kLevel;
+        stats[d2d::d2s::kGold] = 200000;
+        stats[d2d::d2s::kMaxLife] = stats[d2d::d2s::kLife] = 900 << 8;
+        stats[d2d::d2s::kMaxMana] = stats[d2d::d2s::kMana] = 500 << 8;
+        for (int box = 0; box < 4; ++box) {             // no trip home for potions
+            auto& potion = character.items.emplace_back();
+            potion.code = box % 2 ? "mp5" : "hp5";
+            potion.id = 9000 + box;
+            potion.location = d2d::d2s::item_location::kBelt;
+            potion.column = box;
+        }
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.expansion = true;
+        return character;
+    };
+    set_map_seed(*data, seed, kNightmare);
+    World world(&*data, -1, -1);
+    world.enter(make(d2d::d2s::kSorceress, "Leader"));
+    world.join(make(d2d::d2s::kPaladin, "Guard")).offline_follower = true;
+    auto& lead = world.lead();
+    assert(lead.character.header.active_difficulty() == kNightmare);
+    const auto send_to = [&](int id) {
+        const Level* level = data->level(id);
+        assert(level);
+        world.act_as(lead);
+        const auto [spot_x, spot_y] = level->nearest_free(float(level->ds1.width()) / 2, float(level->ds1.height()) / 2);
+        world.arrive(level, spot_x, spot_y, "the test");
+        for (const auto& member : world.players) std::tie(member->player.x, member->player.y) = std::pair{ lead.player.x, lead.player.y };
+        world.fight.monsters.clear();
+    };
+    const auto foe = [&](float off) -> Monster& {
+        auto beast = make_monster(*data, 0, lead.player.x + off, lead.player.y, rng, 0, true, 1, world.level->id);
+        beast.aware = true;
+        world.fight.add_monster(std::move(beast), world.level);
+        return world.fight.monsters.back();
+    };
+
+    // Out of the game three times over: back on the way in Act 4, a level first in Act 3.
+    const auto after_setbacks = [&](int field) {
+        Brain brain;
+        brain.set_enabled(true);
+        for (int times = 0; times < 3; ++times) {
+            send_to(field);
+            foe(1.f);
+            lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife) / 10;
+            bool left = false;
+            for (int tick = 0; tick < 30 && !left; ++tick) left = brain.tick(d2d::autopilot::snapshot_from(world)).action == ClientAction::save_and_restart;
+            assert(left);
+            brain.new_game();
+        }
+        lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
+        send_to(field);
+        static_cast<void>(brain.tick(d2d::autopilot::snapshot_from(world)));
+        return std::string(brain.status().objective);
+    };
+    const auto last = after_setbacks(areas::kRiverOfFlame);
+    std::printf("after three close calls in Act 4: %s\n", last.c_str());
+    assert(!last.starts_with("Level up"));
+    lead.character.header.difficulty = { 0, 0x80 | 2, 0 };
+    const auto earlier = after_setbacks(76 /* the Spider Forest */);
+    std::printf("in Act 3: %s\n", earlier.c_str());
+    assert(earlier.starts_with("Level up"));
+    lead.character.header.difficulty = { 0, 0x80 | 4, 0 };
+
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_party_nightmare_acts: %s\n", error.what());
+    return 1;
+}
