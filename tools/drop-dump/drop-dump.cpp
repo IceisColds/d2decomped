@@ -31,9 +31,10 @@
 // code qQ iILVL rare RP/RS auto A pre .. suf .. eth E sock N def D dur C/M
 // [stat:param=value,...] -> own, unit, game seed lows after", or "none".
 // drop-dump <mpq dir> objects — containers opened, "objseed<TAB>unitseed<TAB>
-// op<TAB>class<TAB>level<TAB>difficulty<TAB>locked<TAB>sparkle" a line, off
+// op<TAB>class<TAB>level<TAB>difficulty<TAB>locked<TAB>sparkle<TAB>players
+// <TAB>nearby<TAB>magic find" (the opener's; nearby 0, no opener) a line, off
 // object seed {objseed, 666} and unit seed {unitseed, 666} (World::operate):
-// "objseed class Llevel ddiff [L][S] opop: code:quality[*mul]... | extra...
+// "objseed class Llevel ddiff pplayers/nearby mfind [L][S] opop: code:quality[*mul]... | extra...
 // [shut] -> object seed low, unit seed low".
 // drop-dump <mpq dir> stands — "seed<TAB>weapon<TAB>ilvl" a line: the stand's
 // base off room seed {seed, 666}, then its unit and own seeds off that, the
@@ -109,7 +110,8 @@ int main(int argc, char** argv) try {
             for (std::string field; std::getline(fields, field, '\t');) job.push_back(int(std::stoul(field)));
         }
         if (objects) {
-            const auto [seed, unit_low, operate_fn, id, lid, diff, locked, sparkle] = std::array<int, 8>{ job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7] };
+            const auto [seed, unit_low, operate_fn, id, lid, diff, locked, sparkle, players, nearby, find] =
+                std::array<int, 11>{ job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7], job[8], job[9], job[10] };
             const auto& area = data->area_level;
             auto alvl = [&](int level) { return area[std::size_t(level)][std::size_t(diff)]; };
             const int act = d2d::rules::level_act(lid);
@@ -118,8 +120,8 @@ int main(int argc, char** argv) try {
             d2d::rules::Rng object_seed{ std::uint32_t(seed) }, unit{ std::uint32_t(unit_low) };
             std::vector<d2d::rules::Drop> drops;
             const auto opened = d2d::rules::open_container(operate_fn, id, locked, sparkle, object_seed,
-                                                           [&](int forced) { return d2d::rules::chest_round(rules, treasure_class, unit, drops, forced); });
-            std::printf("%08x %d L%d d%d %s%s op%d:", unsigned(seed), id, lid, diff, locked ? "L" : "", sparkle ? "S" : "", operate_fn);
+                                                           [&](int forced) { return d2d::rules::chest_round(rules, treasure_class, unit, drops, forced, { players, std::max(nearby, 1), find }); });
+            std::printf("%08x %d L%d d%d p%d/%d m%d %s%s op%d:", unsigned(seed), id, lid, diff, players, nearby, find, locked ? "L" : "", sparkle ? "S" : "", operate_fn);
             for (const auto& drop : drops) std::printf(drop.mul ? " %s:%d*%d" : " %s:%d", drop.code.c_str(), drop.quality, drop.mul);
             std::printf(" |");
             for (const auto& code : opened.extra) std::printf(" %s", code.c_str());

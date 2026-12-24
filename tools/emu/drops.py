@@ -36,11 +36,12 @@ list), each set bonus list (states 0xa5..0xa9, as "i[...]"), ethereal
 (FUN_00556ca0) and its own seed after.
 
 Objects: a job is (object seed, unit seed, OperateFn, objects.txt id, level,
-difficulty, locked, sparkling). The OperateFn (FUN_00585f60 chest,
+difficulty, locked, sparkling, players, the opener's party near (0: no
+opener), their magic find). The OperateFn (FUN_00585f60 chest,
 FUN_00586410 casket, FUN_005866c0 urn, FUN_005868a0 barrel, FUN_005867a0
 corpse, FUN_00584060 bookshelf) runs on a fake object (unit +0x20 its seed,
 +0x14 data +4 the lock bit 0x80, +0x78 sparkle) with ctx +0xc the object
-seed, no player, the room and level hooked to the job's; its rounds
+seed, +8 the opener, the room and level hooked to the job's; its rounds
 (FUN_00585b90) roll for real, FUN_0055a550 recorded as above. The magic
 check (FUN_0062a0f0) answers on the made quality: the asked one through
 FUN_00557450's type / base flags, read up front off game.exe's own
@@ -63,7 +64,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_EDX
+from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI
 
 import drlg
 import emu
@@ -301,6 +302,16 @@ class Objects:
         e.hook(0x585970, lambda e: self.extra.append(struct.pack("<I", e.arg(0)).decode("latin-1").strip()) or 0, 2)
         e.hook(0x559a30, lambda e: self.extra.append(e.read(e.mu.reg_read(UC_X86_REG_EDX) + 0xb8, 4).decode("latin-1").strip()) or 0, 5)   # EDX the object (a real unit in objgroups.game_dump)
         e.hook(0x62a0f0, lambda e: int(4 <= self.made(*o.made[e.arg(0) - 1][:2]) <= 9), 1)
+        # The opener the roll is handed (ctx +8): its party near (FUN_005408e0), magic find (FUN_005585d0), gold find (FUN_005589a0).
+        self.player, self.opener, self.nearby = e.alloc(0x100), 0, 1
+        def of_opener(register, value):
+            def answer(e):
+                assert e.mu.reg_read(register) == self.opener
+                return value()
+            return answer
+        e.hook(0x5408e0, of_opener(UC_X86_REG_EDX, lambda: self.nearby), 0)
+        e.hook(0x5585d0, of_opener(UC_X86_REG_ESI, lambda: o.mf), 0)
+        e.hook(0x5589a0, of_opener(UC_X86_REG_EBX, lambda: 0), 0)
         self.base = None
         e.hook(0x558d90, lambda e: self.__setattr__("base", e.s32(e.mu.reg_read(UC_X86_REG_EDX) + 0x14)) or 0, 1)
         e.hook(0x555da0, lambda e: 1, 3)
@@ -315,8 +326,9 @@ class Objects:
     def made(self, code, quality):
         return made_quality(self.flags[self.o.codes.index(code)], quality)
 
-    def open(self, seed, unit, op, cls, lid, diff, locked, sparkle):
+    def open(self, seed, unit, op, cls, lid, diff, locked, sparkle, players, nearby, mf):
         o, e = self.o, self.o.e
+        self.opener, self.nearby = self.player if nearby else 0, nearby
         fn = {1: 0x586410, 3: 0x5866c0, 4: 0x585f60, 5: 0x5868a0, 14: 0x5867a0, 26: 0x584060}[op]
         e.mu.mem_write(self.obj, b"\0" * 0x200)
         e.w32(self.obj, 2); e.w32(self.obj + 4, cls); e.w32(self.obj + 0x14, self.data)
@@ -325,12 +337,12 @@ class Objects:
         e.w32(self.rgn, seed); e.w32(self.rgn + 4, 666)
         e.mu.mem_write(o.game + 0x6d, bytes([diff]))
         ctx = e.alloc(0x14)
-        for k, v in enumerate((o.game, self.obj, 0, self.rgn, cls)): e.w32(ctx + 4 * k, v)
-        self.lid, self.extra, o.made, o.players, o.mf = lid, [], [], 1, 0
+        for k, v in enumerate((o.game, self.obj, self.opener, self.rgn, cls)): e.w32(ctx + 4 * k, v)
+        self.lid, self.extra, o.made, o.players, o.mf = lid, [], [], players, mf
         e.call(fn, ecx=ctx)
         items = "".join(f" {c}:{q}" + (f"*{m}" if m else "") for c, q, m in o.made)
         shut = " shut" if op == 1 and not o.made else ""
-        return (f"{seed:08x} {cls} L{lid} d{diff} {'L' if locked else ''}{'S' if sparkle else ''} op{op}:{items} |"
+        return (f"{seed:08x} {cls} L{lid} d{diff} p{players}/{nearby} m{mf} {'L' if locked else ''}{'S' if sparkle else ''} op{op}:{items} |"
                 + "".join(f" {x}" for x in self.extra) + f"{shut} -> {e.r32(self.rgn):08x} {e.r32(self.obj + 0x20):08x}")
 
     def stand(self, seed, weapon, ilvl):
@@ -457,14 +469,18 @@ def cube_jobs(rows, clvl, codes, ilvl, first, last):
 
 
 def object_jobs(e, first, last):
-    """Every container class in turn, at varied levels, difficulties, locks and sparkle; seeds spread."""
+    """Every container class in turn, at varied levels, difficulties, locks and sparkle, by a player of varied party and
+    magic find or by no one (nearby 0: the Countess's chest opens itself); seeds spread."""
     rows = [r for r in txt_rows(e, "objects") if r.get("OperateFn") in ("1", "3", "4", "5", "14", "26")]
     for s in range(first, last + 1):
         r = rows[s % len(rows)]
         op, init = int(r["OperateFn"]), r.get("InitFn")
         locked = int(op == 4 and r.get("Lockable") == "1" and s // len(rows) % 2 == 1)
         sparkle = int(init == "57" and s // len(rows) % 3 != 0)
-        yield (s * 0x9E3779B1) & 0xFFFFFFFF, (s * 0x85EBCA6B + 7) & 0xFFFFFFFF, op, int(r["Id"]), 2 + s % 38, s // 7 % 3, locked, sparkle
+        players = 1 + s // 3 % 8
+        nearby = s // 24 % (players + 1)
+        mf = (0, 50, 110, 250, 600)[s // 11 % 5] if nearby else 0
+        yield (s * 0x9E3779B1) & 0xFFFFFFFF, (s * 0x85EBCA6B + 7) & 0xFFFFFFFF, op, int(r["Id"]), 2 + s % 38, s // 7 % 3, locked, sparkle, players, nearby, mf
 
 
 def run_ours(args, stdin):

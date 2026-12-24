@@ -45,6 +45,22 @@ auto Loot::enter(const Level* destination) -> void {
     ground_level = destination;
 }
 
+// The killer's magic find (stat 80) and gold find (79) and its
+// owner's (FUN_005589a0, FUN_0058f0d0): the player's gear, + the
+// merc's for its kill (a pet has none; drop's merc_find); no 1.14d skill or
+// state gives either, the wisps' dance aside. Both read the unit's totals
+// (FUN_005585d0 / FUN_005589a0 -> FUN_00625500), so the gear's per-level
+// finds (239, 240: op 2) are in at the player's level.
+auto Loot::finds(std::uint32_t now_ms) const -> Finds {
+    d2d::rules::StatSum gear{};
+    for (const auto& prop : gear_props(*game_data, character->items))
+        if (prop.stat >= 0 && std::size_t(prop.stat) < gear.size()) gear[std::size_t(prop.stat)] += prop.value;
+    d2d::rules::add_per_level(gear, character->stats.get(d2d::d2s::kLevel));
+    Finds found{ int(gear[d2d::d2s::kMagicFind]), int(gear[d2d::d2s::kGoldFind]) };
+    if (now_ms < blessed_until) found.magic += blessed_find;   // the wisps' dance (Fight::wisp_blessing)
+    return found;
+}
+
 auto Loot::drop(Monster& monster, d2d::rules::Rng& game_seed, std::uint32_t now_ms, int players, int nearby, int merc_find, int merc_gold) -> void {
     const int diff = character->header.active_difficulty();
     // Champions drop from TreasureClass2, uniques from 3, superuniques
@@ -65,18 +81,8 @@ auto Loot::drop(Monster& monster, d2d::rules::Rng& game_seed, std::uint32_t now_
     const bool quest_open = type_info.tc_quest_id && !quest_tc.empty() && !header.quest_flag(diff, type_info.tc_quest_id, 15)
                             && !header.quest_flag(diff, type_info.tc_quest_id, 1) && !header.quest_flag(diff, type_info.tc_quest_id, type_info.tc_quest_cp);
     const auto rolled = d2d::rules::tc_upgrade(game_data->rules, quest_open ? quest_tc : treasure_class, diff > 0 && !type_info.tc_fixed ? monster.stats.level : 0);
-    // The killer's magic find (stat 80) and gold find (79) and its
-    // owner's (FUN_005589a0, FUN_0058f0d0): the player's gear, + the
-    // merc's for its kill (a pet has none); no 1.14d skill or state
-    // gives either, the wisps' dance aside. Both read the unit's totals
-    // (FUN_005585d0 / FUN_005589a0 -> FUN_00625500), so the gear's per-level
-    // finds (239, 240: op 2) are in at the player's level.
-    d2d::rules::StatSum gear{};
-    for (const auto& prop : gear_props(*game_data, character->items))
-        if (prop.stat >= 0 && std::size_t(prop.stat) < gear.size()) gear[std::size_t(prop.stat)] += prop.value;
-    d2d::rules::add_per_level(gear, character->stats.get(d2d::d2s::kLevel));
-    int magic_find = merc_find + int(gear[d2d::d2s::kMagicFind]), gold_find = merc_gold + int(gear[d2d::d2s::kGoldFind]);
-    if (now_ms < blessed_until) magic_find += blessed_find;   // the wisps' dance (Fight::wisp_blessing)
+    const auto own = finds(now_ms);
+    const int magic_find = merc_find + own.magic, gold_find = merc_gold + own.gold;
     constexpr int kMost = 6;
     std::vector<d2d::rules::Drop> drops;
     // FUN_0055a6d0 counts the drop before FUN_005589a0 (0x55af4c): the

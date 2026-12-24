@@ -247,9 +247,14 @@ void roll_drops(const Tables& tables, const std::string& treasure_class, int ilv
     detail::roll_class(tables, found->second, {}, ilvl, rng, out, count, max, rolls_for, magic_find, 0, forced, place);
 }
 
-int chest_round(const Tables& tables, const std::string& treasure_class, Rng& unit_seed, std::vector<Drop>& out, int forced, const Placement& place) {
+// The killer FUN_00585b90 hands FUN_0055a6d0 is its ctx +8, the player who
+// opened it: their party (0x55a8d4), magic find (0x55adba) and gold find
+// (0x55af59) count as for a kill. No monster's cap: the dropper's an object
+// (FUN_0044be50).
+int chest_round(const Tables& tables, const std::string& treasure_class, Rng& unit_seed, std::vector<Drop>& out, int forced, const ChestOpener& opener,
+                const Placement& place) {
     const auto first = out.size();
-    roll_drops(tables, treasure_class, treasure_class.back() - 'A', unit_seed, out, 1, 0, 6, forced, 1, 0, place);
+    roll_drops(tables, treasure_class, treasure_class.back() - 'A', unit_seed, out, opener.players, opener.magic_find, kChestMost, forced, opener.nearby, 0, place);
     return out.size() > first ? made_quality(tables, out[first].code, out[first].quality) : 0;
 }
 

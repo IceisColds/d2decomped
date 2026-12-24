@@ -91,8 +91,12 @@ void roll_drops(const Tables& tables, const std::string& treasure_class, int ilv
 // One chest round (FUN_00585b90): its class `tc` (chest_tc) off the
 // object's unit seed, qualities at its tier (A..C = 0..2), onto `out`;
 // each placed as it's rolled (`place`, FUN_0055a550 as for a monster).
+// NoDrop and the quality rolls take the opener's party and magic find.
 // Returns the first item's quality as made (made_quality), 0 for none.
-int chest_round(const Tables& tables, const std::string& treasure_class, Rng& unit_seed, std::vector<Drop>& out, int forced, const Placement& place = {});
+struct ChestOpener { int players = 1, nearby = 1, magic_find = 0; };   // as roll_drops's
+inline constexpr int kChestMost = 6;                                   // items a round at most
+int chest_round(const Tables& tables, const std::string& treasure_class, Rng& unit_seed, std::vector<Drop>& out, int forced, const ChestOpener& opener,
+                const Placement& place = {});
 
 // The auto classes (FUN_006541c0): for each ItemTypes row with
 // TreasureClass (bow, weap, mele, armo, abow), in its order, <code>N for N

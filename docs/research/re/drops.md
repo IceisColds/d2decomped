@@ -634,6 +634,18 @@ quality (EDX: a sparkling chest's 4 / 6, chest 397's) stands for every
 pick, gold's too. It returns the first item made; FUN_0062a0f0 asks if
 that is magic or better as FUN_00557450 made it (`made_quality`).
 
+The killer it hands FUN_0055a6d0 is its ctx's player (+8; FUN_00584420's
+{game, object, player, object seeds, class}): the one who opened it. So
+NoDrop counts their party on the level and the game's players ("Rolling"
+2; no monster's cap, the dropper being an object), the quality rolls take
+their magic find (0x55adba, FUN_005585d0) and gold their gold find
+(0x55af59). Every caller passes its own ctx on: the containers, the soul,
+the stash, the urn and the quest chests (0x599c10, 0x599cf0, 0x599df0,
+0x59a7e0, 0x5b8860, 0x5b8940, 0x5b8a20). The Countess's chest has no
+player (0x5af3b5 zeroes +8), nor a trapped soul's late round (0x585d45):
+n = 1 + (players - 1) / 2 and no magic or gold find. A stash's late round
+is its opener's (0x586873). d2d: `ChestOpener`, `World::chest_drops`.
+
 The unit seed: FUN_00555230 → FUN_00552df0, {a game-seed step, 666} when
 the object is made (`objgroups.cpp` make: `Npc::seed`); a chest's InitFn
 (3 / 57) re-seeds it to {object seed % 0xfffe + 1, 666} (`roll_chest`).
@@ -744,9 +756,11 @@ rooms (`tests/test_drop_placement.cpp`, `tests/game/test_drop_no_floor.cpp`).
 
 - `uv run python drops.py objects 1-20000`: every container class
   (OperateFn 1 / 3 / 4 / 5 / 14 / 26) in turn at varied levels,
-  difficulties, locks and sparkle; the real OperateFn on a fake object,
-  diffed against `drop-dump objects`: drops, extras, shut, both seeds
-  after. 20000 / 20000 match.
+  difficulties, locks and sparkle, by an opener of varied party and magic
+  find or none; the real OperateFn on a fake object, diffed against
+  `drop-dump objects`: drops, extras, shut, both seeds after. It fails if
+  the party, magic find or gold find is asked of any unit but the opener.
+  20000 / 20000 match.
 - `uv run python drops.py stands 1-20000`: FUN_00559630 / FUN_005594c0 on
   a room whose seed is the job's, then the item's seeds and FUN_00556f60,
   against `drop-dump stands`. 20000 / 20000 match.

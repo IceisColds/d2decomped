@@ -144,7 +144,7 @@ int main() try {
         Rng chest_seed{ 31 };
         std::vector<Drop> out;
         int asked = 0;
-        const int first = chest_round(tables, "Chest A", chest_seed, out, 2, [&](const Drop&, int) { return ++asked != 1; });
+        const int first = chest_round(tables, "Chest A", chest_seed, out, 2, {}, [&](const Drop&, int) { return ++asked != 1; });
         assert(asked == 2 && out.size() == 1 && out[0].code == "rin" && first == made_quality(tables, "rin", 2));
     }
     // More players: NoDrop 1 of 2 at /players 3 (n = 2) is 1 * 1/4 / (3/4)
@@ -154,6 +154,23 @@ int main() try {
         roll_drops(tables, "Half", 1, rng, out, 3);
         assert(out.size() == 1);
     }
+    // A chest counts its opener's party as a kill does (FUN_0055a6d0's killer,
+    // ctx +8): n = nearby + (players - nearby) / 2, so NoDrop 1 of 2 lasts to n = 1
+    // (two players with no one near) and is gone from n = 2.
+    tables.treasure["Half A"] = tables.treasure["Half"];
+    const auto empty_rounds = [&](const ChestOpener& opener) {
+        int empty = 0;
+        for (std::uint32_t seed = 1; seed <= 200; ++seed) {
+            Rng chest_seed{ seed };
+            std::vector<Drop> out;
+            chest_round(tables, "Half A", chest_seed, out, 0, opener);
+            empty += out.empty() ? 1 : 0;
+        }
+        return empty;
+    };
+    const int empty_alone = empty_rounds({});
+    assert(empty_alone > 50 && empty_rounds({ .players = 2 }) == empty_alone);
+    assert(empty_rounds({ .players = 3 }) == 0 && empty_rounds({ .players = 2, .nearby = 2 }) == 0);
     // Levels move a class on within its group (FUN_00654e00).
     tables.treasure["G A"] = { .group = 7, .level = 1, .next = "G B" };
     tables.treasure["G B"] = { .group = 7, .level = 10, .next = "G C" };

@@ -563,7 +563,9 @@ auto World::tower_treasure(std::uint32_t now_ms) -> void {
                 const auto [low, high] = d2d::rules::kChestLevels[0];
                 const auto treasure_class = d2d::rules::chest_tc(0, diff, here, alvl(low), alvl(high));
                 std::vector<d2d::rules::Drop> drops;
-                for (int round = 0; round < 3; ++round) d2d::rules::chest_round(game_data->rules, treasure_class, chest.seed, drops, 4, chest_place(chest, here, now_ms, &cellar));
+                // No one opened it (the ctx's player is 0, 0x5af3b5): no party counted near, no magic or gold find.
+                for (int round = 0; round < 3; ++round)
+                    d2d::rules::chest_round(game_data->rules, treasure_class, chest.seed, drops, 4, { .players = fight.game_players() }, chest_place(chest, here, now_ms, 0, &cellar));
                 for (const auto* code : { "hp", "hp", "mp", "mp" }) {
                     drops.push_back({ std::string(code) + (diff ? "3" : "1") });
                     loot.put(drops.back(), chest.x, chest.y, here, fight.spawning.game, now_ms, false, 0, &cellar);

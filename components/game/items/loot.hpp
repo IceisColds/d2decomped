@@ -99,6 +99,9 @@ struct Loot {
     // `players` in the game, `nearby` of the killer's party on its level (NoDrop);
     // `merc_find` / `merc_gold`: the merc's own when it made the kill.
     void drop(Monster& monster, d2d::rules::Rng& game_seed, std::uint32_t now_ms, int players = 1, int nearby = 1, int merc_find = 0, int merc_gold = 0);
+    // The player's own magic find (stat 80) and gold find (79), as a drop reads them.
+    struct Finds { int magic = 0, gold = 0; };
+    [[nodiscard]] Finds finds(std::uint32_t now_ms) const;
     // One drop round (x, y). A made item (FUN_00555230) takes two steps of
     // the game seed (+0xd0): its unit seed {low, 666} (FUN_00552df0), then
     // its own {low, 666} (FUN_00552e90); gold's coins come off the first.

@@ -585,8 +585,9 @@ struct World {
     // A level's fissures this frame, `states` its objects' (npc_states, or other_npcs over the edge); `kept`: its
     // rooms are in play (a level with no room list: all of them).
     void fissure_frame(const Level& fissure_level, std::vector<UnitState>& states, bool kept, std::uint32_t now_ms);
-    // Event 9 of a trapped soul, event 10 of a stash; `count` the soul's burns.
-    struct ObjectEvent { const Level* level = nullptr; int npc = -1; std::uint32_t due = 0; std::uint8_t count = 0; };
+    // Event 9 of a trapped soul, event 10 of a stash; `count` the soul's burns,
+    // `opener` the id of the player who opened the stash (FUN_00552af0; -1 none).
+    struct ObjectEvent { const Level* level = nullptr; int npc = -1; std::uint32_t due = 0; std::uint8_t count = 0; int opener = -1; };
     std::vector<ObjectEvent> object_events;
     void object_events_frame(std::uint32_t now_ms);
     // `hovered`: a hover's last change (FUN_005845d0; none yet: empty), which restarts its animation but not `when`.
@@ -926,7 +927,7 @@ struct World {
     // A trapped soul, a stash or an evil urn operated.
     void operate_clickable(int npc_index, std::uint32_t now_ms);
     // A chest round at an object here; true when it dropped anything.
-    bool object_round(const Npc& object, std::uint32_t now_ms);
+    bool object_round(const Npc& object, std::uint32_t now_ms, bool opened = true);
     // A trapped soul's fire blast on the players about it.
     void soul_burn(const Npc& soul);
     // An evil urn's champion or unique pack, in its room.
@@ -1174,7 +1175,11 @@ struct World {
     // A belt put on or taken off: what the boxes it lacks held, to the inventory or the floor.
     void spill_belt(std::uint32_t now_ms);
     // A chest round's drops put as they're rolled, round `object` on `onto` (null: this level).
-    [[nodiscard]] d2d::rules::Placement chest_place(const Npc& object, int here, std::uint32_t now_ms, const Level* onto = nullptr);
+    // Gold comes `gold_find` % richer, as a kill's.
+    [[nodiscard]] d2d::rules::Placement chest_place(const Npc& object, int here, std::uint32_t now_ms, int gold_find, const Level* onto = nullptr);
+    // One chest round the acting player opens (FUN_00585b90), or no one (`opened` false), at area level
+    // `here`, its drops onto `drops`; the first one's quality, 0 for none.
+    int chest_drops(const Npc& object, const std::string& treasure_class, int here, int forced, std::vector<d2d::rules::Drop>& drops, std::uint32_t now_ms, bool opened = true);
     // After a change of gear: each hand skill fits what the hands hold now.
     void hand_skills(std::uint32_t now_ms);
     // Each player's Player::hand_status, at the end of a level's tick.

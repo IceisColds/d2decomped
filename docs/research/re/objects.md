@@ -472,8 +472,9 @@ with EDX 0 (nothing forced) off the object's unit seed, at the area level.
   FrameCnt1 + 1 (to mode 2) and event 9 at 20 frames.
   - Event 9 (`FUN_00585ce0`): in mode 1 again in 10 frames. In mode 2 its
     data's byte +4 counts up: the first time (<= 1) `FUN_00581680` burns and
-    the event comes again in 25 frames; the next time a round, and if it
-    dropped anything mode 3 and the event at FrameCnt3 + 1. In mode 3, mode 4.
+    the event comes again in 25 frames; the next time a round with no opener
+    (0x585d45: no party, magic or gold find), and if it dropped anything
+    mode 3 and the event at FrameCnt3 + 1. In mode 3, mode 4.
     A round that drops nothing queues no more: it burns on in mode 2.
   - The burn: every player of the soul's room (room +0x74's list) not in
     mode 0x11, within Parm0 + 1 (2) subtiles (`FUN_006416d0`), takes a fire

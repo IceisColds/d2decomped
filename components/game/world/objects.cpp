@@ -113,10 +113,20 @@ auto World::blast(const Npc& object, float x, float y, int size, std::int64_t li
 
 // A chest round's drops put as they're rolled (FUN_0055a550 for chest_round),
 // round `object` on `onto` (null: this level).
-auto World::chest_place(const Npc& object, int here, std::uint32_t now_ms, const Level* onto) -> d2d::rules::Placement {
-    return [this, &object, here, now_ms, onto](const d2d::rules::Drop& dropped, int) {
-        return fight.remote_monsters || loot.put(dropped, object.x, object.y, here, fight.spawning.game, now_ms, false, 0, onto);   // a joined game: the host drops them (S->C 0x9c)
+auto World::chest_place(const Npc& object, int here, std::uint32_t now_ms, int gold_find, const Level* onto) -> d2d::rules::Placement {
+    return [this, &object, here, now_ms, gold_find, onto](const d2d::rules::Drop& dropped, int made) {
+        // The one that fills the round leaves without gold find, as a kill's (Loot::drop).
+        return fight.remote_monsters || loot.put(dropped, object.x, object.y, here, fight.spawning.game, now_ms, false,
+                                                 made + 1 < d2d::rules::kChestMost ? gold_find : 0, onto);   // a joined game: the host drops them (S->C 0x9c)
     };
+}
+
+auto World::chest_drops(const Npc& object, const std::string& treasure_class, int here, int forced, std::vector<d2d::rules::Drop>& drops, std::uint32_t now_ms, bool opened) -> int {
+    if (!opened) return d2d::rules::chest_round(game_data->rules, treasure_class, object.seed, drops, forced, { .players = fight.game_players() }, chest_place(object, here, now_ms, 0));
+    const auto [in_game, nearby] = fight.drop_counts();
+    const auto own = loot.finds(now_ms);
+    return d2d::rules::chest_round(game_data->rules, treasure_class, object.seed, drops, forced, { in_game, nearby, own.magic },
+                                   chest_place(object, here, now_ms, own.gold));
 }
 
 auto World::operate(int npc_index, std::uint32_t now_ms, int force ) -> void {   // force (devctl): the shrine row / trap to play
@@ -138,7 +148,7 @@ auto World::operate(int npc_index, std::uint32_t now_ms, int force ) -> void {  
             const auto treasure_class = d2d::rules::chest_tc(act, diff, here, alvl(low), alvl(high));
             std::vector<d2d::rules::Drop> drops;
             const auto opened = d2d::rules::open_container(object.operate_fn, object.object_id, object.locked, object.sparkle, fight.spawning.objects,
-                                                           [&](int forced) { return d2d::rules::chest_round(game_data->rules, treasure_class, object.seed, drops, forced, chest_place(object, here, now_ms)); });
+                                                           [&](int forced) { return chest_drops(object, treasure_class, here, forced, drops, now_ms); });
             for (const auto& code : opened.extra) {
                 const d2d::rules::Drop extra{ .code = code };
                 if (fight.remote_monsters || loot.put(extra, object.x, object.y, here, fight.spawning.game, now_ms)) drops.push_back(extra);
@@ -301,7 +311,7 @@ auto World::operate(int npc_index, std::uint32_t now_ms, int force ) -> void {  
             });
             const auto [low, high] = d2d::rules::kChestLevels[1];
             std::vector<d2d::rules::Drop> drops;
-            d2d::rules::chest_round(game_data->rules, d2d::rules::chest_tc(1, diff, here, alvl(low), alvl(high)), object.seed, drops, 4, chest_place(object, here, now_ms));
+            chest_drops(object, d2d::rules::chest_tc(1, diff, here, alvl(low), alvl(high)), here, 4, drops, now_ms);
             const auto rolled = drops.size();
             for (std::uint32_t gold = fight.spawning.quests.next() % 5 + 5; gold > 0; --gold) drops.push_back({ .code = "gld" });
             for (auto index = rolled; index < drops.size(); ++index) loot.put(drops[index], object.x, object.y, here, fight.spawning.game, now_ms);
@@ -343,7 +353,7 @@ auto World::operate(int npc_index, std::uint32_t now_ms, int force ) -> void {  
             }
             const auto [low, high] = d2d::rules::kChestLevels[1];
             std::vector<d2d::rules::Drop> drops;
-            d2d::rules::chest_round(game_data->rules, d2d::rules::chest_tc(1, diff, here, alvl(low), alvl(high)), object.seed, drops, 4, chest_place(object, here, now_ms));
+            chest_drops(object, d2d::rules::chest_tc(1, diff, here, alvl(low), alvl(high)), here, 4, drops, now_ms);
             const auto rolled = drops.size();
             for (std::uint32_t gold = fight.spawning.quests.next() % 5 + 5; gold > 0; --gold) drops.push_back({ .code = "gld" });
             for (auto index = rolled; index < drops.size(); ++index) loot.put(drops[index], object.x, object.y, here, fight.spawning.game, now_ms);
@@ -377,7 +387,7 @@ auto World::operate(int npc_index, std::uint32_t now_ms, int force ) -> void {  
             each_player([&](Player&) { if (!carries(part) && !carries(K::kWillCode)) drops.push_back({ .code = part }); });
             const auto [low, high] = d2d::rules::kChestLevels[std::size_t(std::clamp(act(), 0, 2))];
             for (const auto& dropped : drops) loot.put(dropped, object.x, object.y, here, fight.spawning.game, now_ms);
-            d2d::rules::chest_round(game_data->rules, d2d::rules::chest_tc(act(), diff, here, alvl(low), alvl(high)), object.seed, drops, 4, chest_place(object, here, now_ms));
+            chest_drops(object, d2d::rules::chest_tc(act(), diff, here, alvl(low), alvl(high)), here, 4, drops, now_ms);
             d2d::log::info("Khalim's Will: chest {} opened ({} drops)", operate_id, drops.size());
             return;
         }

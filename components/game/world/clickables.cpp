@@ -35,15 +35,14 @@ namespace d2d::game {
 // A chest round at an object of this level (FUN_00585b90, EDX 0): its act's
 // chest class at the area level, off the object's own unit seed. True when it
 // made anything; a joined game's drops are the host's.
-auto World::object_round(const Npc& object, std::uint32_t now_ms) -> bool {
+auto World::object_round(const Npc& object, std::uint32_t now_ms, bool opened) -> bool {
     const int difficulty = std::clamp(actor->character.header.active_difficulty(), 0, 2);
     const auto& area_levels = game_data->area_level;
     const auto area_level = [&](int id) { return std::size_t(id) < area_levels.size() ? area_levels[std::size_t(id)][std::size_t(difficulty)] : 1; };
     const int here = area_level(level->id), act = d2d::rules::level_act(level->id);
     const auto [low, high] = d2d::rules::kChestLevels[std::size_t(act)];
     std::vector<d2d::rules::Drop> drops;
-    return d2d::rules::chest_round(game_data->rules, d2d::rules::chest_tc(act, difficulty, here, area_level(low), area_level(high)),
-                                   object.seed, drops, 0, chest_place(object, here, now_ms)) != 0;
+    return chest_drops(object, d2d::rules::chest_tc(act, difficulty, here, area_level(low), area_level(high)), here, 0, drops, now_ms, opened) != 0;
 }
 
 // Trapped soul (OperateFn 48, FUN_005869f0), stash (51, LAB_00583f10), evil
@@ -68,7 +67,7 @@ auto World::operate_clickable(int npc_index, std::uint32_t now_ms) -> void {
     set_footprint(*level, object, object.collision >> 1 & 1);
     if (stash) {
         const auto step = d2d::rules::stash_opened(op_ticks, object.parm[1]);
-        object_events.push_back({ level, npc_index, now_ms + std::uint32_t(step.next_frames) * kTickMs });
+        object_events.push_back({ .level = level, .npc = npc_index, .due = now_ms + std::uint32_t(step.next_frames) * kTickMs, .opener = actor->id });
     } else if (!fight.remote_monsters && d2d::rules::urn_raises(fight.spawning.objects, object.parm[7])) {
         raise_pack(object);
     }
@@ -83,7 +82,10 @@ auto World::operate_clickable(int npc_index, std::uint32_t now_ms) -> void {
 
 // Event 9 of a trapped soul (FUN_00585ce0) and event 10 of a stash
 // (LAB_00586850: a round). They come only while the game runs the object's
-// room; one due while it wasn't comes as it's run again.
+// room; one due while it wasn't comes as it's run again. A stash's round is
+// its opener's (FUN_00552b10's id, 0x586873), a soul's no one's (0x585d45).
+// ponytail: an opener who left the level before the round counts as no one;
+// FUN_00552f60 finds them anywhere in the game.
 auto World::object_events_frame(std::uint32_t now_ms) -> void {
     for (std::size_t index = 0; index < object_events.size();) {
         auto event = object_events[index];
@@ -96,20 +98,25 @@ auto World::object_events_frame(std::uint32_t now_ms) -> void {
         const auto& object = level->npcs[std::size_t(event.npc)];
         const std::uint32_t at_ms = now_ms - event.due < kTickMs ? event.due : now_ms;
         // Its drops land round who stands here (Loot::standing; the tick sets its own later).
-        const auto timed_round = [&] {
+        const auto timed_round = [&](bool opened) {
             const Crowd crowd = crowd_now();
             const auto* was_standing = std::exchange(loot.standing, &crowd);
-            const bool made = object_round(object, at_ms);
+            const bool made = object_round(object, at_ms, opened);
             loot.standing = was_standing;
             return made;
         };
         if (object.operate_fn != d2d::rules::operate_fn::kBurningSoul) {
-            if (!fight.remote_monsters) timed_round();
+            if (fight.remote_monsters) continue;
+            Player& was = *actor;
+            const auto opener = std::ranges::find_if(players, [&](const auto& player) { return player->id == event.opener; });
+            if (opener != players.end()) act_as(**opener);
+            timed_round(opener != players.end());
+            act_as(was);
             continue;
         }
         const auto state = doors.find({ level, event.npc });
         const auto step = d2d::rules::soul_event(state == doors.end() ? 0 : state->second.mode, event.count, int(object.frames[3]),
-                                                 [&] { soul_burn(object); }, [&] { return timed_round(); });
+                                                 [&] { soul_burn(object); }, [&] { return timed_round(false); });
         if (step.mode >= 0) set_door_mode(event.npc, step.mode, at_ms);
         if (step.next_frames) {
             event.due = at_ms + std::uint32_t(step.next_frames) * kTickMs;

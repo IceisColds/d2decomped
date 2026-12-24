@@ -369,7 +369,7 @@ static std::string dump_game(d2d::game::GameData& game, std::uint32_t seed, cons
                 continue;
             }
             const auto opened = d2d::rules::open_container(npc.operate_fn, npc.object_id, npc.locked, npc.sparkle, spawning.objects,
-                                                           [&](int forced) { return d2d::rules::chest_round(game.rules, treasure_class, npc.seed, drops, forced); });
+                                                           [&](int forced) { return d2d::rules::chest_round(game.rules, treasure_class, npc.seed, drops, forced, {}); });
             for (std::size_t k = 0; k < 2 * (drops.size() + opened.extra.size()); ++k) spawning.game.next();   // FUN_00555230 → FUN_00552df0: two a unit
             out << "open " << npc.object_id << '@' << int(npc.x * 5) << ',' << int(npc.y * 5) << ':';
             for (const auto& drop : drops) out << ' ' << drop.code << ':' << drop.quality << (drop.mul ? "*" + std::to_string(drop.mul) : "");
