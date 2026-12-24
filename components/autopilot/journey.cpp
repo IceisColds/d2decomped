@@ -192,8 +192,39 @@ int quarry(const World& world, int monster) {
     return best;
 }
 
+Walker::State Brain::stride(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius) {
+    constexpr float kSameGoal = 3.f;           // cells a monster gone for may move
+    auto& world = *snap.world;
+    const bool same = pad_walk_.level == world.level && std::hypot(pad_walk_.goal_x - goal_x, pad_walk_.goal_y - goal_y) < kSameGoal;
+    if (!same) pad_walk_ = {};
+    if (pad_walk_.pad) {
+        const auto& [pad, other] = *pad_walk_.pad;
+        if (pad_walk_.asked > 0 && std::hypot(other.first - snap.x, other.second - snap.y) < std::hypot(pad.first - snap.x, pad.second - snap.y)) {
+            pad_walk_ = {};                    // through: on from here
+            walker_.reset();
+            return Walker::State::walking;
+        }
+        if (off_reach(snap, pad.first, pad.second, PathFinder::kPadReach + 0.2f)) {
+            const auto state = walker_.to(world, decision.commands, pad.first, pad.second, PathFinder::kPadReach);
+            if (state != Walker::State::arrived) return state;
+        }
+        const int npc = nearest_npc(world, [&](const auto& object) {
+            return object.operate_fn == operate_fn::kTeleportPad && std::hypot(object.x - pad.first, object.y - pad.second) < 1.f; });
+        if (pad_walk_.asked++ % kAskTicks == 0 && npc >= 0) decision.commands.emplace_back(cmd::Interact{ npc });
+        if (pad_walk_.asked <= 15 * kAskTicks) return Walker::State::walking;
+        pad_walk_ = {};
+        return Walker::State::stuck;
+    }
+    const auto state = walker_.to(world, decision.commands, goal_x, goal_y, radius);
+    if (walker_.reached() || same || !off_reach(snap, goal_x, goal_y, radius + 0.2f)) return state;
+    pad_walk_ = { world.level, goal_x, goal_y, walker_.finder().pad_towards(*world.game_data, *world.level, snap.x, snap.y, goal_x, goal_y, radius) };
+    if (!pad_walk_.pad) return state;
+    walker_.reset();
+    return Walker::State::walking;
+}
+
 bool Brain::to(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius) {
-    const auto state = walker_.to(*snap.world, decision.commands, goal_x, goal_y, radius);
+    const auto state = stride(snap, decision, goal_x, goal_y, radius);
     if (state == Walker::State::stuck) { ++tries_; walker_.reset(); }
     return state == Walker::State::arrived;
 }
@@ -355,7 +386,7 @@ bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep) {
         walker_.reset();
     }
     const auto [goal_x, goal_y] = middle(std::size_t(seen.target));
-    if (walker_.to(world, decision.commands, goal_x, goal_y, 4.f) != Walker::State::walking) {
+    if (stride(snap, decision, goal_x, goal_y, 4.f) != Walker::State::walking) {
         seen.rooms[std::size_t(seen.target)] = true;          // as near as it gets
         seen.target = -1;
         walker_.reset();

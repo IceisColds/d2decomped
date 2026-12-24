@@ -192,11 +192,15 @@ private:
     [[nodiscard]] int grind_spot(const Snapshot& snap);
     void note_danger(const Snapshot& snap);
     [[nodiscard]] bool to(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius);
+    // The walk there, over teleport pads where no floor leads.
+    Walker::State stride(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius);
 
     Status status_{};
     Phase phase_ = Phase::idle;
     TownMemory town_{};
     Walker walker_;
+    // Where stride() is off to, and the pad it steps on first (none: it asked, and there's no need or no use).
+    struct PadWalk { const d2d::game::Level* level = nullptr; float goal_x = 0, goal_y = 0; std::optional<PathFinder::Pad> pad; int asked = 0; } pad_walk_{};
     Fighter fighter_;
     LevelGraph graph_;
     Errand errand_{};

@@ -36,6 +36,14 @@ constexpr std::array kPassages{
 
 const std::vector<int> kNowhere;
 
+Spot spot_at(const d2d::drlg::Unit& unit) { return { (float(unit.x) + 0.5f) / 5, (float(unit.y) + 0.5f) / 5 }; }
+
+bool operates(const d2d::game::GameData& game_data, const d2d::drlg::Unit& unit, int operate_fn) {
+    if (unit.type != 2 || !game_data.builder) return false;
+    const auto row = game_data.builder->obj_row.find(std::to_string(unit.id));
+    return row != game_data.builder->obj_row.end() && std::atoi(std::string(game_data.builder->objects.get(row->second, "OperateFn")).c_str()) == operate_fn;
+}
+
 }  // namespace
 
 int passage_object(int from_level, int to_level) {
@@ -188,14 +196,10 @@ std::optional<Spot> placed_monster(const d2d::game::GameData& game_data, const L
 
 std::optional<Spot> placed_operate(const d2d::game::GameData& game_data, const Level& level, int operate_fn, float near_x, float near_y) {
     std::optional<Spot> best;
-    if (!game_data.builder) return best;
     float best_distance = std::numeric_limits<float>::max();
-    const auto& objects = game_data.builder->objects;
     for (const auto& unit : level.units) {
-        if (unit.type != 2) continue;
-        const auto row = game_data.builder->obj_row.find(std::to_string(unit.id));
-        if (row == game_data.builder->obj_row.end() || std::atoi(std::string(objects.get(row->second, "OperateFn")).c_str()) != operate_fn) continue;
-        const float spot_x = (float(unit.x) + 0.5f) / 5, spot_y = (float(unit.y) + 0.5f) / 5;
+        if (!operates(game_data, unit, operate_fn)) continue;
+        const auto [spot_x, spot_y] = spot_at(unit);
         if (const float distance = std::hypot(spot_x - near_x, spot_y - near_y); distance < best_distance) {
             best_distance = distance;
             best = Spot{ spot_x, spot_y };
@@ -242,6 +246,57 @@ PathFinder::Path PathFinder::to_spot(const Level& level, float from_x, float fro
         }
     }
     return search(level, from_x, from_y, goal_x, goal_y, reach, nullptr);
+}
+
+// d2d's own: the leader stopped where the floor did, for one Arcane Sanctuary in four has the Summoner on an arm
+// only pads lead along, and a party began 149 new games on such a map. A pad's other is found as World::operate does
+// (FUN_00581bf0): one of its row in its room, else in a room near it.
+std::optional<PathFinder::Pad> PathFinder::pad_towards(const d2d::game::GameData& game_data, const Level& level, float from_x, float from_y, float goal_x, float goal_y, float radius) {
+    struct Placed { int row = 0, room = -1; Spot spot{}; bool seen = false; };
+    std::vector<Placed> pads;
+    for (const auto& unit : level.units) {
+        if (!operates(game_data, unit, operate_fn::kTeleportPad)) continue;
+        const auto spot = spot_at(unit);
+        pads.push_back({ unit.id, d2d::game::room_of(level, spot.first, spot.second), spot });
+    }
+    if (pads.empty()) return std::nullopt;
+    const auto other_of = [&](std::size_t pad) {
+        const auto in_room = [&](int room) {
+            for (std::size_t index = 0; index < pads.size(); ++index)
+                if (index != pad && pads[index].row == pads[pad].row && pads[index].room == room) return int(index);
+            return -1;
+        };
+        int other = in_room(pads[pad].room);
+        for (const auto& [room_level, room] : d2d::game::near_rooms(game_data, level, pads[pad].spot.first, pads[pad].spot.second))
+            if (other < 0 && room_level == &level && room != pads[pad].room) other = in_room(room);
+        return other;
+    };
+    const int width = level.ds1.width() * 5, height = level.ds1.height() * 5, reach = int(kPadReach * 5);
+    // Whether the last search, which found no way to the goal and so went everywhere it could, got to the pad.
+    const auto walked_to = [&](const Spot& spot) {
+        const int mid_x = int(spot.first * 5), mid_y = int(spot.second * 5);
+        for (int sub_y = std::max(mid_y - reach, 0); sub_y <= std::min(mid_y + reach, height - 1); ++sub_y)
+            for (int sub_x = std::max(mid_x - reach, 0); sub_x <= std::min(mid_x + reach, width - 1); ++sub_x)
+                if ((sub_x - mid_x) * (sub_x - mid_x) + (sub_y - mid_y) * (sub_y - mid_y) <= reach * reach
+                    && stamp_[std::size_t(sub_y) * std::size_t(width) + std::size_t(sub_x)] == round_) return true;
+        return false;
+    };
+    struct Stand { Spot spot{}; std::optional<Pad> first; };
+    std::vector<Stand> stands{ { { from_x, from_y }, std::nullopt } };
+    for (std::size_t next = 0; next < stands.size(); ++next) {
+        const auto stand = stands[next];
+        if (search(level, stand.spot.first, stand.spot.second, goal_x, goal_y, std::max(int(radius * 5), 0), nullptr).reached) return stand.first;
+        for (std::size_t pad = 0; pad < pads.size(); ++pad) {
+            if (pads[pad].seen || !walked_to(pads[pad].spot)) continue;
+            pads[pad].seen = true;
+            const int other = other_of(pad);
+            if (other < 0 || pads[std::size_t(other)].seen) continue;
+            pads[std::size_t(other)].seen = true;
+            const Pad used{ pads[pad].spot, pads[std::size_t(other)].spot };
+            stands.push_back({ level.nearest_free(used.other.first, used.other.second), stand.first ? stand.first : used });
+        }
+    }
+    return std::nullopt;
 }
 
 PathFinder::Path PathFinder::to_warp(const Level& level, float from_x, float from_y, const d2d::game::LevelWarp& warp) {

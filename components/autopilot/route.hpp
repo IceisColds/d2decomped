@@ -89,6 +89,11 @@ public:
     // To the nearest way across into `neighbour` (Level::nearby) that leads
     // on to `onward`, a level next to or a warp of that one (0: to the most of it).
     [[nodiscard]] Path to_edge(const d2d::game::Level& level, float from_x, float from_y, int neighbour, int onward = 0);
+    // The teleport pad to step on first, where only pads lead to the goal: the fewest of them. None where a walk does,
+    // or nothing does.
+    struct Pad { Spot spot{}, other{}; };       // cells, and where it leads
+    static constexpr float kPadReach = 0.65f;   // near enough to use one: a cell off can be another floor
+    [[nodiscard]] std::optional<Pad> pad_towards(const d2d::game::GameData& game_data, const d2d::game::Level& level, float from_x, float from_y, float goal_x, float goal_y, float radius);
     // Spots to keep off for now (where a walk got stuck), each a cell wide.
     std::vector<Spot> avoid;
 
