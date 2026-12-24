@@ -17,6 +17,7 @@ int main() try {
     assert(farm_level("andariel") == ids::kCatacombsLevel4);
     assert(readiness_level(0, 0) == 12);
     assert(readiness_level(1, 2) == 48);
+    assert(readiness_level(1, 3) == 50 && readiness_level(1, 4) == 56);     // Nightmare's Diablo and Baal
     assert(readiness_level(2, 4) == 85);
     std::printf("autopilot planner: ok\n");
     return 0;

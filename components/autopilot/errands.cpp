@@ -443,8 +443,9 @@ Errand baal_errand(const World& world) {
 int readiness_level(int difficulty, int act) {
     // The level each act's boss waits for: about the level of its monsters. Nightmare's Mephisto waited for 50:
     // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than
-    // half the experience the Durance gives.
-    static constexpr int kReady[3][5] = { { 12, 18, 23, 26, 32 }, { 40, 45, 48, 54, 60 }, { 70, 75, 78, 81, 85 } };
+    // half the experience the Durance gives. Its Diablo and Baal sooner too: a level there takes the better part of an
+    // hour, and parties at 50 to 53 beat Diablo.
+    static constexpr int kReady[3][5] = { { 12, 18, 23, 26, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
 
