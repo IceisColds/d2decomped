@@ -212,6 +212,23 @@ int main() try {
     const int polearm = give(lead, "vou", 40, 4);
     assert(!d2d::autopilot::sockets_waiting(world, 0) && d2d::autopilot::fate_of(world, *find(polearm)) == ItemFate::keep);
     assert(!d2d::autopilot::insight_runes_short(world));
+    // A dead mercenary is worth a trip, but not one whose place is the guard's: nobody would bring him back.
+    lead.character.header.merc_seed = 77;
+    lead.character.header.merc_dead = true;
+    const auto goes_home = [&] {
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        settle(areas::kBloodMoor);
+        const bool left = play(brain, 50, [&](const auto&) { world.fight.monsters.clear(); return brain.status().objective == "Back to town"; });
+        settle(areas::kRogueEncampment);
+        return left;
+    };
+    assert(d2d::autopilot::polearm_lacks_guard(world) && !goes_home());
+    const auto with_polearm = lead.character.items;
+    drop(polearm);
+    assert(goes_home());
+    lead.character.items = with_polearm;
+    lead.character.header.merc_dead = false;
     for (const auto& row : data->rules.hirelings)
         if (row.version >= 100 && row.difficulty == 2 && d2d::autopilot::guard_with(world, row.id, 40, "Holy Freeze")) lead.character.header.merc_type = std::uint16_t(row.id);
     lead.character.header.merc_seed = 77;
@@ -225,23 +242,21 @@ int main() try {
         return play(brain, 3000, [&](const auto&) { return brain.status().objective == "Countess"; });
     };
     // Ral, Tir and Tal are Normal's Countess's; with those it's Nightmare's, for the Sol.
-    assert(d2d::autopilot::insight_low_runes_short(world) && !countess());
+    assert(d2d::autopilot::insight_low_runes_short(world));
     const auto back = [&] {
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
         return play(brain, 3000, [&](const auto& decision) { return decision.action == ClientAction::previous_difficulty; });
     };
-    assert(back());
+    assert(!back());                                       // no waypoint to her in Normal: it would come straight back
+    const int marsh = waypoint_index(*data, areas::kBlackMarsh);
+    lead.character.header.waypoints[0][std::size_t(marsh >> 3)] |= std::uint8_t(1 << (marsh & 7));
+    assert(back() && !countess());
     std::vector<int> lows;
     for (const char* rune : { "r08", "r03", "r07" }) lows.push_back(give(follower, rune));
     assert(!d2d::autopilot::insight_low_runes_short(world) && !back() && countess());
     // She's dead, and what falls a moment later comes along before the new game.
-    {
-        const auto before = lead.character.items;
-        d2d::autopilot::Brain brain;
-        brain.set_enabled(true);
-        settle(areas::kRogueEncampment);
-        assert(play(brain, 3000, [&](const auto&) { return brain.status().objective == "Countess"; }));
+    const auto lay_countess = [&] {
         settle(areas::kTowerCellarLevel5);
         world.fight.monsters.clear();
         auto& fallen = world.fight.monsters.emplace_back();
@@ -255,6 +270,14 @@ int main() try {
         fallen.unit.y = lead.player.y;
         fallen.hit_points = 0;
         fallen.super = d2d::rules::TowerQuest::kCountess;
+    };
+    {
+        const auto before = lead.character.items;
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        settle(areas::kRogueEncampment);
+        assert(play(brain, 3000, [&](const auto&) { return brain.status().objective == "Countess"; }));
+        lay_countess();
         const auto held = [&](const World::Player& hero) { return std::ranges::contains(hero.character.items, "r12", &d2d::d2s::Item::code); };
         int ticks = 0;
         assert(play(brain, 2000, [&](const auto& decision) {
@@ -263,6 +286,24 @@ int main() try {
             assert(decision.action == ClientAction::none);
             return held(lead); }));
         lead.character.items = before;
+        settle(areas::kRogueEncampment);
+    }
+    // Ten games for her at the most, a new one after the last too: then the story goes on.
+    {
+        const auto before = lead.character, fighter = follower.character;
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        const auto sought = [&](const auto&) { return brain.status().objective == "Countess"; };
+        for (int run = 0; run < 10; ++run) {
+            assert(play(brain, 3000, sought));
+            lay_countess();
+            assert(play(brain, 2000, [&](const auto& decision) { world.fight.monsters.resize(1); return decision.action == ClientAction::save_and_restart; }));
+            brain.new_game();
+            settle(areas::kRogueEncampment);
+        }
+        assert(!play(brain, 1500, sought));
+        lead.character = before;
+        follower.character = fighter;
         settle(areas::kRogueEncampment);
     }
     std::erase_if(follower.character.items, [&](const auto& item) { return std::ranges::contains(lows, item.id); });

@@ -232,7 +232,7 @@ bool Brain::needs_town(const Snapshot& snap) const {
         for (const auto& item : character.items)
             if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory)
                 if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) return true;
-    return snap.merc_hired && snap.merc_dead && affords_revival(snap);
+    return snap.merc_hired && snap.merc_dead && !polearm_lacks_guard(world) && affords_revival(snap);      // as hiring has it (town.cpp)
 }
 
 // What's on the floor and worth having, once no one's about.
@@ -269,6 +269,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     if (loot_ticks_ % 12 == 1) {
         if (gold > 0) decision.commands.emplace_back(cmd::Move{ item_x, item_y, true });
         else if (const auto found = std::ranges::find(world.loot.ground, item, &d2d::game::Loot::GroundItem::id); found != world.loot.ground.end()
+                 && !is_potion(found->item.code) && found->item.code != "tsc" && found->item.code != "isc"      // the belt's, or a tome's
                  && room_in(world, d2d::d2s::item_panel::kInventory, found->item).first < 0) {
             if (!make_way(world, found->item, decision.commands)) left_items_.insert(item);
             return true;                                          // a thing at a time
@@ -297,10 +298,13 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : insight_runes_short(world);
     if (rune_run_ && given_up_.contains("Countess")) { rune_run_ = false; ++runs; }
     if (rune_run_ && (runs >= most || !runes_short)) rune_run_ = false;
-    if (countess.kind == Kind::none) return rune_run_ && runs + 1 < most ? Errand{} : story;       // dead: her loot, then a new game
+    if (rune_run_ && rune_kind_ != kind) rune_run_ = false;                    // another difficulty's: it would never count here
+    if (countess.kind == Kind::none) return rune_run_ ? Errand{} : story;      // dead: her loot, then a new game
     if (rune_run_) return countess;
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
-    if (!normal && lows_short && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
+    // Without her waypoint there it would be sent straight back, for ever.
+    const int marsh = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kBlackMarsh);
+    if (!normal && lows_short && marsh >= 0 && world.lead().character.header.waypoint(0, marsh) && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
     if (given_up_.contains(countess.label) || runs >= most || (normal && !fetching && snap.act >= 4)) return story;
     if (!snap.in_town || errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
     rune_run_ = true;
@@ -449,7 +453,9 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // To the Countess for runes, past everyone on the way; on a party's other errands past what's deadly.
     const bool skips = rune_run_ || (!leveling && errand.kind != Kind::clear && std::ranges::any_of(world.players, &d2d::game::World::Player::offline_follower)
                                      && deadly_near(world));
-    const bool jumping = world.party_teleport && skips && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
+    // With a hero down she fights where she is, and no jump is allowed (Walker::jump): passing by left the fallen behind.
+    const bool all_up = std::ranges::none_of(world.players, [](const auto& member) { return member->ghost || member->body; });
+    const bool jumping = world.party_teleport && skips && all_up && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
     walker_.set_jumps(jumping);
     const bool passing = jumping || (leveling ? world.level->id != grind_spot(snap)
                                               : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);

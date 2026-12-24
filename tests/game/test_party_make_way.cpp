@@ -22,6 +22,7 @@
 #include <exception>
 #include <filesystem>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -152,6 +153,22 @@ int main() try {
     assert(std::ranges::all_of(kept, has));
     assert(!has(helm) && left >= std::ssize(jewels) - 2);
     std::puts("OK: the Flail fits, and nothing she needs is lost");
+
+    // A mana potion with a box free in the belt: nothing's laid down for it.
+    const auto spare = [&] {
+        d2d::d2s::Item small;
+        small.code = "jew";
+        return d2d::autopilot::room_in(world, d2d::d2s::item_panel::kInventory, small);
+    };
+    for (auto [column, row] = spare(); column >= 0; std::tie(column, row) = spare()) pack("jew", column, row, 7);
+    items.erase(std::ranges::find_if(items, [](const auto& item) { return item.location == d2d::d2s::item_location::kBelt && item.code == "mp3"; }));
+    while (count(false) >= d2d::autopilot::potions_wanted(world, false))
+        items.erase(std::ranges::find_if(items, [](const auto& item) { return item.location == d2d::d2s::item_location::kBelt && item.code == "mp3"; }));
+    const auto packed = std::ranges::count_if(items, bagged), drinks = count(false);
+    world.loot.put({ .code = "mp3", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
+    play(300, [&] { return count(false) > drinks; });
+    assert(count(false) == drinks + 1 && std::ranges::count_if(items, bagged) == packed);
+    std::puts("OK: a potion for the belt costs nothing in the bags");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_make_way: %s\n", error.what());

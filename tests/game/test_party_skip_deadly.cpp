@@ -73,8 +73,10 @@ int main() try {
     const auto& ids = data->skills.class_ids[d2d::d2s::kSorceress];
     lead.character.stats.skills[std::size_t(std::ranges::find(ids, teleport) - ids.begin())] = 1;
 
-    // Whether she teleports on the way with so many skeletons nine cells off.
-    const auto jumps = [&](int level_id, int count, d2d::rules::Boss boss) {
+    // Whether she teleports on the way with so many skeletons that far off.
+    bool fought = false;                                 // went for one instead
+    const auto jumps = [&](int level_id, int count, d2d::rules::Boss boss, float off = 9.f) {
+        fought = false;
         const Level* level = data->level(level_id);
         assert(level);
         const auto [spot_x, spot_y] = level->nearest_free(float(level->ds1.width()) / 2, float(level->ds1.height()) / 2);
@@ -84,7 +86,7 @@ int main() try {
         guard.player.y = lead.player.y;
         world.fight.monsters.clear();
         for (int beast = 0; beast < count; ++beast) {
-            world.fight.add_monster(make_monster(*data, 0, lead.player.x + 9.f, lead.player.y, rng, 0, true, 1, level->id), world.level);
+            world.fight.add_monster(make_monster(*data, 0, lead.player.x + off, lead.player.y, rng, 0, true, 1, level->id), world.level);
             world.fight.monsters.back().boss = boss;
         }
         d2d::autopilot::Brain brain;
@@ -92,6 +94,7 @@ int main() try {
         for (int tick = 0; tick < 40; ++tick) {
             const auto decision = brain.tick_party(world);
             assert(decision.status.objective == "Khalim's Brain");
+            fought = fought || decision.status.phase == d2d::autopilot::Phase::combat;
             for (const auto& command : decision.commands)
                 if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && use->skill == teleport) return true;
         }
@@ -103,6 +106,12 @@ int main() try {
     std::puts("OK: she walks by a few");
     assert(jumps(kFlayerJungle, 1, Boss::champion) && jumps(kFlayerJungle, 12, Boss::none));
     std::puts("OK: past a champion or a dozen she teleports");
+    // With a hero down there's no jumping: she stays and fights.
+    static_cast<void>(jumps(kFlayerJungle, 1, Boss::champion, 5.f));
+    assert(!fought);
+    guard.ghost = true;
+    assert(!jumps(kFlayerJungle, 1, Boss::champion, 5.f) && fought);
+    guard.ghost = false;
     assert(!jumps(kFlayerDungeon3, 1, Boss::champion));
     world.party_teleport = false;
     assert(!jumps(kFlayerJungle, 1, Boss::champion));
