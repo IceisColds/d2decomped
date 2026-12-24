@@ -70,6 +70,24 @@ Press F11 before making a choice to keep the bot from spending points while the 
 
 With devctl, use `autopilot status`, `autopilot on`, `autopilot off`, `autopilot pause`, `autopilot resume`, `autopilot leveling`, `autopilot farming` or `autopilot farm countess`.
 
+## Panel
+
+The autopilot overlay is a compact bar under the Party button, at the top left. It shows whether the bot is off, running or paused, its mode and the area, with **Pause** / **Resume** and **Panel**. It is there while the bot is off too, so the panel can start it. Clicking the bar, or **Panel**, opens the panel. In a joined or hosted network game the bar is hidden while the bot is off.
+
+The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row of tabs, the tab's content and a footer with the hotkeys. Escape, **Close** or a click outside closes it. Every press on the bar or the panel is taken by it, and so is the click outside that closes it, so none of them walks the character. Right presses on it do nothing either.
+
+| Tab | Shows | Changes |
+|---|---|---|
+| Overview | Goal, what the bot is doing, mode, area, difficulty and level, farm target, build, runs, deaths, emergency exits, notable items stashed | Start, Pause / Resume, Leveling / Farming |
+| Farming | Leveling or Farming, and every farm target | Mode; a target, which switches to Farming |
+| Builds | Auto, the leveling plan and the endgame plan, named for the class | Build |
+| Party | The offline party roster: hero, class, level, build, joined or bench | **Open Roster** opens the roster (as F8) |
+| More | Planned sections: Loot Rules, Safety, Custom Routes, Skill Tuning | Nothing yet |
+
+The hotkeys F9, F10, F11 and F12 work as before.
+
+Adding a tab: `apps/d2d/autopilot/panel.hpp` declares `Tab`, `Model` and `Canvas`. In `apps/d2d/autopilot/panel.cpp`, add the tab to `kTabs` where it belongs in the strip, which spaces itself; write `draw_<tab>` and `press_<tab>` for it, laying it out inside `content_rect()`; and name them in the switches in `Panel::draw` and `Panel::press`. The panel draws only through `Canvas`, so it needs no game assets to test: `tests/test_autopilot_panel.cpp` draws it through a recording canvas and clicks where the text landed. `apps/d2d/autopilot/hud.cpp` gathers the `Model` from the session and draws the `Canvas` on the frame with the game's fonts.
+
 ## Decisions
 
 Each simulation tick, the brain reads the lead character and world, then issues ordinary game commands. In town it heals, sells, repairs, buys potions and scrolls, hires or revives a mercenary, and buys up to six pieces of better gear from a smith, each worn before the next is weighed. It gambles at most three times a visit, and only with gold above a reserve that grows with the level. Runes go into a stored base when they finish a runeword better than what's worn. EquipFromBag only supports unambiguous slots, and an upgrade must leave room for displaced equipment. Resistances weigh more in each difficulty, and Acts 4 and 5 count them as the next difficulty does. Gear takes at most two fifths of the gold in half an hour, and leaves a reserve for potions. A town trip that mended nothing doubles the wait before the next one.

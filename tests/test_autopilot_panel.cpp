@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// test-sources: apps/d2d/autopilot/panel.cpp
+// test-includes: apps/d2d
+// The autopilot panel (apps/d2d/autopilot/panel.cpp): the compact bar opens the
+// tabbed panel, tabs switch and keep their gaps, every press on the panel is
+// taken (so it never walks the hero), and the buttons drive the brain's
+// on/off, pause, mode, farm target and build. Layout is read back through a
+// recording Canvas, so the test clicks where the panel really drew. No game files.
+#include "autopilot/panel.hpp"
+
+#include <autopilot.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace d2d::client::autopilot_ui;
+using d2d::autopilot::Brain;
+using d2d::autopilot::Build;
+using d2d::autopilot::Mode;
+
+namespace {
+
+struct Drawn {
+    Rect rect;
+    std::string text;
+};
+
+// Records fills and text with a fixed-width stand-in font.
+class Recorder final : public Canvas {
+public:
+    std::vector<Drawn> fills, texts;
+    void fill(const Rect& rect, Colour, int) override { fills.push_back({ rect, "" }); }
+    void frame(const Rect& rect, Colour) override { fills.push_back({ rect, "frame" }); }
+    int text(int x, int middle, std::string_view value, Face face, Colour, Align align) override {
+        const int width = measure(value, face);
+        if (align == Align::centre) x -= width / 2;
+        if (align == Align::right) x -= width;
+        texts.push_back({ { x, middle - 6, width, 12 }, std::string(value) });
+        return width;
+    }
+    [[nodiscard]] int measure(std::string_view value, Face face) const override {
+        return int(value.size()) * (face == Face::small ? 5 : face == Face::title ? 11 : 7);
+    }
+    [[nodiscard]] bool has(std::string_view value) const {
+        return std::ranges::any_of(texts, [&](const Drawn& drawn) { return drawn.text == value; });
+    }
+    // Centre of the drawn text `value`, the `nth` one.
+    [[nodiscard]] std::pair<int, int> centre_of(std::string_view value, int nth = 0) const {
+        for (const Drawn& drawn : texts) {
+            if (drawn.text != value) continue;
+            if (nth-- == 0) return { drawn.rect.mid_x(), drawn.rect.mid_y() };
+        }
+        std::fprintf(stderr, "no text '%s'\n", std::string(value).c_str());
+        assert(false);
+        return { -1, -1 };
+    }
+};
+
+void draw(Recorder& recorder, const Panel& panel, const Model& model) {
+    recorder.fills.clear();
+    recorder.texts.clear();
+    panel.draw(recorder, model);
+}
+
+Model running_model() {
+    Model model;
+    model.status.enabled = true;
+    model.status.objective = "Clear the Den of Evil";
+    model.area = "Blood Moor";
+    model.character_class = 3;
+    return model;
+}
+
+struct Click {
+    bool taken = false;
+    Action action = Action::none;
+};
+
+Click click(Panel& panel, int x, int y, const Model& model, Brain& brain) {
+    Click result;
+    result.action = panel.press(x, y, model, brain, result.taken);
+    if (result.action == Action::toggle_enabled) brain.toggle();
+    if (result.action == Action::toggle_pause) brain.toggle_pause();
+    return result;
+}
+
+Click click_text(Panel& panel, const Model& model, Brain& brain, std::string_view value, int nth = 0) {
+    Recorder drawn;
+    draw(drawn, panel, model);
+    const auto [x, y] = drawn.centre_of(value, nth);
+    return click(panel, x, y, model, brain);
+}
+
+}  // namespace
+
+int main() try {
+    // The compact bar: shown while the bot is off, in a local game.
+    {
+        Panel panel;
+        Brain brain;
+        Model model;
+        model.area = "Rogue Encampment";
+        Recorder drawn;
+        draw(drawn, panel, model);
+        assert(drawn.has("Autopilot"));
+        assert(drawn.has("Off"));
+        assert(!drawn.has("Pause"));
+        assert(!panel.expanded());
+        assert(panel.covers(90, 90, model));
+        assert(!panel.covers(400, 300, model));
+        // A press off the bar is not the panel's.
+        Click outside = click(panel, 400, 300, model, brain);
+        assert(!outside.taken && !panel.expanded());
+        // The bar opens the panel; the press is taken.
+        Click open = click(panel, 100, 94, model, brain);
+        assert(open.taken && panel.expanded());
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("AUTOPILOT"));
+    }
+
+    // Not in a joined or hosted game while the bot is off.
+    {
+        Panel panel;
+        Model model;
+        model.local_game = false;
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.texts.empty());
+        assert(!panel.covers(100, 94, model));
+    }
+
+    // Tabs: five, evenly sized, with the same generous gap between neighbours, inside the panel.
+    {
+        const Rect panel = panel_rect();
+        for (int index = 0; index < 5; ++index) {
+            const Rect tab = tab_rect(index);
+            assert(tab.x >= panel.x && tab.right() <= panel.right());
+            assert(tab.w == tab_rect(0).w && tab.h >= 36);
+            if (index > 0) assert(tab.x - tab_rect(index - 1).right() >= 12);
+        }
+        assert(panel.bottom() < 552);   // above the bottom control bar
+    }
+
+    // Tab switching by clicking the tab labels.
+    {
+        Panel panel;
+        Brain brain;
+        panel.expand();
+        const Model model = running_model();
+        for (const std::string_view label : { "Farming", "Builds", "Party", "More", "Overview" }) {
+            Click switched = click_text(panel, model, brain, label);
+            assert(switched.taken && panel.expanded());
+        }
+        assert(panel.tab() == Tab::overview);
+        static_cast<void>(click_text(panel, model, brain, "Builds"));
+        assert(panel.tab() == Tab::builds);
+        // A press on empty panel space is still taken.
+        const Rect rect = panel_rect();
+        Click empty = click(panel, rect.x + 4, rect.bottom() - 4, model, brain);
+        assert(empty.taken);
+        assert(panel.covers(rect.x + 4, rect.bottom() - 4, model));
+        // A click outside closes the panel and is taken, so it doesn't walk the hero.
+        Click away = click(panel, 20, 580, model, brain);
+        assert(away.taken && !panel.expanded());
+    }
+
+    // Overview: Start, Pause / Resume, Stop, and the mode buttons.
+    {
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::overview);
+        Model model;
+        model.character_class = 3;
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Start Autopilot"));
+        Click start = click_text(panel, model, brain, "Start Autopilot");
+        assert(start.taken && brain.enabled());
+        model = running_model();
+        static_cast<void>(click_text(panel, model, brain, "Pause", 0));
+        assert(brain.paused());
+        model.status.paused = true;
+        static_cast<void>(click_text(panel, model, brain, "Resume", 0));
+        assert(!brain.paused());
+        model.status.paused = false;
+        static_cast<void>(click_text(panel, model, brain, "Farming", 1));   // 0 is the tab, 1 the mode button
+        assert(brain.status().mode == Mode::farming);
+        model.status.mode = Mode::farming;
+        static_cast<void>(click_text(panel, model, brain, "Leveling"));
+        assert(brain.status().mode == Mode::leveling);
+        static_cast<void>(click_text(panel, model, brain, "Stop", 0));      // the header.s Stop
+        assert(!brain.enabled());
+    }
+
+    // The header's Start / Stop, and Close.
+    {
+        Panel panel;
+        Brain brain;
+        panel.expand();
+        Model model;
+        static_cast<void>(click_text(panel, model, brain, "Start"));
+        assert(brain.enabled());
+        model = running_model();
+        static_cast<void>(click_text(panel, model, brain, "Stop", 0));
+        assert(!brain.enabled());
+        Click close = click_text(panel, model, brain, "Close");
+        assert(close.taken && !panel.expanded());
+    }
+
+    // Farming: a target switches to Farming; the mode cards switch back.
+    {
+        Panel panel;
+        Brain brain;
+        brain.set_enabled(true);
+        panel.show(Tab::farming);
+        Model model = running_model();
+        Recorder drawn;
+        draw(drawn, panel, model);
+        for (const auto key : d2d::autopilot::farm_targets()) assert(drawn.has(d2d::autopilot::farm_name(key)));
+        static_cast<void>(click_text(panel, model, brain, "Pindleskin"));
+        assert(brain.status().farm_target == "pindle");
+        assert(brain.status().mode == Mode::farming);
+        model.status.mode = Mode::farming;
+        model.status.farm_target = "pindle";
+        static_cast<void>(click_text(panel, model, brain, "Leveling"));
+        assert(brain.status().mode == Mode::leveling);
+        // Off, the targets don't change.
+        Brain off;
+        Model stopped = model;
+        stopped.status.enabled = false;
+        stopped.status.mode = Mode::leveling;
+        static_cast<void>(click_text(panel, stopped, off, "Mephisto"));
+        assert(off.status().farm_target != "mephisto");
+    }
+
+    // Builds: the three plans.
+    {
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::builds);
+        const Model model = running_model();
+        Recorder drawn;
+        draw(drawn, panel, model);
+        assert(drawn.has("Blessed Hammer"));
+        assert(drawn.has("Holy Fire / Zeal"));
+        static_cast<void>(click_text(panel, model, brain, "Endgame plan"));
+        assert(brain.status().build == Build::endgame);
+        static_cast<void>(click_text(panel, model, brain, "Leveling plan"));
+        assert(brain.status().build == Build::leveling);
+        static_cast<void>(click_text(panel, model, brain, "Auto"));
+        assert(brain.status().build == Build::automatic);
+    }
+
+    // Party: Open Roster asks the session to open the offline party roster, only when there is one.
+    {
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::party);
+        Model model = running_model();
+        Click none = click_text(panel, model, brain, "Open Roster");
+        assert(none.taken && none.action == Action::none);
+        model.party_available = true;
+        model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true }, { "Galen", "Paladin", "40", "Auto", true, false } };
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Galen"));
+        Click open = click_text(panel, model, brain, "Open Roster");
+        assert(open.taken && open.action == Action::open_party);
+    }
+
+    // The compact bar's Pause.
+    {
+        Panel panel;
+        Brain brain;
+        brain.set_enabled(true);
+        const Model model = running_model();
+        Click pause = click_text(panel, model, brain, "Pause");
+        assert(pause.taken && brain.paused() && !panel.expanded());
+    }
+
+    std::puts("test_autopilot_panel: ok");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_autopilot_panel: %s\n", error.what());
+    return 1;
+}

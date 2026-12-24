@@ -292,6 +292,7 @@ target_sources(d2d PRIVATE
     # frontend/, input/ (touch/ in it), items/, panels/, render/, session/, skills/).
     autopilot/hud.cpp
     autopilot/offline.cpp
+    autopilot/panel.cpp
     common.cpp
     devctl/debug.cpp
     devctl/debug_fight.cpp

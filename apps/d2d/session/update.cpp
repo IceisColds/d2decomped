@@ -109,7 +109,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         focus_keys.clear();
         Mouse mouse = frame_mouse;             // the menu / mini-panel take their clicks from the rest
         if (offline_party.available && !net_game && !lan_client && !lan_host && !game_menu.open && !controls.open && !gold_box && !chat_typing) {
-            const bool party_button = !offline_party.open && !hireling.open && !left_panel_open() && mouse.press_this_frame &&
+            const bool party_button = !offline_party.open && !hireling.open && !left_panel_open() && !autopilot_hud.open() && mouse.press_this_frame &&
                 mouse.x >= 80 && mouse.x < 235 && mouse.y >= 46 && mouse.y < 69;
             // F8 is a skill key (F1-F8) until a hero has joined: the button opens the roster before that.
             const bool toggle = party_button || ((offline_party.enabled || offline_party.open) && std::ranges::contains(keys_this_frame, SDLK_F8));
@@ -352,7 +352,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             if ((gold_box || chat_typing || coop_typing()) && key != SDLK_ESCAPE) continue;   // typing (a co-op roster's name too): no hotkeys
             if (game_menu.open && key != SDLK_ESCAPE) continue;   // the menu's input table (FUN_00467a70) has the keys
             if (key == SDLK_F10) { autopilot_hud.close(); autopilot.toggle(); continue; }
-            if (key == SDLK_ESCAPE && autopilot.enabled() && autopilot_hud.open()) { autopilot_hud.close(); continue; }
+            if (key == SDLK_ESCAPE && autopilot_hud.open()) { autopilot_hud.close(); continue; }
             if (autopilot.enabled() && key == SDLK_F11) { autopilot.toggle_pause(); continue; }
             if (autopilot.enabled() && key == SDLK_F9) { autopilot.cycle_mode(); continue; }
             if (autopilot.enabled() && key == SDLK_F12) { autopilot.cycle_farm_target(); continue; }
@@ -479,8 +479,11 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // to the roster. Its volumes go to d2d.cfg.
         bool hud_click = false;
         if (hireling.open) autopilot_hud.close();
-        else if (!game_menu.open && mouse.press_this_frame && autopilot.enabled())
-            hud_click = autopilot_hud.press(mouse.x, mouse.y, autopilot);
+        else if (!game_menu.open && mouse.press_this_frame) {
+            bool open_party = false;
+            hud_click = autopilot_hud.press(mouse.x, mouse.y, *this, autopilot, open_party);
+            if (open_party) offline_party.open = true;   // the Party tab's Open Roster
+        }
         mini.party = net_game != nullptr || lan_game();  // a multiplayer game (game type 9; a d2d LAN game's too): the wide mini-panel with Party (FUN_0047f0c0)
         if (game_menu.open) {
             const auto action = game_menu.input(*scene, audio, mouse, keys_this_frame, wall_ms);
@@ -1230,7 +1233,8 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             && npc_menu.npc < 0 && speech.npc < 0 && store.npc < 0 && have_world)
             net.send(cmd::Drop{ held->id });
         const bool over_ui = over_panel || over_belt || menu_click || npc_menu.npc >= 0 || item_click || held || bar_click || level_click || run_click || globe != 0
-                          || hud_click || game_menu.open || in_party_window() || in_hireling_window();
+                          || hud_click || game_menu.open || in_party_window() || in_hireling_window()
+                          || (!hireling.open && !offline_party.open && autopilot_hud.covers(mouse.x, mouse.y, *this));
         // A press on the UI stays the UI's while the button is held: no walk
         // starts under a menu that just closed.
         if (mouse.press_this_frame) press_on_ui = over_ui;
