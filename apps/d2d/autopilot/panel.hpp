@@ -15,15 +15,15 @@
 namespace d2d::client::autopilot_ui {
 
 struct Rect {
-    int x = 0, y = 0, w = 0, h = 0;
-    [[nodiscard]] constexpr bool contains(int at_x, int at_y) const { return at_x >= x && at_x < x + w && at_y >= y && at_y < y + h; }
-    [[nodiscard]] constexpr int right() const { return x + w; }
-    [[nodiscard]] constexpr int bottom() const { return y + h; }
-    [[nodiscard]] constexpr int mid_x() const { return x + w / 2; }
-    [[nodiscard]] constexpr int mid_y() const { return y + h / 2; }
+    int x = 0, y = 0, wide = 0, high = 0;
+    [[nodiscard]] constexpr bool contains(int at_x, int at_y) const { return at_x >= x && at_x < x + wide && at_y >= y && at_y < y + high; }
+    [[nodiscard]] constexpr int right() const { return x + wide; }
+    [[nodiscard]] constexpr int bottom() const { return y + high; }
+    [[nodiscard]] constexpr int mid_x() const { return x + wide / 2; }
+    [[nodiscard]] constexpr int mid_y() const { return y + high / 2; }
 };
 
-struct Colour { std::uint8_t r = 0, g = 0, b = 0; };
+struct Colour { std::uint8_t red = 0, green = 0, blue = 0; };
 
 enum class Face { small, body };   // font6, font16
 enum class Align { left, centre, right };

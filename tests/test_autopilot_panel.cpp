@@ -114,7 +114,7 @@ int main() try {
         assert(!panel.expanded());
         assert(panel.covers(90, 57, model));
         assert(!panel.covers(135, 104, model));
-        assert(compact_rect(model).h <= 23 && compact_rect(model).w <= 120);
+        assert(compact_rect(model).high <= 23 && compact_rect(model).wide <= 120);
         Model with_party = model;
         with_party.party_available = true;
         assert(compact_rect(with_party).x >= 235);          // the Party button ends there
@@ -176,7 +176,7 @@ int main() try {
         for (int index = 0; index < 4; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
-            assert(tab.w == tab_rect(0).w && tab.h >= 36);
+            assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
             if (index > 0) assert(tab.x - tab_rect(index - 1).right() >= 12);
         }
         assert(panel.bottom() < 552);   // above the bottom control bar

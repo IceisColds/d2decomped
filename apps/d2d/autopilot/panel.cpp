@@ -49,7 +49,7 @@ constexpr TabInfo kTabs[] = {
 constexpr int kTabCount = int(std::size(kTabs));
 
 constexpr Rect content_rect() {
-    return { kPanel.x + kPad, kContentTop, kPanel.w - 2 * kPad, kFooterTop - 12 - kContentTop };
+    return { kPanel.x + kPad, kContentTop, kPanel.wide - 2 * kPad, kFooterTop - 12 - kContentTop };
 }
 
 // --- small drawing helpers ---------------------------------------------------
@@ -61,7 +61,7 @@ void box(Canvas& canvas, const Rect& rect, Colour fill, Colour edge, int alpha =
 
 // A thin gold bar down a card's left edge, for the selected or active thing.
 void accent(Canvas& canvas, const Rect& rect, Colour colour) {
-    canvas.fill({ rect.x + 1, rect.y + 1, 3, rect.h - 2 }, colour);
+    canvas.fill({ rect.x + 1, rect.y + 1, 3, rect.high - 2 }, colour);
 }
 
 enum class ButtonStyle { normal, primary, danger, active };
@@ -112,10 +112,10 @@ std::string fit(const Canvas& canvas, std::string_view value, Face face, int wid
 std::vector<std::string> wrap(const Canvas& canvas, std::string_view value, Face face, int width) {
     std::vector<std::string> lines;
     std::string line;
-    std::size_t at = 0;
-    while (at < value.size()) {
-        const std::size_t space = value.find(' ', at);
-        const std::string_view word = value.substr(at, space == std::string_view::npos ? std::string_view::npos : space - at);
+    std::size_t from = 0;
+    while (from < value.size()) {
+        const std::size_t space = value.find(' ', from);
+        const std::string_view word = value.substr(from, space == std::string_view::npos ? std::string_view::npos : space - from);
         std::string trial = line.empty() ? std::string(word) : line + " " + std::string(word);
         if (!line.empty() && canvas.measure(trial, face) > width) {
             lines.push_back(std::move(line));
@@ -124,7 +124,7 @@ std::vector<std::string> wrap(const Canvas& canvas, std::string_view value, Face
             line = std::move(trial);
         }
         if (space == std::string_view::npos) break;
-        at = space + 1;
+        from = space + 1;
     }
     if (!line.empty()) lines.push_back(std::move(line));
     return lines;
@@ -246,7 +246,7 @@ void draw_header(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
         button(canvas, toggle, "Stop", "F10", ButtonStyle::danger, { toggle.contains(mouse_x, mouse_y), true });
     const Rect close = close_rect();
     button(canvas, close, "Close", "", ButtonStyle::normal, { close.contains(mouse_x, mouse_y), true });
-    canvas.fill({ kPanel.x + kPad, kHeaderBottom, kPanel.w - 2 * kPad, 1 }, kBronzeDim);
+    canvas.fill({ kPanel.x + kPad, kHeaderBottom, kPanel.wide - 2 * kPad, 1 }, kBronzeDim);
 }
 
 void draw_tabs(Canvas& canvas, Tab current, int mouse_x, int mouse_y) {
@@ -256,12 +256,12 @@ void draw_tabs(Canvas& canvas, Tab current, int mouse_x, int mouse_y) {
         const bool hover = rect.contains(mouse_x, mouse_y);
         box(canvas, rect, selected ? Colour{ 48, 40, 24 } : hover ? kHover : kStone, selected ? kGoldEdge : kBronzeDim);
         canvas.text(rect.mid_x(), rect.mid_y(), kTabs[index].label, Face::body, selected ? kGold : hover ? kParchment : kMuted, Align::centre);
-        if (selected) canvas.fill({ rect.x + 10, rect.bottom() - 3, rect.w - 20, 2 }, kGoldEdge);
+        if (selected) canvas.fill({ rect.x + 10, rect.bottom() - 3, rect.wide - 20, 2 }, kGoldEdge);
     }
 }
 
 void draw_footer(Canvas& canvas) {
-    canvas.fill({ kPanel.x + kPad, kFooterTop, kPanel.w - 2 * kPad, 1 }, kBronzeDim);
+    canvas.fill({ kPanel.x + kPad, kFooterTop, kPanel.wide - 2 * kPad, 1 }, kBronzeDim);
     const int middle = kFooterTop + 21;
     struct Key { std::string_view key, what; };
     constexpr Key keys[] = { { "F10", "On / Off" }, { "F11", "Pause" }, { "F9", "Mode" }, { "F12", "Next target" }, { "Esc", "Close" } };
@@ -290,17 +290,17 @@ struct OverviewParts {
 OverviewParts overview_parts() {
     OverviewParts parts;
     const Rect content = content_rect();
-    parts.banner = { content.x, content.y, content.w, 62 };
+    parts.banner = { content.x, content.y, content.wide, 62 };
     const int top = parts.banner.bottom() + 16;
     const int stats_h = 58;
-    parts.stats = { content.x, content.bottom() - stats_h, content.w, stats_h };
+    parts.stats = { content.x, content.bottom() - stats_h, content.wide, stats_h };
     const int cards_bottom = parts.stats.y - 16;
     const int gap = 18;
     const int left_w = 372;
     parts.now = { content.x, top, left_w, cards_bottom - top };
     parts.controls = { parts.now.right() + gap, top, content.right() - parts.now.right() - gap, cards_bottom - top };
     const int inner = 16;
-    const int button_w = parts.controls.w - 2 * inner;
+    const int button_w = parts.controls.wide - 2 * inner;
     const int button_h = 38;
     parts.start = { parts.controls.x + inner, parts.controls.y + 38, button_w, button_h };
     const int mode_w = (button_w - 12) / 2;
@@ -311,7 +311,7 @@ OverviewParts overview_parts() {
 
 void stat_cell(Canvas& canvas, const Rect& cell, std::string_view label, const std::string& value, Colour colour) {
     caption(canvas, cell.x + 14, cell.y + 12, label);
-    canvas.text(cell.x + 14, cell.y + 33, fit(canvas, value, Face::body, cell.w - 28), Face::body, colour);
+    canvas.text(cell.x + 14, cell.y + 33, fit(canvas, value, Face::body, cell.wide - 28), Face::body, colour);
 }
 
 void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
@@ -327,16 +327,16 @@ void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y)
     if (state == State::off) goal = "Autopilot is off. Press Start or F10 and the bot plays this character.";
     if (state == State::unavailable) goal = "Autopilot only plays in a local single-player game.";
     if (state == State::paused) goal = "Paused. " + goal;
-    canvas.text(parts.banner.x + 18, parts.banner.y + 41, fit(canvas, goal, Face::body, parts.banner.w - 36), Face::body, kParchment);
+    canvas.text(parts.banner.x + 18, parts.banner.y + 41, fit(canvas, goal, Face::body, parts.banner.wide - 36), Face::body, kParchment);
 
     // Now: live status.
     box(canvas, parts.now, kCardFill, kBronzeDim);
     caption(canvas, parts.now.x + 16, parts.now.y + 18, "RIGHT NOW");
-    const int col_w = (parts.now.w - 32) / 2;
+    const int col_w = (parts.now.wide - 32) / 2;
     const Rect left{ parts.now.x + 2, parts.now.y + 34, col_w + 14, 54 };
     const Rect right{ parts.now.x + col_w + 16, parts.now.y + 34, col_w + 14, 54 };
     constexpr int pitch = 54;
-    const auto cell = [&](const Rect& base, int row) { return Rect{ base.x, base.y + row * pitch, base.w, 50 }; };
+    const auto cell = [&](const Rect& base, int row) { return Rect{ base.x, base.y + row * pitch, base.wide, 50 }; };
     stat_cell(canvas, cell(left, 0), "DOING", status.enabled ? std::string(phase_word(status.phase)) : std::string("-"), kParchment);
     stat_cell(canvas, cell(right, 0), "MODE", std::string(mode_word(status.mode)), kParchment);
     stat_cell(canvas, cell(left, 1), "AREA", model.area.empty() ? "-" : model.area, kParchment);
@@ -367,13 +367,13 @@ void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y)
     // Telemetry strip.
     box(canvas, parts.stats, kCardFill, kBronzeDim);
     const int cells = 4;
-    const int cell_w = parts.stats.w / cells;
+    const int cell_w = parts.stats.wide / cells;
     const std::string values[] = { std::to_string(status.runs), std::to_string(status.deaths), std::to_string(status.chickens),
                                    std::to_string(status.notable_stashed) };
     constexpr std::string_view labels[] = { "RUNS FINISHED", "DEATHS", "EMERGENCY EXITS", "ITEMS STASHED" };
     for (int index = 0; index < cells; ++index) {
-        const Rect stat{ parts.stats.x + index * cell_w, parts.stats.y, cell_w, parts.stats.h };
-        if (index > 0) canvas.fill({ stat.x, stat.y + 12, 1, stat.h - 24 }, kBronzeDim);
+        const Rect stat{ parts.stats.x + index * cell_w, parts.stats.y, cell_w, parts.stats.high };
+        if (index > 0) canvas.fill({ stat.x, stat.y + 12, 1, stat.high - 24 }, kBronzeDim);
         caption(canvas, stat.x + 16, stat.y + 16, labels[index]);
         canvas.text(stat.x + 16, stat.y + 39, values[index], Face::body, index == 1 && status.deaths > 0 ? kRed : kParchment);
     }
@@ -401,10 +401,10 @@ struct FarmingParts {
 FarmingParts farming_parts() {
     FarmingParts parts;
     const Rect content = content_rect();
-    const int mode_w = (content.w - 16) / 2;
+    const int mode_w = (content.wide - 16) / 2;
     parts.leveling = { content.x, content.y + 24, mode_w, 46 };
     parts.farming = { parts.leveling.right() + 16, parts.leveling.y, content.right() - parts.leveling.right() - 16, 46 };
-    parts.list = { content.x, parts.leveling.bottom() + 40, content.w, content.bottom() - parts.leveling.bottom() - 40 };
+    parts.list = { content.x, parts.leveling.bottom() + 40, content.wide, content.bottom() - parts.leveling.bottom() - 40 };
     return parts;
 }
 
@@ -412,8 +412,8 @@ FarmingParts farming_parts() {
 Rect farm_rect(int index) {
     const FarmingParts parts = farming_parts();
     const int gap_x = 14, inset = 12, row_h = 38;
-    const int row_w = (parts.list.w - 2 * inset - gap_x) / 2;
-    const int gap_y = std::max(6, (parts.list.h - 2 * inset - 5 * row_h) / 4);
+    const int row_w = (parts.list.wide - 2 * inset - gap_x) / 2;
+    const int gap_y = std::max(6, (parts.list.high - 2 * inset - 5 * row_h) / 4);
     const int column = index / 5, row = index % 5;
     return { parts.list.x + inset + column * (row_w + gap_x), parts.list.y + inset + row * (row_h + gap_y), row_w, row_h };
 }
@@ -451,7 +451,7 @@ void draw_farming(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) 
         const int name_w = canvas.measure(name, Face::body);
         const int tag_w = selected ? canvas.measure("Target", Face::small) + 14 : 0;
         const std::string_view where = farm_where(targets[std::size_t(index)]);
-        canvas.text(rect.right() - 14 - tag_w, rect.mid_y(), fit(canvas, where, Face::small, rect.w - 30 - name_w - 16 - tag_w), Face::small, kMuted,
+        canvas.text(rect.right() - 14 - tag_w, rect.mid_y(), fit(canvas, where, Face::small, rect.wide - 30 - name_w - 16 - tag_w), Face::small, kMuted,
                     Align::right);
         if (selected) canvas.text(rect.right() - 14, rect.mid_y(), status.mode == Mode::farming ? "Target" : "Chosen", Face::small, kGold, Align::right);
     }
@@ -478,8 +478,8 @@ Rect build_rect(int index) {
     const Rect content = content_rect();
     const int top = content.y + 26;
     const int gap = 16;
-    const int card_h = (content.h - 26 - 2 * gap) / 3;
-    return { content.x, top + index * (card_h + gap), content.w, card_h };
+    const int card_h = (content.high - 26 - 2 * gap) / 3;
+    return { content.x, top + index * (card_h + gap), content.wide, card_h };
 }
 
 void draw_builds(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
@@ -538,9 +538,9 @@ struct PartyParts {
 PartyParts party_parts() {
     PartyParts parts;
     const Rect content = content_rect();
-    parts.roster = { content.x, content.y, content.w, content.h - 70 };
+    parts.roster = { content.x, content.y, content.wide, content.high - 70 };
     parts.open = { content.right() - 220, content.bottom() - 46, 220, 42 };
-    parts.note = { content.x, content.bottom() - 46, content.w - 240, 42 };
+    parts.note = { content.x, content.bottom() - 46, content.wide - 240, 42 };
     return parts;
 }
 
@@ -552,7 +552,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
     if (!model.party_available) {
         canvas.text(parts.roster.mid_x(), parts.roster.mid_y() - 22, "No offline party in this game", Face::body, kParchment, Align::centre);
         const auto lines = wrap(canvas, "The offline party lets up to seven AI heroes follow your character. It is offered in local "
-                                        "softcore expansion games, from the Party button at the top left.", Face::small, parts.roster.w - 120);
+                                        "softcore expansion games, from the Party button at the top left.", Face::small, parts.roster.wide - 120);
         int y = parts.roster.mid_y() + 8;
         for (const auto& line : lines) { canvas.text(parts.roster.mid_x(), y, line, Face::small, kMuted, Align::centre); y += 17; }
     } else {
@@ -562,13 +562,13 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
         caption(canvas, cols[2], head, "LEVEL");
         caption(canvas, cols[3], head, "BUILD");
         canvas.text(parts.roster.right() - 18, head, "ROSTER", Face::small, kMuted, Align::right);
-        canvas.fill({ parts.roster.x + 12, head + 14, parts.roster.w - 24, 1 }, kBronzeDim);
+        canvas.fill({ parts.roster.x + 12, head + 14, parts.roster.wide - 24, 1 }, kBronzeDim);
         const int rows = std::max(1, int(model.party.size()));
         const int row_h = std::min(36, (parts.roster.bottom() - head - 24) / rows);
         for (int index = 0; index < int(model.party.size()); ++index) {
             const PartyRow& row = model.party[std::size_t(index)];
             const int top = head + 22 + index * row_h;
-            const Rect line{ parts.roster.x + 10, top, parts.roster.w - 20, row_h - 4 };
+            const Rect line{ parts.roster.x + 10, top, parts.roster.wide - 20, row_h - 4 };
             box(canvas, line, row.joined || row.leader ? kCardFill : kStone, row.leader ? kBronze : kBronzeDim);
             const int middle = line.mid_y();
             const Colour text = row.joined || row.leader ? kParchment : kMuted;
@@ -583,7 +583,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
     const std::string note = !model.party_available ? "" : model.party_active
         ? "Join or bench heroes in town. F10 gives the bot control of the leader."
         : "Every hero starts on the bench. Join them in town from the roster.";
-    canvas.text(parts.note.x, parts.note.mid_y(), fit(canvas, note, Face::small, parts.note.w), Face::small, kMuted);
+    canvas.text(parts.note.x, parts.note.mid_y(), fit(canvas, note, Face::small, parts.note.wide), Face::small, kMuted);
     button(canvas, parts.open, "Open Roster", "F8", ButtonStyle::normal, { parts.open.contains(mouse_x, mouse_y), model.party_available });
 }
 
@@ -601,7 +601,7 @@ Rect compact_rect(const Model& model) {
 Rect panel_rect() { return kPanel; }
 
 Rect tab_rect(int index) {
-    const int span = kPanel.w - 2 * kPad;
+    const int span = kPanel.wide - 2 * kPad;
     const int tab_w = (span - (kTabCount - 1) * kTabGap) / kTabCount;
     return { kPanel.x + kPad + index * (tab_w + kTabGap), kTabTop, tab_w, kTabH };
 }
@@ -615,7 +615,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     // Dim the world behind the panel a little so it reads as a window.
     canvas.fill(kPanel, kInk, 236);
     canvas.frame(kPanel, kBronze);
-    canvas.frame({ kPanel.x + 3, kPanel.y + 3, kPanel.w - 6, kPanel.h - 6 }, kBronzeDim);
+    canvas.frame({ kPanel.x + 3, kPanel.y + 3, kPanel.wide - 6, kPanel.high - 6 }, kBronzeDim);
     draw_header(canvas, model, mouse_x_, mouse_y_);
     draw_tabs(canvas, tab_, mouse_x_, mouse_y_);
     switch (tab_) {

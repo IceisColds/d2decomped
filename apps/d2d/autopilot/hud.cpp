@@ -42,17 +42,17 @@ public:
                 const auto blend = [&](std::uint8_t below, std::uint8_t above) {
                     return std::uint8_t((int(above) * alpha + int(below) * (255 - alpha) + 127) / 255);
                 };
-                pixel[0] = blend(pixel[0], colour.r);
-                pixel[1] = blend(pixel[1], colour.g);
-                pixel[2] = blend(pixel[2], colour.b);
+                pixel[0] = blend(pixel[0], colour.red);
+                pixel[1] = blend(pixel[1], colour.green);
+                pixel[2] = blend(pixel[2], colour.blue);
             }
     }
 
     void frame(const Rect& rect, Colour colour) override {
-        fill({ rect.x, rect.y, rect.w, 1 }, colour, 255);
-        fill({ rect.x, rect.bottom() - 1, rect.w, 1 }, colour, 255);
-        fill({ rect.x, rect.y, 1, rect.h }, colour, 255);
-        fill({ rect.right() - 1, rect.y, 1, rect.h }, colour, 255);
+        fill({ rect.x, rect.y, rect.wide, 1 }, colour, 255);
+        fill({ rect.x, rect.bottom() - 1, rect.wide, 1 }, colour, 255);
+        fill({ rect.x, rect.y, 1, rect.high }, colour, 255);
+        fill({ rect.right() - 1, rect.y, 1, rect.high }, colour, 255);
     }
 
     int text(int x, int middle, std::string_view value, Face face, Colour colour, Align align) override {
@@ -63,7 +63,7 @@ public:
         const auto& pal = scene_.act_pal.entries().empty() ? scene_.pal : scene_.act_pal;
         const int lift = face == Face::small ? 0 : 3;          // font16's letters sit low in its line
         font.draw_tinted(framebuffer_, std::uint32_t(width_), kScreenHeight, pal, x + offset_, middle - font.line_height() / 2 - lift, value,
-                         colour.r, colour.g, colour.b);
+                         colour.red, colour.green, colour.blue);
         return width;
     }
 
