@@ -183,10 +183,15 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // attempts per visit even if the vendor refuses a purchase.
     if (leader.store.npc < 0) town_.wait_ticks = 0;
     if (leader.store.npc >= 0 && town_.wait_ticks < kPartyShopTicks && distance <= kPartyShopReach && in_town(world.level)) {
-        if (const int junk = leader.store.gamble ? -1 : bag_junk(world); junk >= 0) {
+        if (const int junk = leader.store.gamble ? -1 : std::max(bag_junk(world), spear_to_sell(world)); junk >= 0) {
             issue(cmd::OpenTrade{ leader.store.npc, false });
             issue(cmd::Sell{ junk });
             issue(cmd::CloseTrade{});
+            ++town_.wait_ticks;
+            return;
+        }
+        if (const auto tidied = room_for_javelins(world, leader.store); !tidied.empty()) {
+            for (const auto& command : tidied) issue(command);
             ++town_.wait_ticks;
             return;
         }

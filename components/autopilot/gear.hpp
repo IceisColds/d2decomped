@@ -9,6 +9,7 @@
 
 #include <d2s_items.hpp>
 
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,17 @@ namespace d2d::autopilot {
 // A caster lives off its spells: its weapon's damage counts for little.
 [[nodiscard]] bool casts_spells(const d2d::game::World& world);
 [[nodiscard]] bool casts_spells(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Whether the hero throws Lightning Fury: an Amazon with a point in it. She fights with a stack of javelins, keeps the
+// last kJavelinsKept to strike with, and carries a second stack.
+[[nodiscard]] bool throws_javelins(const d2d::game::World& world, const d2d::game::World::Player& hero);
+inline constexpr int kJavelinsKept = 8;
+// A second stack from the open shop for one who throws them and carries none, by its id, -1 none.
+[[nodiscard]] int javelin_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
+// Potions strewn over every column leave no room for a stack of javelins this shop has: one moved out of the column
+// quickest cleared, nothing when there's room or it can't be made.
+[[nodiscard]] std::vector<d2d::game::Command> room_for_javelins(const d2d::game::World& world, const d2d::rules::Store& store);
+// Whether a hero of the party who throws them lacks a second stack and can pay for one.
+[[nodiscard]] bool party_lacks_javelins(d2d::game::World& world);
 // How many healing and mana potions to carry: a spell build lives on mana.
 [[nodiscard]] int potions_wanted(const d2d::game::World& world, bool healing);
 // Early runners keep a small supply in their belt or backpack.
@@ -34,10 +46,13 @@ bool supply_run(d2d::game::World& world);
 // What the acting hero wears most in need of the open smith's hammer, for `budget` gold at the most:
 // its weapon first, then the worst; by its id, -1 nothing.
 [[nodiscard]] int mend_want(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
-// Whether something the acting hero wears is down to half its durability or less.
+// Whether something the acting hero wears is down to half its durability or less, or half its javelins.
 [[nodiscard]] bool worn_down(const d2d::game::World& world);
-// Whether its weapon has a fifth of its durability left or less.
+// Whether its weapon has a fifth of its durability left or less, or no javelins to throw and none in the bags.
 [[nodiscard]] bool weapon_failing(const d2d::game::World& world);
+// The weapon in the hand of one who throws javelins and has them in the bags: a spear leaves no room there to be
+// swapped for them, so it's sold where it is. By its id, -1 none.
+[[nodiscard]] int spear_to_sell(const d2d::game::World& world);
 // Something in the acting hero's bags to sell, by its id, -1 nothing.
 [[nodiscard]] int bag_junk(const d2d::game::World& world);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.

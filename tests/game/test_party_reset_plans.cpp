@@ -57,14 +57,23 @@ int main() try {
     assert(points(barbarian, "Battle Orders") == 17 && points(barbarian, "Battle Command") == 1);     // one a level from 24 on
     assert(!gains_by_reset(barbarian));
 
-    // From level 1 by the plans he never wants one.
-    auto grown = hero(d2d::d2s::kBarbarian, 1);
-    for (int level = 2; level <= 60; ++level) {
-        grown.level = level;
-        ++grown.skill_points;
-        spend(grown, level >= kEndgameLevel);
-        assert(!gains_by_reset(grown));
+    // From level 1 by the plans he never wants one, nor does an Amazon.
+    for (const int character_class : { int(d2d::d2s::kBarbarian), int(d2d::d2s::kAmazon) }) {
+        auto grown = hero(character_class, 1);
+        for (int level = 2; level <= 60; ++level) {
+            grown.level = level;
+            ++grown.skill_points;
+            spend(grown, level >= kEndgameLevel);
+            const bool wants = gains_by_reset(grown);
+            assert(!wants);
+        }
     }
+    // One who leveled before the plan had Lightning Fury does.
+    auto amazon = hero(d2d::d2s::kAmazon, 60);
+    for (const auto& [name, count] : { std::pair{ "Jab", 1 }, std::pair{ "Power Strike", 18 }, std::pair{ "Charged Strike", 20 }, std::pair{ "Lightning Strike", 20 } })
+        amazon.skills[std::size_t(class_skill_index(amazon, name))] = std::uint8_t(count);
+    const bool sooner = gains_by_reset(amazon);
+    assert(sooner);
     // A Necromancer who came to Hell without Decrepify wants one there, not before; with a point in it, no more.
     auto necromancer = hero(d2d::d2s::kNecromancer, 70);
     for (const auto& [name, count] : { std::pair{ "Teeth", 20 }, std::pair{ "Corpse Explosion", 1 }, std::pair{ "Bone Spear", 20 }, std::pair{ "Bone Armor", 3 },

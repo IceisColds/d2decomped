@@ -42,6 +42,7 @@ constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stan
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
 constexpr int kManaAtHand = 4;              // mana potions a leader casts freely with
+constexpr int kThrowPack = 4;               // a pack worth a javelin
 constexpr int kPack = 3;                    // this many pressing is a pack
 constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
 constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
@@ -93,6 +94,12 @@ bool spent(const World& world) {
     return hero.offline_follower && stats.get(d2d::d2s::kLife) * 3 < stats.get(d2d::d2s::kMaxLife)
         && std::ranges::none_of(hero.character.items, [](const d2d::d2s::Item& item) {
                return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
+}
+
+// Face to face with one that walks: it won't be got away from. In Hell an Amazon who hit one blow in five gave up on
+// it after six seconds of missing, and stood there struck by it for thirty.
+bool at_blows(const World& world, const Monster& monster, float distance) {
+    return distance <= 1.5f && world.game_data->monsters.types[std::size_t(monster.type)].velocity > 0;
 }
 
 // A hero that kills from further off than a death blast reaches.
@@ -329,10 +336,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         return true;
     } else if (monster.hit_points < target_life_ || distance < target_off_ - 1.f) {
         if (const auto left = ignored_.find(monster.id); left != ignored_.end() && monster.hit_points < target_life_) left->second.dropped = 0;
-        target_life_ = std::min(target_life_, monster.hit_points);
+        target_life_ = monster.hit_points;
         target_off_ = std::min(target_off_, distance);
         no_progress_ = 0;
-    } else if (++no_progress_ > (index == wanted ? 4 * kNoProgressTicks : kNoProgressTicks)) {
+    } else if (target_life_ = std::max(target_life_, monster.hit_points);     // a life won back since isn't no blow landed
+               ++no_progress_ > (index == wanted || at_blows(world, monster, distance) ? 4 * kNoProgressTicks : kNoProgressTicks)) {
         if (index == wanted) { ignored_[monster.id].until = now_ + kNoProgressTicks; target_ = -1; }
         else leave(monster.id, kIgnoreTicks);
         return true;
@@ -362,7 +370,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
-    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || static_field(world, walker, commands)) return true;
+    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || volley(world, commands) || static_field(world, walker, commands)) return true;
     if (left_to_party(world, monster)) {
         if (distance < kPressed && step_out(world, commands)) return true;
         if (distance > 1.5f) { approach_.reset(); return true; }
@@ -438,6 +446,33 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
     cursed_ = best->id;
     cursed_at_ = now_;
     commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
+    return true;
+}
+
+// Alex's idea: Lightning Fury for the big packs, Charged Strike for the rest. Where the javelin strikes, a bolt goes to
+// each of those within three cells (Skills.txt Param3), and each throw takes a javelin of the stack in her hand, the
+// one she strikes with too: she keeps the last few.
+bool Fighter::volley(World& world, std::vector<Command>& commands) {
+    constexpr float kThrowReach = 8.f, kBoltReach = 3.f;     // cells
+    const auto& hero = *world.actor;
+    if (!throws_javelins(world, hero)) return false;
+    const int skill = skill_named(world, "Lightning Fury");
+    if (world.fight.skill_status(skill, world.now) != 0) return false;
+    const int stack = world.fight.ammo_index();
+    if (stack < 0 || hero.character.items[std::size_t(stack)].quantity <= kJavelinsKept) return false;
+    const auto hurt = [&](const Monster& monster) { return hostile(world, monster) && monster.target(*world.game_data).res[3] < 100; };
+    const Monster* best = nullptr;
+    int most = kThrowPack - 1;
+    for (const auto& monster : world.fight.monsters) {
+        if (!hurt(monster) || off_player(world, monster) > kThrowReach) continue;
+        const int struck = int(std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
+            return hurt(other) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kBoltReach; }));
+        if (struck <= most || !clear_line(*world.level, float(hero.player.x), float(hero.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
+        most = struck;
+        best = &monster;
+    }
+    if (!best) return false;
+    commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, true });
     return true;
 }
 

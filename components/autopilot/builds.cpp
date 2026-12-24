@@ -60,9 +60,11 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
 }
 
 const std::vector<SkillPlan>& endgame_plan(int character_class) {
+    // Alex's: Lightning Fury for packs, Charged Strike for the rest. In Hell she hit one blow in five; Penetrate and
+    // dexterity (next_stat) make it one in two. Critical Strike doubles a blow's physical damage, next to none of hers.
     static const std::vector<SkillPlan> kAmazon{
-        { "Charged Strike", 20 }, { "Lightning Strike", 20 }, { "Power Strike", 20 }, { "Critical Strike", 5 }, { "Valkyrie", 5 },
-        { "Dodge", 3 }, { "Avoid", 3 }, { "Evade", 3 }, { "Lightning Bolt", 20 }, { "Jab", 10 },
+        { "Charged Strike", 10 }, { "Lightning Fury", 20 }, { "Penetrate", 3 }, { "Charged Strike", 20 }, { "Penetrate", 6 },
+        { "Lightning Strike", 20 }, { "Valkyrie", 5 }, { "Power Strike", 20 }, { "Lightning Bolt", 20 },
     };
     static const std::vector<SkillPlan> kSorceress{
         { "Frozen Orb", 9 }, { "Static Field", 6 }, { "Frozen Orb", 20 }, { "Frozen Armor", 1 }, { "Warmth", 3 }, { "Teleport", 1 }, { "Fire Ball", 20 },
@@ -165,11 +167,12 @@ int misspent_points(const Snapshot& snap) {
 // d2d's own: a reset is worth it for Battle Orders too. A Barbarian who leveled with it last has his points where the
 // plan wants them only later, so misspent_points finds nothing: at level 40 he had 5 in it, not 17. In 63 pairs of
 // games of 40 to 47 minutes from Nightmare and Normal's Act 4, the party's deaths fell from 233 to 117. And in Hell for
-// a Necromancer without Decrepify (Fighter::curse).
+// a Necromancer without Decrepify (Fighter::curse), and for an Amazon short of Lightning Fury (Fighter::volley).
 bool behind_plan(const Snapshot& snap) {
     const bool curser = snap.character_class == d2d::d2s::kNecromancer && snap.difficulty == 2;
-    if (snap.character_class != d2d::d2s::kBarbarian && !curser) return false;
-    const int index = class_skill_index(snap, curser ? "Decrepify" : "Battle Orders");
+    const bool thrower = snap.character_class == d2d::d2s::kAmazon;
+    if (snap.character_class != d2d::d2s::kBarbarian && !curser && !thrower) return false;
+    const int index = class_skill_index(snap, curser ? "Decrepify" : thrower ? "Lightning Fury" : "Battle Orders");
     if (index < 0 || (curser && saved_points(snap, index) > 0)) return false;
     Snapshot fresh;
     fresh.game_data = snap.game_data;
@@ -198,7 +201,8 @@ int next_stat(const Snapshot& snap) {
     // for a caster's first levels, then life.
     const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer;
     const int want_strength = std::min(25 + snap.level * 5 / 4, caster ? 75 : 110);
-    const int want_dexterity = std::min(20 + snap.level / 2, 50);
+    const int want_dexterity = snap.character_class == d2d::d2s::kAmazon && snap.level >= kEndgameLevel ? std::min(20 + snap.level * 3 / 2, 130)
+                                                                                                          : std::min(20 + snap.level / 2, 50);
     // Keep Fire Bolt available through the early packs before investing in armor requirements.
     if (snap.character_class == d2d::d2s::kSorceress && snap.level < kEndgameLevel && snap.energy < 60) return 1;
     if (snap.strength < want_strength) return 0;

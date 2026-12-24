@@ -127,6 +127,20 @@ int slot_for(const World& world, const Item& item) {
     return 0;
 }
 
+// The best javelins in the acting hero's bags.
+const Item* spare_stack(const World& world) {
+    const Item* best = nullptr;
+    for (const auto& item : world.actor->character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && item.identified && is_type(world, item, "jave") && slot_for(world, item) != 0
+            && (!best || gear_score(world, item) > gear_score(world, *best))) best = &item;
+    return best;
+}
+
+// Javelins one who throws them has too few left of, by `part` of the whole stack.
+bool stack_low(const World& world, const Item& item, int part) {
+    return throws_javelins(world, *world.actor) && is_type(world, item, "jave") && item.quantity * part <= d2d::rules::stack_most(world.game_data->rules, item);
+}
+
 // How much better `item` is than what it takes the place of; 0 or less: not.
 float gain_of(const World& world, const Item& item) {
     const auto* info = info_of(world, item);
@@ -160,6 +174,76 @@ float gain_of(const World& world, const Item& item) {
 }
 
 }  // namespace
+
+bool throws_javelins(const World& world, const World::Player& hero) {
+    if (hero.character.character_class != d2d::d2s::kAmazon) return false;
+    const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];
+    const auto fury = world.game_data->skills.by_name.find("Lightning Fury");
+    const auto index = fury == world.game_data->skills.by_name.end() ? ids.end() : std::ranges::find(ids, fury->second);
+    return index != ids.end() && hero.character.stats.skills[std::size_t(index - ids.begin())] > 0;
+}
+
+int javelin_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
+    constexpr std::int64_t kSpareShare = 3;                        // of the budget: a spare is only that
+    if (store.npc < 0 || store.gamble || world.actor->held || !throws_javelins(world, *world.actor) || spare_stack(world)) return -1;
+    int best = -1;
+    float best_score = 0.f;
+    for (const auto& tab : store.tabs)
+        for (const auto& item : tab) {
+            if (!is_type(world, item, "jave") || slot_for(world, item) == 0 || room_in(world, panel::kInventory, item).first < 0) continue;
+            const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
+            const float score = gear_score(world, item);
+            if (price <= 0 || price * kSpareShare > budget || score <= best_score) continue;
+            best_score = score;
+            best = item.id;
+        }
+    return best;
+}
+
+std::vector<d2d::game::Command> room_for_javelins(const World& world, const d2d::rules::Store& store) {
+    const auto& hero = *world.actor;
+    if (store.npc < 0 || store.gamble || hero.held || !throws_javelins(world, hero) || spare_stack(world)) return {};
+    const Item* wanted = nullptr;
+    for (const auto& tab : store.tabs)
+        for (const auto& item : tab)
+            if (is_type(world, item, "jave") && slot_for(world, item) != 0) wanted = &item;
+    if (!wanted || room_in(world, panel::kInventory, *wanted).first >= 0) return {};
+    const auto& layout = world.game_data->inv_layout[std::size_t(hero.character.header.cls % 7)];
+    std::vector<const Item*> taken(std::size_t(layout.cols) * std::size_t(layout.rows), nullptr);
+    for (const auto& item : hero.character.items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory) continue;
+        const auto [width, height] = d2d::rules::item_size(world.game_data->rules, item.code);
+        for (int row = item.row; row < std::min(item.row + height, layout.rows); ++row)
+            for (int column = item.column; column < std::min(item.column + width, layout.cols); ++column)
+                taken[std::size_t(row) * std::size_t(layout.cols) + std::size_t(column)] = &item;
+    }
+    const auto cell_at = [&](int column, int row) { return taken[std::size_t(row) * std::size_t(layout.cols) + std::size_t(column)]; };
+    const int tall = d2d::rules::item_size(world.game_data->rules, wanted->code).second, open = int(std::ranges::count(taken, nullptr));
+    int best_column = -1, best_top = 0, fewest = tall + 1;
+    for (int column = 0; column < layout.cols; ++column)
+        for (int top = 0; top + tall <= layout.rows; ++top) {
+            int small = 0;
+            bool movable = true;
+            for (int row = top; row < top + tall; ++row) {
+                const auto* item = cell_at(column, row);
+                if (!item) continue;
+                ++small;
+                movable = movable && d2d::rules::item_size(world.game_data->rules, item->code) == std::pair{ 1, 1 };
+            }
+            if (!movable || small >= fewest || open - (tall - small) < small) continue;
+            fewest = small;
+            best_column = column;
+            best_top = top;
+        }
+    if (best_column < 0) return {};
+    const Item* moved = nullptr;
+    for (int row = best_top; row < best_top + tall; ++row) if (cell_at(best_column, row)) moved = cell_at(best_column, row);
+    for (int row = 0; row < layout.rows; ++row)
+        for (int column = 0; column < layout.cols; ++column)
+            if (moved && !cell_at(column, row) && !(column == best_column && row >= best_top && row < best_top + tall))
+                return { d2d::game::cmd::ToCursor{ moved->id }, d2d::game::cmd::ToGrid{ panel::kInventory, column, row } };
+    return {};
+}
 
 bool casts_spells(const World& world) { return casts_spells(world, *world.actor); }
 
@@ -300,10 +384,14 @@ int mend_want(const World& world, const d2d::rules::Store& store, std::int64_t b
         || !std::ranges::contains(kSmiths, town->npcs[std::size_t(store.npc)].hc_idx)) return -1;
     int worst = -1, worst_left = 75;
     for (const auto& item : world.actor->character.items) {
-        if (!d2d::rules::repair_all_takes(world.game_data->rules, item) || item.max_durability <= 0) continue;
+        // Javelins are counted, not worn, the spare stack's too.
+        const bool javelins = throws_javelins(world, *world.actor) && is_type(world, item, "jave");
+        if (!d2d::rules::repair_all_takes(world.game_data->rules, item) && !(javelins && &item == spare_stack(world) && d2d::rules::needs_repair(world.game_data->rules, item))) continue;
+        const int whole = javelins ? d2d::rules::stack_most(world.game_data->rules, item) : item.max_durability, have = javelins ? item.quantity : item.durability;
+        if (whole <= 0) continue;
         const auto* info = info_of(world, item);
-        const int left = item.durability * 100 / item.max_durability - (info && info->kind == 2 ? 100 : 0);
-        if (left >= worst_left || item.durability * 4 >= item.max_durability * 3) continue;
+        const int left = have * 100 / whole - (info && info->kind == 2 ? 100 : 0);
+        if (left >= worst_left || have * 4 >= whole * 3) continue;
         const int price = d2d::rules::repair_cost(world.game_data->rules, item, store.npc_id, store.header, store.reduced);
         if (price <= 0 || price > budget) continue;
         worst = item.id;
@@ -314,7 +402,7 @@ int mend_want(const World& world, const d2d::rules::Store& store, std::int64_t b
 
 bool worn_down(const World& world) {
     return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
-        return item.max_durability > 0 && item.durability * 2 <= item.max_durability && d2d::rules::repair_all_takes(world.game_data->rules, item);
+        return ((item.max_durability > 0 && item.durability * 2 <= item.max_durability) || stack_low(world, item, 2)) && d2d::rules::repair_all_takes(world.game_data->rules, item);
     });
 }
 
@@ -322,8 +410,17 @@ bool weapon_failing(const World& world) {
     return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
         const auto* info = info_of(world, item);
         return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm && info && info->kind == 2
-            && item.max_durability > 0 && item.durability * 5 <= item.max_durability;
+            && ((item.max_durability > 0 && item.durability * 5 <= item.max_durability)
+                || (stack_low(world, item, 1) && item.quantity <= kJavelinsKept && (!spare_stack(world) || spare_stack(world)->quantity <= kJavelinsKept)));
     });
+}
+
+int spear_to_sell(const World& world) {
+    if (!throws_javelins(world, *world.actor)) return -1;
+    const auto* held = worn_at(world, body::kRightArm);
+    const auto* spare = spare_stack(world);
+    const auto* info = held ? info_of(world, *held) : nullptr;
+    return spare && info && info->kind == 2 && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
 }
 
 int bag_junk(const World& world) {
@@ -345,6 +442,14 @@ bool party_lacks_ward(World& world, int npc) {
             const auto& stats = player.character.stats;
             return wards_carried(world, ward.code) == 0 && free_cells(world) >= 4 && stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) >= kWardGold;
         });
+    });
+}
+
+bool party_lacks_javelins(World& world) {
+    constexpr int kJavelinGold = 15000;                // three times a magic stack's price in Hell, as javelin_purchase asks
+    return any_hero(world, [&](const World::Player& player) {
+        const auto& stats = player.character.stats;
+        return throws_javelins(world, player) && !spare_stack(world) && free_cells(world) >= 3 && stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) >= kJavelinGold;
     });
 }
 
@@ -408,6 +513,7 @@ bool follower_buying(World& world, float reach) {
     return any_hero(world, [&](const World::Player& player) {
         return player.offline_follower && std::hypot(player.player.x - leader.player.x, player.player.y - leader.player.y) <= reach
             && (potion_purchase(world, leader.store) >= 0 || ward_purchase(world, leader.store) >= 0
+                || !room_for_javelins(world, leader.store).empty() || spear_to_sell(world) >= 0
                 || mend_want(world, leader.store, player.character.stats.get(d2d::d2s::kGold) + player.character.stats.get(d2d::d2s::kGoldBank)) >= 0
                 || (!leader.store.gamble && party_gear_want(snapshot_from(world)) >= 0));
     });
@@ -471,13 +577,15 @@ float gear_score(const World& world, const Item& item) { return gear_score(world
 float gear_score(const World& world, const World::Player& hero, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info) return 0.f;
-    const bool caster = casts_spells(world, hero);
+    const bool caster = casts_spells(world, hero), thrower = info->kind == 2 && throws_javelins(world, hero);
     float score = 0.5f;
     int enhanced = 0;
     const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
         for (const auto& prop : props) {
             score += prop_score(world, hero, prop, caster);
             if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
+            if (thrower && prop.stat == d2d::rules::kReplenishQuantity) score += 30.f;
+            if (thrower && prop.stat == d2d::rules::kExtraStack) score += float(prop.value) * 0.3f;
         }
     };
     add(item.props);
@@ -491,7 +599,13 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
             score += float(world.game_data->belts[std::size_t(info->belt)].boxes) * 1.5f;           // a belt's rows are potions at hand
     } else if (info->kind == 2 && base != bases.end()) {
         const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f);
-        score += damage * (caster ? 0.1f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
+        score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
+    }
+    if (thrower && is_type(world, item, "jave")) {
+        // Lightning does her damage, whatever the point it's on, but only javelins throw it. A stack thrown down to
+        // the last few gives way to the spare.
+        score += 200.f + float(d2d::rules::stack_most(world.game_data->rules, item)) * 0.3f;
+        if (item.quantity <= kJavelinsKept) score *= 0.2f;
     }
     if (item.max_durability > 0 && item.durability <= 0) score *= 0.2f;
     return score;
@@ -649,6 +763,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     view.socketed = item.socketed;
     view.ilvl = item.ilvl;
     if (item.identified && improves(world, item)) return ItemFate::wear;
+    if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
         if (!item.identified) return ItemFate::identify;
         return gear_score(world, item) >= 6.f && free_cells(world) >= 16 ? ItemFate::keep : gear_score(world, item) >= 12.f ? ItemFate::stash : ItemFate::sell;
@@ -711,6 +826,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
     if (base_wanted(world, item) || for_mercenary(world, item)) return true;
     if (info->kind == 0 || !suits_class(world, item)) return false;
+    if (throws_javelins(world, *world.actor) && is_type(world, item, "jave") && !spare_stack(world) && slot_for(world, item) != 0) return true;
     if (item.quality == 6) return true;
     // Magic: to wear while leveling, or for the gold while that's short.
     const auto wealth = character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank);

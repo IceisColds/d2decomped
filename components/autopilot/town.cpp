@@ -203,6 +203,8 @@ bool party_worn_down(World& world) {
 bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
     if (shop.smith) return gear_worn_down(snap) || (snap.world && (wealth(snap) > 400 || party_worn_down(*snap.world)));
     if (shop.gambles && can_gamble(snap, town)) return true;
+    // From store level 25 no shop has plain ones (docs/research/re/store.md), and in Act 1 only Gheed has magic ones, always.
+    if (snap.world && shop.npc == who::kGheed && party_lacks_javelins(*snap.world)) return true;
     if (snap.world && party_lacks_ward(*snap.world, shop.npc)) return true;
     return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
 }
@@ -225,6 +227,8 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
     else town.buys_without_gain = 0;
     const bool may_buy = town.buys_without_gain < 3;
     if (const int junk = bag_item(snap, ItemFate::sell); junk >= 0 && may_buy && !town.gambling) { commands.emplace_back(cmd::Sell{ junk }); return; }
+    if (snap.world && may_buy && !town.gambling)
+        if (const int spear = spear_to_sell(*snap.world); spear >= 0) { commands.emplace_back(cmd::Sell{ spear }); return; }
     if (town.gambling) {
         if (may_buy && can_gamble(snap, town) && free_cells(*snap.world) >= 2) {
             if (const int want = gamble_want(snap, town); want >= 0) {
@@ -257,6 +261,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
         if (snap.world && may_buy)
             if (const int base = base_purchase(*snap.world, snap.world->actor->store, wealth(snap) - std::int64_t(snap.level) * snap.level * 8); base >= 0) {
                 commands.emplace_back(cmd::Buy{ base, false });
+                return;
+            }
+        if (snap.world && may_buy)
+            if (const int spare = javelin_purchase(*snap.world, snap.world->actor->store, wealth(snap)); spare >= 0) {
+                commands.emplace_back(cmd::Buy{ spare, false });
                 return;
             }
         if (may_buy && town.pieces < kMaxPieces)
@@ -515,7 +524,8 @@ int party_gear_want(const Snapshot& snap) {
     if (!snap.world || bag_item(snap, ItemFate::wear) >= 0) return -1;
     std::int64_t budget = wealth(snap);
     if (const int base = base_purchase(*snap.world, snap.world->lead().store, budget - std::int64_t(snap.level) * snap.level * 8); base >= 0) return base;
-    return gear_want(snap, budget);
+    if (const int want = gear_want(snap, budget); want >= 0) return want;
+    return javelin_purchase(*snap.world, snap.world->lead().store, budget);
 }
 
 bool affords_revival(const Snapshot& snap, int short_lives) {
