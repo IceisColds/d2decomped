@@ -99,8 +99,10 @@ World::World(const GameData* loaded_data, int start_x, int start_y) : game_data(
     // +all skills (item_allskills) while its boost lasts, and a self
     // state's (Battle Command's aurastat1: its stats on the player,
     // FUN_00644180 adding item_allskills to every skill).
-    fight.skill_base = [this](int id) { return skill_base_level(*game_data, actor->character, id); };
-    fight.skill_level = [this](int id) { return fight.hero_level(*actor, id); };
+    // The fight's own actor: in its frame it goes from hero to hero while the World's stays the leader, whose points a
+    // follower's Bone Spear and Blessed Hammer took their synergies from, none at all.
+    fight.skill_base = [this](int id) { return skill_base_level(*game_data, fight.actor->character, id); };
+    fight.skill_level = [this](int id) { return fight.hero_level(*fight.actor, id); };
     // FUN_00554200 on two players: FUN_0055b300(attacker, struck, 8), the attacker's own relation (0x55428c).
     fight.players_hostile = [](const Fight::Hero& attacker, const Fight::Hero& struck) {
         const auto& player = static_cast<const Player&>(attacker);
