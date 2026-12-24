@@ -289,12 +289,14 @@ auto Fight::worn_gear(const std::vector<d2d::d2s::Item>& items, int unit_level, 
     }
 
 auto Fight::merc_cry_stat(int stat) const -> int {
-        const auto* skill = actor->merc_cry.skill >= 0 ? game_data->skills.get(actor->merc_cry.skill) : nullptr;
-        if (!skill) return 0;
         const d2d::rules::CalcEnv env{ [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, actor->merc_st.level, nullptr };
         int sum = 0;
-        for (std::size_t k = 0; k < skill->aurastat.size(); ++k)
-            if (skill->aurastat[k] == stat) sum += d2d::rules::eval_calc(game_data->skills, skill->aura_calc[k], env, skill->id, actor->merc_cry.level);
+        for (const auto& cry : actor->merc_cries) {
+            const auto* skill = game_data->skills.get(cry.skill);
+            if (!skill) continue;
+            for (std::size_t k = 0; k < skill->aurastat.size(); ++k)
+                if (skill->aurastat[k] == stat) sum += d2d::rules::eval_calc(game_data->skills, skill->aura_calc[k], env, skill->id, cry.level);
+        }
         return sum;
     }
 
@@ -470,7 +472,7 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
         };
         if (actor->merc->mode == "GH" || actor->merc->mode == "DT") actor->merc_seq = nullptr;   // struck or dying: the sequence is cut
         if (actor->merc_buff.skill >= 0 && now_ms >= actor->merc_buff.until) actor->merc_buff = {};
-        if (actor->merc_cry.skill >= 0 && now_ms >= actor->merc_cry.until) { actor->merc_cry = {}; actor->merc->hit_points = std::min(actor->merc->hit_points, merc_max_life()); }
+        if (std::erase_if(actor->merc_cries, [&](const auto& cry) { return now_ms >= cry.until; }) > 0) { actor->merc->hit_points = std::min(actor->merc->hit_points, merc_max_life()); }
         if (actor->merc->mode == "DT") {
             // FUN_0057d9b0 rolls to-hit on whatever unit pointer it's given, dead or not (no mode
             // test): the merc's corpse keeps its own seed in game.exe past this point, the same as a

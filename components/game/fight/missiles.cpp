@@ -1031,7 +1031,9 @@ auto Fight::missile_tick(std::uint32_t now_ms) -> void {
                 const auto rally = [&] {
                     if (actor->merc && actor->merc->mode != "DT" && reached(*actor->merc)) {
                         const int before = merc_max_life();
-                        actor->merc_cry = { skill->id, missile.level, until };
+                        // Each cry is a state of its own (Skills.txt's aurastate): one used to end the others.
+                        std::erase_if(actor->merc_cries, [&](const auto& cry) { return cry.skill == skill->id; });
+                        actor->merc_cries.push_back({ skill->id, missile.level, until });
                         actor->merc->hit_points += std::max(merc_max_life() - before, 0);
                     }
                     for (auto& pet : actor->pets)

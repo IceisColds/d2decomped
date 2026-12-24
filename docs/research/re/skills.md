@@ -2562,7 +2562,8 @@ at row 10, two rows on (`Fight::press_open`, `inferno_client_start`).
 - **War cries on allies** (hit 18, FUN_005ab0b0): the nova's missile
   reaching a unit FUN_00554de0 calls an ally gives it the state too
   (FUN_005d8290: the caster's auralen and level, aurastats FUN_005c6cc0).
-  d2d: `merc_cry` (Shout's armor %, Battle Orders' life % on the merc),
+  d2d: `merc_cries` (Shout's armor %, Battle Orders' life % on the merc,
+  each a state of its own: `test_merc_war_cries`),
   a pet's buffs (`Pet::bo_life`, its armor %) and a hero of the caster's
   party (`Fight::add_state`, once a nova), with its merc and pets, each as
   a missile of the nova crosses its subtiles (`Fight::missile_tick`,

@@ -413,9 +413,9 @@ struct Fight {
         // (skill_armor_percent), a melee striker freezes or chills (merc_buff_events), and
         // the pick passes it over while it runs (FUN_005e4d30, its state on).
         struct MercBuff { int skill = -1, level = 0; std::uint32_t until = 0; } merc_buff;
-        // A war cry's state on it (hit 18, FUN_005ab0b0 -> FUN_005d8290: Shout's
-        // defense %, Battle Orders' life %, Battle Command's), apart from its own.
-        MercBuff merc_cry;
+        // The war cries' states on it (hit 18, FUN_005ab0b0 -> FUN_005d8290: Shout's
+        // defense %, Battle Orders' life %, Battle Command's), one a skill, apart from its own.
+        std::vector<MercBuff> merc_cries;
         // What the merc's think reads of the player: its mode (2 walk, 3 run, 6
         // walk in town, 1 else) and footsteps (player data +0xa0 / +0xa8, 20
         // subtile spots, `footstep_cursor` the next to write), World's to fill.
