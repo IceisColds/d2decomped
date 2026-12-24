@@ -261,6 +261,19 @@ auto Fight::pets_relocate(const Level* from, const Level* destination, float dx,
         pets_cross(from, destination, dx, dy, true);   // FUN_005754b0 walks the lists: one in none stays where it was
     }
 
+// The dead player's: once the death has played (FUN_0057fca0, its call at 0x57fd25), FUN_00575bc0 walks the PetType
+// rows from 1 and FUN_00574570 passes each pet to FUN_00574450 (row 7's too, the hireling, but with the flags
+// that keep it), which gives it a monster's death (FUN_0057ccb0). A pet in no list isn't walked.
+auto Fight::pets_fall(std::uint32_t now_ms) -> void {
+        for (auto& pet : actor->pets) {
+            const auto* skill = game_data->skills.get(pet.skill);
+            const auto* type = skill ? game_data->pet_type(skill->pettype) : nullptr;
+            if (pet.unlisted || !type || type == game_data->pet_types.data() || !pet.monster.alive()) continue;
+            pet.monster.hit_points = 0;
+            set_mode(*game_data, pet.monster, "DT", now_ms);
+        }
+    }
+
 auto Fight::pet_aura(Pet& pet, std::uint32_t now_ms) -> void {
         const auto* skill = game_data->skills.get(pet.aura);
         if (!skill || (skill->srvdofunc != ServerDoFunction::kEnemyAura && skill->srvdofunc != ServerDoFunction::kHolyFreeze)

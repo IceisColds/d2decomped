@@ -2349,7 +2349,7 @@ auto Fight::spot(const d2d::rules::Skill& skill, std::uint32_t now_ms, const Cas
 // flinch or block ends.
 auto Fight::player_modes(bool held, std::uint32_t now_ms, float elapsed) -> bool {
         if (dead()) {
-            if (actor->pmode == kModeDT && now_ms >= actor->pmode_until) set_pmode(kModeDD, now_ms);
+            if (actor->pmode == kModeDT && now_ms >= actor->pmode_until) { set_pmode(kModeDD, now_ms); pets_fall(now_ms); }
             return actor->pmode == kModeDD;
         }
         if (attack_mode(actor->pmode)) {
