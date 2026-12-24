@@ -158,7 +158,7 @@ auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mo
         draw_combat_previews(framebuffer);
         draw_loot(framebuffer);
         draw_coop_portraits(framebuffer, left_panel_open());
-        if (scene && !hireling.open && !offline_party.open) autopilot_hud.draw(framebuffer, *scene, autopilot.status(), character.character_class);
+        if (scene && !hireling.open && !offline_party.open) autopilot_hud.draw(framebuffer, *scene, *this, mouse.x, mouse.y);
         if (scene && offline_party.available && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this);
         return;
     }
@@ -173,7 +173,7 @@ auto ClientSession::draw(std::vector<std::uint8_t>& framebuffer, const Mouse& mo
     draw_combat_previews(framebuffer);
     draw_loot(framebuffer);
     draw_coop_portraits(framebuffer, left_panel_open());       // on the whole frame: widescreen's spare width
-    if (scene && !hireling.open && !offline_party.open) autopilot_hud.draw(framebuffer, *scene, autopilot.status(), character.character_class);
+    if (scene && !hireling.open && !offline_party.open) autopilot_hud.draw(framebuffer, *scene, *this, mouse.x, mouse.y);
     if (scene && offline_party.available && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this);
 }
 
