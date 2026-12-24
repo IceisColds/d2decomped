@@ -16,6 +16,7 @@ int main() try {
     assert(grind_level(0, 0, 3, [](int area) { return area == ids::kColdPlains || area == ids::kCaveLevel1; }) == ids::kBloodMoor);
     assert(farm_level("andariel") == ids::kCatacombsLevel4);
     assert(readiness_level(0, 0) == 12);
+    assert(readiness_level(1, 2) == 48);
     assert(readiness_level(2, 4) == 85);
     std::printf("autopilot planner: ok\n");
     return 0;
