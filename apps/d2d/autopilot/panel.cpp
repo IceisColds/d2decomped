@@ -23,8 +23,10 @@ constexpr Colour kHover{ 58, 48, 34 }, kBronze{ 96, 80, 52 }, kBronzeDim{ 62, 53
 constexpr Colour kGold{ 232, 196, 110 }, kParchment{ 214, 206, 188 }, kMuted{ 146, 138, 122 }, kFaint{ 104, 98, 88 };
 constexpr Colour kGreen{ 112, 196, 104 }, kAmber{ 236, 178, 70 }, kRed{ 206, 84, 68 }, kBlue{ 120, 160, 220 };
 
-// The compact bar: under the Party button (80, 46, 155 x 23), clear of the monster bar at the top.
-constexpr int kCompactX = 80, kCompactY = 76, kCompactH = 36;
+// While the bot's off, a button beside Party (80, 46, 155 x 23) or in its place. While it plays, a box under
+// Party that ends where the right-hand panels begin (x 400).
+constexpr int kLeftEdge = 80, kPartyEnd = 241;
+constexpr Rect kStatus{ kLeftEdge, 74, 318, 64 };
 // The expanded panel, centred, above the bottom control bar.
 constexpr Rect kPanel{ 50, 22, 700, 524 };
 constexpr int kPad = 24;                          // the panel's inner margin
@@ -43,7 +45,6 @@ constexpr TabInfo kTabs[] = {
     { Tab::farming, "Farming" },
     { Tab::builds, "Builds" },
     { Tab::party, "Party" },
-    { Tab::more, "More" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -191,56 +192,34 @@ std::string_view farm_where(std::string_view key) {
     return "";
 }
 
-// --- compact bar -----------------------------------------------------------------
+// --- the button and the status box ------------------------------------------------
 
-struct CompactParts {
-    Rect bar, pause, panel;
-};
-
-int compact_width(const Canvas& canvas, const Model& model) {
-    const State state = state_of(model);
-    int width = 14 + 16 + canvas.measure("Autopilot", Face::body) + 10 + canvas.measure(state_word(state), Face::body) + 12;
-    if (model.status.enabled) {
-        const std::string detail = std::format("{}   -   {}", mode_word(model.status.mode),
-                                               model.area.empty() ? std::string(d2d::autopilot::difficulty_label(model.status.difficulty)) : model.area);
-        width += canvas.measure(detail, Face::small) + 18 + 92 + 8;
-    } else {
-        width += canvas.measure(state == State::unavailable ? "Local games only" : "F10 to start", Face::small) + 18;
-    }
-    return std::max(300, width + 96 + 10);
-}
-
-CompactParts compact_parts(int width) {
-    CompactParts parts;
-    parts.bar = { kCompactX, kCompactY, width, kCompactH };
-    parts.panel = { parts.bar.right() - 10 - 96, parts.bar.y + 5, 96, kCompactH - 10 };
-    parts.pause = { parts.panel.x - 8 - 92, parts.bar.y + 5, 92, kCompactH - 10 };
-    return parts;
-}
+constexpr Rect kStatusPause{ kStatus.right() - 86, kStatus.y + 6, 80, 24 };
+constexpr Rect kStatusPanel{ kStatusPause.x, kStatusPause.bottom() + 4, 80, 24 };
 
 void draw_compact(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
-    const CompactParts parts = compact_parts(compact_width(canvas, model));
+    const Rect bar = compact_rect(model);
     const State state = state_of(model);
-    box(canvas, parts.bar, kInk, state == State::running ? kBronze : kBronzeDim, 225);
-    accent(canvas, parts.bar, state_colour(state));
-    const int middle = parts.bar.mid_y();
-    int x = parts.bar.x + 14;
-    canvas.fill({ x, middle - 4, 8, 8 }, state_colour(state));
-    x += 16;
-    x += canvas.text(x, middle, "Autopilot", Face::body, kGold) + 10;
-    x += canvas.text(x, middle, state_word(state), Face::body, state_colour(state)) + 12;
-    const int limit = (model.status.enabled ? parts.pause.x : parts.panel.x) - 12;
-    if (model.status.enabled) {
-        const std::string detail = std::format("{}   -   {}", mode_word(model.status.mode),
-                                               model.area.empty() ? std::string(d2d::autopilot::difficulty_label(model.status.difficulty)) : model.area);
-        canvas.text(x, middle, fit(canvas, detail, Face::small, limit - x), Face::small, kParchment);
-        button(canvas, parts.pause, model.status.paused ? "Resume" : "Pause", "", ButtonStyle::normal,
-               { parts.pause.contains(mouse_x, mouse_y), true });
-    } else {
-        canvas.text(x, middle, fit(canvas, state == State::unavailable ? "Local games only" : "F10 to start", Face::small, limit - x),
-                    Face::small, kMuted);
+    if (!model.status.enabled) {
+        box(canvas, bar, bar.contains(mouse_x, mouse_y) ? kHover : kInk, kBronzeDim);
+        canvas.text(bar.x + 10, bar.mid_y(), "Autopilot", Face::small, kGold);
+        canvas.text(bar.right() - 10, bar.mid_y(), "F10", Face::small, kMuted, Align::right);
+        return;
     }
-    button(canvas, parts.panel, "Panel", "", ButtonStyle::normal, { parts.panel.contains(mouse_x, mouse_y), true });
+    box(canvas, bar, kInk, state == State::running ? kBronze : kBronzeDim, 225);
+    accent(canvas, bar, state_colour(state));
+    const int text_x = bar.x + 14, limit = kStatusPause.x - 10;
+    const int next = text_x + canvas.text(text_x, bar.y + 15, state_word(state), Face::small, state_colour(state)) + 14;
+    canvas.text(next, bar.y + 15, fit(canvas, std::format("{}   Deaths {}", mode_word(model.status.mode), model.status.deaths), Face::small, limit - next),
+                Face::small, kMuted);
+    canvas.text(text_x, bar.mid_y(), fit(canvas, model.status.objective, Face::small, limit - text_x), Face::small, kGold);
+    canvas.text(text_x, bar.y + 49, fit(canvas, model.area, Face::small, limit - text_x), Face::small, kParchment);
+    const auto small_button = [&](const Rect& rect, std::string_view label) {
+        box(canvas, rect, rect.contains(mouse_x, mouse_y) ? kHover : kRaised, kBronze);
+        canvas.text(rect.mid_x(), rect.mid_y(), label, Face::small, kParchment, Align::centre);
+    };
+    small_button(kStatusPause, model.status.paused ? "Resume" : "Pause");
+    small_button(kStatusPanel, "Panel");
 }
 
 // --- expanded panel: frame -------------------------------------------------------
@@ -250,8 +229,8 @@ Rect header_toggle_rect() { return { close_rect().x - 12 - 150, kPanel.y + 16, 1
 
 void draw_header(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
     const State state = state_of(model);
-    canvas.text(kPanel.x + kPad, kPanel.y + 33, "AUTOPILOT", Face::title, kGold);
-    const int title_w = canvas.measure("AUTOPILOT", Face::title);
+    canvas.text(kPanel.x + kPad, kPanel.y + 33, "AUTOPILOT", Face::body, kGold);
+    const int title_w = canvas.measure("AUTOPILOT", Face::body);
     // State pill beside the title.
     const int pill_x = kPanel.x + kPad + std::max(title_w, 150) + 24;
     const int pill_w = canvas.measure(state_word(state), Face::body) + 34;
@@ -303,7 +282,7 @@ struct OverviewParts {
     Rect banner;
     Rect now;        // left card: what the bot is doing
     Rect controls;   // right card: buttons
-    Rect start, pause, stop;
+    Rect start;
     Rect leveling, farming;
     Rect stats;
 };
@@ -321,14 +300,12 @@ OverviewParts overview_parts() {
     parts.now = { content.x, top, left_w, cards_bottom - top };
     parts.controls = { parts.now.right() + gap, top, content.right() - parts.now.right() - gap, cards_bottom - top };
     const int inner = 16;
-    const int bw = parts.controls.w - 2 * inner;
-    const int bh = 38;
-    parts.start = { parts.controls.x + inner, parts.controls.y + 38, bw, bh };
-    parts.pause = { parts.start.x, parts.start.bottom() + 10, (bw - 12) / 2, bh };
-    parts.stop = { parts.pause.right() + 12, parts.pause.y, parts.start.right() - parts.pause.right() - 12, bh };
-    const int mode_w = (bw - 12) / 2;
-    parts.leveling = { parts.start.x, parts.controls.bottom() - 16 - bh, mode_w, bh };
-    parts.farming = { parts.leveling.right() + 12, parts.leveling.y, parts.start.right() - parts.leveling.right() - 12, bh };
+    const int button_w = parts.controls.w - 2 * inner;
+    const int button_h = 38;
+    parts.start = { parts.controls.x + inner, parts.controls.y + 38, button_w, button_h };
+    const int mode_w = (button_w - 12) / 2;
+    parts.leveling = { parts.start.x, parts.controls.bottom() - 16 - button_h, mode_w, button_h };
+    parts.farming = { parts.leveling.right() + 12, parts.leveling.y, parts.start.right() - parts.leveling.right() - 12, button_h };
     return parts;
 }
 
@@ -363,7 +340,7 @@ void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y)
     stat_cell(canvas, cell(left, 0), "DOING", status.enabled ? std::string(phase_word(status.phase)) : std::string("-"), kParchment);
     stat_cell(canvas, cell(right, 0), "MODE", std::string(mode_word(status.mode)), kParchment);
     stat_cell(canvas, cell(left, 1), "AREA", model.area.empty() ? "-" : model.area, kParchment);
-    stat_cell(canvas, cell(right, 1), "DIFFICULTY", std::format("{}  -  Lvl {}", d2d::autopilot::difficulty_label(status.difficulty), status.character_level), kParchment);
+    stat_cell(canvas, cell(right, 1), "DIFFICULTY, LEVEL", std::format("{}  {}", d2d::autopilot::difficulty_label(status.difficulty), status.character_level), kParchment);
     stat_cell(canvas, cell(left, 2), "FARM TARGET", std::string(d2d::autopilot::farm_name(status.farm_target)),
               status.mode == Mode::farming ? kGold : kMuted);
     stat_cell(canvas, cell(right, 2), "BUILD", status.build == Build::automatic ? std::format("Auto (from Lvl {})", d2d::autopilot::kEndgameLevel)
@@ -390,31 +367,28 @@ void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y)
     // Telemetry strip.
     box(canvas, parts.stats, kCardFill, kBronzeDim);
     const int cells = 4;
-    const int cw = parts.stats.w / cells;
+    const int cell_w = parts.stats.w / cells;
     const std::string values[] = { std::to_string(status.runs), std::to_string(status.deaths), std::to_string(status.chickens),
                                    std::to_string(status.notable_stashed) };
-    constexpr std::string_view labels[] = { "RUNS FINISHED", "DEATHS", "EMERGENCY EXITS", "NOTABLE ITEMS STASHED" };
+    constexpr std::string_view labels[] = { "RUNS FINISHED", "DEATHS", "EMERGENCY EXITS", "ITEMS STASHED" };
     for (int index = 0; index < cells; ++index) {
-        const Rect c{ parts.stats.x + index * cw, parts.stats.y, cw, parts.stats.h };
-        if (index > 0) canvas.fill({ c.x, c.y + 12, 1, c.h - 24 }, kBronzeDim);
-        caption(canvas, c.x + 16, c.y + 16, labels[index]);
-        canvas.text(c.x + 16, c.y + 39, values[index], Face::body, index == 1 && status.deaths > 0 ? kRed : kParchment);
+        const Rect stat{ parts.stats.x + index * cell_w, parts.stats.y, cell_w, parts.stats.h };
+        if (index > 0) canvas.fill({ stat.x, stat.y + 12, 1, stat.h - 24 }, kBronzeDim);
+        caption(canvas, stat.x + 16, stat.y + 16, labels[index]);
+        canvas.text(stat.x + 16, stat.y + 39, values[index], Face::body, index == 1 && status.deaths > 0 ? kRed : kParchment);
     }
 }
 
-Action press_overview(int x, int y, const Model& model, bool& taken) {
+Action press_overview(int x, int y, const Model& model, d2d::autopilot::Brain& brain) {
     const OverviewParts parts = overview_parts();
-    auto& status = model.status;
     if (parts.start.contains(x, y)) {
-        if (!status.enabled) return model.local_game ? Action::toggle_enabled : Action::none;
-        return Action::toggle_pause;
+        if (model.status.enabled) return Action::toggle_pause;
+        return model.local_game ? Action::toggle_enabled : Action::none;
     }
-    if (status.enabled && parts.leveling.contains(x, y)) { taken = true; return Action::none; }
-    if (status.enabled && parts.farming.contains(x, y)) { taken = true; return Action::none; }
+    if (model.status.enabled && parts.leveling.contains(x, y)) brain.set_mode(Mode::leveling);
+    if (model.status.enabled && parts.farming.contains(x, y)) brain.set_mode(Mode::farming);
     return Action::none;
 }
-
-
 
 // --- Farming tab -------------------------------------------------------------------
 
@@ -427,8 +401,8 @@ struct FarmingParts {
 FarmingParts farming_parts() {
     FarmingParts parts;
     const Rect content = content_rect();
-    const int mw = (content.w - 16) / 2;
-    parts.leveling = { content.x, content.y + 24, mw, 46 };
+    const int mode_w = (content.w - 16) / 2;
+    parts.leveling = { content.x, content.y + 24, mode_w, 46 };
     parts.farming = { parts.leveling.right() + 16, parts.leveling.y, content.right() - parts.leveling.right() - 16, 46 };
     parts.list = { content.x, parts.leveling.bottom() + 40, content.w, content.bottom() - parts.leveling.bottom() - 40 };
     return parts;
@@ -437,11 +411,11 @@ FarmingParts farming_parts() {
 // Target rows: two columns, five rows, generous height.
 Rect farm_rect(int index) {
     const FarmingParts parts = farming_parts();
-    const int gap_x = 14, inset = 12, h = 38;
-    const int w = (parts.list.w - 2 * inset - gap_x) / 2;
-    const int gap_y = std::max(6, (parts.list.h - 2 * inset - 5 * h) / 4);
+    const int gap_x = 14, inset = 12, row_h = 38;
+    const int row_w = (parts.list.w - 2 * inset - gap_x) / 2;
+    const int gap_y = std::max(6, (parts.list.h - 2 * inset - 5 * row_h) / 4);
     const int column = index / 5, row = index % 5;
-    return { parts.list.x + inset + column * (w + gap_x), parts.list.y + inset + row * (h + gap_y), w, h };
+    return { parts.list.x + inset + column * (row_w + gap_x), parts.list.y + inset + row * (row_h + gap_y), row_w, row_h };
 }
 
 void mode_card(Canvas& canvas, const Rect& rect, std::string_view title, std::string_view detail, bool selected, bool hover, bool enabled) {
@@ -504,8 +478,8 @@ Rect build_rect(int index) {
     const Rect content = content_rect();
     const int top = content.y + 26;
     const int gap = 16;
-    const int h = (content.h - 26 - 2 * gap) / 3;
-    return { content.x, top + index * (h + gap), content.w, h };
+    const int card_h = (content.h - 26 - 2 * gap) / 3;
+    return { content.x, top + index * (card_h + gap), content.w, card_h };
 }
 
 void draw_builds(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
@@ -570,13 +544,11 @@ PartyParts party_parts() {
     return parts;
 }
 
-constexpr std::string_view kPartyClasses[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };
-
 void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
     const PartyParts parts = party_parts();
     box(canvas, parts.roster, kStone, kBronzeDim);
-    const int hx = parts.roster.x + 18;
-    const int cols[] = { hx, hx + 170, hx + 310, hx + 400 };
+    const int first_x = parts.roster.x + 18;
+    const int cols[] = { first_x, first_x + 170, first_x + 310, first_x + 400 };
     if (!model.party_available) {
         canvas.text(parts.roster.mid_x(), parts.roster.mid_y() - 22, "No offline party in this game", Face::body, kParchment, Align::centre);
         const auto lines = wrap(canvas, "The offline party lets up to seven AI heroes follow your character. It is offered in local "
@@ -589,7 +561,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
         caption(canvas, cols[1], head, "CLASS");
         caption(canvas, cols[2], head, "LEVEL");
         caption(canvas, cols[3], head, "BUILD");
-        caption(canvas, parts.roster.right() - 18, head, "ROSTER");
+        canvas.text(parts.roster.right() - 18, head, "ROSTER", Face::small, kMuted, Align::right);
         canvas.fill({ parts.roster.x + 12, head + 14, parts.roster.w - 24, 1 }, kBronzeDim);
         const int rows = std::max(1, int(model.party.size()));
         const int row_h = std::min(36, (parts.roster.bottom() - head - 24) / rows);
@@ -620,55 +592,23 @@ Action press_party(int x, int y, const Model& model) {
     return Action::none;
 }
 
-// --- More tab: planned sections --------------------------------------------------------
-
-void draw_more(Canvas& canvas, const Model&) {
-    const Rect content = content_rect();
-    caption(canvas, content.x, content.y + 6, "PLANNED FOR LATER");
-    canvas.text(content.right(), content.y + 6, "Nothing here changes the bot yet", Face::small, kFaint, Align::right);
-    struct Planned { std::string_view title, detail; };
-    constexpr Planned planned[] = {
-        { "Loot Rules", "What to pick up, keep, stash or sell." },
-        { "Safety", "Life limits for town portals and emergency exits." },
-        { "Custom Routes", "Your own order of areas and runs." },
-        { "Skill Tuning", "Adjust the skill and stat plans." },
-    };
-    const int gap = 18;
-    const int top = content.y + 26;
-    const int w = (content.w - gap) / 2;
-    const int h = (content.bottom() - top - gap) / 2;
-    for (int index = 0; index < 4; ++index) {
-        const Rect rect{ content.x + (index % 2) * (w + gap), top + (index / 2) * (h + gap), w, h };
-        box(canvas, rect, kStone, kBronzeDim);
-        canvas.text(rect.x + 22, rect.y + 34, planned[index].title, Face::body, kMuted);
-        const std::string_view tag = "Planned";
-        const int tag_w = canvas.measure(tag, Face::small) + 16;
-        const Rect badge{ rect.right() - 20 - tag_w, rect.y + 25, tag_w, 18 };
-        canvas.frame(badge, kBronzeDim);
-        canvas.text(badge.mid_x(), badge.mid_y(), tag, Face::small, kFaint, Align::centre);
-        int y = rect.y + 66;
-        for (const auto& line : wrap(canvas, planned[index].detail, Face::small, rect.w - 44)) {
-            canvas.text(rect.x + 22, y, line, Face::small, kFaint);
-            y += 17;
-        }
-    }
-}
-
 }  // namespace
 
-Rect compact_rect(const Model&) { return compact_parts(520).bar; }
+Rect compact_rect(const Model& model) {
+    if (model.status.enabled) return kStatus;
+    return { model.party_available ? kPartyEnd : kLeftEdge, 46, 120, 23 };
+}
 Rect panel_rect() { return kPanel; }
 
 Rect tab_rect(int index) {
     const int span = kPanel.w - 2 * kPad;
-    const int w = (span - (kTabCount - 1) * kTabGap) / kTabCount;
-    return { kPanel.x + kPad + index * (w + kTabGap), kTabTop, w, kTabH };
+    const int tab_w = (span - (kTabCount - 1) * kTabGap) / kTabCount;
+    return { kPanel.x + kPad + index * (tab_w + kTabGap), kTabTop, tab_w, kTabH };
 }
 
 void Panel::draw(Canvas& canvas, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return;
     if (!expanded_) {
-        compact_w_ = compact_width(canvas, model);   // hit tests use the width as drawn
         draw_compact(canvas, model, mouse_x_, mouse_y_);
         return;
     }
@@ -683,27 +623,23 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
-    case Tab::more: draw_more(canvas, model); break;
     }
     draw_footer(canvas);
 }
 
 bool Panel::covers(int x, int y, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return false;
-    if (expanded_) return kPanel.contains(x, y);
-    return Rect{ kCompactX, kCompactY, compact_w_, kCompactH }.contains(x, y);
+    return (expanded_ ? kPanel : compact_rect(model)).contains(x, y);
 }
 
 Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& brain, bool& taken) {
     taken = false;
     if (!model.local_game && !model.status.enabled) return Action::none;
     if (!expanded_) {
-        const CompactParts parts = compact_parts(compact_w_);
         if (!covers(x, y, model)) return Action::none;
         taken = true;
-        if (parts.panel.contains(x, y)) { expanded_ = true; return Action::none; }
-        if (model.status.enabled && parts.pause.contains(x, y)) return Action::toggle_pause;
-        expanded_ = true;   // anywhere else on the bar opens the panel
+        if (model.status.enabled && kStatusPause.contains(x, y)) return Action::toggle_pause;
+        expanded_ = true;   // anywhere else on it opens the panel
         return Action::none;
     }
     if (!kPanel.contains(x, y)) {   // a click outside closes the panel and goes no further
@@ -720,16 +656,10 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     for (int index = 0; index < kTabCount; ++index)
         if (tab_rect(index).contains(x, y)) { tab_ = kTabs[index].tab; return Action::none; }
     switch (tab_) {
-    case Tab::overview: {
-        const Action action = press_overview(x, y, model, taken);
-        if (model.status.enabled && overview_parts().leveling.contains(x, y)) brain.set_mode(Mode::leveling);
-        if (model.status.enabled && overview_parts().farming.contains(x, y)) brain.set_mode(Mode::farming);
-        return action;
-    }
+    case Tab::overview: return press_overview(x, y, model, brain);
     case Tab::farming: press_farming(x, y, model, brain); break;
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party: return press_party(x, y, model);
-    case Tab::more: break;
     }
     return Action::none;
 }

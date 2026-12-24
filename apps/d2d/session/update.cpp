@@ -479,10 +479,13 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // to the roster. Its volumes go to d2d.cfg.
         bool hud_click = false;
         if (hireling.open) autopilot_hud.close();
-        else if (!game_menu.open && mouse.press_this_frame) {
+        else if (!game_menu.open) {
             bool open_party = false;
-            hud_click = autopilot_hud.press(mouse.x, mouse.y, *this, autopilot, open_party);
+            if (mouse.press_this_frame) hud_click = autopilot_hud.press(mouse.x, mouse.y, *this, autopilot, open_party);
             if (open_party) offline_party.open = true;   // the Party tab's Open Roster
+            // A right press on it, or letting go of a left one: a shop under the panel sold him what was there.
+            if (mouse.rpress_this_frame && autopilot_hud.covers(mouse.x, mouse.y, *this)) hud_click = true;
+            if (mouse.release_this_frame && autopilot_hud.release()) hud_click = true;
         }
         mini.party = net_game != nullptr || lan_game();  // a multiplayer game (game type 9; a d2d LAN game's too): the wide mini-panel with Party (FUN_0047f0c0)
         if (game_menu.open) {
@@ -1234,7 +1237,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
             net.send(cmd::Drop{ held->id });
         const bool over_ui = over_panel || over_belt || menu_click || npc_menu.npc >= 0 || item_click || held || bar_click || level_click || run_click || globe != 0
                           || hud_click || game_menu.open || in_party_window() || in_hireling_window()
-                          || (!hireling.open && !offline_party.open && autopilot_hud.covers(mouse.x, mouse.y, *this));
+                          || autopilot_hud.covers(mouse.x, mouse.y, *this);
         // A press on the UI stays the UI's while the button is held: no walk
         // starts under a menu that just closed.
         if (mouse.press_this_frame) press_on_ui = over_ui;

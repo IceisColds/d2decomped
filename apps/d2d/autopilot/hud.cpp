@@ -15,6 +15,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace d2d::client {
 
@@ -60,7 +61,8 @@ public:
         if (align == Align::centre) x -= width / 2;
         if (align == Align::right) x -= width;
         const auto& pal = scene_.act_pal.entries().empty() ? scene_.pal : scene_.act_pal;
-        font.draw_tinted(framebuffer_, std::uint32_t(width_), kScreenHeight, pal, x + offset_, middle - font.line_height() / 2, value,
+        const int lift = face == Face::small ? 0 : 3;          // font16's letters sit low in its line
+        font.draw_tinted(framebuffer_, std::uint32_t(width_), kScreenHeight, pal, x + offset_, middle - font.line_height() / 2 - lift, value,
                          colour.r, colour.g, colour.b);
         return width;
     }
@@ -69,12 +71,7 @@ public:
 
 private:
     [[nodiscard]] const d2d::font::Font& font_for(Face face) const {
-        const auto pick = [](const d2d::font::Font& first, const d2d::font::Font& fallback) -> const d2d::font::Font& {
-            return first.line_height() > 0 ? first : fallback;
-        };
-        if (face == Face::small) return pick(scene_.font_small, scene_.font);
-        if (face == Face::title) return pick(scene_.font_exocet10, scene_.font);
-        return scene_.font;
+        return face == Face::small && scene_.font_small.line_height() > 0 ? scene_.font_small : scene_.font;
     }
 
     std::vector<std::uint8_t>& framebuffer_;
@@ -82,10 +79,18 @@ private:
     int width_, offset_;
 };
 
+// The game's own windows on the left go over the button and the status box, and take their clicks. The opened panel
+// is over them.
+bool shown(const autopilot_ui::Panel& panel, const ClientSession& session) {
+    return !session.hireling.open && !session.offline_party.open && (panel.expanded() || !session.left_panel_open());
+}
+
 autopilot_ui::Model model_of(const ClientSession& session) {
     autopilot_ui::Model model;
     model.status = session.autopilot.status();
     model.character_class = session.hero.character.character_class;
+    model.status.character_level = int(session.hero.character.stats.get(d2d::d2s::kLevel));       // the brain's are from when it last played
+    model.status.difficulty = session.hero.character.header.active_difficulty();
     if (session.level) model.area = session.level->name;
     model.local_game = !session.net_game && !session.lan_client && !session.lan_host;
     model.party_available = session.offline_party.available && model.local_game;
@@ -119,23 +124,29 @@ autopilot_ui::Model model_of(const ClientSession& session) {
 }  // namespace
 
 void AutopilotHud::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y) {
+    if (!shown(panel_, session)) return;
     FrameCanvas canvas(framebuffer, scene);
     panel_.point(mouse_x, mouse_y);
     panel_.draw(canvas, model_of(session));
 }
 
 bool AutopilotHud::press(int mouse_x, int mouse_y, const ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party) {
+    open_party = pressed_ = false;
+    if (!shown(panel_, session)) return false;
     bool taken = false;
     const autopilot_ui::Action action = panel_.press(mouse_x, mouse_y, model_of(session), brain, taken);
     open_party = action == autopilot_ui::Action::open_party;
     if (action == autopilot_ui::Action::toggle_enabled) brain.toggle();
     if (action == autopilot_ui::Action::toggle_pause) brain.toggle_pause();
     if (open_party) panel_.collapse();
+    pressed_ = taken;
     return taken;
 }
 
+bool AutopilotHud::release() { return std::exchange(pressed_, false); }
+
 bool AutopilotHud::covers(int mouse_x, int mouse_y, const ClientSession& session) const {
-    return panel_.covers(mouse_x, mouse_y, model_of(session));
+    return shown(panel_, session) && panel_.covers(mouse_x, mouse_y, model_of(session));
 }
 
 }  // namespace d2d::client

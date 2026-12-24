@@ -72,17 +72,16 @@ With devctl, use `autopilot status`, `autopilot on`, `autopilot off`, `autopilot
 
 ## Panel
 
-The autopilot overlay is a compact bar under the Party button, at the top left. It shows whether the bot is off, running or paused, its mode and the area, with **Pause** / **Resume** and **Panel**. It is there while the bot is off too, so the panel can start it. Clicking the bar, or **Panel**, opens the panel. In a joined or hosted network game the bar is hidden while the bot is off.
+While the bot is off, the overlay is an **Autopilot** button beside the Party button, at the top left. While it plays, it is a box under them with its state, mode, deaths, goal and area, and **Pause** / **Resume** and **Panel**. A click on either opens the panel. Both are hidden while a shop, the stash or another window is open on the left, and in a joined or hosted network game while the bot is off.
 
-The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row of tabs, the tab's content and a footer with the hotkeys. Escape, **Close** or a click outside closes it. Every press on the bar or the panel is taken by it, and so is the click outside that closes it, so none of them walks the character. Right presses on it do nothing either.
+The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row of tabs, the tab's content and a footer with the hotkeys. Escape, **Close** or a click outside closes it. Every press on the overlay is taken by it, left or right, and so is the click outside that closes the panel: none walks the character or reaches a shop under it.
 
 | Tab | Shows | Changes |
 |---|---|---|
-| Overview | Goal, what the bot is doing, mode, area, difficulty and level, farm target, build, runs, deaths, emergency exits, notable items stashed | Start, Pause / Resume, Leveling / Farming |
+| Overview | Goal, what the bot is doing, mode, area, difficulty and level, farm target, build, runs, deaths, emergency exits, items stashed | Start, Pause / Resume, Leveling / Farming |
 | Farming | Leveling or Farming, and every farm target | Mode; a target, which switches to Farming |
 | Builds | Auto, the leveling plan and the endgame plan, named for the class | Build |
 | Party | The offline party roster: hero, class, level, build, joined or bench | **Open Roster** opens the roster (as F8) |
-| More | Planned sections: Loot Rules, Safety, Custom Routes, Skill Tuning | Nothing yet |
 
 The hotkeys F9, F10, F11 and F12 work as before.
 

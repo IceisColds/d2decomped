@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The autopilot panel: a compact status bar in the top-left corner and, opened
-// from it, a tabbed control panel. Layout, drawing and clicks live here and
+// The autopilot panel: a small button beside Party while the bot's off, a
+// status box under it while it plays and, opened from either, a tabbed control panel. Layout, drawing and clicks live here and
 // talk to the screen only through Canvas, so the session (hud.cpp) and a
 // preview or test can draw the same panel. docs/autopilot.md "Panel".
 #pragma once
-
 
 #include <autopilot.hpp>
 
@@ -17,7 +16,7 @@ namespace d2d::client::autopilot_ui {
 
 struct Rect {
     int x = 0, y = 0, w = 0, h = 0;
-    [[nodiscard]] constexpr bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+    [[nodiscard]] constexpr bool contains(int at_x, int at_y) const { return at_x >= x && at_x < x + w && at_y >= y && at_y < y + h; }
     [[nodiscard]] constexpr int right() const { return x + w; }
     [[nodiscard]] constexpr int bottom() const { return y + h; }
     [[nodiscard]] constexpr int mid_x() const { return x + w / 2; }
@@ -26,7 +25,7 @@ struct Rect {
 
 struct Colour { std::uint8_t r = 0, g = 0, b = 0; };
 
-enum class Face { small, body, title };   // font6, font16, the Exocet title face
+enum class Face { small, body };   // font6, font16
 enum class Align { left, centre, right };
 
 // What the panel draws on. Coordinates are the 800x600 UI's; an implementation
@@ -61,7 +60,7 @@ struct Model {
     std::vector<PartyRow> party;
 };
 
-enum class Tab { overview, farming, builds, party, more };
+enum class Tab { overview, farming, builds, party };
 
 // What a click asks the session to do.
 enum class Action { none, toggle_enabled, toggle_pause, open_party };
@@ -86,10 +85,9 @@ private:
     bool expanded_ = false;
     Tab tab_ = Tab::overview;
     int mouse_x_ = -1, mouse_y_ = -1;
-    mutable int compact_w_ = 520;          // the compact bar's width as last drawn
 };
 
-// The compact bar and the expanded panel, for tests and for placing neighbours.
+// The button or status box, and the expanded panel.
 [[nodiscard]] Rect compact_rect(const Model& model);
 [[nodiscard]] Rect panel_rect();
 [[nodiscard]] Rect tab_rect(int index);

@@ -2,7 +2,7 @@
 // test-links: autopilot
 // test-sources: apps/d2d/autopilot/panel.cpp
 // test-includes: apps/d2d
-// The autopilot panel (apps/d2d/autopilot/panel.cpp): the compact bar opens the
+// The autopilot panel (apps/d2d/autopilot/panel.cpp): the button and the status box open the
 // tabbed panel, tabs switch and keep their gaps, every press on the panel is
 // taken (so it never walks the hero), and the buttons drive the brain's
 // on/off, pause, mode, farm target and build. Layout is read back through a
@@ -17,6 +17,7 @@
 #include <exception>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace d2d::client::autopilot_ui;
@@ -45,7 +46,7 @@ public:
         return width;
     }
     [[nodiscard]] int measure(std::string_view value, Face face) const override {
-        return int(value.size()) * (face == Face::small ? 5 : face == Face::title ? 11 : 7);
+        return int(value.size()) * (face == Face::small ? 5 : 7);
     }
     [[nodiscard]] bool has(std::string_view value) const {
         return std::ranges::any_of(texts, [&](const Drawn& drawn) { return drawn.text == value; });
@@ -100,7 +101,7 @@ Click click_text(Panel& panel, const Model& model, Brain& brain, std::string_vie
 }  // namespace
 
 int main() try {
-    // The compact bar: shown while the bot is off, in a local game.
+    // While the bot is off, a small button beside Party: a wide bar there took the clicks on what stood under it.
     {
         Panel panel;
         Brain brain;
@@ -109,16 +110,20 @@ int main() try {
         Recorder drawn;
         draw(drawn, panel, model);
         assert(drawn.has("Autopilot"));
-        assert(drawn.has("Off"));
         assert(!drawn.has("Pause"));
         assert(!panel.expanded());
-        assert(panel.covers(90, 90, model));
+        assert(panel.covers(90, 57, model));
+        assert(!panel.covers(135, 104, model));
+        assert(compact_rect(model).h <= 23 && compact_rect(model).w <= 120);
+        Model with_party = model;
+        with_party.party_available = true;
+        assert(compact_rect(with_party).x >= 235);          // the Party button ends there
         assert(!panel.covers(400, 300, model));
         // A press off the bar is not the panel's.
         Click outside = click(panel, 400, 300, model, brain);
         assert(!outside.taken && !panel.expanded());
-        // The bar opens the panel; the press is taken.
-        Click open = click(panel, 100, 94, model, brain);
+        // The button opens the panel; the press is taken.
+        Click open = click(panel, 100, 57, model, brain);
         assert(open.taken && panel.expanded());
         Recorder seen;
         draw(seen, panel, model);
@@ -133,13 +138,42 @@ int main() try {
         Recorder seen;
         draw(seen, panel, model);
         assert(seen.texts.empty());
-        assert(!panel.covers(100, 94, model));
+        assert(!panel.covers(100, 57, model));
     }
 
-    // Tabs: five, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // While it plays, the status box: the goal, the area and the deaths, short of the right-hand panels.
+    {
+        const Panel panel;
+        Model model = running_model();
+        model.status.deaths = 3;
+        model.status.objective = "A goal a good deal longer than the box has the room to show";
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Running") && seen.has("Blood Moor") && seen.has("Leveling   Deaths 3"));
+        const Rect status = compact_rect(model);
+        assert(status.right() <= 400);
+        for (const Drawn& drawn : seen.texts) assert(drawn.rect.x >= status.x && drawn.rect.right() <= status.right());
+    }
+
+    // No text runs out of the panel, on any tab.
+    {
+        Panel panel;
+        Model model = running_model();
+        model.party_available = true;
+        model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
+        const Rect rect = panel_rect();
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party }) {
+            panel.show(tab);
+            Recorder seen;
+            draw(seen, panel, model);
+            for (const Drawn& drawn : seen.texts) assert(drawn.rect.x >= rect.x + 24 && drawn.rect.right() <= rect.right() - 24);
+        }
+    }
+
+    // Tabs: four, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 5; ++index) {
+        for (int index = 0; index < 4; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.w == tab_rect(0).w && tab.h >= 36);
@@ -154,7 +188,7 @@ int main() try {
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "More", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }
@@ -195,7 +229,7 @@ int main() try {
         model.status.mode = Mode::farming;
         static_cast<void>(click_text(panel, model, brain, "Leveling"));
         assert(brain.status().mode == Mode::leveling);
-        static_cast<void>(click_text(panel, model, brain, "Stop", 0));      // the header.s Stop
+        static_cast<void>(click_text(panel, model, brain, "Stop", 0));      // the header's Stop
         assert(!brain.enabled());
     }
 
@@ -275,7 +309,7 @@ int main() try {
         assert(open.taken && open.action == Action::open_party);
     }
 
-    // The compact bar's Pause.
+    // The status box's Pause.
     {
         Panel panel;
         Brain brain;
