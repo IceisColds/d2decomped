@@ -79,10 +79,11 @@ private:
     int width_, offset_;
 };
 
-// The game's own windows on the left go over the button and the status box, and take their clicks. The opened panel
+// The game menu is alone on screen. The game's own windows on the left go over the button and the status box, and
+// take their clicks. The opened panel
 // is over them.
 bool shown(const autopilot_ui::Panel& panel, const ClientSession& session) {
-    return !session.hireling.open && !session.offline_party.open && (panel.expanded() || !session.left_panel_open());
+    return !session.game_menu.open && !session.hireling.open && !session.offline_party.open && (panel.expanded() || !session.left_panel_open());
 }
 
 autopilot_ui::Model model_of(const ClientSession& session) {
