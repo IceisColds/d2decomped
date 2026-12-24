@@ -17,13 +17,13 @@ level's monsters go by `debug kill`. Skips without the MPQs or the 1.14d
 patch (the quest objects' tables).
 """
 import os
-import platform
 import re
-import socket
 import subprocess
 import sys
 import tempfile
 import time
+
+import devctl_client
 
 d2d = sys.argv[1]
 acts = sys.argv[2] if len(sys.argv) > 2 else "12345"
@@ -36,13 +36,12 @@ if not os.path.exists(os.path.join(data, "d2data.mpq")) or not patch or not os.p
     sys.exit(77)   # ctest's SKIP_RETURN_CODE (tests/CMakeLists.txt)
 
 home = tempfile.mkdtemp(prefix="d2d_quests_")
-user = os.path.join(home, "Library/Preferences/d2d" if platform.system() == "Darwin" else ".config/d2d")
+user, env = devctl_client.isolated(home)
 os.makedirs(os.path.join(user, "save"))
 with open(os.path.join(user, "d2d.cfg"), "w") as f:
     f.write(f"patch = {patch}\n")
 sock_path = os.path.join(tempfile.gettempdir(), f"d2d_quests_{os.getpid()}.sock")
 log_path = os.path.join(home, "d2d.log")
-env = dict(os.environ, HOME=home)
 env.pop("D2_MPQ_DIR", None)
 log = open(log_path, "w")  # noqa: SIM115 - d2d writes to it for the whole run
 
@@ -57,9 +56,7 @@ proc = subprocess.Popen([d2d, "--headless", "--seed", "3", "--data", data, "--de
 
 
 def cmd(line):
-    with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(60)
-        s.connect(sock_path)
+    with devctl_client.connect(sock_path, 60) as s:
         s.sendall((line + "\n").encode())
         out = ""
         while not out.endswith("\n") or not out.rsplit("\n", 2)[-2].startswith(("ok", "err")):
