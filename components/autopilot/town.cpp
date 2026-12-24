@@ -528,7 +528,7 @@ void reset_town(TownMemory& town) {
 }
 
 bool wants_respec(const Snapshot& snap) {
-    return snap.level >= kEndgameLevel && d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 1) && misspent_points(snap) >= 8;
+    return d2d::rules::quest::bit(snap.quests, d2d::rules::kRespecQuest, 1) && gains_by_reset(snap);
 }
 
 bool party_wants_respec(World& world) {
@@ -540,8 +540,7 @@ bool party_wants_respec(World& world) {
         auto snap = snapshot_from(world);
         namespace quest = d2d::rules::quest;
         const auto& bits = world.quests();
-        found = found || (snap.level >= kEndgameLevel && misspent_points(snap) >= 8
-            && (quest::bit(bits, d2d::rules::kRespecQuest, 1) || quest::bit(bits, d2d::rules::DenQuest::kQuest, 1)));
+        found = found || ((quest::bit(bits, d2d::rules::kRespecQuest, 1) || quest::bit(bits, d2d::rules::DenQuest::kQuest, 1)) && gains_by_reset(snap));
     }
     world.act_as(before);
     return found;

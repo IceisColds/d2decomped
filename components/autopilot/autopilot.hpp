@@ -49,6 +49,11 @@ inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] int next_skill_index(const Snapshot& snap, bool endgame);
 // Skill points the endgame plan has no use for: what a reset would free.
 [[nodiscard]] int misspent_points(const Snapshot& snap);
+inline constexpr int kMisspent = 8;   // this many are worth a reset
+// A Barbarian's Battle Orders is that far behind what a fresh start at this level would give it.
+[[nodiscard]] bool behind_plan(const Snapshot& snap);
+// Akara's reset would put the points to better use.
+[[nodiscard]] bool gains_by_reset(const Snapshot& snap);
 [[nodiscard]] int next_stat(const Snapshot& snap);
 [[nodiscard]] int skill_id_named(const Snapshot& snap, std::string_view name);
 [[nodiscard]] int class_skill_index(const Snapshot& snap, std::string_view name);
