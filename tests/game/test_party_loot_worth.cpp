@@ -88,6 +88,30 @@ int main() try {
     hero(20, 500);                                    // below level 30 as before
     assert(!worth_picking(world, plate) && fate_of(world, perfect) == ItemFate::stash);
     std::puts("OK: loot valued by what it sells for");
+
+    // A potion or a loose scroll the bags have room for, not one they haven't: she stood over it for ever.
+    const auto potion = thing("mp5", 2), healing = thing("hp5", 2), scroll = thing("tsc", 2);
+    world.lead().character.items.clear();
+    assert(worth_picking(world, potion) && worth_picking(world, healing) && worth_picking(world, scroll));
+    const auto& bag = data->inv_layout[d2d::d2s::kSorceress];
+    for (int cell = 0; cell < bag.cols * bag.rows; ++cell) {
+        auto gem = chipped;
+        gem.id = 9100 + cell;
+        gem.column = cell % bag.cols;
+        gem.row = cell / bag.cols;
+        world.lead().character.items.push_back(std::move(gem));
+    }
+    // Without a belt four still go at the waist.
+    assert(worth_picking(world, potion) && !worth_picking(world, scroll));
+    for (int box = 0; box < 4; ++box) {
+        auto drink = healing;
+        drink.id = 9200 + box;
+        drink.location = d2d::d2s::item_location::kBelt;
+        drink.column = box;
+        world.lead().character.items.push_back(std::move(drink));
+    }
+    assert(!worth_picking(world, potion) && !worth_picking(world, healing) && !worth_picking(world, scroll));
+    std::puts("OK: no potion there's no room for");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_loot_worth: %s\n", error.what());

@@ -684,14 +684,19 @@ bool worth_picking(const World& world, const Item& item) {
     const auto carried = [&](auto&& wanted) {
         return int(std::ranges::count_if(character.items, [&](const Item& had) { return wanted(had) && (had.location == place::kBelt || had.location == place::kStored); }));
     };
+    // A Necromancer with full bags went for one potion a thousand times, in the leader's way, till a new game.
+    const auto fits = [&] {
+        const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, character.items))].boxes;
+        return d2d::rules::belt_box(world.game_data->rules, character.items, item, boxes) >= 0 || room_in(world, panel::kInventory, item).first >= 0;
+    };
     if (item.code == "vps") return stamina_needed(world) > 0 && room_in(world, panel::kInventory, item).first >= 0;
-    if (is_rejuv(item.code)) return carried([](const Item& had) { return is_rejuv(had.code); }) < 8;
-    if (is_healing(item.code)) return carried([](const Item& had) { return is_healing(had.code); }) < potions_wanted(world, true);
-    if (is_mana(item.code)) return carried([](const Item& had) { return is_mana(had.code); }) < potions_wanted(world, false);
+    if (is_rejuv(item.code)) return carried([](const Item& had) { return is_rejuv(had.code); }) < 8 && fits();
+    if (is_healing(item.code)) return carried([](const Item& had) { return is_healing(had.code); }) < potions_wanted(world, true) && fits();
+    if (is_mana(item.code)) return carried([](const Item& had) { return is_mana(had.code); }) < potions_wanted(world, false) && fits();
     if (item.code == "tsc" || item.code == "isc") {
         const std::string_view tome = item.code == "tsc" ? "tbk" : "ibk";
         const auto book = std::ranges::find(character.items, tome, &Item::code);
-        return book != character.items.end() ? book->quantity < 15 : carried([&](const Item& had) { return had.code == item.code; }) < 2;
+        return book != character.items.end() ? book->quantity < 15 : carried([&](const Item& had) { return had.code == item.code; }) < 2 && fits();
     }
     const auto* info = info_of(world, item);
     if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
