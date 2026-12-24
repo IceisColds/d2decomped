@@ -154,10 +154,13 @@ int main() try {
     // The same character's next game goes on with the list. Unit ids start over there, so the gem is met by its
     // seed and code; a find with a seed that came before is a new find.
     log.enter(world, "Lyra");
+    items.insert(items.begin(), made("gcv", 2, 0));             // one that was never found, in the bags
+    items.front().panel = d2d::d2s::item_panel::kInventory;
     int fresh_id = 1;
     for (auto& item : items) {
         item.id = fresh_id++;
-        for (auto& inside : item.socketed_items) inside.id = -1;
+        for (auto& inside : item.socketed_items) { inside.id = -1; inside.uid = 0; }
+        if (item.code == "gcv") item.uid = 0;                  // a save keeps no seed of a gem's or a rune's
     }
     world.loot.next_id = fresh_id;
     log.look(world);
@@ -166,7 +169,7 @@ int main() try {
     take(world, made("r07", 2, 13));
     log.look(world);
     assert(log.rows().size() == 6 && log.rows()[5].now == "Bags" && log.counts()[std::size_t(LootKind::rune)] == 2);
-    items.erase(carried(14));
+    std::erase_if(items, [](const auto& item) { return item.code == "gcv"; });
     log.look(world);
     assert(log.rows()[3].now == "Sold or used" && log.rows()[4].now == "Bags");
 

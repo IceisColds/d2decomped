@@ -97,7 +97,7 @@ void LootLog::follow(const World& world) {
 
 void LootLog::look(const World& world) {
     if (followed_.empty()) return;
-    struct Seen { const Item* item; std::string_view place, holder; };
+    struct Seen { const Item* item = nullptr; std::string_view place, holder; };
     std::unordered_map<int, Seen> all;
     std::vector<Seen> unnumbered;                    // a new game numbers no item in a socket
     const auto see_one = [&](const Seen& seen) {
@@ -118,35 +118,43 @@ void LootLog::look(const World& world) {
     }
     for (const auto& lying : world.loot.ground) see(lying.item, "On the floor", {});
 
+    const auto where = [](const Seen& seen, const LootRow& row) {
+        return seen.holder.empty() || seen.holder == row.finder ? std::string(seen.place) : std::format("{}, {}", seen.place, seen.holder);
+    };
     std::erase_if(followed_, [&](Followed& had) {
-        const auto same = [&](const Seen& seen) { return seen.item->uid == had.uid && seen.item->code == had.code; };
+        // A save keeps no seed of a rune's or a gem's: one of its kind that no other row has, where it was if there is one.
+        const auto same = [&](const Seen& seen) { return seen.item->code == had.code && (seen.item->uid == had.uid || seen.item->uid == 0); };
+        LootRow& row = rows_[had.row];
         const Seen* met = nullptr;
+        Seen again_inside{};
         if (const auto numbered = all.find(had.id); numbered != all.end()) met = &numbered->second;
         if (!met) {
             // From the last game, or back with a hero who was on the bench.
-            const auto again = std::ranges::find_if(all, [&](const auto& other) { return !found_.contains(other.first) && same(other.second); });
+            const auto free = [&](const auto& other) { return !found_.contains(other.first) && same(other.second); };
+            auto again = std::ranges::find_if(all, [&](const auto& other) { return free(other) && where(other.second, row) == row.now; });
+            if (again == all.end()) again = std::ranges::find_if(all, free);
             if (again != all.end()) {
                 met = &again->second;
                 had.id = again->first;
                 found_[had.id] = had.row;
             } else if (const auto inside = std::ranges::find_if(unnumbered, same); inside != unnumbered.end()) {
-                met = &*inside;
+                again_inside = *inside;
+                unnumbered.erase(inside);          // one row each
+                met = &again_inside;
             }
         }
-        LootRow& row = rows_[had.row];
         if (!met) {
             // A hero gone to the bench took it along.
             if (std::ranges::none_of(world.players, [&](const auto& player) { return player->character.name == had.holder; })) return false;
             row.now = kGone;
             return true;
         }
-        const auto& [item, place, holder] = *met;
-        if (item->identified && !had.identified) {
+        if (met->item->identified && !had.identified) {
             had.identified = true;
-            name_row(world, *item, row);
+            name_row(world, *met->item, row);
         }
-        if (!holder.empty()) had.holder = holder;
-        row.now = holder.empty() || holder == row.finder ? std::string(place) : std::format("{}, {}", place, holder);
+        if (!met->holder.empty()) had.holder = met->holder;
+        row.now = where(*met, row);
         return false;
     });
 }
