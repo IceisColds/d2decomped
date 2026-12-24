@@ -578,7 +578,8 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
     case Kind::cube: cube(snap, decision, errand); return;
     case Kind::orb: case Kind::forge: wield_and_strike(snap, decision, errand); return;
     case Kind::clear:
-        if (!travel(snap, decision, errand.level) || !explore(snap, decision, true)) return;
+        // Its waypoint first: a party back from town crossed the Bloody Foothills again and again for the Highlands' cages.
+        if (!travel(snap, decision, errand.level) || light_waypoint(snap, decision) || !explore(snap, decision, true)) return;
         if (status_.mode == Mode::farming && !farm_locked_) { cleared_.insert(errand.level); return; }
         explored_.erase(errand.level);                          // some are left: once more
         fighter_.forget();

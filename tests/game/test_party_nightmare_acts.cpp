@@ -2,7 +2,8 @@
 // test-links: autopilot
 // The offline party in Nightmare's last two acts (d2d's own: game.exe has no offline party): it doesn't go
 // back for a level after three close calls,
-// and a seal's guardian about is gone for by name.
+// a seal's guardian about is gone for by name,
+// and the waypoint of a level it clears is lit first.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -137,6 +138,25 @@ int main() try {
     guardian->mode = "DD";
     assert(d2d::autopilot::diablo_errand(world).kind == Errand::Kind::clear);
     std::puts("OK: a guardian about is gone for");
+
+    // The Frigid Highlands' cages: the waypoint there first.
+    auto& bits = lead.character.header.quests[kNightmare];
+    for (const int quest : { TerrorQuest::kQuest, d2d::rules::SiegeQuest::kQuest }) d2d::rules::quest::set(bits, quest, 0);
+    d2d::rules::quest::set(bits, d2d::rules::RescueQuest::kQuest, 2);
+    send_to(areas::kFrigidHighlands);
+    Brain brain;
+    brain.set_enabled(true);
+    std::uint32_t now = 3000 * kTickMs;
+    int tick = 0;
+    for (; tick < 3000 && !d2d::autopilot::waypoint_lit(world, areas::kFrigidHighlands); ++tick, now += kTickMs) {
+        world.fight.monsters.clear();
+        std::tie(world.players.back()->player.x, world.players.back()->player.y) = std::pair{ lead.player.x, lead.player.y };     // or she waits for him
+        std::vector<Order> orders;
+        for (const auto& command : brain.tick(d2d::autopilot::snapshot_from(world)).commands) orders.push_back({ lead.id, command });
+        world.tick(orders, now + kTickMs, now);
+    }
+    std::printf("%s: the waypoint lit after %d ticks\n", std::string(brain.status().objective).c_str(), tick);
+    assert(d2d::autopilot::waypoint_lit(world, areas::kFrigidHighlands));
 
     return 0;
 } catch (const std::exception& error) {
