@@ -731,7 +731,8 @@ auto Fight::trap_fire_at(Pet& pet, float at_x, float at_y, std::uint32_t now_ms)
         if (skill->srvdofunc == ServerDoFunction::kMonsterBreath) {
             if (monster.breath >= 0) return;                         // one under way: its mode holds
             monster.breath = skill->id;
-            monster.breath_until = now_ms + std::uint32_t(std::max(d2d::rules::eval_calc(game_data->skills, skill->calc[1], calc_env(), skill->id, pet.shot_level), 1)) * 40;
+            const std::uint32_t started = pet.seq ? monster.unit.mode_ms : now_ms;   // its srvst runs as the shot's mode starts
+            monster.breath_until = started + std::uint32_t(std::max(d2d::rules::eval_calc(game_data->skills, skill->calc[1], calc_env(), skill->id, pet.shot_level), 1)) * 40;
             monster.breath_state = true;
             monster.breath_next = now_ms;
             pet_breath(pet, now_ms);

@@ -650,6 +650,14 @@ auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, b
             // its mode ends: no shot is spent before the breath is over. A revived monster's goes on in its update
             // (monster_update's breathe), which holds its think and owner step the same way (due, below).
             if (monster.breath >= 0 && !revived) continue;
+            // A mode's end (FUN_005a8030) goes to NU, whose start (FUN_005a73e0) files the think aidel on, none pending.
+            // ponytail: only a get-hit's and a sentry's shot do so here; the other pets' swings and skills think at once.
+            const bool sentry = ai_name == "AssassinSentry" || ai_name == "DeathSentry";
+            const auto stand_files_think = [&] {
+                if (monster.next_act > now_ms) return;
+                const int aidel = game_data->monsters.types[std::size_t(monster.type)].diff[std::size_t(monster.difficulty)].aidel;
+                monster.next_act = now_ms + std::uint32_t(now_ms < monster.stunned_until ? 0x2d : aidel > 0 ? aidel : 15) * 40;
+            };
             if (pet.aura >= 0) pet_aura(pet, now_ms);
             if (pet.idle) continue;                            // Decoy stands where it was cast
             if (pet.seq && (monster.mode == "GH" || monster.mode == "KB" || monster.mode == "DT")) pet.seq = nullptr;   // struck: the sequence is cut
@@ -660,11 +668,12 @@ auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, b
                 const int reached = int(std::min<std::int64_t>(ticks * pet.seq_rate / 256, std::int64_t(pet.seq->size()) - 1));
                 for (; pet.seq_done <= reached; ++pet.seq_done)
                     if ((*pet.seq)[std::size_t(pet.seq_done)].event == 1)
-                        shadow_cast(pet, now_ms, crowd, d2d::rules::seq_step_row(pet.seq_done, pet.seq_rate) % 2 ? 2 : 1);
+                        sentry ? pet_cast(pet, now_ms, crowd) : shadow_cast(pet, now_ms, crowd, d2d::rules::seq_step_row(pet.seq_done, pet.seq_rate) % 2 ? 2 : 1);
                 if (now_ms < monster.mode_until) continue;
                 pet.seq = nullptr;
                 pet.cast = -1;
                 set_mode(*game_data, monster, "NU", now_ms);
+                if (sentry) stand_files_think();
             }
             if (!revived && monster.mode != "NU" && monster.mode != "WL" && monster.mode != "RN" && monster.mode != "GH" && monster.mode != "DT") {
                 if (!monster.struck && (pet.target >= 0 || pet.target_hero >= 0 || pet.cast >= 0) && mode_has_action(*game_data, monster, monster.mode)
@@ -694,14 +703,12 @@ auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, b
                 if (now_ms < monster.mode_until) continue;
                 pet.cast = -1;
                 set_mode(*game_data, monster, "NU", now_ms);
+                if (sentry) stand_files_think();
             }
             if (!revived && monster.mode == "GH" && now_ms < monster.mode_until) continue;
-            if (!revived && monster.mode == "GH") {   // its end (FUN_005a8030) goes to NU, whose start (FUN_005a73e0) files the think aidel on
+            if (!revived && monster.mode == "GH") {
                 set_mode(*game_data, monster, "NU", now_ms);
-                if (monster.next_act <= now_ms) {
-                    const int aidel = game_data->monsters.types[std::size_t(monster.type)].diff[std::size_t(monster.difficulty)].aidel;
-                    monster.next_act = now_ms + std::uint32_t(now_ms < monster.stunned_until ? 0x2d : aidel > 0 ? aidel : 15) * 40;
-                }
+                stand_files_think();
             }
             if (ai_name == "NecroPet") { necropet_turn(pet, now_ms, elapsed, crowd); continue; }
             if (traced) { pet_think_turn(pet, now_ms, elapsed, crowd); continue; }
@@ -1214,6 +1221,8 @@ auto Fight::pet_blade(Pet& pet, std::uint32_t now_ms) -> void {
 // Fenris's rage is pet_cast's (its buff, fenris_rage). Blade Sentinel's
 // bladecreeper walks its line (Pet::line) and carries its blade (pet_blade).
 // The Shadows: the Warrior's scene and the Master's think below.
+constexpr int kSequenceMode = 14;                                       // kMonsterModes' SQ
+
 auto Fight::pet_think_turn(Pet& pet, std::uint32_t now_ms, float elapsed, const Crowd& crowd) -> void {
         using d2d::rules::PetUnit;
         auto& monster = pet.monster;
@@ -1317,7 +1326,7 @@ auto Fight::pet_think_turn(Pet& pet, std::uint32_t now_ms, float elapsed, const 
         const auto* skill2 = skill_named(type_info.skill[1]);
         scene.skill1 = skill1 ? skill1->id : -1; scene.skill2 = skill2 ? skill2->id : -1;
         scene.mode1 = monster_mode(type_info.sk_mode[0], 4); scene.mode2 = monster_mode(type_info.sk_mode[1], 4);
-        scene.skill_mode = scene.mode1;
+        scene.skill_mode = game_data->mon_seqs.contains(type_info.sk_mode[0]) ? kSequenceMode : scene.mode1;   // FUN_00644360
         // State 0x3c is decrepify: a monster's Decrepify on the pet (pet.curse).
         if (const auto* curse = game_data->skills.get(pet.curse.skill); curse && now_ms < pet.curse.until) scene.slowed = curse->auratarget == "decrepify";
         // State 0x8a is fenris_rage: Fenris Rage's buff (pet_cast).
@@ -1657,7 +1666,8 @@ auto Fight::pet_think_turn(Pet& pet, std::uint32_t now_ms, float elapsed, const 
             monster.next_act = now_ms + std::uint32_t(std::max(act.frames, 0)) * 40;
             if (const auto* started = game_data->skills.get(pet.cast))         // its castoverlay (FUN_004c6140)
                 start_cast_overlay(*started, false, monster.one_shots, now_ms);
-            if (!game_data->npc_timing(monster.npc, mode).directions) {   // no frames for it (a trap): at once
+            if (act.mode == kSequenceMode && trap_sequence(pet, now_ms)) break;
+            if (!game_data->npc_timing(monster.npc, mode).directions) {   // no frames for it: at once
                 if (pet.cast >= 0) pet_cast(pet, now_ms, crowd);
                 pet.cast = -1;
                 monster.next_act = std::max(monster.next_act, now_ms + 40);
@@ -1805,6 +1815,29 @@ auto Fight::shadow_sequence(Pet& pet, std::uint32_t now_ms) -> void {
         if (const std::string_view first = pet.seq->front().mode; game_data->npc_timing(monster.npc, first).directions) set_mode(*game_data, monster, first, now_ms);
         const auto ticks = (std::int64_t(pet.seq->size()) * 256 + pet.seq_rate - 1) / pet.seq_rate;
         monster.mode_until = now_ms + std::uint32_t(ticks) * 40;
+    }
+
+// A sentry's shot (FUN_005ea3d0, FUN_005ea980: FUN_005dead0 in mode 0xe, SQ): its slot's MonSeq sequence
+// (seq_chargesentry: 15 rows, the do on the third), a row a frame. No think is pending while it plays
+// (0x5ea4a7 drops them), so the next is the stand's after it (pets_turn: aidel on).
+auto Fight::trap_sequence(Pet& pet, std::uint32_t now_ms) -> bool {
+        auto& monster = pet.monster;
+        const auto& type_info = game_data->monsters.types[std::size_t(monster.type)];
+        for (std::size_t slot = 0; slot < type_info.skill.size(); ++slot) {
+            const auto* skill = skill_named(type_info.skill[slot]);
+            if (!skill || skill->id != pet.cast) continue;
+            const auto found = game_data->mon_seqs.find(type_info.sk_mode[slot]);
+            if (found == game_data->mon_seqs.end() || found->second.empty()) return false;
+            pet.seq = &found->second;
+            pet.seq_rate = std::max(mode_rate(*game_data, monster, "SQ"), 1);
+            pet.seq_done = 0;
+            set_mode(*game_data, monster, found->second.front().mode, now_ms);
+            monster.struck = true;                                       // its do is the sequence's event, not the drawn mode's
+            const auto ticks = (std::int64_t(found->second.size()) * 256 + pet.seq_rate - 1) / pet.seq_rate;
+            monster.mode_until = now_ms + std::uint32_t(ticks) * 40;
+            return true;
+        }
+        return false;
     }
 
 // A Shadow's skill on its action frame, at its level on the Shadow: Attack
@@ -1980,7 +2013,8 @@ auto Fight::pet_cast(Pet& pet, std::uint32_t now_ms, const Crowd& crowd) -> void
             pet_attack_player(pet, *struck, now_ms);                   // a blow (the Grizzly's Maul)
             return;
         }
-        if (pet.shot_skill >= 0 && alive && skill->srvdofunc != ServerDoFunction::kCorpseExplosion) { trap_fire(pet, std::size_t(target), now_ms); return; }
+        // Dead or alive: its missile goes to the target unit's spot (FUN_0056d2c0), and it may die in the shot's wind-up.
+        if (pet.shot_skill >= 0 && target >= 0 && skill->srvdofunc != ServerDoFunction::kCorpseExplosion) { trap_fire(pet, std::size_t(target), now_ms); return; }
         if (pet.ranged >= 0 && alive) {
             const auto* missile_info = pet_missile(*game_data->skills.get(pet.ranged), pet.variant);
             if (!missile_info) return;
@@ -1989,7 +2023,7 @@ auto Fight::pet_cast(Pet& pet, std::uint32_t now_ms, const Crowd& crowd) -> void
             return;
         }
         if (target < 0) return;
-        if (const auto* pet_skill = game_data->skills.get(pet.skill); skill->srvdofunc == ServerDoFunction::kCorpseExplosion || (pet_skill && pet_skill->name == "Death Sentry" && !alive)) {
+        if (const auto* pet_skill = game_data->skills.get(pet.skill); skill->srvdofunc == ServerDoFunction::kCorpseExplosion) {
             if (pet_skill)
                 for (std::size_t k = 0; k < 5; ++k)
                     if (const auto* bone_skill = skill_named(pet_skill->sumskill[k]); bone_skill && bone_skill->srvdofunc == ServerDoFunction::kCorpseExplosion && !monsters[std::size_t(target)].corpse_used) {

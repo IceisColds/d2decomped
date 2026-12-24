@@ -222,6 +222,13 @@ path test (`rules::path_found`) as the merc does.
   (Skill1's calc when below 0) and it dies. `FUN_005ddc30`'s foe under aip4:
   rand(100) under aip1 a shot (Skill1 in its skill's mode,
   `FUN_00644360`), a shot spent; else stand aip2; no foe stand aip3.
+  A shot drops the pending thinks (0x5ea4a7) and plays its mode: SQ on
+  `seq_chargesentry` (15 rows, the do on the third) or `seq_infernosentry`
+  (14, the tenth), Wake of Fire's S2 (2 frames). Its end stands it and the
+  next think is aidel (15) on (monster-ai.md, `FUN_005a8030`;
+  `tools/emu/sentry_pace.py`): a shot every 30 frames, Wake of Fire's every
+  17. d2d: `Fight::trap_sequence`, `test_trap_shots`. Its missile goes to the
+  target unit's spot, dead or alive (`FUN_0056d2c0`).
 - **DeathSentry** (`0x5ea980`, init `0x5ea290` as AssassinSentry's, so its
   last corpse (+0x14) starts as the frame it was made): no skill level, nothing. A corpse (`FUN_0056e390`) not blown last
   (+0x14) within half the radius (`FUN_004cc7c0`) of the foe: Skill1 in

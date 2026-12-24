@@ -1278,6 +1278,7 @@ struct Fight {
     void shadow_give(Pet& pet, int skill, int lvl) const;
     void shadow_cast(Pet& pet, std::uint32_t now_ms, const Crowd& crowd, int dragon_part = 3);
     void shadow_sequence(Pet& pet, std::uint32_t now_ms);   // a Shadow's Dragon Flight: its MonSeq sequence starts
+    bool trap_sequence(Pet& pet, std::uint32_t now_ms);     // a sentry's shot: its slot's MonSeq sequence starts; false with none
     void trap_fire(Pet& pet, std::size_t target, std::uint32_t now_ms);
     void trap_fire_at(Pet& pet, float at_x, float at_y, std::uint32_t now_ms);   // its pet.target (or target_hero) set
     // A breath under way (do 95, FUN_005cc4e0 re-run): a flame at its target every calc3 frames till its end.
