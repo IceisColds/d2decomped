@@ -3,7 +3,8 @@
 // The offline party in Nightmare's last two acts (d2d's own: game.exe has no offline party): it doesn't go
 // back for a level after three close calls,
 // a seal's guardian about is gone for by name,
-// and the waypoint of a level it clears is lit first.
+// the waypoint of a level it clears is lit first,
+// and freed prisoners are gone up to.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -158,6 +159,33 @@ int main() try {
     std::printf("%s: the waypoint lit after %d ticks\n", std::string(brain.status().objective).c_str(), tick);
     assert(d2d::autopilot::waypoint_lit(world, areas::kFrigidHighlands));
 
+    // A cage's door broken from afar: up to the freed, whose portal opens only then.
+    using d2d::rules::RescueQuest;
+    const auto [cage_x, cage_y] = world.level->nearest_free(lead.player.x > float(world.level->ds1.width()) / 2 ? lead.player.x - 25 : lead.player.x + 25, lead.player.y);
+    const auto put = [&](int base) -> Monster& {
+        world.fight.add_monster(make_monster(*data, int(data->mon_bin[std::size_t(base)]), cage_x, cage_y, rng, 0, true, 1, world.level->id), world.level);
+        return world.fight.monsters.back();
+    };
+    world.fight.monsters.clear();
+    auto& door = put(RescueQuest::kDoor);
+    door.hit_points = 0;
+    door.mode = "DD";
+    auto& prisoner = put(RescueQuest::kPrisoner);
+    prisoner.align = 1;
+    const int cage = world.rescue.cage(int(cage_x * 5), int(cage_y * 5));
+    world.rescue.prisoner_made(cage, 0, prisoner.id);
+    world.rescue.freed_ids.push_back(prisoner.id);
+    assert(world.rescue.portal_due(cage));
+    for (tick = 0; tick < 1000 && world.rescue.portal_due(cage); ++tick, now += kTickMs) {
+        std::erase_if(world.fight.monsters, [](const Monster& monster) { return monster.align == 0 && monster.alive(); });
+        std::tie(world.players.back()->player.x, world.players.back()->player.y) = std::pair{ lead.player.x, lead.player.y };
+        std::vector<Order> orders;
+        for (const auto& command : brain.tick(d2d::autopilot::snapshot_from(world)).commands) orders.push_back({ lead.id, command });
+        world.tick(orders, now + kTickMs, now);
+    }
+    std::printf("the freed prisoners' portal after %d ticks\n", tick);
+    std::fflush(stdout);
+    assert(!world.rescue.portal_due(cage));
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_nightmare_acts: %s\n", error.what());

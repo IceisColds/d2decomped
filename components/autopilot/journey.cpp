@@ -246,6 +246,21 @@ bool Brain::light_waypoint(const Snapshot& snap, Decision& decision) {
     return true;
 }
 
+// Their cage's portal opens once a freed prisoner has a hero within 16 subtiles (RescueQuest): a leader who
+// broke the door from further off went on, searched the level again and again, and began a new game.
+bool Brain::meet_freed(const Snapshot& snap, Decision& decision) {
+    const auto& world = *snap.world;
+    if (given_up_.contains("Freed prisoners")) return false;
+    const auto waiting = std::ranges::find_if(world.fight.monsters, [&](const d2d::game::Monster& prisoner) {
+        const int cage = prisoner.alive() ? world.rescue.cage_of(prisoner.id) : -1;
+        return cage >= 0 && world.rescue.portal_due(cage) && std::ranges::contains(world.rescue.freed_ids, prisoner.id);
+    });
+    if (waiting == world.fight.monsters.end()) return false;
+    if (to(snap, decision, waiting->unit.x, waiting->unit.y, 2.f)) ++wait_;
+    if (tries_ > 3 || wait_ > 10 * kAskTicks) { given_up_.insert("Freed prisoners"); tries_ = wait_ = 0; }
+    return true;
+}
+
 bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     auto& world = *snap.world;
     if (level <= 0 || world.level->id == level) return true;
@@ -579,7 +594,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
     case Kind::orb: case Kind::forge: wield_and_strike(snap, decision, errand); return;
     case Kind::clear:
         // Its waypoint first: a party back from town crossed the Bloody Foothills again and again for the Highlands' cages.
-        if (!travel(snap, decision, errand.level) || light_waypoint(snap, decision) || !explore(snap, decision, true)) return;
+        if (!travel(snap, decision, errand.level) || light_waypoint(snap, decision) || meet_freed(snap, decision) || !explore(snap, decision, true)) return;
         if (status_.mode == Mode::farming && !farm_locked_) { cleared_.insert(errand.level); return; }
         explored_.erase(errand.level);                          // some are left: once more
         fighter_.forget();
