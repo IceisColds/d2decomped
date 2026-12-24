@@ -44,6 +44,8 @@ public:
     bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
     // A summoning Necromancer's next skeleton from a corpse near him. Whether he raised one.
     bool raise(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // A supporting Barbarian's Find Potion on a corpse close by, while someone in the party is short of them: whether it took the tick.
+    bool forage(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     // The hostile monsters within `radius` cells.
     [[nodiscard]] int hostiles(const d2d::game::World& world, float radius) const;
     // Those of them with nothing between them and the player.
@@ -88,6 +90,13 @@ private:
     static bool explode(d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster, const Attack& attack, int attack_skill);
     // An Amazon's Lightning Fury into a big pack, while she has javelins to spare. Whether she threw.
     static bool volley(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // Whether the acting hero is a Barbarian built for the party: he has War Cry.
+    [[nodiscard]] static bool supports(const d2d::game::World& world);
+    // His War Cry on a pack, his Battle Cry on what that can't stun.
+    bool cry(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    int cried_at_ = -100;
+    // His shouts, for everyone in reach who hasn't them or soon won't.
+    bool rally(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
     int raised_at_ = -100;
     // A Sorceress's Static Field on a boss, or the short step in to it.

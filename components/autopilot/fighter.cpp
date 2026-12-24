@@ -4,6 +4,7 @@
 #include "autopilot.hpp"
 #include "gear.hpp"
 
+#include <ai.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <level.hpp>
@@ -48,6 +49,14 @@ constexpr int kThrowPack = 4;               // a pack worth a javelin
 constexpr int kPack = 3;                    // this many pressing is a pack
 constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
 constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
+constexpr float kCryReach = 1.5f;           // cells: a War Cry strikes what's this near
+constexpr float kWeakenReach = 1.1f;        // cells: a Battle Cry
+constexpr float kShoutReach = 3.6f;         // cells: a shout reaches an ally this near
+constexpr int kCryTicks = 15;               // between two cries, and what's left of a stun when the next is due
+constexpr int kShoutTicks = 50;             // between two of the same shout
+constexpr int kShoutLeftFighting = 3, kShoutLeft = 20;      // seconds left when one is due again, among monsters and not
+constexpr float kForageReach = 5.f;         // cells: a corpse this near is searched
+constexpr float kForageClear = 9.f;         // with no monster this near
 
 int skill_named(const World& world, std::string_view name) {
     const auto found = world.game_data->skills.by_name.find(std::string(name));
@@ -385,7 +394,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
-    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || raise(world, commands) || volley(world, commands) || static_field(world, walker, commands)) return true;
+    if (cry(world, commands) || curse(world, commands) || explode(world, commands, monster, *attack, skill) || raise(world, commands) || volley(world, commands) || static_field(world, walker, commands)) return true;
     if (left_to_party(world, monster)) {
         if (distance < kPressed && step_out(world, commands)) return true;
         if (distance > 1.5f) { approach_.reset(); return true; }
@@ -491,6 +500,92 @@ bool Fighter::volley(World& world, std::vector<Command>& commands) {
     }
     if (!best) return false;
     commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, true });
+    return true;
+}
+
+bool Fighter::supports(const World& world) {
+    const int cry = skill_named(world, "War Cry");
+    return world.actor->character.character_class == d2d::d2s::kBarbarian && cry >= 0 && learned(world, cry);
+}
+
+// War Cry (missile function 7, FUN_005ad3e0) stuns what it strikes for 25 ticks and 5 more a level, 5 seconds at 21:
+// one in that time holds a whole pack, on two in reach, or on one with half his mana left. Nine in ten times a champion
+// or a unique shrugs it off, an act's boss always (FUN_0057aae0): Battle Cry weakens those, by a quarter of their damage
+// and half their defense. A monster has one curse (put_state), so not one that has a curse already.
+// In 108 fights of the five at levels 66 to 70 with eight of Hell's monsters they lost 59 life a fight, not 167.
+bool Fighter::cry(World& world, std::vector<Command>& commands) {
+    if (!supports(world) || now_ - cried_at_ < kCryTicks) return false;
+    const auto& lead = *world.actor;
+    const auto ready = [&](int skill) {
+        if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
+        const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+        return std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) <= lead.character.stats.get(d2d::d2s::kMana);
+    };
+    const auto shrugs = [&](const Monster& monster) {
+        const auto& type = world.game_data->monsters.types[std::size_t(monster.type)];
+        return type.boss_column || type.velocity == 0 || (monster.boss != d2d::rules::Boss::none && monster.boss != d2d::rules::Boss::minion);
+    };
+    int fresh = 0;
+    bool elite = false;
+    for (const auto& monster : world.fight.monsters) {
+        if (!hostile(world, monster) || off_player(world, monster) > kCryReach) continue;
+        if (!shrugs(monster)) fresh += monster.stunned_until <= world.now + std::uint32_t(kCryTicks) * d2d::game::kTickMs;
+        else elite = elite || (off_player(world, monster) <= kWeakenReach && d2d::game::curse_takes(*world.game_data, monster) && (monster.curse.skill < 0 || monster.curse.until <= world.now));
+    }
+    const auto shout = [&](int skill) {
+        cried_at_ = now_;
+        commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
+        return true;
+    };
+    const bool plenty = lead.character.stats.get(d2d::d2s::kMana) * 2 > lead.character.stats.get(d2d::d2s::kMaxMana);
+    if (const int skill = skill_named(world, "War Cry"); fresh >= (plenty ? 1 : 2) && ready(skill)) return shout(skill);
+    if (const int skill = skill_named(world, "Battle Cry"); elite && ready(skill)) return shout(skill);
+    return false;
+}
+
+// A supporting Barbarian's shouts last minutes, not the seconds buffs_of trusts them: one is due when someone in reach
+// hasn't it (raised, or out of reach the last time) or it runs out, and before the next fight sooner than in one.
+// ponytail: a mercenary keeps only the last shout (Fight::merc_cry), so Battle Orders goes after the others.
+bool Fighter::rally(World& world, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    const std::uint32_t due = world.now + std::uint32_t(hostiles(world, kForageClear) > 0 ? kShoutLeftFighting : kShoutLeft) * 1000;
+    int latest = -1000;
+    for (const std::string_view name : { "Battle Command", "Shout", "Battle Orders" }) {
+        const int skill = skill_named(world, name);
+        if (skill < 0 || !learned(world, skill)) continue;
+        const auto cast = buffed_.find(name);
+        const int cast_at = cast == buffed_.end() ? -1000 : cast->second;
+        const bool lacking = std::ranges::any_of(world.players, [&](const auto& member) {
+            return world.here(*member) && !member->ghost && !member->body
+                && std::hypot(member->player.x - lead.player.x, member->player.y - lead.player.y) <= kShoutReach
+                && std::ranges::none_of(member->self_states, [&](const auto& state) { return state.skill == skill && state.until > due; });
+        });
+        const bool last = name == "Battle Orders" && latest > cast_at;
+        latest = std::max(latest, cast_at);
+        if ((!lacking && !last) || now_ - cast_at < kShoutTicks || world.fight.skill_status(skill, world.now) != 0) continue;
+        const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+        if (d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level) > lead.character.stats.get(d2d::d2s::kMana)) continue;
+        buffed_[name] = now_;
+        commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
+        return true;
+    }
+    return false;
+}
+
+bool Fighter::forage(World& world, Walker& walker, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    if (!supports(world) || d2d::game::in_town(world.level) || lead.held) return false;
+    const int skill = skill_named(world, "Find Potion");
+    if (skill < 0 || !learned(world, skill) || hostiles(world, kForageClear) > 0 || !party_short_of_potions(world)) return false;
+    if (lead.pmode >= 0) return true;
+    const Monster* best = nullptr;
+    for (const auto& corpse : world.fight.monsters)
+        if (corpse.usable_corpse() && off_player(world, corpse) <= kForageReach && (!best || off_player(world, corpse) < off_player(world, *best))
+            && clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(corpse.unit.x), float(corpse.unit.y), kWalkMask)) best = &corpse;
+    if (!best) return false;
+    if (off_player(world, *best) > 1.2f) return walker.to(world, commands, float(best->unit.x), float(best->unit.y), 1.f) == Walker::State::walking;
+    if (d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], d2d::game::skill_level(*world.game_data, lead.character, skill, {})) > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
     return true;
 }
 
@@ -669,6 +764,7 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
         aura_at_ = now_;
         commands.emplace_back(cmd::SelectSkill{ aura, false });
     }
+    if (supports(world)) return rally(world, commands);
     // In a fight too: a Holy Shield that runs out among them is what kills.
     for (const auto& [name, seconds] : buffs_of(lead.character.character_class)) {
         const int skill = skill_named(world, name);
