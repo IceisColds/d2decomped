@@ -502,6 +502,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
+    if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }
     // A pickup under way is finished: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;
     if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0)) {

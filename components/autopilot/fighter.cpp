@@ -37,6 +37,8 @@ constexpr float kCurseReach = 8.f;          // cells
 constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
 constexpr int kCurseTicks = 25;             // between two curses
+constexpr int kRaiseTicks = 10;             // between two skeletons, each a cast
+constexpr int kGolemTicks = 125;            // between two golems, the last one dead
 constexpr int kFieldTicks = 12;             // between two Static Fields
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
@@ -59,6 +61,19 @@ bool learned(const World& world, const World::Player& hero, int skill) {
 }
 
 bool learned(const World& world, int skill) { return learned(world, *world.actor, skill); }
+
+// Points in Raise Skeleton make a Necromancer a summoner. Every one is born with the first (CharStats.txt's StartSkill).
+bool summons(const World& world) {
+    if (world.actor->character.character_class != d2d::d2s::kNecromancer) return false;
+    const auto& ids = world.game_data->skills.class_ids[d2d::d2s::kNecromancer];
+    const auto found = std::ranges::find(ids, skill_named(world, "Raise Skeleton"));
+    return found != ids.end() && world.actor->character.stats.skills[std::size_t(found - ids.begin())] > 1;
+}
+
+// His own the skill made, still standing.
+int standing(const World& world, int skill) {
+    return int(std::ranges::count_if(world.actor->pets, [&](const auto& pet) { return pet.skill == skill && pet.monster.alive(); }));
+}
 
 // An offline party hero up and within five cells of the monster: someone already on it.
 bool party_on(const World& world, const Monster& monster) {
@@ -370,7 +385,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool yields = spent(world);
     if (yields && step_out(world, commands)) return true;
     if (lead.pmode >= 0) return true;                 // mid swing, cast or get-hit
-    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || volley(world, commands) || static_field(world, walker, commands)) return true;
+    if (curse(world, commands) || explode(world, commands, monster, *attack, skill) || raise(world, commands) || volley(world, commands) || static_field(world, walker, commands)) return true;
     if (left_to_party(world, monster)) {
         if (distance < kPressed && step_out(world, commands)) return true;
         if (distance > 1.5f) { approach_.reset(); return true; }
@@ -429,6 +444,9 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
     // Its own spells need the mana more.
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
     if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 4 > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    // A summoner's reaches as far as its points take it (Skills.txt's aurarangecalc, subtiles); the few of a leveling one, kCurseSpan.
+    const auto& tables = world.game_data->skills;
+    const float span = summons(world) ? float(d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].aurarange, {}, skill, level)) / 5.f : kCurseSpan;
     const auto open = [&](const Monster& monster) {
         return hostile(world, monster) && !(monster.curse.skill == skill && world.now < monster.curse.until);
     };
@@ -438,7 +456,7 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
         if (!open(monster) || off_player(world, monster) > kCurseReach || (monster.id == cursed_ && now_ - cursed_at_ < 3 * kCurseTicks)) continue;
         if (!clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
         int worth = int(std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
-            return open(other) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kCurseSpan; }));
+            return open(other) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= span; }));
         if (monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique) worth += kPack;
         if (worth > most) { most = worth; best = &monster; }
     }
@@ -510,6 +528,36 @@ bool Fighter::explode(World& world, std::vector<Command>& commands, const Monste
     }
     if (!best) return false;
     commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
+    return true;
+}
+
+// A summoner's skeletons take the blows, so he raises one from the nearest corpse whenever he has fewer than he may.
+// In a fight explode() has the corpses first, he does it with nothing pressing on him, and one with a monster in the
+// blast's reach stays for it, once half his skeletons stand.
+bool Fighter::raise(World& world, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    if (lead.pmode >= 0 || now_ - raised_at_ < kRaiseTicks || d2d::game::in_town(world.level) || !summons(world)) return false;
+    const auto& tables = world.game_data->skills;
+    const int skill = skill_named(world, "Raise Skeleton");
+    const auto& row = tables.rows[std::size_t(skill)];
+    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+    const int most = d2d::rules::eval_calc(tables, row.petmax, {}, skill, level), have = standing(world, skill);
+    if (have >= most || world.fight.skill_status(skill, world.now) != 0 || hostiles(world, kPressed) > 0) return false;
+    const int blast = skill_named(world, "Corpse Explosion");
+    const bool spares = have * 2 >= most && blast >= 0 && learned(world, blast);
+    const float reach = spares ? float(d2d::rules::eval_calc(tables, tables.rows[std::size_t(blast)].aurarange, {}, blast,
+                                                             d2d::game::skill_level(*world.game_data, lead.character, blast, {}))) / 10.f : 0.f;
+    const Monster* nearest = nullptr;
+    for (const auto& corpse : world.fight.monsters) {
+        if (!corpse.usable_corpse() || !world.fight.corpse_takes(row.srvstfunc, corpse)) continue;
+        if (off_player(world, corpse) > (nearest ? off_player(world, *nearest) : kCorpseReach)) continue;
+        if (spares && std::ranges::any_of(world.fight.monsters, [&](const Monster& other) {
+                return hostile(world, other) && std::hypot(other.unit.x - corpse.unit.x, other.unit.y - corpse.unit.y) <= reach; })) continue;
+        nearest = &corpse;
+    }
+    if (!nearest) return false;
+    raised_at_ = now_;
+    commands.emplace_back(cmd::UseSkill{ skill, float(nearest->unit.x), float(nearest->unit.y), nearest->id, false });
     return true;
 }
 
@@ -625,7 +673,10 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
     for (const auto& [name, seconds] : buffs_of(lead.character.character_class)) {
         const int skill = skill_named(world, name);
         if (skill < 0 || !learned(world, skill)) continue;
-        if (const auto cast = buffed_.find(name); cast != buffed_.end() && now_ - cast->second < seconds * 25) continue;
+        // A summoner's golem stands with his skeletons: another as soon as it falls, not by the clock.
+        const bool golem = name == "Clay Golem" && summons(world);
+        if (golem && standing(world, skill) > 0) continue;
+        if (const auto cast = buffed_.find(name); cast != buffed_.end() && now_ - cast->second < (golem ? kGolemTicks : seconds * 25)) continue;
         if (world.fight.skill_status(skill, world.now) != 0) continue;
         // Not at the cost of the attacks: a third of the mana at hand at the most.
         const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});

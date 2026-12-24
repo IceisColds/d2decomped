@@ -42,6 +42,8 @@ public:
     bool fight(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands, float radius, int wanted = -1, bool sweep = false, bool leveling = false);
     // Auras, armours, shouts: whether it cast one.
     bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
+    // A summoning Necromancer's next skeleton from a corpse near him. Whether he raised one.
+    bool raise(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // The hostile monsters within `radius` cells.
     [[nodiscard]] int hostiles(const d2d::game::World& world, float radius) const;
     // Those of them with nothing between them and the player.
@@ -87,6 +89,7 @@ private:
     // An Amazon's Lightning Fury into a big pack, while she has javelins to spare. Whether she threw.
     static bool volley(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
+    int raised_at_ = -100;
     // A Sorceress's Static Field on a boss, or the short step in to it.
     bool static_field(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     int fielded_at_ = -100;

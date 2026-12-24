@@ -29,11 +29,18 @@ constexpr float kFightLeash = 7.f;
 constexpr float kCrowdLeash = 4.f;             // cells from the leader a follower picks its fights in, a crowd about
 constexpr float kCrowdReach = 10.f;            // cells round the leader the crowd is counted in
 constexpr int kCrowd = 6;
-constexpr float kRaiseClear = 6.f;             // cells round a hero with no monster in them, to raise another
+constexpr int kVanguard = 4;                   // a Necromancer's skeletons this many meet the crowd for the others
+constexpr float kRaiseClear = 6.f;             // cells round a hero with no monster in them, to raise another or a skeleton
+constexpr float kRaiseLeash = 4.5f;            // cells from the leader a Necromancer still stops at for a skeleton
 
 // d2d's own (game.exe has no offline party): the monsters round the leader are a crowd. Four in five of Nightmare's dead
 // fell in fights with ten or more about: the followers went out to meet them, and each had its own half dozen.
+// Not with skeletons out there: held back, the melee heroes stood and watched them fight it.
 static bool crowd_about(const d2d::game::World& world) {
+    const auto& by_name = world.game_data->skills.by_name;
+    if (const auto raise = by_name.find("Raise Skeleton"); raise != by_name.end()
+        && std::ranges::any_of(world.players, [&](const auto& member) {
+               return std::ranges::count_if(member->pets, [&](const auto& pet) { return pet.skill == raise->second && pet.monster.alive(); }) >= kVanguard; })) return false;
     const auto& spot = world.lead().player;
     return std::ranges::count_if(world.fight.monsters, [&](const d2d::game::Monster& monster) {
         return monster.alive() && monster.align == 0 && monster.targetable() && std::hypot(monster.unit.x - spot.x, monster.unit.y - spot.y) <= kCrowdReach; }) >= kCrowd;
@@ -289,6 +296,8 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
                 finish();
                 return;
             }
+    // Few packs leave the leader standing long: a summoner stops for the dead on the way, near enough to catch up.
+    if (distance <= kRaiseLeash && fighter_.hostiles(world, kRaiseClear) == 0 && fighter_.raise(world, commands)) { finish(); return; }
     if (distance > leash || (leader.player.walking && distance > 1.6f)) {
         finish();
         follow();
