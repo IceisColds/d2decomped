@@ -6,7 +6,9 @@
 #include <array>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace d2d::client::autopilot_ui {
@@ -45,6 +47,7 @@ constexpr TabInfo kTabs[] = {
     { Tab::farming, "Farming" },
     { Tab::builds, "Builds" },
     { Tab::party, "Party" },
+    { Tab::loot, "Loot" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -592,6 +595,107 @@ Action press_party(int x, int y, const Model& model) {
     return Action::none;
 }
 
+// --- Loot tab -----------------------------------------------------------------------
+
+constexpr int kLootLines = 8;
+constexpr int kTileGap = 10;
+
+struct LootParts {
+    Rect list;
+    Rect newer, older;
+};
+
+LootParts loot_parts() {
+    LootParts parts;
+    const Rect content = content_rect();
+    const int top = content.y + 52 + 12;
+    parts.list = { content.x, top, content.wide, content.bottom() - top - 34 };
+    parts.older = { content.right() - 90, content.bottom() - 26, 90, 26 };
+    parts.newer = { parts.older.x - 10 - 90, parts.older.y, 90, 26 };
+    return parts;
+}
+
+Rect loot_tile_rect(int index) {
+    const Rect content = content_rect();
+    const int tile_w = (content.wide - (kLootKinds - 1) * kTileGap) / kLootKinds;
+    return { content.x + index * (tile_w + kTileGap), content.y, tile_w, 52 };
+}
+
+int loot_listed(const Model& model, std::optional<LootKind> only) {
+    return only ? model.loot_counts[std::size_t(*only)] : int(model.loot.size());
+}
+
+// The page there is, for one asked for.
+int loot_page(const Model& model, std::optional<LootKind> only, int asked) {
+    return std::clamp(asked, 0, std::max(0, (loot_listed(model, only) - 1) / kLootLines));
+}
+
+void draw_loot(Canvas& canvas, const Model& model, std::optional<LootKind> only, int asked, int mouse_x, int mouse_y) {
+    constexpr std::string_view labels[] = { "UNIQUES", "SETS", "RARES", "RUNES", "GEMS", "CHARMS" };
+    for (int index = 0; index < kLootKinds; ++index) {
+        const Rect tile = loot_tile_rect(index);
+        const int count = model.loot_counts[std::size_t(index)];
+        const bool selected = only && int(*only) == index;
+        box(canvas, tile, selected ? Colour{ 48, 40, 24 } : tile.contains(mouse_x, mouse_y) ? kHover : kCardFill, selected ? kGoldEdge : kBronzeDim);
+        caption(canvas, tile.x + 12, tile.y + 15, labels[index]);
+        canvas.text(tile.x + 12, tile.y + 36, std::to_string(count), Face::body, count == 0 ? kFaint : selected ? kGold : kParchment);
+    }
+
+    const LootParts parts = loot_parts();
+    const Rect& list = parts.list;
+    box(canvas, list, kStone, kBronzeDim);
+    const int listed = loot_listed(model, only), page = loot_page(model, only, asked);
+    const int cols[] = { list.x + 14, list.x + 262, list.x + 352, list.x + 510 };
+    if (listed == 0) {
+        canvas.text(list.mid_x(), list.mid_y() - 12, only ? "None of these yet" : "Nothing found yet", Face::body, kParchment, Align::centre);
+        canvas.text(list.mid_x(), list.mid_y() + 14, "Good items the heroes pick up are listed here, newest first.", Face::small, kMuted, Align::centre);
+    } else {
+        const int head = list.y + 14;
+        constexpr std::string_view heads[] = { "ITEM", "FOUND BY", "WHERE", "NOW" };
+        for (int index = 0; index < 4; ++index) caption(canvas, cols[index], head, heads[index]);
+        canvas.fill({ list.x + 10, head + 11, list.wide - 20, 1 }, kBronzeDim);
+        const int row_h = (list.bottom() - head - 14) / kLootLines;
+        int skipped = page * kLootLines, line = 0;
+        for (auto row = model.loot.rbegin(); row != model.loot.rend() && line < kLootLines; ++row) {
+            if (only && row->kind != *only) continue;
+            if (skipped > 0) { --skipped; continue; }
+            const int middle = head + 14 + line * row_h + row_h / 2;
+            const auto cell = [&](int column, std::string_view value, Colour colour) {
+                const int end = column == 3 ? list.right() - 10 : cols[column + 1] - 10;
+                canvas.text(cols[column], middle, fit(canvas, value, Face::small, end - cols[column]), Face::small, colour);
+            };
+            cell(0, row->name, row->colour);
+            cell(1, row->finder, kParchment);
+            cell(2, row->area, kMuted);
+            cell(3, row->now, row->now.starts_with("Worn") ? kGreen : kMuted);
+            ++line;
+        }
+    }
+    const int middle = parts.older.mid_y();
+    const std::string range = listed == 0 ? "" : std::format("{} - {} of {}     ", page * kLootLines + 1, std::min(listed, (page + 1) * kLootLines), listed);
+    canvas.text(list.x, middle, std::format("{}Gold picked up: {}", range, model.loot_gold), Face::small, kMuted);
+    const auto turn = [&](const Rect& rect, std::string_view label, bool there) {
+        box(canvas, rect, !there ? kStone : rect.contains(mouse_x, mouse_y) ? kHover : kRaised, there ? kBronze : kBronzeDim);
+        canvas.text(rect.mid_x(), rect.mid_y(), label, Face::small, there ? kParchment : kFaint, Align::centre);
+    };
+    turn(parts.newer, "Newer", page > 0);
+    turn(parts.older, "Older", (page + 1) * kLootLines < listed);
+}
+
+// A tile lists its own kind alone, and once more all of them.
+void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only, int& page) {
+    for (int index = 0; index < kLootKinds; ++index) {
+        if (!loot_tile_rect(index).contains(x, y)) continue;
+        const auto kind = LootKind(index);
+        only = only == kind ? std::nullopt : std::optional(kind);
+        page = 0;
+        return;
+    }
+    const LootParts parts = loot_parts();
+    if (parts.newer.contains(x, y)) page = loot_page(model, only, page - 1);
+    if (parts.older.contains(x, y)) page = loot_page(model, only, page + 1);
+}
+
 }  // namespace
 
 Rect compact_rect(const Model& model) {
@@ -623,6 +727,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
+    case Tab::loot: draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_); break;
     }
     draw_footer(canvas);
 }
@@ -660,6 +765,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::farming: press_farming(x, y, model, brain); break;
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party: return press_party(x, y, model);
+    case Tab::loot: press_loot(x, y, model, loot_only_, loot_page_); break;
     }
     return Action::none;
 }

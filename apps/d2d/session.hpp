@@ -6,6 +6,7 @@
 
 #include "audio/audio.hpp"
 #include "autopilot/hud.hpp"
+#include "autopilot/loot_log.hpp"
 #include "autopilot/offline.hpp"
 #include "common.hpp"
 #include "frontend/roster.hpp"
@@ -857,6 +858,7 @@ struct ClientSession {
     void restart_autopilot(d2d::autopilot::ClientAction action);
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
     AutopilotHud autopilot_hud;
+    LootLog loot_log;
     OfflineParty offline_party;
     void buy_stock(int index, bool fill = false);   // the open tab's stock item `index`, by its unit id (C->S 0x32)
     bool net_items(const Command& command);   // a joined game: our item moves and uses to the host; false: not sent (no host id)

@@ -53,6 +53,9 @@ struct Loot {
     std::function<void(std::string_view, std::uint32_t)> class_voice;   // Fight::class_voice
     // What the picker's corpses hold (World's: Player::corpses), for may_take.
     std::function<std::vector<const std::vector<d2d::d2s::Item>*>()> corpse_items;
+    // What the acting player just took: the item as it lay, or the gold pocketed. For a client's list of finds.
+    struct Taken { const d2d::d2s::Item* item = nullptr; std::int64_t gold = 0; bool put_down = false; };
+    std::function<void(const Taken&)> on_taken;
     // An item on the ground (gold: code "gld", `gold` coins).
     struct GroundItem {
         int id = -1;                         // its unit id (the server's): item.id's, set as it lands

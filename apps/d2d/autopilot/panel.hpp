@@ -7,7 +7,10 @@
 
 #include <autopilot.hpp>
 
+#include <array>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +52,18 @@ struct PartyRow {
     bool joined = false, leader = false;
 };
 
+// The Loot tab's groups, in the order of its tiles.
+enum class LootKind { unique, set, rare, rune, gem, charm };
+inline constexpr int kLootKinds = 6;
+
+// One find, as the Loot tab lists it.
+struct LootRow {
+    LootKind kind = LootKind::unique;
+    std::string name;
+    Colour colour;                     // the game's for its quality
+    std::string finder, area, now;     // who took it, in which area, where it is now
+};
+
 // Everything the panel shows, gathered by the session each frame.
 struct Model {
     d2d::autopilot::Status status;
@@ -58,9 +73,12 @@ struct Model {
     bool party_available = false;      // the offline party roster can open
     bool party_active = false;         // a hero has joined
     std::vector<PartyRow> party;
+    std::span<const LootRow> loot;     // the oldest first
+    std::array<int, kLootKinds> loot_counts{};
+    std::int64_t loot_gold = 0;
 };
 
-enum class Tab { overview, farming, builds, party };
+enum class Tab { overview, farming, builds, party, loot };
 
 // What a click asks the session to do.
 enum class Action { none, toggle_enabled, toggle_pause, open_party };
@@ -84,6 +102,8 @@ public:
 private:
     bool expanded_ = false;
     Tab tab_ = Tab::overview;
+    std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile
+    int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
 };
 

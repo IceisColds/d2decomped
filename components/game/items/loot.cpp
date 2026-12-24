@@ -177,6 +177,7 @@ auto Loot::take(std::size_t index, std::uint32_t now_ms) -> void {
         const auto taken = std::min(pile, room(*character));
         if (pile == ground_item.gold && taken <= 0) return;
         character->stats.values[kGold] += taken;
+        if (on_taken && ground_item.owner == 0) on_taken({ .gold = ground_item.gold - (pile - taken) });   // a player's own pile is no find
         cues.cue("item_gold", 0, player->x, player->y);
         if ((ground_item.gold = int(pile - taken)) > 0) { ground_item.label = std::to_string(ground_item.gold) + " Gold"; return; }
     } else {
@@ -184,6 +185,7 @@ auto Loot::take(std::size_t index, std::uint32_t now_ms) -> void {
         const auto& lay = game_data->inv_layout[std::size_t(std::max(character->character_class, 0))];
         const int boxes = game_data->belts[std::size_t(belt_index(*game_data, character->items))].boxes;
         const auto worn_by = wearer(*game_data, character->header.cls, character->items, character->stats);
+        const auto as_it_lay = on_taken ? std::optional(ground_item.item) : std::nullopt;
         const auto taken = d2d::rules::pick_up(game_data->rules, character->items, ground_item.item, lay.cols ? lay.cols : 10, lay.rows ? lay.rows : 4, boxes,
                                                &worn_by, required_level(*game_data, ground_item.item, worn_by.cls));
         if (taken == d2d::rules::Pickup::kNoRoom) {
@@ -194,6 +196,7 @@ auto Loot::take(std::size_t index, std::uint32_t now_ms) -> void {
         }
         if (taken != d2d::rules::Pickup::kGone) return;
         settle_requirements(*game_data, *character);   // FUN_00563560 -> FUN_0055dbc0
+        if (as_it_lay) on_taken({ .item = &*as_it_lay, .put_down = ground_item.put_down });
         cues.cue("item_pickup", 0, player->x, player->y);
     }
     ground.erase(ground.begin() + std::ptrdiff_t(index));
@@ -212,6 +215,7 @@ void Loot::take_to_cursor(std::size_t index, std::optional<d2d::d2s::Item>& held
     if (!may_take(ground[index].item)) { refuse(now_ms); return; }
     if (ground[index].item.code == "gld") { take(index, now_ms); return; }
     held = std::move(ground[index].item);
+    if (on_taken) on_taken({ .item = &*held, .put_down = ground[index].put_down });
     ground.erase(ground.begin() + std::ptrdiff_t(index));
 }
 

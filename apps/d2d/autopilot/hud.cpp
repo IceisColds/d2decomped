@@ -95,6 +95,9 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.local_game = !session.net_game && !session.lan_client && !session.lan_host;
     model.party_available = session.offline_party.available && model.local_game;
     model.party_active = session.offline_party.enabled;
+    model.loot = session.loot_log.rows();
+    model.loot_counts = session.loot_log.counts();
+    model.loot_gold = session.loot_log.gold();
     if (model.party_available) {
         constexpr std::string_view classes[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };
         const auto level_of = [&](int player_id) {

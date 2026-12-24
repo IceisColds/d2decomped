@@ -243,6 +243,7 @@ auto ClientSession::enter() -> void {
         tree_close_down = false;
         panel_tohit_class = panel_behit_class = 0x13;   // FUN_00467a00: a new game's
         world.enter(character);
+        loot_log.enter(world, character.name);
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle

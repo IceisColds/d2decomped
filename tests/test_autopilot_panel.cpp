@@ -162,7 +162,7 @@ int main() try {
         model.party_available = true;
         model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
         const Rect rect = panel_rect();
-        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party }) {
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot }) {
             panel.show(tab);
             Recorder seen;
             draw(seen, panel, model);
@@ -170,10 +170,44 @@ int main() try {
         }
     }
 
-    // Tabs: four, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // Loot: the newest first, eight to a page; a tile lists its own kind alone.
+    {
+        std::vector<LootRow> finds;
+        for (int index = 0; index < 11; ++index)
+            finds.push_back({ .kind = index == 0 ? LootKind::unique : LootKind::rune, .name = "Find " + std::to_string(index), .colour = {},
+                              .finder = "Kira", .area = "Arcane Sanctuary", .now = "Stash, Lyra" });
+        Model model = running_model();
+        model.loot = finds;
+        model.loot_counts = { 1, 0, 0, 10, 0, 0 };
+        model.loot_gold = 1234;
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::loot);
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Find 10") && seen.has("Find 3") && !seen.has("Find 2"));
+        assert(seen.has("1 - 8 of 11     Gold picked up: 1234"));
+        assert(click_text(panel, model, brain, "Older").taken);
+        draw(seen, panel, model);
+        assert(seen.has("Find 2") && seen.has("Find 0") && !seen.has("Find 3"));
+        click_text(panel, model, brain, "Older");              // the last page stays
+        draw(seen, panel, model);
+        assert(seen.has("Find 0"));
+        click_text(panel, model, brain, "UNIQUES");
+        draw(seen, panel, model);
+        assert(seen.has("Find 0") && !seen.has("Find 1") && seen.has("1 - 1 of 1     Gold picked up: 1234"));
+        click_text(panel, model, brain, "SETS");
+        draw(seen, panel, model);
+        assert(seen.has("None of these yet"));
+        click_text(panel, model, brain, "SETS");
+        draw(seen, panel, model);
+        assert(seen.has("Find 10"));
+    }
+
+    // Tabs: five, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 4; ++index) {
+        for (int index = 0; index < 5; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
@@ -188,7 +222,7 @@ int main() try {
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }

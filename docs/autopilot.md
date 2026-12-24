@@ -82,6 +82,7 @@ The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row 
 | Farming | Leveling or Farming, and every farm target | Mode; a target, which switches to Farming |
 | Builds | Auto, the leveling plan and the endgame plan, named for the class | Build |
 | Party | The offline party roster: hero, class, level, build, joined or bench | **Open Roster** opens the roster (as F8) |
+| Loot | What the heroes took off the floor: uniques, sets, rares (and crafted), runes, gems, charms and jewels, the newest first, with who found it, where, and where it is now; how many of each, and the gold | A tile lists its own kind alone, and once more all; **Newer** / **Older** |
 
 The hotkeys F9, F10, F11 and F12 work as before.
 

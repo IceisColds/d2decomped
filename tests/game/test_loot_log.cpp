@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: game autopilot
+// test-sources: apps/d2d/autopilot/loot_log.cpp
+// test-includes: apps/d2d
+// The autopilot's Loot tab list (apps/d2d/autopilot/loot_log.cpp): what goes on it, once each, and where a
+// find is as it's worn, handed over, socketed or sold. Made-up rows (test_data.hpp); no game data.
+#include "autopilot/loot_log.hpp"
+
+#include <d2s.hpp>
+#include <d2s_items.hpp>
+#include <level.hpp>
+#include <test_data.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <utility>
+
+using namespace d2d::game;
+using d2d::client::LootLog;
+using d2d::client::autopilot_ui::LootKind;
+namespace location = d2d::d2s::item_location;
+
+namespace {
+
+d2d::d2s::Item made(const char* code, int quality, std::uint32_t uid) {
+    d2d::d2s::Item item;
+    item.code = code;
+    item.quality = quality;
+    item.uid = uid;
+    item.identified = quality <= 3;
+    return item;
+}
+
+void rows(d2d::test::TestData& test) {
+    auto& rules = test.data.rules;
+    rules.item_info["cap"] = { .width = 2, .height = 2, .type = "helm", .kind = 1 };
+    rules.item_info["r07"] = { .width = 1, .height = 1, .type = "rune" };
+    rules.item_info["gcv"] = { .width = 1, .height = 1, .type = "gem" };
+    rules.item_info["cm1"] = { .width = 1, .height = 1, .type = "char" };
+    rules.item_info["leg"] = { .width = 1, .height = 2, .type = "helm" };
+    rules.item_base["leg"].quest = 1;
+    for (const char* type : { "helm", "rune", "gem", "char" }) rules.types[type] = {};
+}
+
+void take(World& world, d2d::d2s::Item item, bool put_down = false) {
+    Loot::GroundItem lying;
+    lying.item = std::move(item);
+    lying.put_down = put_down;
+    world.loot.number(lying);
+    world.loot.ground.push_back(std::move(lying));
+    world.loot.take(world.loot.ground.size() - 1, 1000);
+}
+
+void take_gold(World& world, int gold, int owner) {
+    Loot::GroundItem lying;
+    lying.item.code = "gld";
+    lying.gold = gold;
+    lying.owner = owner;
+    world.loot.ground.push_back(std::move(lying));
+    world.loot.take(world.loot.ground.size() - 1, 1000);
+}
+
+}  // namespace
+
+int main() try {
+    d2d::test::TestData test;
+    rows(test);
+    test.data.inv_layout[0].cols = 10;
+    test.data.inv_layout[0].rows = 8;
+    Level open;
+    open.id = 2;
+    open.name = "Blood Moor";
+    open.ds1 = d2d::ds1::Map(16, 16, 1, 1);
+    open.walk.assign(80 * 80, 0);
+    World world(&test.data, -1, -1);
+    world.level = &open;
+    world.loot.ground_level = &open;
+    auto& lead = *world.actor;
+    lead.character.name = "Lyra";
+    lead.character.character_class = 0;
+    lead.character.stats.values[d2d::d2s::kLevel] = 30;
+
+    LootLog log;
+    log.enter(world, "Lyra");
+
+    // The good finds are listed, each under its kind; plain, magic and quest items aren't.
+    take(world, made("cap", 7, 11));
+    take(world, made("cap", 6, 12));
+    take(world, made("r07", 2, 13));
+    take(world, made("gcv", 2, 14));
+    take(world, made("cm1", 4, 15));
+    take(world, made("cap", 2, 16));
+    take(world, made("cap", 4, 17));
+    take(world, made("leg", 7, 18));
+    assert(log.rows().size() == 5);
+    assert(log.rows()[0].kind == LootKind::unique && log.rows()[0].finder == "Lyra" && log.rows()[0].area == "Blood Moor");
+    assert(log.rows()[2].kind == LootKind::rune && log.rows()[4].kind == LootKind::charm);
+    assert(log.counts()[std::size_t(LootKind::rare)] == 1 && log.counts()[std::size_t(LootKind::set)] == 0);
+    log.look(world);
+    assert(log.rows()[0].now == "Bags");
+    // Another item with the rune's seed isn't the rune: seeds repeat from game to game.
+    auto same_seed = made("cap", 2, 13);
+    same_seed.id = 500;
+    same_seed.location = location::kEquipped;
+    lead.character.items.push_back(same_seed);
+    log.look(world);
+    assert(log.rows()[2].now == "Bags");
+    std::erase_if(lead.character.items, [](const auto& item) { return item.id == 500; });
+
+    // Gold off a monster counts; a pile another hero put down doesn't.
+    take_gold(world, 250, 0);
+    take_gold(world, 400, 2);
+    assert(log.gold() == 250);
+
+    // Worn, stashed, a rune into its socket, sold.
+    auto& items = lead.character.items;
+    const auto carried = [&](std::uint32_t uid) {
+        const auto found = std::ranges::find(items, uid, &d2d::d2s::Item::uid);
+        assert(found != items.end());
+        return found;
+    };
+    carried(11)->location = location::kEquipped;
+    carried(14)->panel = d2d::d2s::item_panel::kStash;
+    carried(16)->socketed_items.push_back(*carried(13));
+    items.erase(carried(13));
+    items.erase(carried(12));
+    log.look(world);
+    assert(log.rows()[0].now == "Worn" && log.rows()[3].now == "Stash" && log.rows()[2].now == "Socketed" && log.rows()[1].now == "Sold or used");
+
+    // Handed to another hero by the floor: the same find, and theirs now.
+    auto handed = *carried(11);
+    items.erase(carried(11));
+    handed.location = location::kStored;
+    auto& other = world.add_player();
+    other.character.name = "Kira";
+    other.character.stats.values[d2d::d2s::kLevel] = 30;
+    world.act_as(other);
+    take(world, std::move(handed), true);
+    log.look(world);
+    assert(log.rows().size() == 5 && log.rows()[0].finder == "Lyra" && log.rows()[0].now == "Bags, Kira");
+
+    // Benched, she keeps it: the row stays as it was.
+    world.act_as(lead);
+    std::erase_if(world.players, [&](const auto& player) { return player->character.name == "Kira"; });
+    log.look(world);
+    assert(log.rows()[0].now == "Bags, Kira");
+
+    // The same character's next game goes on with the list. Unit ids start over there, so the gem is met by its
+    // seed and code; a find with a seed that came before is a new find.
+    log.enter(world, "Lyra");
+    int fresh_id = 1;
+    for (auto& item : items) {
+        item.id = fresh_id++;
+        for (auto& inside : item.socketed_items) inside.id = -1;
+    }
+    world.loot.next_id = fresh_id;
+    log.look(world);
+    assert(log.rows().size() == 5 && log.gold() == 250 && log.rows()[3].now == "Stash" && log.rows()[4].now == "Bags");
+    assert(log.rows()[2].now == "Socketed");
+    take(world, made("r07", 2, 13));
+    log.look(world);
+    assert(log.rows().size() == 6 && log.rows()[5].now == "Bags" && log.counts()[std::size_t(LootKind::rune)] == 2);
+    items.erase(carried(14));
+    log.look(world);
+    assert(log.rows()[3].now == "Sold or used" && log.rows()[4].now == "Bags");
+
+    // Another character starts a list of its own.
+    log.enter(world, "Galen");
+    assert(log.rows().empty() && log.gold() == 0);
+
+    std::puts("test_loot_log: ok");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "%s\n", error.what());
+    return 1;
+}
