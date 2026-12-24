@@ -1540,12 +1540,13 @@ int main(int argc, char** argv) try {
             assert(fight.own_stats().values[d2d::d2s::kMaxMana] == own);
         }
         // Battle Orders' % (a state's 77) adds to the items': one % of the
-        // same raw maximum, mana up with it.
-        const auto mana = hero.character.stats.values[d2d::d2s::kMana];
+        // same raw maximum, mana keeping its share of it (FUN_0055b800, 0x55b9a6; tools/emu/max_life_share.py), not
+        // up by the whole gain.
+        const auto mana = hero.character.stats.values[d2d::d2s::kMana], mana_before = hero.character.stats.values[d2d::d2s::kMaxMana];
         hero.boost = { 0, { { d2d::d2s::kMaxManaPercent, 20 } }, 1000 * kTickMs };
         fight.update_fighters(26 * kTickMs);
         assert(hero.character.stats.values[d2d::d2s::kMaxMana] == flat + flat * 70 / 100 + energy);
-        assert(hero.character.stats.values[d2d::d2s::kMana] == std::min(mana + (flat * 70 / 100 - flat * 50 / 100), flat + flat * 70 / 100 + energy));
+        assert(hero.character.stats.values[d2d::d2s::kMana] == d2d::rules::max_life_share(mana, mana_before, flat + flat * 70 / 100 + energy));
         hero.boost = {};
         hero.character.items = std::move(items);
         fight.update_fighters(26 * kTickMs);

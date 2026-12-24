@@ -364,9 +364,10 @@ auto Fight::update_fighters(std::uint32_t now_ms) -> void {
         // Max life / mana % (item_maxhp_percent 76, item_maxmana_percent 77;
         // op 11 in FUN_00626200): the items' and Battle Orders' % summed, of
         // the raw maximum (own + the items' flat +life / +mana), not of the
-        // attributes' op 8 share. Battle Orders' part raises life and mana
-        // with it; the items' maxima follow what's worn, life and mana only
-        // stay under them. The per-level maxima (216, 217, 242: op 2, in
+        // attributes' op 8 share. As the states' part (Battle Orders', Oak
+        // Sage's) comes and goes, life and mana keep their share of the
+        // maximum (rules::max_life_share). ponytail: the items' maxima only
+        // cap them; game.exe keeps the share there too. The per-level maxima (216, 217, 242: op 2, in
         // 256ths) join the items' share, outside the % base as the op 8 share.
         {
             constexpr std::array<std::pair<int, int>, 3> kMax{ { { kMaxLife, kLife }, { kMaxMana, kMana }, { kMaxStamina, kStamina } } };
@@ -381,8 +382,9 @@ auto Fight::update_fighters(std::uint32_t now_ms) -> void {
                     const std::int64_t raw = maximum - actor->item_max[k] - *bo_share[k] + actor->character.panel.max_flat[k] * 256;
                     const std::int64_t item_share = raw * actor->character.panel.max_percent[k] / 100;
                     const std::int64_t orders = raw * (actor->character.panel.max_percent[k] + st_sum[kPercent[k]]) / 100 - item_share;
+                    const std::int64_t before = maximum;
                     maximum += orders - *bo_share[k];
-                    current = std::min(current + std::max<std::int64_t>(orders - *bo_share[k], 0), maximum);
+                    if (orders != *bo_share[k]) current = std::min(d2d::rules::max_life_share(current, before, maximum), maximum);
                     *bo_share[k] = orders;
                     want += item_share;
                 } else {

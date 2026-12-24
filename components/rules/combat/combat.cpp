@@ -1092,6 +1092,16 @@ std::vector<std::pair<int, int>> aura_list(std::span<const int> stats, std::span
     return list;
 }
 
+// FUN_0055b800's stats 7 and 9 (0x55b8ec, 0x55b9a6): maxhp's and maxmana's fcallback, which the player's setup
+// (0x534915) and the monster stat init (0x573e5b: a hireling's and a summon's too) hang on the unit's stat list.
+// life x new / old as a float, an old maximum under a point counted as one; at least 1/256, at most the new
+// maximum; none left stays none. Oracle: tools/emu/max_life_share.py.
+std::int64_t max_life_share(std::int64_t life, std::int64_t old_max, std::int64_t new_max) {
+    if (new_max == old_max || old_max <= 0 || life <= 0) return life;
+    const auto share = std::int64_t(float(double(new_max) / double(std::max<std::int64_t>(old_max, 0x100)) * double(life)));
+    return std::min(std::max<std::int64_t>(share, 1), new_max);
+}
+
 // FUN_005a89a0 (0x5a8be3..0x5a8bff): the roll x the hit's % / 100 toward zero, + the roll; a crit doubles it after.
 std::int64_t missile_scaled(std::int64_t roll, int pct) {
     return roll * pct / 100 + roll;

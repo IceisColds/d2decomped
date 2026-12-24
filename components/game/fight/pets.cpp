@@ -1777,11 +1777,14 @@ auto Fight::pet_buffs(Pet& pet) -> void {
         };
         for (const auto& buff : pet.buffs) add(buff.skill, buff.level);
         for (const auto& [id, value] : curse_stats(pet.curse, env)) if (id >= 0) pet.buff_stats[id] += value;
-        // Battle Orders' maxhp percent on its life, as the player's (bo_life).
+        // Battle Orders' and Oak Sage's maxhp percent on its life, which keeps its share, as the player's (bo_life).
+        // ponytail: 0x55b966 sets its regeneration (stat 0x4a) from the new maximum too; here it stays its roll's.
         auto& stats = pet.monster.stats;
         const int want = int(std::int64_t(stats.hit_points - pet.bo_life) * pet_buff_stat(pet, d2d::d2s::kMaxLifePercent) / 100);
+        if (want == pet.bo_life) return;
+        const int before = pet.monster.max_life_fine();
         stats.hit_points += want - pet.bo_life;
-        pet.monster.hit_points = std::min(pet.monster.hit_points + std::max(want - pet.bo_life, 0), stats.hit_points);
+        pet.monster.set_life_fine(int(d2d::rules::max_life_share(pet.monster.life_fine(), before, pet.monster.max_life_fine())));
         pet.bo_life = want;
     }
 

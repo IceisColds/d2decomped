@@ -300,6 +300,16 @@ auto Fight::merc_cry_stat(int stat) const -> int {
         return sum;
     }
 
+// The states' maxhp percent on the merc now (Battle Orders'), its life keeping its share of the maximum as
+// it changes (rules::max_life_share).
+auto Fight::merc_states_max() -> void {
+        const int percent = merc_cry_stat(d2d::d2s::kMaxLifePercent);
+        if (percent == actor->merc_states_life) return;
+        const std::int64_t before = std::int64_t(merc_max_life()) << 8;
+        actor->merc_states_life = percent;
+        actor->merc->set_life_fine(int(d2d::rules::max_life_share(actor->merc->life_fine(), before, std::int64_t(merc_max_life()) << 8)));
+    }
+
 auto Fight::merc_max_life() const -> int {
         // Its level-up life (stat 7) + its items' maxhp and hp per level (216,
         // op 2: in 256ths, an eighth a level), the items' maxhp percent (76) on
@@ -307,7 +317,7 @@ auto Fight::merc_max_life() const -> int {
         // adds CharStats' life per point for a player (unit type 0) only.
         const auto gear = merc_gear();
         const std::int64_t whole = actor->merc_st.life + gear.sum[d2d::d2s::kMaxLife]
-                                 + std::int64_t(actor->merc_st.life) * (gear.sum[d2d::d2s::kMaxLifePercent] + merc_cry_stat(d2d::d2s::kMaxLifePercent)) / 100;
+                                 + std::int64_t(actor->merc_st.life) * (gear.sum[d2d::d2s::kMaxLifePercent] + actor->merc_states_life) / 100;
         return int(std::max<std::int64_t>((whole * 256 + gear.life_per_level) >> 8, 1));
     }
 
@@ -472,7 +482,8 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
         };
         if (actor->merc->mode == "GH" || actor->merc->mode == "DT") actor->merc_seq = nullptr;   // struck or dying: the sequence is cut
         if (actor->merc_buff.skill >= 0 && now_ms >= actor->merc_buff.until) actor->merc_buff = {};
-        if (std::erase_if(actor->merc_cries, [&](const auto& cry) { return now_ms >= cry.until; }) > 0) { actor->merc->hit_points = std::min(actor->merc->hit_points, merc_max_life()); }
+        std::erase_if(actor->merc_cries, [&](const auto& cry) { return now_ms >= cry.until; });
+        merc_states_max();
         if (actor->merc->mode == "DT") {
             // FUN_0057d9b0 rolls to-hit on whatever unit pointer it's given, dead or not (no mode
             // test): the merc's corpse keeps its own seed in game.exe past this point, the same as a

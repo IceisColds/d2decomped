@@ -1365,6 +1365,19 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   runs `FUN_0056b740` + `FUN_0056b7e0` (`-> FUN_0056b3e0`, `check_no_aura=1` at
   `0x5cf20e`) + `FUN_005cedc0` + `FUN_0056e970` across two-boss enemy-over-player
   and friendly-over-monster cases (21 cases, 8 mutations caught; `test_boss_aura_stack`).
+- **A maximum that changes keeps the share of the life under it.** maxhp (7) and
+  maxmana (9) have a callback, FUN_0055b800, which the player's setup (0x534915)
+  and the monster stat init (0x573e5b: a hireling's and a summon's too) hang on
+  the unit's stat list. Its stat 7 (0x55b8ec..0x55b95e) and stat 9 (0x55b9a6)
+  set life (mana) x new / old as a float, the old maximum at least 0x100, the
+  result at least 1 and at most the new maximum; a unit with none left keeps
+  none. Neither FUN_005cedc0 nor the shouts' do (FUN_005d8290) writes life
+  itself, so Battle Orders and Oak Sage heal nobody and their end hurts nobody.
+  `rules::max_life_share`; `tools/emu/max_life_share.py` runs it (180 changed
+  maxima, 3 mutations caught; `test_max_life_share`). d2d: a state's percent on a
+  hero (`Fight::update_fighters`), a merc (`merc_states_max`), a summon
+  (`pet_buffs`). Not built: the items' maxima (d2d only caps the life under
+  them) and a monster unit's regeneration from the new maximum (0x55b966).
   A target list lasts to the frame after the caster's next pulse (do 81's
   length FUN_0056cd50 + 1 - now, 0x5d09ab..0x5d09bd; event 12,
   FUN_00627460, ends it): so a slow starts on a pulse (d2d's frame loop reads

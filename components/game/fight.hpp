@@ -416,6 +416,7 @@ struct Fight {
         // The war cries' states on it (hit 18, FUN_005ab0b0 -> FUN_005d8290: Shout's
         // defense %, Battle Orders' life %, Battle Command's), one a skill, apart from its own.
         std::vector<MercBuff> merc_cries;
+        int merc_states_life = 0;              // its states' maxhp percent, as merc_max_life has it (merc_states_max)
         // What the merc's think reads of the player: its mode (2 walk, 3 run, 6
         // walk in town, 1 else) and footsteps (player data +0xa0 / +0xa8, 20
         // subtile spots, `footstep_cursor` the next to write), World's to fill.
@@ -958,6 +959,7 @@ struct Fight {
     [[nodiscard]] std::vector<std::pair<int, int>> merc_holy_freeze_stats() const;
     // Its maximum life with its gear.
     [[nodiscard]] int merc_max_life() const;
+    void merc_states_max();
     // Its maximum mana with its gear (256ths), and its mana leech's points onto its mana, up to that.
     [[nodiscard]] std::int64_t merc_max_mana() const;
     void merc_mana_back(int points);

@@ -554,6 +554,9 @@ MissileRecord missile_record(const MissileDamage& skill, const Fighter& owner, i
 // unit's cold effect, FUN_0057af30: -50 for a player), attackrate also as other_animrate.
 std::vector<std::pair<int, int>> aura_list(std::span<const int> stats, std::span<const int> values, int cold_floor);
 
+// The life (or mana, 256ths) left as its maximum changes from `old_max` to `new_max`: the same share of it.
+std::int64_t max_life_share(std::int64_t life, std::int64_t old_max, std::int64_t new_max);
+
 // A skill's missile striking `t` (on top of `b`, the weapon's share when
 // it has one): the physical and the element, each rolled between its min
 // and max and less the monster's resistance; the element's resistance
