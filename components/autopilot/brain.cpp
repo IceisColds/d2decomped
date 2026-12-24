@@ -239,10 +239,13 @@ bool Brain::needs_town(const Snapshot& snap) const {
 bool Brain::loot(const Snapshot& snap, Decision& decision) {
     auto& world = *snap.world;
     if (world.loot.ground_level != world.level) return false;
+    // By where it lies: a room that wakes gives what's on its floor new ids (World::ground_expiry_frame), and a potion
+    // over a gap in the Arcane Sanctuary was gone for again each time, till a new game.
+    const auto spot_of = [&](float spot_x, float spot_y) { return std::tuple(world.level->id, int(spot_x * 5), int(spot_y * 5)); };
     int item = -1, gold = 0;
     float item_x = 0, item_y = 0, nearest = kLootRadius;
     for (const auto& lying : world.loot.ground) {
-        if (left_items_.contains(lying.id) || lying.put_down) continue;
+        if (left_items_.contains(spot_of(lying.x, lying.y)) || lying.put_down) continue;
         if (errand_.kind == Errand::Kind::pick && lying.item.code == errand_.code) continue;       // pick()'s, which makes room for it
         const float off = std::hypot(lying.x - snap.x, lying.y - snap.y);
         // The one it's on its way to stays the one, though the way there leads round a wall.
@@ -257,21 +260,21 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     if (item < 0) { loot_item_ = -1; return false; }
     phase_ = Phase::loot;
     if (item != loot_item_) { loot_item_ = item; loot_ticks_ = 0; walker_.reset(); }
-    if (++loot_ticks_ > 400) { left_items_.insert(item); return false; }
+    if (++loot_ticks_ > 400) { left_items_.insert(spot_of(item_x, item_y)); return false; }
     if (nearest > 1.5f && walker_.to(world, decision.commands, item_x, item_y, 1.f) == Walker::State::walking) {
         if (loot_ticks_ > 1 || walker_.left() < 2.f * kLootRadius) return true;
         decision.commands.clear();                                // across a river or a wall: not worth the way
         walker_.reset();
-        left_items_.insert(item);
+        left_items_.insert(spot_of(item_x, item_y));
         return false;
     }
-    if (nearest > 3.f) { left_items_.insert(item); return false; }
+    if (nearest > 3.f || (nearest > 1.5f && !walker_.reached())) { left_items_.insert(spot_of(item_x, item_y)); return false; }
     if (loot_ticks_ % 12 == 1) {
         if (gold > 0) decision.commands.emplace_back(cmd::Move{ item_x, item_y, true });
         else if (const auto found = std::ranges::find(world.loot.ground, item, &d2d::game::Loot::GroundItem::id); found != world.loot.ground.end()
                  && !is_potion(found->item.code) && found->item.code != "tsc" && found->item.code != "isc"      // the belt's, or a tome's
                  && room_in(world, d2d::d2s::item_panel::kInventory, found->item).first < 0) {
-            if (!make_way(world, found->item, decision.commands)) left_items_.insert(item);
+            if (!make_way(world, found->item, decision.commands)) left_items_.insert(spot_of(item_x, item_y));
             return true;                                          // a thing at a time
         } else decision.commands.emplace_back(cmd::Pickup{ item, false });
         loot_ticks_ += 24;                                        // a dozen goes at the most

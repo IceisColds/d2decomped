@@ -233,7 +233,7 @@ private:
     int setbacks_ = 0, grind_to_ = 0, grind_till_ = 0, gear_gold_till_ = 0;     // close calls; the level to gain first, or till this tick
     int grind_spot_ = 0, grind_at_ = -1000, grind_key_ = -1;       // grind_spot's answer, when, and for what
     int loot_item_ = -1, loot_ticks_ = 0;
-    std::set<int> left_items_;                      // on the floor: not worth another try
+    std::set<std::tuple<int, int, int>> left_items_;     // level and subtile of what on the floor isn't worth another try
     std::set<std::string_view> given_up_;           // errands, by label, this game
     std::map<std::string_view, int> failures_;      // over games
     struct Danger { int times = 0, till = 0; };

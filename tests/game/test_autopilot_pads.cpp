@@ -33,7 +33,7 @@ int main() try {
     const char* root = std::getenv("D2_MPQ_DIR");
     if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
     const char* patch = std::getenv("D2_PATCH_INSTALLER");
-    constexpr int kFirstMap = 7102, kMostTicks = 6000;
+    constexpr int kFirstMap = 7102, kMostTicks = 2500;
     auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, kFirstMap);
     assert(data);
     const auto find = [&](const Level& level) {
@@ -98,10 +98,17 @@ int main() try {
     d2d::autopilot::Brain brain;
     brain.set_enabled(true);
     std::uint32_t now = 1000;
+    // Over a gap by the way lies a potion she can't get to, with a new id whenever its room wakes.
+    d2d::d2s::Item potion;
+    potion.code = "mp2";
+    world.act_as(lead);
+    world.loot.place(std::move(potion), 80.7f, 109.9f, now);
+    assert(world.loot.ground.size() == 1);
     int ticks = 0;
     const auto off = [&] { return std::hypot(float(lead.player.x) - goal.first, float(lead.player.y) - goal.second); };
     for (; ticks < kMostTicks && off() > 6.f; ++ticks, now += kTickMs) {
         world.fight.monsters.clear();
+        if (ticks % 100 == 99 && !world.loot.ground.empty()) world.loot.ground.front().id = world.loot.ground.front().item.id = world.loot.next_id++;
         lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
         auto decision = brain.tick_party(world);
         if (ticks % 500 == 0) std::printf("%d: %s at %.1f %.1f\n", ticks, std::string(decision.status.objective).c_str(), double(lead.player.x), double(lead.player.y));
