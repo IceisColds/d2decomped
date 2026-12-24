@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The offline party in Nightmare's last two acts (d2d's own: game.exe has no offline party): it doesn't go
-// back for a level after three close calls.
+// back for a level after three close calls,
+// and a seal's guardian about is gone for by name.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -121,6 +122,21 @@ int main() try {
     std::printf("in Act 3: %s\n", earlier.c_str());
     assert(earlier.starts_with("Level up"));
     lead.character.header.difficulty = { 0, 0x80 | 4, 0 };
+
+    // The five seals open: round the rooms for the guardians, straight for one that's about.
+    send_to(areas::kChaosSanctuary);
+    world.terror.seals.fill(true);
+    const auto hunt = d2d::autopilot::diablo_errand(world);
+    assert(hunt.kind == Errand::Kind::clear);
+    const auto id = foe(5.f).id;
+    const auto guardian = std::ranges::find(world.fight.monsters, id, &Monster::id);
+    guardian->super = TerrorQuest::kSealBosses.back();
+    const auto kill = d2d::autopilot::diablo_errand(world);
+    assert(kill.kind == Errand::Kind::kill && kill.level == areas::kChaosSanctuary && kill.label == hunt.label && kill.monster != hunt.monster);
+    guardian->hit_points = 0;
+    guardian->mode = "DD";
+    assert(d2d::autopilot::diablo_errand(world).kind == Errand::Kind::clear);
+    std::puts("OK: a guardian about is gone for");
 
     return 0;
 } catch (const std::exception& error) {

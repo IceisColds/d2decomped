@@ -288,7 +288,13 @@ private:
         for (std::size_t seal = 0; seal < kSeals.size(); ++seal)
             if (!world_.terror.seals[seal])
                 add({ .kind = Kind::operate, .label = "Diablo's seals", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary, .object = kSeals[seal] });
-        if (world_.terror.bosses_dead < 3 && !world_.terror.released)
+        if (world_.terror.released) return;
+        // One in sight is gone for by name: the fighter leaves alone for minutes what it lost sight of, and a
+        // party walked round a Grand Vizier healed to full till a new game shut the seals again.
+        for (const int guardian : rules::TerrorQuest::kSealBosses)
+            if (std::ranges::any_of(world_.fight.monsters, [&](const d2d::game::Monster& monster) { return monster.alive() && monster.super == guardian; }))
+                add({ .kind = Kind::kill, .label = "The seals' guardians", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary, .monster = kSuperUnique + guardian });
+        if (world_.terror.bosses_dead < 3)
             add({ .kind = Kind::clear, .label = "The seals' guardians", .quest = rules::TerrorQuest::kQuest, .level = ids::kChaosSanctuary });
     }
 
