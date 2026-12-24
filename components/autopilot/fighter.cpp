@@ -49,6 +49,10 @@ constexpr int kThrowPack = 4;               // a pack worth a javelin
 constexpr int kPack = 3;                    // this many pressing is a pack
 constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
 constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
+constexpr int kTraps = 5;                   // Skills.txt petmax, one list for every kind of trap
+constexpr float kTrapPack = 3.f;            // cells: a trap's pack is what lies or stands this near its target
+constexpr int kTrapPackOne = 3, kTrapPackTwo = 6;   // that many are worth one Death Sentry, and two
+constexpr float kBlastReach = 2.f;          // cells: a corpse this near its foe a Death Sentry can use (10 subtiles, FUN_0056e390)
 constexpr float kCryReach = 1.5f;           // cells: a War Cry strikes what's this near
 constexpr float kWeakenReach = 1.1f;        // cells: a Battle Cry
 constexpr float kShoutReach = 3.6f;         // cells: a shout reaches an ally this near
@@ -84,6 +88,59 @@ int standing(const World& world, int skill) {
     return int(std::ranges::count_if(world.actor->pets, [&](const auto& pet) { return pet.skill == skill && pet.monster.alive(); }));
 }
 
+bool hostile(const World& world, const Monster& monster) {
+    return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
+}
+
+bool is_trap(const World& world, int skill) { return world.game_data->skills.rows[std::size_t(skill)].srvdofunc == d2d::rules::ServerDoFunction::kTrap; }
+
+// How far a trap takes aim, cells: its MonStats aip4, in subtiles (FUN_005ea3d0).
+float trap_reach(const World& world, int skill) {
+    const auto& monsters = world.game_data->monsters;
+    const int type = monsters.row(world.game_data->skills.rows[std::size_t(skill)].summon);
+    return type < 0 ? 0.f : float(monsters.types[std::size_t(type)].diff[0].aip[3]) / 5.f;
+}
+
+// Her standing traps that reach the monster, `only` that skill's or -1 any.
+int traps_on(const World& world, const Monster& monster, int only = -1) {
+    return int(std::ranges::count_if(world.actor->pets, [&](const auto& pet) {
+        return (only < 0 ? is_trap(world, pet.skill) : pet.skill == only) && pet.monster.alive()
+            && std::hypot(pet.monster.unit.x - monster.unit.x, pet.monster.unit.y - monster.unit.y) <= trap_reach(world, pet.skill); }));
+}
+
+// Whether another such trap is worth its cast: not a sixth, which takes away one that still shoots. A Death Sentry is
+// for a pack, for its corpses. By what stands, not by the casts made: a spent trap goes (Wake of Fire's in 3.4 seconds,
+// Lightning Sentry's in 12), and one the monster has left behind is no use.
+bool lays(const World& world, const Monster& monster, int skill) {
+    if (traps_on(world, monster) >= kTraps) return false;
+    if (skill != skill_named(world, "Death Sentry")) return true;
+    const auto pack = std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
+        return (hostile(world, other) || other.usable_corpse()) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kTrapPack; });
+    return pack >= kTrapPackOne && traps_on(world, monster, skill) < (pack >= kTrapPackTwo ? 2 : 1);
+}
+
+// Whether a Death Sentry has a corpse to blow up by the monster: half its damage is fire and half physical, so it hurts
+// what lightning doesn't.
+bool blasts(const World& world, const Monster& monster) {
+    const auto resists = monster.target(*world.game_data).res;
+    return resists[0] + resists[2] < 150 && std::ranges::any_of(world.fight.monsters, [&](const Monster& other) {
+        return other.usable_corpse() && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kBlastReach; });
+}
+
+// About what one trap does to the monster before it's spent: its shots, times what of each may land. A guess, not a
+// rule of the game's: these shares chose the traps that killed soonest in test fights (2026-12-24).
+float trap_worth(World& world, const Monster& monster, const Attack& attack, int skill) {
+    const auto& tables = world.game_data->skills;
+    const auto& character = world.actor->character;
+    const auto shot = d2d::rules::missile_damage(tables, tables.rows[std::size_t(skill)], world.fight.calc_env(), d2d::game::skill_level(*world.game_data, character, skill, {}));
+    const auto points = [&](std::string_view name) {
+        const int found = skill_named(world, name);
+        return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, character, found, {}) : 0; };
+    const float lands = attack.name == "Wake of Fire Sentry" ? 5.f * 3.f
+        : attack.name == "Charged Bolt Sentry" ? float(5 + points("Lightning Sentry") / 4) * float(5 + points("Shock Field") / 3) * 0.8f : 10.f * 1.2f;
+    return float(shot.elo + shot.ehi) * lands * float(100 - std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100));
+}
+
 // An offline party hero up and within five cells of the monster: someone already on it.
 bool party_on(const World& world, const Monster& monster) {
     return std::ranges::any_of(world.players, [&](const auto& member) {
@@ -99,10 +156,6 @@ bool act_boss(const World& world, const Monster& monster) {
 float off_player(const World& world, const Monster& monster) {
     const auto& player = world.actor->player;
     return float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
-}
-
-bool hostile(const World& world, const Monster& monster) {
-    return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
 }
 
 // A Fallen Shaman, a fetish's or a Greater Mummy: it has the skill that raises the others.
@@ -289,7 +342,11 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     const bool keep = !supplied && !hero.offline_follower && party_on(world, monster) && !act_boss(world, monster)
         && std::ranges::none_of(world.players, [&](const auto& member) { return member->body && member->body->level == world.level; });
     const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
+    const Attack* trap = nullptr;               // the best of the traps, which come first
+    int trap_skill = 0;
+    float most = 0.f;
     for (const auto& attack : attacks_of(hero.character.character_class)) {
+        if (trap && attack.style != AttackStyle::trap) break;
         const int found = skill_named(world, attack.name);
         if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
         if (keep) {
@@ -297,12 +354,18 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
             const std::int64_t cost = d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(found)], level);
             if (cost > 0 && mana - cost < reserve) { saving = true; continue; }
         }
+        if (attack.style == AttackStyle::trap && !lays(world, monster, found)) continue;
+        if (attack.name == "Death Sentry" && blasts(world, monster)) { skill = found; return &attack; }
         if (resists[std::size_t(attack.resist)] >= 100) continue;
-        if (attack.style == AttackStyle::trap && casts_ >= 5) continue;
+        if (attack.style == AttackStyle::trap && attack.name != "Death Sentry" && resists[std::size_t(attack.resist)] < 75) {
+            if (const float worth = trap_worth(world, monster, attack, found); worth > most) { most = worth; trap = &attack; trap_skill = found; }
+            continue;
+        }
         if (attack.style == AttackStyle::around && distance > attack.range + 8.f) continue;
         if (resists[std::size_t(attack.resist)] < 75) { skill = found; return &attack; }
         if (!fallback) { fallback = &attack; fallback_skill = found; }
     }
+    if (trap) { skill = trap_skill; return trap; }
     if (fallback) { skill = fallback_skill; return fallback; }
     static constexpr Attack kSwing{ "Attack", AttackStyle::melee, 1.f, 0 };
     skill = 0;

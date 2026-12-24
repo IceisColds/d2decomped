@@ -45,8 +45,8 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Firestorm", 5 }, { "Molten Boulder", 8 }, { "Cyclone Armor", 1 }, { "Oak Sage", 3 }, { "Twister", 4 }, { "Tornado", 20 },
     };
     static const std::vector<SkillPlan> kAssassin{
-        { "Fire Trauma", 5 }, { "Shock Field", 4 }, { "Quickness", 1 }, { "Charged Bolt Sentry", 6 }, { "Wake of Fire Sentry", 6 },
-        { "Lightning Sentry", 20 }, { "Fade", 1 },
+        // Wake of Fire as soon as she may, and Fire Blast, which adds 8% to it a point.
+        { "Fire Trauma", 1 }, { "Wake of Fire Sentry", 20 }, { "Fire Trauma", 20 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -92,8 +92,10 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Tornado", 20 }, { "Cyclone Armor", 10 }, { "Oak Sage", 10 }, { "Hurricane", 20 }, { "Twister", 20 }, { "Cyclone Armor", 20 },
     };
     static const std::vector<SkillPlan> kAssassin{
-        { "Lightning Sentry", 20 }, { "Death Sentry", 1 }, { "Fade", 5 }, { "Shadow Master", 1 }, { "Charged Bolt Sentry", 20 }, { "Shock Field", 20 },
-        { "Fire Trauma", 20 }, { "Death Sentry", 20 },
+        // Lightning Sentry with Death Sentry, each 12% more to the other a point. Till they have points enough
+        // the Charged Bolt Sentries, which add as much to Lightning Sentry, do the work.
+        { "Lightning Sentry", 20 }, { "Death Sentry", 20 }, { "Fade", 1 }, { "Charged Bolt Sentry", 20 }, { "Shock Field", 20 },
+        { "Fire Trauma", 20 }, { "Shadow Master", 1 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -175,7 +177,7 @@ int misspent_points(const Snapshot& snap) {
 bool behind_plan(const Snapshot& snap) {
     struct Mainstay { int character_class; std::string_view name; };
     constexpr Mainstay kMainstays[] = { { d2d::d2s::kAmazon, "Lightning Fury" }, { d2d::d2s::kBarbarian, "Battle Orders" }, { d2d::d2s::kBarbarian, "War Cry" },
-                                        { d2d::d2s::kNecromancer, "Raise Skeleton" } };
+                                        { d2d::d2s::kNecromancer, "Raise Skeleton" }, { d2d::d2s::kAssassin, "Death Sentry" } };
     if (std::ranges::none_of(kMainstays, [&](const Mainstay& mainstay) { return mainstay.character_class == snap.character_class; })) return false;
     Snapshot fresh;
     fresh.game_data = snap.game_data;
@@ -243,7 +245,9 @@ const std::vector<Attack>& attacks_of(int character_class) {
         { "Molten Boulder", AttackStyle::missile, 6.f, 2 }, { "Firestorm", AttackStyle::missile, 3.5f, 2 },
     };
     static const std::vector<Attack> kAssassin{
-        { "Lightning Sentry", AttackStyle::trap, 6.f, 3 }, { "Wake of Fire Sentry", AttackStyle::trap, 5.f, 2 }, { "Charged Bolt Sentry", AttackStyle::trap, 5.f, 3 },
+        // Of the traps after the first, whichever does most to the monster (Fighter::attack_for).
+        { "Death Sentry", AttackStyle::trap, 8.f, 3 }, { "Lightning Sentry", AttackStyle::trap, 8.f, 3 }, { "Wake of Fire Sentry", AttackStyle::trap, 8.f, 2 },
+        { "Charged Bolt Sentry", AttackStyle::trap, 8.f, 3 },
         { "Shock Field", AttackStyle::spot, 6.f, 3 }, { "Fire Trauma", AttackStyle::spot, 6.f, 2 },
     };
     switch (character_class) {

@@ -58,8 +58,9 @@ int main() try {
     assert(!gains_by_reset(barbarian));
 
     // From level 1 by the plans an Amazon never wants one, and a Necromancer Normal's, at 24. A Barbarian wants that and
-    // Nightmare's, once he may learn War Cry, with what Battle Orders couldn't take yet in Concentrate.
-    for (const int character_class : { int(d2d::d2s::kBarbarian), int(d2d::d2s::kAmazon), int(d2d::d2s::kNecromancer) }) {
+    // Nightmare's, once he may learn War Cry, with what Battle Orders couldn't take yet in Concentrate. So does an
+    // Assassin: Wake of Fire's points at 24, and once Death Sentry could have had what Lightning Sentry couldn't take yet.
+    for (const int character_class : { int(d2d::d2s::kBarbarian), int(d2d::d2s::kAmazon), int(d2d::d2s::kNecromancer), int(d2d::d2s::kAssassin) }) {
         auto grown = hero(character_class, 1);
         int resets = 0;
         for (int level = 2; level <= 80; ++level) {
@@ -72,7 +73,7 @@ int main() try {
             for (auto& count : grown.skills) grown.skill_points += std::exchange(count, std::uint8_t(0));
             spend(grown, true);
         }
-        assert(resets == (character_class == d2d::d2s::kBarbarian ? 2 : character_class == d2d::d2s::kNecromancer ? 1 : 0));
+        assert(resets == (character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kAssassin ? 2 : character_class == d2d::d2s::kNecromancer ? 1 : 0));
     }
     // One who leveled before the plan had Lightning Fury does.
     auto amazon = hero(d2d::d2s::kAmazon, 60);

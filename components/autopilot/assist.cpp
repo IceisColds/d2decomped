@@ -308,9 +308,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     if (member.held && tidy_bags(snap, decision)) { finish(); return; }
     // The crowd comes to it, beside the others. One that shoots needn't wait: with no more than four cells to shoot in
     // a Necromancer stood idle through a third of each fight. Below the endgame it does: short of mana it goes in with
-    // its staff, and a Necromancer died of that twice as often.
+    // its staff, and a Necromancer died of that twice as often. An Assassin's traps shoot on without her mana.
     const auto style = attacks_of(member.character.character_class).front().style;
-    const bool shoots = snap.level >= kEndgameLevel && style != AttackStyle::melee && style != AttackStyle::around;
+    const bool shoots = (snap.level >= kEndgameLevel || style == AttackStyle::trap) && style != AttackStyle::melee && style != AttackStyle::around;
     fighter_.guard(leader.player.x, leader.player.y, !shoots && crowd_about(world) ? kCrowdLeash : kFightLeash);
     const float fight_reach = leader.player.walking ? 4.f : 2.f * kFightLeash;       // the guard's the limit while the leader stands
     if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, fight_reach))) {
