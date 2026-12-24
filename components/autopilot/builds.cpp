@@ -9,11 +9,14 @@
 #include <d2s.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <monster_ids.hpp>
 #include <rules.hpp>
 #include <skills.hpp>
+#include <uniques.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 
 namespace d2d::autopilot {
@@ -69,8 +72,9 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
-        // Resist Fire for the Chaos Sanctuary: at one point it reaches three cells, short of half the party.
-        { "Blessed Hammer", 6 }, { "Resist Fire", 3 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
+        // Resist Fire for the Chaos Sanctuary, Resist Lightning for the council and Mephisto (aura_for): at one point
+        // they reach three cells, short of half the party.
+        { "Blessed Hammer", 6 }, { "Resist Fire", 3 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Resist Lightning", 3 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
         { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{
@@ -232,6 +236,23 @@ const std::vector<Buff>& buffs_of(int character_class) {
     }
 }
 
+namespace {
+
+// d2d's own (game.exe has no offline party): whether what kills with lightning is near: a Lightning Enchanted boss, a
+// council member, Mephisto or a Gloam. In fights at Travincal and with Mephisto a third of the dead fell to it.
+bool lightning_near(const d2d::game::World& world) {
+    namespace ids = d2d::rules::monster_ids;
+    constexpr float kBoltReach = 14.f;          // cells
+    const auto& player = world.actor->player;
+    return std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
+        return monster.alive() && monster.align == 0 && std::hypot(monster.unit.x - player.x, monster.unit.y - player.y) <= kBoltReach
+            && (std::ranges::contains(monster.mods, d2d::rules::umod::lightning) || ids::is_council(monster.type) || monster.type == ids::kMephisto
+                || world.game_data->monsters.types[std::size_t(monster.type)].ai_name == "WillOWisp");
+    });
+}
+
+}  // namespace
+
 int aura_for(const d2d::game::World& world, bool fighting) {
     const auto& character = world.actor->character;
     if (character.character_class != d2d::d2s::kPaladin) return -1;
@@ -248,6 +269,8 @@ int aura_for(const d2d::game::World& world, bool fighting) {
     // What kills in the Chaos Sanctuary burns: the Venom Lords' Inferno and Diablo's fire.
     if (fighting && world.level && world.level->id == d2d::rules::level_ids::kChaosSanctuary)
         if (const int resist = learned("Resist Fire"); resist >= 0) return resist;
+    if (fighting && lightning_near(world))
+        if (const int resist = learned("Resist Lightning"); resist >= 0) return resist;
     if (learned("Blessed Hammer") >= 0)
         if (const int concentration = learned("Concentration"); concentration >= 0) return concentration;
     for (const std::string_view name : { "Holy Fire", "Might" })
