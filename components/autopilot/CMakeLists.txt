@@ -18,6 +18,7 @@ add_library(autopilot STATIC
     runewords.cpp
     sharing.cpp
     snapshot.cpp
+    sockets.cpp
     town.cpp
     walker.cpp
 )
