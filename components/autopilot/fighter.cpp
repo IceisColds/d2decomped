@@ -167,6 +167,12 @@ void Fighter::leave(int monster, int ticks) {
     approach_.reset();
 }
 
+void Fighter::dropped(int monster) {
+    if (ignores(monster) || ++ignored_[monster].dropped < kDrops) return;
+    ignored_[monster].dropped = 0;
+    leave(monster, kIgnoreTicks);
+}
+
 int Fighter::hostiles(const World& world, float radius) const {
     int count = 0;
     for (const auto& monster : world.fight.monsters)
@@ -272,10 +278,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const int index = choose(world, radius, wanted, sweep, leveling);
     if (index < 0) {
         // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
-        if (target_ >= 0 && !ignores(target_) && ++ignored_[target_].dropped >= kDrops) {
-            ignored_[target_].dropped = 0;
-            leave(target_, kIgnoreTicks);
-        }
+        if (target_ >= 0) dropped(target_);
         target_ = -1;
         return false;
     }
@@ -284,6 +287,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const auto& player = lead.player;
     const float distance = off_player(world, monster);
     if (monster.id != target_) {
+        // Dropped for another as a corner hides it, and gone for again when a step towards that one brings it back in
+        // sight: the leader stood by a cemetery wall, a tick for Blood Raven, a tick for a zombie of hers, till a new game.
+        if (const auto old = std::ranges::find(world.fight.monsters, target_, &Monster::id);
+            old != world.fight.monsters.end() && old - world.fight.monsters.begin() != wanted && hostile(world, *old) && old->hit_points >= target_life_
+            && !clear_line(*world.level, float(player.x), float(player.y), float(old->unit.x), float(old->unit.y), kMissileMask)) dropped(old->id);
         target_ = monster.id;
         target_life_ = monster.hit_points;
         target_off_ = distance;

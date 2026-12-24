@@ -73,6 +73,7 @@ private:
     int aura_ = -1, aura_at_ = -100;
     struct Left { int until = 0, times = 0, dropped = 0; };
     void leave(int monster, int ticks);          // alone for so long, twice that the next time
+    void dropped(int monster);                   // gone for and dropped once more: left alone the fourth time
     // Walks out of the pack pressing on the hero, to the ground fewest are near. Whether it went.
     bool step_out(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // `step` cells away from the monster. Whether there was ground for it.
