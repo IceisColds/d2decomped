@@ -614,10 +614,12 @@ namespace {
 
 constexpr int kLootForGoldLevel = 30;           // below it magic is still picked up to wear
 
+// Hell's potions and its fallen mercenary cost a party more than it earned.
 bool short_of_gold(const World& world) {
-    constexpr std::int64_t kShort = 20000;
+    constexpr std::int64_t kShort = 20000, kShortForHell = 150000;
+    constexpr int kHellNearLevel = 60;
     const auto& stats = world.actor->character.stats;
-    return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < kShort;
+    return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < (stats.get(d2d::d2s::kLevel) < kHellNearLevel ? kShort : kShortForHell);
 }
 
 // What a vendor gives for it: any will do, they differ by little.

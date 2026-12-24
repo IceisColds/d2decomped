@@ -85,6 +85,12 @@ int main() try {
     assert(fate_of(world, perfect) == ItemFate::stash && fate_of(world, low_rune) == ItemFate::stash);
     assert(fate_of(world, spear) == ItemFate::sell && fate_of(world, unique) == ItemFate::stash);
 
+    hero(70, 50000);                                  // not enough for Hell
+    assert(worth_picking(world, plate) && !worth_picking(world, chipped) && fate_of(world, perfect) == ItemFate::sell);
+    assert(fate_of(world, high_rune) == ItemFate::stash && fate_of(world, unique) == ItemFate::stash);
+    hero(70, 200000);
+    assert(!worth_picking(world, plate) && fate_of(world, perfect) == ItemFate::stash);
+
     hero(20, 500);                                    // below level 30 as before
     assert(!worth_picking(world, plate) && fate_of(world, perfect) == ItemFate::stash);
     std::puts("OK: loot valued by what it sells for");
