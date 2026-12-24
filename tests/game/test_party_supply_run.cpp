@@ -4,7 +4,8 @@
 // supply_run, World::step_out): out through a portal, no part of the ticks for
 // fifteen seconds, back beside the leader wherever that is, with potions its own
 // gold and the junk it carried paid for. One at a time; not with a monster near
-// unless it has nothing left to heal with, nor with nothing to pay; back at once
+// unless it has nothing left to heal with, nor with nothing to pay, nor while the
+// Ancients are up, but once they're dead; back at once
 // when the party comes to town, its portal still open for the way back.
 
 #include <autopilot.hpp>
@@ -56,8 +57,8 @@ int main() try {
         return int(std::ranges::count_if(hero.character.items, [](const d2d::d2s::Item& item) { return d2d::autopilot::is_potion(item.code); }));
     };
     const auto purse = [](const World::Player& hero) { return hero.character.stats.get(d2d::d2s::kGold); };
-    enum class Case { travel, poor, monster, town, dry, junk };
-    for (const Case what : { Case::travel, Case::poor, Case::monster, Case::town, Case::dry, Case::junk }) {
+    enum class Case { travel, poor, monster, town, dry, junk, ancients, after_ancients };
+    for (const Case what : { Case::travel, Case::poor, Case::monster, Case::town, Case::dry, Case::junk, Case::ancients, Case::after_ancients }) {
         set_map_seed(*data, seed, 0);
         World world(&*data, -1, -1);
         world.enter(make(4, "Leader"));
@@ -90,6 +91,8 @@ int main() try {
         assert(moor);
         const auto [spot_x, spot_y] = moor->nearest_free(float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2);
         world.arrive(moor, spot_x, spot_y, "the moor");
+        world.rite.fighting = what == Case::ancients || what == Case::after_ancients;       // it stays set after they fall
+        world.rite.done = what == Case::after_ancients;
 
         std::array<d2d::autopilot::Brain, 2> brains;
         std::uint32_t now = 60 * kTickMs;
@@ -111,7 +114,7 @@ int main() try {
         const auto gone = [&] { return std::ranges::count_if(world.players, [](const auto& player) { return player->away_until != 0; }); };
         int tick = 0;
         for (; tick < 100 && gone() == 0; ++tick) step();
-        if (what == Case::poor || what == Case::monster) {
+        if (what == Case::poor || what == Case::monster || what == Case::ancients) {
             std::printf("case %d: %d away, %zu monsters\n", int(what), int(gone()), world.fight.monsters.size());
             assert(gone() == 0);
             assert(what != Case::monster || !world.fight.monsters.empty());
@@ -121,7 +124,7 @@ int main() try {
         auto& away = **std::ranges::find_if(world.players, [](const auto& player) { return player->away_until != 0; });
         assert(potions(away) >= 4 && !world.here(away) && (what == Case::junk ? purse(away) > 0 : purse(away) < 5000));
         if (what == Case::junk) assert(std::ranges::none_of(away.character.items, [](const d2d::d2s::Item& item) { return item.code == "plt"; }));
-        if (what == Case::dry || what == Case::junk) continue;
+        if (what == Case::dry || what == Case::junk || what == Case::after_ancients) continue;
         const float left_x = away.player.x, left_y = away.player.y;
         // The party goes on without it: to the next level, or home.
         for (int wait = 0; wait < 50; ++wait) { step(); assert(gone() == 1 && world.players.size() == 3); }

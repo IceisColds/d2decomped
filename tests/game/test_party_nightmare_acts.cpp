@@ -5,7 +5,8 @@
 // a long fight that wears a boss down is no standstill,
 // a seal's guardian about is gone for by name,
 // the waypoint of a level it clears is lit first,
-// and freed prisoners are gone up to before what's left on the level.
+// freed prisoners are gone up to before what's left on the level,
+// and there's a way home again once off Arreat Summit.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -216,6 +217,14 @@ int main() try {
     std::printf("the freed prisoners' portal after %d ticks\n", tick);
     std::fflush(stdout);
     assert(!world.rescue.portal_due(cage));
+
+    // No way home from the altar till off the Summit: the Rite's `fighting` stays set after the Ancients.
+    for (const auto& [level, done, shut] : { std::tuple{ areas::kArreatSummit, false, true }, std::tuple{ areas::kArreatSummit, true, true }, std::tuple{ areas::kThroneOfDestruction, true, false } }) {
+        send_to(level);
+        world.rite.fighting = true;
+        world.rite.done = done;
+        assert(d2d::autopilot::no_way_home(world) == shut);
+    }
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_nightmare_acts: %s\n", error.what());

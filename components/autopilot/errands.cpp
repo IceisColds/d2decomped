@@ -446,6 +446,12 @@ Errand baal_errand(const World& world) {
     return story.first();
 }
 
+// The Rite's own `fighting` stays set once they're dead (RiteQuest::stairs_pass): with that alone nobody went for potions
+// from there to Baal. The Summit has no portal home even then.
+bool no_way_home(const World& world) {
+    return world.rite.fighting && (!world.rite.done || (world.level && world.level->id == ids::kArreatSummit));
+}
+
 int readiness_level(int difficulty, int act) {
     // The level each act's boss waits for: about the level of its monsters. Nightmare's Mephisto waited for 50:
     // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than

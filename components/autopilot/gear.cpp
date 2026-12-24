@@ -362,7 +362,7 @@ bool supply_run(World& world) {
     constexpr std::uint32_t kAwayMs = 15000;
     static constexpr std::array kPotionSellers{ d2d::rules::monster_ids::kAkara, 202, d2d::rules::monster_ids::kOrmus, d2d::rules::monster_ids::kJamella, d2d::rules::monster_ids::kMalah };   // 202 Lysander
     auto& hero = *world.actor;
-    if (!hero.offline_follower || hero.pmode >= 0 || world.rite.fighting) return false;
+    if (!hero.offline_follower || hero.pmode >= 0 || no_way_home(world)) return false;
     if (std::ranges::contains(std::array{ ids::kDurielsLair, ids::kArreatSummit, ids::kWorldstoneChamber }, world.level->id)) return false;
     if (std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0 || player->ghost || player->body; })) return false;
     const auto act = std::size_t(ids::act_of(world.level->id));

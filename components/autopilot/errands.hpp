@@ -56,6 +56,9 @@ struct Errand {
 // this game, or no good. 0: nothing left.
 [[nodiscard]] int grind_level(int difficulty, int act, int level, const std::function<bool(int)>& cleared);
 
+// Whether nobody can go home: from the Ancients' altar till the party's off the Summit.
+[[nodiscard]] bool no_way_home(const d2d::game::World& world);
+
 [[nodiscard]] bool carries(const d2d::game::World& world, std::string_view code);
 
 }  // namespace d2d::autopilot

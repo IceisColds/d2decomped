@@ -186,7 +186,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     }
     // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game.
     const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
-    if (life <= leave_at + 18 && !going_home_ && snap.world && !snap.world->rite.fighting
+    if (life <= leave_at + 18 && !going_home_ && snap.world && !no_way_home(*snap.world)
         && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
         && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
@@ -411,7 +411,7 @@ Errand Brain::next(const Snapshot& snap) {
     } else {
         if (loot_worth_ < 0 || ticks_ % 25 == 0) loot_worth_ = loot_worth(world);
         const bool pays = (each * std::ssize(world.players) + loot_worth_) * 2 >= cost * 3;
-        if (pays && !snap.in_town && !going_home_ && !world.rite.fighting && (broke_ || ticks_ - town_at_ >= kTownAgainTicks)) { going_home_ = true; walker_.reset(); }
+        if (pays && !snap.in_town && !going_home_ && !no_way_home(world) && (broke_ || ticks_ - town_at_ >= kTownAgainTicks)) { going_home_ = true; walker_.reset(); }
         broke_ = !pays;
     }
     if (broke_ && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
@@ -458,9 +458,9 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool own_hand = errand.kind == Kind::cube || errand.kind == Kind::orifice || errand.kind == Kind::orb || errand.kind == Kind::forge;
     const bool hunting = errand.kind == Kind::clear || errand.kind == Kind::kill || errand.kind == Kind::level_up || errand.kind == Kind::wait;
     const int wanted = errand.kind == Kind::kill && world.level->id == errand.level ? quarry(world, errand.monster) : -1;
-    if (!going_home_ && !world.rite.fighting && errand.kind != Kind::none && wants_town(snap)) { going_home_ = true; walker_.reset(); }
+    if (!going_home_ && !no_way_home(world) && errand.kind != Kind::none && wants_town(snap)) { going_home_ = true; walker_.reset(); }
     // Once the altar's touched there's no way home, and a party that came up dry lost there.
-    if (!going_home_ && !stocked_ && !world.rite.fighting && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
+    if (!going_home_ && !stocked_ && !no_way_home(world) && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
         stocked_ = going_home_ = true;
         walker_.reset();
     }
