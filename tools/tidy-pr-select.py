@@ -36,7 +36,13 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+def real(path):
+    """The path itself, with forward slashes on Windows too: names here are compared as #include lines have them."""
+    return os.path.realpath(path).replace(os.sep, "/")
+
+
+ROOT = real(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SOURCE_DIRS = ("apps", "components", "tests", "tools")
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.M)
 HEADER = (".hpp", ".h")
@@ -49,7 +55,7 @@ def project_files(root=None):
     for top in SOURCE_DIRS:
         for folder, dirs, files in os.walk(os.path.join(root, top)):
             dirs[:] = [d for d in dirs if d not in (".venv", ".cache", "__pycache__", "project")]
-            found += [os.path.realpath(os.path.join(folder, name)) for name in files
+            found += [real(os.path.join(folder, name)) for name in files
                       if name.endswith((".cpp", ".hpp", ".h", ".inc"))]
     return found
 
@@ -68,7 +74,7 @@ def include_graph(files):
             continue
         targets = set()
         for _, name in INCLUDE.findall(text):
-            local = os.path.realpath(os.path.join(os.path.dirname(path), name))
+            local = real(os.path.join(os.path.dirname(path), name))
             if local in known:
                 targets.add(local)
                 continue
@@ -123,7 +129,7 @@ def read_changed(source):
         if not line.strip():
             continue
         path, _, mark = line.rstrip("\n").partition("\t")
-        out.append((os.path.realpath(path.strip()), mark.strip() == "comment"))
+        out.append((real(path.strip()), mark.strip() == "comment"))
     return out
 
 
@@ -206,15 +212,15 @@ def main(argv=None) -> int:
         changed = [(path, marked or (path.endswith(HEADER) and comment_only(path, args.base, cwd=ROOT))) for path, marked in changed]
     if args.annotate:
         for path, marked in changed:
-            print(os.path.relpath(path, ROOT) + ("\tcomment" if marked else ""))
+            print(os.path.relpath(path, ROOT).replace(os.sep, "/") + ("\tcomment" if marked else ""))
         return 0
     if not changed:
         return 0
     build_dir = os.environ.get("BUILD_DIR", "build")
     with open(os.path.join(build_dir, "compile_commands.json")) as source:
         entries = json.load(source)
-    entries = [entry for entry in entries if "/_deps/" not in entry["file"] and "/build/" not in entry["file"]]
-    files = {os.path.realpath(os.path.join(entry["directory"], entry["file"])): entry["file"] for entry in entries}
+    entries = [entry for entry in entries if not any(part in entry["file"].replace(os.sep, "/") for part in ("/_deps/", "/build/"))]
+    files = {real(os.path.join(entry["directory"], entry["file"])): entry["file"] for entry in entries}
     forward, reverse = include_graph(sorted(set(project_files()) | set(files)))
     picked = select(changed, set(files), forward, reverse, args.transitive, args.lean)
     if picked is None:                               # fall back to every project TU

@@ -63,7 +63,16 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(tidy_pr_select.main(list(flags)), 0)
         finally:
             os.chdir(original_dir)
-        return [os.path.relpath(line, self.root) for line in stdout.getvalue().splitlines()]
+        return [Path(os.path.relpath(line, self.root)).as_posix() for line in stdout.getvalue().splitlines()]
+
+    def test_include_by_folder(self):
+        folder_tu = self.root / "tests/folder.cpp"
+        folder_tu.write_text("#include <lib/core.hpp>\n")
+        commands = self.root / "build/compile_commands.json"
+        entries = json.loads(commands.read_text())
+        entries.append({"directory": str(self.root / "build"), "file": str(folder_tu), "output": "tests/folder.cpp.o"})
+        commands.write_text(json.dumps(entries))
+        self.assertIn("tests/folder.cpp", self.run_select(["components/lib/core.hpp"]))
 
     def test_changed_tu_alone(self):
         self.assertEqual(self.run_select(["components/lib/c.cpp"]), ["components/lib/c.cpp"])
