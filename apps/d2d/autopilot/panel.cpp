@@ -775,8 +775,8 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
 namespace d2d::client {
 
 std::string_view build_name(d2d::autopilot::Build build, int character_class) {
-    constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Fissure", "Fire Blast" };
-    constexpr std::string_view endgame[] = { "Charged Strike", "Frozen Orb", "Bone Spear", "Blessed Hammer", "Concentrate", "Tornado", "Lightning Sentry" };
+    constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Fissure", "Wake of Fire" };
+    constexpr std::string_view endgame[] = { "Lightning Fury", "Frozen Orb", "Skeletons", "Blessed Hammer", "War Cry", "Tornado", "Lightning Sentry" };
     using d2d::autopilot::Build;
     if (build == Build::automatic) return "Auto";
     if (character_class < 0 || character_class >= int(std::size(leveling))) return "Unknown";
