@@ -2,6 +2,7 @@
 // test-links: autopilot
 // The offline party in Nightmare's last two acts (d2d's own: game.exe has no offline party): it doesn't go
 // back for a level after three close calls,
+// a long fight that wears a boss down is no standstill,
 // a seal's guardian about is gone for by name,
 // the waypoint of a level it clears is lit first,
 // and freed prisoners are gone up to.
@@ -124,6 +125,25 @@ int main() try {
     std::printf("in Act 3: %s\n", earlier.c_str());
     assert(earlier.starts_with("Level up"));
     lead.character.header.difficulty = { 0, 0x80 | 4, 0 };
+
+    // Three minutes on one spot with a boss: a new game, unless it's worn down meanwhile.
+    const auto stays = [&](bool hurt) {
+        Brain brain;
+        brain.set_enabled(true);
+        send_to(areas::kRiverOfFlame);
+        auto& boss = foe(1.f);
+        boss.super = TerrorQuest::kSealBosses.front();
+        boss.hit_points = boss.stats.hit_points = 100000;
+        for (int tick = 0; tick < 4500; ++tick) {
+            if (auto& life = world.fight.monsters.back().hit_points; hurt && tick % 25 == 0) life -= life / 50;
+            if (brain.tick(d2d::autopilot::snapshot_from(world)).action == ClientAction::save_and_restart) return tick;
+        }
+        return -1;
+    };
+    const int idle = stays(false), wearing = stays(true);
+    std::printf("a boss unhurt: a new game at tick %d, one worn down: at %d\n", idle, wearing);
+    std::fflush(stdout);
+    assert(idle > 0 && wearing < 0);
 
     // The five seals open: round the rooms for the guardians, straight for one that's about.
     send_to(areas::kChaosSanctuary);

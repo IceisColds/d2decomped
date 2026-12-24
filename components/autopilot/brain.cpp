@@ -36,6 +36,7 @@ constexpr int kGrindTicks = 30 * 60 * 25;
 constexpr int kShortLife = 7500;          // five minutes: a guard who fell sooner wasn't worth his price
 constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
 constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
+constexpr int kWornShare = 20;            // a boss down by this share of its life is something
 
 constexpr float kEliteReach = 14, kPackReach = 12;     // cells off, a champion or unique, or a pack of
 constexpr int kPackSize = 12;             // so many, that a party with Teleport goes past
@@ -567,6 +568,7 @@ Decision Brain::tick(const Snapshot& snap) {
         if (snap.in_town && errand_.label == "Akara: skills reset") { town_done_ = false; reset_town(town_); }
         stage_ = 0;
         if (visited_.insert(snap.level_id).second) still_ = 0;
+        worn_.clear();
         walker_.reset();
         loot_item_ = -1;
         if (!snap.in_town) { town_done_ = false; reset_town(town_); }
@@ -578,6 +580,14 @@ Decision Brain::tick(const Snapshot& snap) {
     if (progress != progress_) { progress_ = progress; still_ = 0; }
     // Ground not walked yet on this errand: a long way back over a known level is no standstill.
     if (trail_.emplace(snap.level_id, int(snap.x) / 8, int(snap.y) / 8).second) still_ = 0;
+    // Nor is a long fight that wears a boss down: a party was out of the game with the last Ancient at a twelfth of his life.
+    for (const auto& monster : world.fight.monsters) {
+        if (!monster.alive() || monster.align != 0 || (monster.super < 0 && !world.game_data->monsters.types[std::size_t(monster.type)].boss_column)) continue;
+        const auto [seen_at, fresh] = worn_.try_emplace(monster.id, monster.hit_points);
+        if (fresh || seen_at->second - monster.hit_points <= monster.stats.hit_points / kWornShare) continue;
+        seen_at->second = monster.hit_points;
+        still_ = 0;
+    }
     if (++still_ > kStillTicks) {
         still_ = 0;
         ++failures_[errand_.label];

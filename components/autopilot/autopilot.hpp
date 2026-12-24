@@ -224,6 +224,7 @@ private:
     int futile_trips_ = 0;                         // to town and back, the need for it still there
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
     std::int64_t progress_ = -1;
+    std::map<int, int> worn_;                      // a boss about by its id -> its life when that last counted as progress
     bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
     bool baal_stocked_ = false;
     bool stocked_ = false;                         // home for potions before the Ancients, once a game
