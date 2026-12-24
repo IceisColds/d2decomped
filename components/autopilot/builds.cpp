@@ -86,7 +86,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     static const std::vector<SkillPlan> kBarbarian{
         // Alex's: for the party first. Battle Orders is everyone's life, 35% and 3 more a point, and a point in it adds
         // twice to Concentrate what one there does. War Cry holds a pack (Fighter::cry).
-        { "Concentrate", 1 }, { "Battle Orders", 20 }, { "Battle Command", 1 }, { "War Cry", 12 }, { "Find Potion", 1 }, { "Berserk", 1 }, { "Battle Cry", 8 },
+        { "Concentrate", 1 }, { "Battle Orders", 20 }, { "Battle Command", 1 }, { "Find Item", 1 }, { "War Cry", 12 }, { "Berserk", 1 }, { "Battle Cry", 8 }, { "Find Item", 5 },
         { "Natural Resistance", 5 }, { "Concentrate", 20 }, { "War Cry", 20 }, { "Shout", 10 },
     };
     static const std::vector<SkillPlan> kDruid{

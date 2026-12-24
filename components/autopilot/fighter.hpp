@@ -45,7 +45,7 @@ public:
     bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
     // A summoning Necromancer's next skeleton from a corpse near him. Whether he raised one.
     bool raise(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
-    // A supporting Barbarian's Find Potion on a corpse close by, while someone in the party is short of them: whether it took the tick.
+    // A Barbarian's Find Potion on a corpse close by while someone in the party is short of them, else Find Item: whether it took the tick.
     bool forage(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     // The hostile monsters within `radius` cells.
     [[nodiscard]] int hostiles(const d2d::game::World& world, float radius) const;

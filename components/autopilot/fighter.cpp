@@ -90,6 +90,22 @@ int standing(const World& world, int skill) {
     return int(std::ranges::count_if(world.actor->pets, [&](const auto& pet) { return pet.skill == skill && pet.monster.alive(); }));
 }
 
+// Whether a summoner of the party's here has under half the skeletons he may.
+bool skeletons_short(World& world) {
+    auto& before = *world.actor;
+    const bool found = std::ranges::any_of(world.players, [&](const auto& member) {
+        if (!world.here(*member) || member->ghost || member->body) return false;
+        world.act_as(*member);
+        if (!summons(world)) return false;
+        const int skill = skill_named(world, "Raise Skeleton");
+        const auto& tables = world.game_data->skills;
+        return standing(world, skill) * 2 < d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].petmax, {}, skill,
+                                                              d2d::game::skill_level(*world.game_data, member->character, skill, {}));
+    });
+    world.act_as(before);
+    return found;
+}
+
 bool hostile(const World& world, const Monster& monster) {
     return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
 }
@@ -654,20 +670,31 @@ bool Fighter::rally(World& world, std::vector<Command>& commands) {
     return false;
 }
 
+// Find Item on what a champion, a unique or a superunique left (its drop rolls with his own magic find). On a plain
+// corpse Find Potion while someone is short of them, else Find Item, unless a summoner is short of skeletons.
 bool Fighter::forage(World& world, Walker& walker, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
-    if (!supports(world) || d2d::game::in_town(world.level) || lead.held) return false;
-    const int skill = skill_named(world, "Find Potion");
-    if (skill < 0 || !learned(world, skill) || hostiles(world, kForageClear) > 0 || !party_short_of_potions(world)) return false;
+    if (lead.character.character_class != d2d::d2s::kBarbarian || d2d::game::in_town(world.level) || lead.held || hostiles(world, kForageClear) > 0) return false;
+    const auto ready = [&](std::string_view name) {
+        const int skill = skill_named(world, name);
+        if (skill < 0 || !learned(world, skill)) return -1;
+        const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+        return d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level) <= lead.character.stats.get(d2d::d2s::kMana) ? skill : -1;
+    };
+    const int item = ready("Find Item"), potion = supports(world) && party_short_of_potions(world) ? ready("Find Potion") : -1;
+    if (item < 0 && potion < 0) return false;
     if (lead.pmode >= 0) return true;
+    const int plain = potion >= 0 ? potion : skeletons_short(world) ? -1 : item;
+    const auto elite = [](const Monster& corpse) { return corpse.boss != d2d::rules::Boss::none && corpse.boss != d2d::rules::Boss::minion; };
+    const auto rank = [&](const Monster& corpse) { return std::pair{ !elite(corpse), off_player(world, corpse) }; };
     const Monster* best = nullptr;
     for (const auto& corpse : world.fight.monsters)
-        if (corpse.usable_corpse() && off_player(world, corpse) <= kForageReach && (!best || off_player(world, corpse) < off_player(world, *best))
+        if (corpse.usable_corpse() && world.game_data->monsters.types[std::size_t(corpse.type)].corpse_sel && off_player(world, corpse) <= kForageReach
+            && (plain >= 0 || (item >= 0 && elite(corpse))) && (!best || rank(corpse) < rank(*best))
             && clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(corpse.unit.x), float(corpse.unit.y), kWalkMask)) best = &corpse;
     if (!best) return false;
     if (off_player(world, *best) > 1.2f) return walker.to(world, commands, float(best->unit.x), float(best->unit.y), 1.f) == Walker::State::walking;
-    if (d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], d2d::game::skill_level(*world.game_data, lead.character, skill, {})) > lead.character.stats.get(d2d::d2s::kMana)) return false;
-    commands.emplace_back(cmd::UseSkill{ skill, float(best->unit.x), float(best->unit.y), best->id, false });
+    commands.emplace_back(cmd::UseSkill{ elite(*best) && item >= 0 ? item : plain, float(best->unit.x), float(best->unit.y), best->id, false });
     return true;
 }
 

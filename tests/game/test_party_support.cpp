@@ -185,13 +185,14 @@ int main() try {
     auto& corpse = world.fight.monsters.front();
     corpse.hit_points = 0;
     corpse.mode = "DD";
-    const auto forages = [&] {
+    const auto searches = [&](int with) {
         d2d::autopilot::Fighter searcher;
         std::vector<Command> commands;
         searcher.tick();
         static_cast<void>(searcher.forage(world, walker, commands));
-        return cast_of(commands) == find_potion;
+        return cast_of(commands) == with;
     };
+    const auto forages = [&] { return searches(find_potion); };
     const auto stock = [&](World::Player& member) {
         std::erase_if(member.character.items, [](const auto& item) { return item.location == d2d::d2s::item_location::kStored; });
         for (int number = 0; number < 40; ++number) {
@@ -217,6 +218,29 @@ int main() try {
     learn("War Cry", 0);
     assert(!forages());
     learn("War Cry", 10);
+
+    // Nobody short: Find Item, on what a champion or a unique left first, and while a summoner is short of skeletons on
+    // nothing else.
+    const int find_item = skill("Find Item");
+    stock(leader);
+    stock(hero);
+    assert(!searches(find_item));
+    learn("Find Item", 1);
+    assert(searches(find_item));
+    auto champion = corpse;
+    champion.id = 2001;
+    champion.unit.x = corpse.unit.x + 2.5f;
+    champion.boss = d2d::rules::Boss::champion;
+    world.fight.monsters.push_back(champion);
+    assert(!searches(find_item));                       // he walks to it, past the plain one at his feet
+    world.fight.monsters.pop_back();
+    auto& summoner = world.join(make(d2d::d2s::kNecromancer, "Summoner"));
+    const auto& his = data->skills.class_ids[std::size_t(d2d::d2s::kNecromancer)];
+    summoner.character.stats.skills[std::size_t(std::ranges::find(his, skill("Raise Skeleton")) - his.begin())] = 5;
+    world.act_as(hero);
+    assert(!searches(find_item));
+    world.fight.monsters.front().boss = d2d::rules::Boss::champion;
+    assert(searches(find_item));
     auto alive = corpse;
     alive.id = 2000;
     alive.hit_points = 100;

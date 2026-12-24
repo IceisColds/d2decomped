@@ -32,7 +32,7 @@ constexpr int kCrowd = 6;
 constexpr int kVanguard = 4;                   // a Necromancer's skeletons this many meet the crowd for the others
 constexpr float kRaiseClear = 6.f;             // cells round a hero with no monster in them, to raise another or a skeleton
 constexpr float kRaiseLeash = 4.5f;            // cells from the leader a Necromancer still stops at for a skeleton
-constexpr float kForageLeash = 5.f;            // cells from the leader a Barbarian searches corpses in
+constexpr float kForageLeash = 7.f;            // cells from the leader a Barbarian searches corpses in
 
 // d2d's own (game.exe has no offline party): the monsters round the leader are a crowd. Four in five of Nightmare's dead
 // fell in fights with ten or more about: the followers went out to meet them, and each had its own half dozen.
