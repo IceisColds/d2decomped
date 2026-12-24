@@ -91,6 +91,10 @@ private:
     std::unordered_map<int, Left> ignored_;      // by monster id
     std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
     Walker approach_;
+    float approach_reach_ = 0;                   // how near its target that way goes
+    void turn();                                 // another target or way than a moment ago: committed after a run of them
+    int turns_ = 0, turned_at_ = -100;           // that run, and when the last was
+    int commit_till_ = 0;                        // it keeps to its target and the way round to it till then, 0 not
 };
 
 }  // namespace d2d::autopilot

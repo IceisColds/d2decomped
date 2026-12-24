@@ -27,6 +27,8 @@ constexpr int kAttackTicks = 12;            // an attack under way is asked for 
 constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this long: leave it
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
+constexpr int kTurns = 20, kTurnTicks = 5;  // so many changes of target or way, no more than these apart, and it's going back and forth
+constexpr int kCommitTicks = 100;
 constexpr int kLongFightTicks = 500;        // an ordinary one that kept three quarters of its life through these (a barricade's tower) isn't worth it
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
@@ -149,7 +151,7 @@ bool left_to_party(const World& world, const Monster& monster) {
 
 void Fighter::forget() {
     target_ = -1;
-    no_progress_ = retreat_ = 0;
+    no_progress_ = retreat_ = turns_ = commit_till_ = 0;
     lives_ = {};
     ignored_.clear();
     approach_.reset();
@@ -164,6 +166,7 @@ void Fighter::leave(int monster, int ticks) {
     auto& left = ignored_[monster];
     left.until = now_ + (ticks << std::min(left.times++, 8));
     target_ = -1;
+    commit_till_ = 0;
     approach_.reset();
 }
 
@@ -171,6 +174,16 @@ void Fighter::dropped(int monster) {
     if (ignores(monster) || ++ignored_[monster].dropped < kDrops) return;
     ignored_[monster].dropped = 0;
     leave(monster, kIgnoreTicks);
+}
+
+// What's nearest, and how near to go, turns on whether the line to it is clear: where a step changed that, a
+// leader turned back every tick, between two ways to a cage door or two towers, till a new game shut the cages again.
+void Fighter::turn() {
+    if (now_ - turned_at_ > kTurnTicks) turns_ = 0;
+    turned_at_ = now_;
+    if (++turns_ < kTurns) return;
+    turns_ = 0;
+    commit_till_ = now_ + kCommitTicks;
 }
 
 int Fighter::hostiles(const World& world, float radius) const {
@@ -275,7 +288,15 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
     if (leave_blast(world, commands)) return true;
-    const int index = choose(world, radius, wanted, sweep, leveling);
+    int index = -1;
+    if (commit_till_ > now_) {
+        const auto kept = std::ranges::find(world.fight.monsters, target_, &Monster::id);
+        if (kept != world.fight.monsters.end() && hostile(world, *kept)) index = int(kept - world.fight.monsters.begin());
+    } else if (commit_till_ > 0 && target_ >= 0) leave(target_, kIgnoreTicks);        // and it led nowhere
+    if (index < 0) {
+        commit_till_ = 0;
+        index = choose(world, radius, wanted, sweep, leveling);
+    }
     if (index < 0) {
         // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
         if (target_ >= 0) dropped(target_);
@@ -292,6 +313,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         if (const auto old = std::ranges::find(world.fight.monsters, target_, &Monster::id);
             old != world.fight.monsters.end() && old - world.fight.monsters.begin() != wanted && hostile(world, *old) && old->hit_points >= target_life_
             && !clear_line(*world.level, float(player.x), float(player.y), float(old->unit.x), float(old->unit.y), kMissileMask)) dropped(old->id);
+        if (target_ >= 0) turn();
         target_ = monster.id;
         target_life_ = monster.hit_points;
         target_off_ = distance;
@@ -368,7 +390,9 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
     if (!in_range) {
         // Round the corner till there's a clear line, however close it is already.
-        const float reach = sight ? std::max(std::min(attack->range, 6.f) - 0.5f, 0.8f) : 0.8f;
+        const float reach = sight && commit_till_ == 0 ? std::max(std::min(attack->range, 6.f) - 0.5f, 0.8f) : 0.8f;
+        if (approach_.has_path() && reach != approach_reach_) turn();
+        approach_reach_ = reach;
         const auto state = approach_.to(world, commands, float(monster.unit.x), float(monster.unit.y), reach);
         if (state != Walker::State::walking) leave(monster.id, kIgnoreTicks);      // as near as it gets, and no use
         return true;
@@ -376,6 +400,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     approach_.reset();
     if (now_ - sent_ < kAttackTicks && (attack->style == AttackStyle::melee ? lead.attack_mon >= 0 : false)) return true;
     sent_ = now_;
+    turns_ = commit_till_ = 0;
     ++casts_;
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
