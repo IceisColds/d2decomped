@@ -33,6 +33,7 @@ constexpr int kGearUpTicks = 15 * 60 * 25;
 // Both run out, level or no level: somewhere easy a level can take hours, and the close calls there ask for another.
 constexpr int kDangerTicks = 20 * 60 * 25;
 constexpr int kGrindTicks = 30 * 60 * 25;
+constexpr int kShortLife = 7500;          // five minutes: a guard who fell sooner wasn't worth his price
 constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
 constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
 
@@ -232,7 +233,7 @@ bool Brain::needs_town(const Snapshot& snap) const {
         for (const auto& item : character.items)
             if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory)
                 if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) return true;
-    return snap.merc_hired && snap.merc_dead && !polearm_lacks_guard(world) && affords_revival(snap);      // as hiring has it (town.cpp)
+    return snap.merc_hired && snap.merc_dead && !polearm_lacks_guard(world) && affords_revival(snap, town_.short_lives);      // as hiring has it (town.cpp)
 }
 
 // What's on the floor and worth having, once no one's about.
@@ -333,6 +334,25 @@ Errand Brain::socket_run(const Snapshot& snap, const Errand& story) {
     return story;
 }
 
+// Hell waits for level 70 and a full purse, in a party: two that went at 61 spent 270,000 gold and more in 100,000
+// ticks, and then died over a thousand times there with broken gear and no coin. One that's run dry goes back to earn
+// some where it wins.
+Errand Brain::hell_run(const Snapshot& snap, const Errand& story) const {
+    constexpr int kHellLevel = 70, kFullPurse = 300, kEmptyPurse = 50;        // gold a hero, a level
+    using Kind = Errand::Kind;
+    const auto& world = *snap.world;
+    if (world.players.size() < 2) return story;
+    const std::int64_t each = gold_each(world);
+    if (story.kind == Kind::next_difficulty && snap.difficulty == 1) {
+        if (snap.level < kHellLevel) return { .kind = Kind::level_up, .label = "Level up", .count = kHellLevel };
+        if (each < std::int64_t(snap.level) * kFullPurse) return { .kind = Kind::level_up, .label = "Earning gold" };
+    }
+    const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
+    if (snap.difficulty == 2 && snap.in_town && town_done_ && !errand_in_hand && each < std::int64_t(snap.level) * kEmptyPurse)
+        return { .kind = Kind::previous_difficulty, .label = "Back to Nightmare for gold" };
+    return story;
+}
+
 Errand Brain::next(const Snapshot& snap) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
@@ -369,6 +389,7 @@ Errand Brain::next(const Snapshot& snap) {
     }
     errand = socket_run(snap, errand);
     if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
+    if (errand.kind != Kind::none && errand.kind != Kind::previous_difficulty) errand = hell_run(snap, errand);
     if (errand.kind == Kind::none || errand.kind == Kind::previous_difficulty) return errand;
     // Too many close calls on the way: a level first.
     if (grind_to_ <= snap.level || ticks_ > grind_till_) grind_to_ = 0;
@@ -529,6 +550,11 @@ Decision Brain::tick(const Snapshot& snap) {
     }
     auto& world = *snap.world;
     if (ticks_ >= gear_gold_till_) { gear_gold_till_ = ticks_ + kGearGoldTicks; town_.gear_gold = -1; }
+    if (const bool down = snap.merc_hired && snap.merc_dead; down != guard_down_) {
+        guard_down_ = down;
+        if (!down) guard_up_at_ = ticks_;
+        else town_.short_lives = ticks_ - guard_up_at_ < kShortLife ? town_.short_lives + 1 : 0;
+    }
     fighter_.tick();
     graph_.refresh(*world.game_data);
     if (snap.difficulty != difficulty_at_) { difficulty_at_ = snap.difficulty; dangers_.clear(); }

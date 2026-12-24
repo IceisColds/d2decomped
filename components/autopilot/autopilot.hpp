@@ -73,7 +73,7 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 // Who does what in each act's town (MonStats hcIdx), -1 nobody.
 [[nodiscard]] int healer_npc(int act);
 // Whether the purse runs to the dead mercenary's revival, with as much again left over.
-[[nodiscard]] bool affords_revival(const Snapshot& snap);
+[[nodiscard]] bool affords_revival(const Snapshot& snap, int short_lives = 0);
 [[nodiscard]] int repair_npc(int act);
 [[nodiscard]] int hire_npc(int act);
 [[nodiscard]] int town_of_act(int act);
@@ -117,6 +117,7 @@ struct TownMemory {
     int last_item_count = -1;
     int buys_without_gain = 0;
     int gambles = 0;
+    int short_lives = 0;            // times in a row the mercenary fell within minutes of coming back; outlives the visit
     std::int64_t gear_gold = -1;    // left of what it may spend on gear for now, -1 not worked out yet; outlives the visit
     int moves = 0;                  // items carried to and from the stash
     Walker walker;
@@ -182,6 +183,7 @@ private:
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
+    [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story) const;
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
@@ -235,6 +237,8 @@ private:
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in
+    bool guard_down_ = false;         // the mercenary's dead, and when it last wasn't:
+    int guard_up_at_ = 0;
     bool broke_ = false;              // the party has no potions and no gold for any: it earns some before the story goes on
     std::int64_t loot_worth_ = -1;    // what its loot to sell would bring, looked at once a second while it's poor; -1 not yet
     int setbacks_ = 0, grind_to_ = 0, grind_till_ = 0, gear_gold_till_ = 0;     // close calls; the level to gain first, or till this tick

@@ -465,7 +465,7 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         if (name < 0 && !revive) return false;
     }
     // The gold is for the guard who'll hold Insight, not for bringing back another.
-    if (name < 0 && (polearm_lacks_guard(world) || !affords_revival(snap))) return false;
+    if (name < 0 && (polearm_lacks_guard(world) || !affords_revival(snap, town.short_lives))) return false;
     status.objective = name < 0 ? "Reviving the mercenary" : "Hiring a mercenary";
     town.hired = false;
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
@@ -517,10 +517,13 @@ int party_gear_want(const Snapshot& snap) {
     return gear_want(snap, budget);
 }
 
-bool affords_revival(const Snapshot& snap) {
+bool affords_revival(const Snapshot& snap, int short_lives) {
     if (!snap.world) return false;
     const auto& world = *snap.world;
     const std::int64_t price = revival_price(world);
+    // One who falls again within minutes, time after time, took all a party had in Hell, 28,000 gold a go.
+    constexpr int kShortLives = 2, kPricesHeld = 8;
+    if (short_lives >= kShortLives && gold_each(world) * std::ssize(world.players) < price * kPricesHeld) return false;
     // Insight's mana is the whole party's: everyone pays to have that one back, as soon as it leaves a trip's potions.
     return price * 2 <= wealth(snap) || (guard_for_insight(world) && price + trip_cost(world.lead().character.stats) <= wealth(snap) + party_spare(world));
 }
@@ -528,8 +531,9 @@ bool affords_revival(const Snapshot& snap) {
 // What's left for gear stays: a new game's visit isn't a new budget.
 void reset_town(TownMemory& town) {
     const auto gear_gold = town.gear_gold;
-    const int gambles = town.gambles;
+    const int gambles = town.gambles, short_lives = town.short_lives;
     town = {};
+    town.short_lives = short_lives;
     town.gear_gold = gear_gold;
     town.gambles = gambles;
 }
