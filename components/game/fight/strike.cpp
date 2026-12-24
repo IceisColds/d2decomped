@@ -2030,7 +2030,12 @@ auto Fight::spot(const d2d::rules::Skill& skill, std::uint32_t now_ms, const Cas
                         turn_good(struck, caster_level);
                         return;
                     }
-                    land(monster_index, d2d::rules::missile_blow(damage, target_of(monster_index), pierce(), seed), true, now_ms, striker_of(caster));
+                    // Its record's stun is the skill's length whatever its element rolls (0 here): FUN_0056e0c0 calls
+                    // FUN_0056c8e0 untested (0x56e152), whose stun case adds roll + length to +0x44 (0x56c9c5). A
+                    // missile's (missile_blow, FUN_005a8910) wants a roll.
+                    auto blow = d2d::rules::missile_blow(damage, target_of(monster_index), pierce(), seed);
+                    if (damage.etype == 5) blow.stun_ticks = std::min(damage.elen, 250);
+                    land(monster_index, blow, true, now_ms, striker_of(caster));
                 }, true);                                          // FUN_005d76e0 -> FUN_0056b7e0
                 break;
             }
