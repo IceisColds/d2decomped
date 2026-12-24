@@ -202,6 +202,7 @@ bool party_worn_down(World& world) {
 bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
     if (shop.smith) return gear_worn_down(snap) || (snap.world && (wealth(snap) > 400 || party_worn_down(*snap.world)));
     if (shop.gambles && can_gamble(snap, town)) return true;
+    if (snap.world && party_lacks_ward(*snap.world, shop.npc)) return true;
     return (supplies && shop.supplies && wealth(snap) >= 60) || bag_item(snap, ItemFate::sell) >= 0;
 }
 

@@ -44,6 +44,8 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
 // Whether a follower within `reach` cells of the leader still has something to buy from the leader's open shop.
 [[nodiscard]] bool follower_buying(d2d::game::World& world, float reach);
+// Whether a hero of the party has none of the boss potion this vendor is asked for, and could buy it.
+[[nodiscard]] bool party_lacks_ward(d2d::game::World& world, int npc);
 void drink_stamina(const Snapshot& snap, Decision& decision);
 // An Antidote Potion for Andariel or a Thawing Potion for Duriel from the open shop, once the way to
 // that boss is open and the acting hero carries under two: by its id, -1 none.

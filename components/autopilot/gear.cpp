@@ -201,10 +201,10 @@ int stamina_purchase(const World& world, const d2d::rules::Store& store) {
 namespace {
 
 // A boss whose element a potion takes 50 % of for 30 seconds (Misc.txt antidote, thawing).
-struct Ward { std::string_view code, state; int quest, boss, level, waypoint; };
+struct Ward { std::string_view code, state; int quest, boss, level, waypoint, seller; };
 constexpr std::array kWards{
-    Ward{ "yps", "antidote", d2d::rules::AndyQuest::kQuest, d2d::rules::monster_ids::kAndariel, d2d::rules::level_ids::kCatacombsLevel4, d2d::rules::level_ids::kJailLevel1 },
-    Ward{ "wms", "thawing", d2d::rules::SevenTombsQuest::kQuest, d2d::rules::monster_ids::kDuriel, d2d::rules::level_ids::kDurielsLair, d2d::rules::level_ids::kArcaneSanctuary },
+    Ward{ "yps", "antidote", d2d::rules::AndyQuest::kQuest, d2d::rules::monster_ids::kAndariel, d2d::rules::level_ids::kCatacombsLevel4, d2d::rules::level_ids::kJailLevel1, d2d::rules::monster_ids::kAkara },
+    Ward{ "wms", "thawing", d2d::rules::SevenTombsQuest::kQuest, d2d::rules::monster_ids::kDuriel, d2d::rules::level_ids::kDurielsLair, d2d::rules::level_ids::kArcaneSanctuary, d2d::rules::monster_ids::kLysander },
 };
 
 bool boss_dead(const World& world, const Ward& ward) {
@@ -214,6 +214,10 @@ bool boss_dead(const World& world, const Ward& ward) {
 }
 
 bool carried(const Item& item) { return item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory); }
+
+int wards_carried(const World& world, std::string_view code) {
+    return int(std::ranges::count_if(world.actor->character.items, [&](const Item& item) { return item.code == code && carried(item); }));
+}
 
 }  // namespace
 
@@ -225,7 +229,7 @@ int ward_purchase(const World& world, const d2d::rules::Store& store) {
     const auto gold = stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank);
     for (const auto& ward : kWards) {
         if (!waypoint_lit(world, ward.waypoint) || boss_dead(world, ward)) continue;
-        if (std::ranges::count_if(world.actor->character.items, [&](const Item& item) { return item.code == ward.code && carried(item); }) >= kWardsCarried) continue;
+        if (wards_carried(world, ward.code) >= kWardsCarried) continue;
         for (const auto& tab : store.tabs)
             for (const auto& item : tab)
                 if (item.code == ward.code && gold >= 200 + d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced)) return item.id;
@@ -331,6 +335,17 @@ int bag_junk(const World& world) {
 bool short_of_potions(const World& world) {
     return potions_carried(world, true) * 2 < potions_wanted(world, true)
         || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
+}
+
+bool party_lacks_ward(World& world, int npc) {
+    constexpr int kWardGold = 300;                     // the potion's and what ward_purchase leaves
+    return std::ranges::any_of(kWards, [&](const Ward& ward) {
+        if (ward.seller != npc || !waypoint_lit(world, ward.waypoint) || boss_dead(world, ward)) return false;
+        return any_hero(world, [&](const World::Player& player) {
+            const auto& stats = player.character.stats;
+            return wards_carried(world, ward.code) == 0 && free_cells(world) >= 4 && stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) >= kWardGold;
+        });
+    });
 }
 
 bool party_short_of_potions(World& world) {

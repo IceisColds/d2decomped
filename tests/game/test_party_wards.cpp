@@ -61,6 +61,9 @@ int main() try {
         std::erase_if(guard.character.items, [](const d2d::d2s::Item& item) { return d2d::autopilot::is_healing(item.code) || d2d::autopilot::is_mana(item.code); });
         trip.act_as(trip.lead());
         if (open) trip.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kJailLevel1));
+        // That alone is worth a stop at Akara, and no other vendor.
+        assert(d2d::autopilot::party_lacks_ward(trip, d2d::rules::monster_ids::kAkara) == open);
+        assert(!d2d::autopilot::party_lacks_ward(trip, d2d::rules::monster_ids::kCharsi));
         d2d::autopilot::Brain runner, helper;
         runner.set_enabled(true);
         std::uint32_t now = 60 * kTickMs;
@@ -74,6 +77,7 @@ int main() try {
         std::printf("way open %d: leader %d, follower %d antidotes\n", int(open), antidotes(trip.lead()), antidotes(guard));
         assert(open ? antidotes(trip.lead()) == 2 && antidotes(guard) == 2 : antidotes(trip.lead()) + antidotes(guard) == 0);
         if (!open) continue;
+        assert(!d2d::autopilot::party_lacks_ward(trip, d2d::rules::monster_ids::kAkara));
 
         // By Andariel: one down, and no second while it lasts.
         const auto* lair = data->level(d2d::rules::level_ids::kCatacombsLevel4);
