@@ -49,10 +49,10 @@ int skill_named(const World& world, std::string_view name) {
     return found == world.game_data->skills.by_name.end() ? -1 : found->second;
 }
 
-bool learned(const World& world, const World::Player& lead, int skill) {
-    const auto& ids = world.game_data->skills.class_ids[std::size_t(std::clamp(lead.character.character_class, 0, 6))];
+bool learned(const World& world, const World::Player& hero, int skill) {
+    const auto& ids = world.game_data->skills.class_ids[std::size_t(std::clamp(hero.character.character_class, 0, 6))];
     const auto found = std::ranges::find(ids, skill);
-    return found != ids.end() && lead.character.stats.skills[std::size_t(found - ids.begin())] > 0;
+    return found != ids.end() && hero.character.stats.skills[std::size_t(found - ids.begin())] > 0;
 }
 
 bool learned(const World& world, int skill) { return learned(world, *world.actor, skill); }
@@ -126,12 +126,23 @@ bool about_to_blow(const World& world, const Monster& monster) {
     });
 }
 
-// d2d's own (game.exe has no offline party): one none of a leading caster's spells can hurt, with a follower on it.
+// A caster none of whose spells can hurt it.
+bool helpless(const World& world, const World::Player& hero, const Monster& monster) {
+    return casts_spells(world, hero) && !can_hurt(world, hero, monster);
+}
+
+// d2d's own (game.exe has no offline party): one none of a caster's spells can hurt, with someone on it.
 // A Sorceress went for Witch Doctor Endugu, who's immune to fire, with her staff, through his six dolls, and
-// stood beside him when he blew up.
+// stood beside him when he blew up. In Hell a following Necromancer has only magic, and the mummies that raise
+// the others, whom he'd go for first with his wand, are immune to it (MonStats.txt's ResMa(H)).
 bool left_to_party(const World& world, const Monster& monster) {
     const auto& hero = *world.actor;
-    return !hero.offline_follower && casts_spells(world) && party_on(world, monster) && !can_hurt(world, hero, monster);
+    if (!helpless(world, hero, monster)) return false;
+    if (!hero.offline_follower) return party_on(world, monster);
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return member.get() != &hero && world.here(*member) && !member->ghost && !member->body && !helpless(world, *member, monster)
+            && std::hypot(member->player.x - monster.unit.x, member->player.y - monster.unit.y) <= (shoots(world, *member) ? kFinishReach : 5.f);
+    });
 }
 
 }  // namespace
