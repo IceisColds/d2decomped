@@ -337,15 +337,21 @@ Errand Brain::socket_run(const Snapshot& snap, const Errand& story) {
 
 // Hell waits for level 70 and a full purse, in a party: two that went at 61 spent 270,000 gold and more in 100,000
 // ticks, and then died over a thousand times there with broken gear and no coin. One that's run dry goes back to earn
-// some where it wins.
-Errand Brain::hell_run(const Snapshot& snap, const Errand& story) const {
+// some where it wins. The levels come from Baal, again and again: that pays three times what the ground outside does.
+// The gold doesn't, what with the dead and the potions.
+Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
     constexpr int kHellLevel = 70, kFullPurse = 300, kEmptyPurse = 50;        // gold a hero, a level
     using Kind = Errand::Kind;
-    const auto& world = *snap.world;
+    auto& world = *snap.world;
     if (world.players.size() < 2) return story;
     const std::int64_t each = gold_each(world);
     if (story.kind == Kind::next_difficulty && snap.difficulty == 1) {
-        if (snap.level < kHellLevel) return { .kind = Kind::level_up, .label = "Level up", .count = kHellLevel };
+        if (snap.level < kHellLevel) {
+            const auto run = farm_errand(world, "baal", slain_, cleared_);
+            const bool open = run.kind == Kind::none || world.level->id == run.level || next_hop_to(world, graph_, run.level, true).kind != Hop::Kind::none;
+            if (open && !given_up_.contains(run.label)) return run;
+            return { .kind = Kind::level_up, .label = "Level up", .count = kHellLevel };
+        }
         if (each < std::int64_t(snap.level) * kFullPurse) return { .kind = Kind::level_up, .label = "Earning gold" };
     }
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;

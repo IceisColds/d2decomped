@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// Hell waits for a party's leader to reach level 70 with a full purse, a party run dry there goes back to
+// Hell waits for a party's leader to reach level 70, killing Baal again and again, with a full purse; a party run dry there goes back to
 // Nightmare for gold, and one hero alone goes on as before (Brain::hell_run). A mercenary who keeps falling within
 // minutes isn't bought back with the party's last gold (affords_revival).
 
@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -53,11 +54,15 @@ int main() try {
         character.expansion = true;
         return character;
     };
+    std::string objective;
+    bool waypoints = true;
     // What the leader asks of the client in the first minutes from town.
     const auto asks = [&](int difficulty, int level, int gold, bool party) {
         set_map_seed(*data, seed, difficulty);
         World world(&*data, -1, -1);
-        world.enter(make(d2d::d2s::kSorceress, "Leader", difficulty, level, gold));
+        auto leader = make(d2d::d2s::kSorceress, "Leader", difficulty, level, gold);
+        if (waypoints) leader.header.waypoints[std::size_t(difficulty)].fill(0xff);
+        world.enter(std::move(leader));
         if (party) world.join(make(d2d::d2s::kBarbarian, "Guard", difficulty, level, gold)).offline_follower = true;
         world.act_as(world.lead());
         const auto* town = data->level(d2d::rules::level_ids::kRogueEncampment);
@@ -75,12 +80,20 @@ int main() try {
             if (party) helper.assist(world, *world.players.back(), orders);
             world.tick(orders, now + kTickMs, now);
         }
-        std::printf("difficulty %d level %d gold %d party %d: action %d\n", difficulty, level, gold, int(party), int(action));
+        objective = brain.status().objective;
+        std::printf("difficulty %d level %d gold %d party %d: action %d, %s\n", difficulty, level, gold, int(party), int(action), objective.c_str());
         std::fflush(stdout);
         return action;
     };
+    // Baal again for the levels, and the gold from where it costs less.
     assert(asks(1, 62, 200000, true) == ClientAction::none);
-    assert(asks(1, 71, 3000, true) == ClientAction::none);
+    assert(objective == "The Throne of Destruction");
+    assert(asks(1, 71, 15000, true) == ClientAction::none);
+    assert(objective == "Earning gold");
+    waypoints = false;                          // no way to him: the levels from wherever there is one
+    assert(asks(1, 62, 200000, true) == ClientAction::none);
+    assert(objective == "Level up to 70");
+    waypoints = true;
     assert(asks(1, 71, 200000, true) == ClientAction::next_difficulty);
     assert(asks(1, 62, 200000, false) == ClientAction::next_difficulty);
     assert(asks(2, 71, 500, true) == ClientAction::previous_difficulty);

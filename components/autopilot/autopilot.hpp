@@ -183,7 +183,7 @@ private:
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
-    [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story) const;
+    [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
