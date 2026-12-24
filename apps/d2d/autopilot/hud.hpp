@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Compact autopilot overlay: mode, objective, level, runs, deaths.
+// The session's autopilot overlay: gathers what the panel shows and draws it
+// on the frame. The panel itself is autopilot/panel.hpp.
 #pragma once
+
+#include "autopilot/panel.hpp"
 
 #include <autopilot.hpp>
 
@@ -11,18 +14,22 @@
 namespace d2d::client {
 
 struct Scene;
+struct ClientSession;
 
 [[nodiscard]] std::string_view build_name(d2d::autopilot::Build build, int character_class);
 
 class AutopilotHud {
-    enum class Menu { none, farm, build };
-    Menu menu_ = Menu::none;
-
 public:
-    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::autopilot::Status& status, int character_class) const;
-    bool press(int mouse_x, int mouse_y, d2d::autopilot::Brain& brain);
-    bool open() const { return menu_ != Menu::none; }
-    void close() { menu_ = Menu::none; }
+    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y);
+    // A left press. True when the overlay took it. `open_party`: open the offline party roster.
+    bool press(int mouse_x, int mouse_y, const ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party);
+    // Whether (x, y) is on the overlay, for right presses too.
+    [[nodiscard]] bool covers(int mouse_x, int mouse_y, const ClientSession& session) const;
+    [[nodiscard]] bool open() const { return panel_.expanded(); }
+    void close() { panel_.collapse(); }
+
+private:
+    autopilot_ui::Panel panel_;
 };
 
 }  // namespace d2d::client
