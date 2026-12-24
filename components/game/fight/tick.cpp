@@ -709,7 +709,17 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
                 // What its think made takes its unit seed off the game seed now, in the order made, as game.exe
                 // seeds a missile as it's made (a visual-only one none).
                 seed_missiles(made_from);
-                if (thorns_kill) killed(i, now_ms, true, KillRecord::none);   // on a player's thorns: a reflected record raises no event 9
+                if (!thorns_kill) continue;
+                // On a foe's thorns: the struck unit's kill (FUN_005bf670's record has it as the attacker), so its
+                // hero's experience and finds, the mercenary's own too. A reflected record raises no event 9.
+                const auto struck = std::ranges::find_if(foes, [&](const Foe& foe) { return std::ranges::contains(foe.melee_by, monster.id); });
+                const auto spot = std::size_t(struck - foes.begin());
+                const auto its = std::ranges::find_if(sides, [&](const Side& side) { return spot == side.at || spot == side.at + 1 || (spot >= side.pets && spot < side.pets_end); });
+                if (its != sides.end()) act_as(*its->hero);
+                merc_blow = its != sides.end() && spot == its->at + 1;
+                killed(i, now_ms, true, KillRecord::none);
+                merc_blow = false;
+                act_as(*heroes.front());
             }
             const auto monster_blows = [&] {
                 for (std::size_t i = allies; i < foes.size(); ++i) land_on_monster(i - allies, foes[i], now_ms);
