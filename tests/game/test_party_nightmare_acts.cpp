@@ -5,7 +5,7 @@
 // a long fight that wears a boss down is no standstill,
 // a seal's guardian about is gone for by name,
 // the waypoint of a level it clears is lit first,
-// and freed prisoners are gone up to.
+// and freed prisoners are gone up to before what's left on the level.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -196,6 +196,16 @@ int main() try {
     world.rescue.prisoner_made(cage, 0, prisoner.id);
     world.rescue.freed_ids.push_back(prisoner.id);
     assert(world.rescue.portal_due(cage));
+    // Before a monster far off, which is gone for once nobody waits.
+    const auto fights = [&] {
+        static_cast<void>(brain.tick(d2d::autopilot::snapshot_from(world)));
+        return brain.status().phase == d2d::autopilot::Phase::combat;
+    };
+    static_cast<void>(foe(lead.player.x > float(world.level->ds1.width()) / 2 ? -20.f : 20.f));
+    assert(!fights());
+    const auto freed = std::exchange(world.rescue.freed_ids, {});
+    assert(fights());
+    world.rescue.freed_ids = freed;
     for (tick = 0; tick < 1000 && world.rescue.portal_due(cage); ++tick, now += kTickMs) {
         std::erase_if(world.fight.monsters, [](const Monster& monster) { return monster.align == 0 && monster.alive(); });
         std::tie(world.players.back()->player.x, world.players.back()->player.y) = std::pair{ lead.player.x, lead.player.y };

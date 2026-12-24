@@ -471,7 +471,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     }
     if (going_home_) status_.objective = "Back to town";
     if (!going_home_ && fighter_.buff(world, decision.commands, fighter_.hostiles(world, 12.f) > 0)) { phase_ = Phase::combat; return; }
-    const bool sweep = errand.kind == Kind::clear && world.level->id == errand.level;
+    // Not while freed prisoners wait: a party killed all that was left in the Frigid Highlands first, 15,000 ticks.
+    const bool sweep = errand.kind == Kind::clear && world.level->id == errand.level && !freed_waiting(world);
     // The Den counts as cleared at a death with every room's monsters up (World::den_count): its last one waits till they are.
     const bool holding = sweep && errand.quest == d2d::rules::DenQuest::kQuest && tries_ == 0 && !d2d::game::every_room_populated(world.fight.spawning, *world.level)
         && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;

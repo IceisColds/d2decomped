@@ -248,14 +248,18 @@ bool Brain::light_waypoint(const Snapshot& snap, Decision& decision) {
 
 // Their cage's portal opens once a freed prisoner has a hero within 16 subtiles (RescueQuest): a leader who
 // broke the door from further off went on, searched the level again and again, and began a new game.
-bool Brain::meet_freed(const Snapshot& snap, Decision& decision) {
-    const auto& world = *snap.world;
-    if (given_up_.contains("Freed prisoners")) return false;
+const d2d::game::Monster* Brain::freed_waiting(const World& world) const {
+    if (given_up_.contains("Freed prisoners")) return nullptr;
     const auto waiting = std::ranges::find_if(world.fight.monsters, [&](const d2d::game::Monster& prisoner) {
         const int cage = prisoner.alive() ? world.rescue.cage_of(prisoner.id) : -1;
         return cage >= 0 && world.rescue.portal_due(cage) && std::ranges::contains(world.rescue.freed_ids, prisoner.id);
     });
-    if (waiting == world.fight.monsters.end()) return false;
+    return waiting == world.fight.monsters.end() ? nullptr : &*waiting;
+}
+
+bool Brain::meet_freed(const Snapshot& snap, Decision& decision) {
+    const auto* waiting = freed_waiting(*snap.world);
+    if (!waiting) return false;
     if (to(snap, decision, waiting->unit.x, waiting->unit.y, 2.f)) ++wait_;
     if (tries_ > 3 || wait_ > 10 * kAskTicks) { given_up_.insert("Freed prisoners"); tries_ = wait_ = 0; }
     return true;

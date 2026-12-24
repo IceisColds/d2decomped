@@ -187,7 +187,9 @@ private:
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
-    // Up to freed prisoners who wait for their portal. Whether that's what this tick went on.
+    // One of the freed prisoners who wait for their portal, null for none.
+    [[nodiscard]] const d2d::game::Monster* freed_waiting(const d2d::game::World& world) const;
+    // Up to them. Whether that's what this tick went on.
     [[nodiscard]] bool meet_freed(const Snapshot& snap, Decision& decision);
     void run(const Snapshot& snap, Decision& decision, const Errand& errand);
     void pick(const Snapshot& snap, Decision& decision, const Errand& errand);
