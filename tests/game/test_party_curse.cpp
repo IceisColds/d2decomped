@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // A Necromancer curses a pack or a boss with Amplify Damage, once till it runs out,
-// and keeps its mana for its spells. One monster alone isn't worth it.
+// and keeps its mana for its spells. One monster alone isn't worth it. In Hell the curse is Decrepify, which its
+// endgame build learns.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -66,6 +67,12 @@ int main() try {
     const auto plan = d2d::autopilot::skill_plan(d2d::d2s::kNecromancer, false);
     assert(std::ranges::any_of(plan, [](const auto& step) { return step.name == "Amplify Damage" && step.want >= 1; }));
 
+    const int decrepify = data->skills.by_name.at("Decrepify");
+    const auto slow_index = std::size_t(std::ranges::find(ids, decrepify) - ids.begin());
+    const auto late_plan = d2d::autopilot::skill_plan(d2d::d2s::kNecromancer, true);
+    const bool slows = std::ranges::any_of(late_plan, [](const auto& step) { return step.name == "Decrepify" && step.want >= 1; });
+    assert(slows && slow_index < ids.size());
+
     set_map_seed(*data, seed, 0);
     World world(&*data, -1, -1);
     world.enter(make(d2d::d2s::kNecromancer, "Hero"));
@@ -94,13 +101,14 @@ int main() try {
         hero.player.x = hero.target_x = hero.player.goal_x = 40.f;
         hero.player.y = hero.target_y = hero.player.goal_y = 40.f;
     };
+    int curse = amplify;
     const auto curses = [&](d2d::autopilot::Fighter& fighter) {
         d2d::autopilot::Walker walker;
         std::vector<Command> commands;
         fighter.tick();
         const bool engaged = fighter.fight(world, walker, commands, 10.f);
         assert(engaged);
-        return casts(commands, amplify);
+        return casts(commands, curse);
     };
     const auto first = [&] { d2d::autopilot::Fighter fighter; return curses(fighter); };
     using d2d::rules::Boss;
@@ -124,6 +132,15 @@ int main() try {
     stats.values[d2d::d2s::kMana] = 200 << 8;
     stats.skills[index] = 0;
     assert(!first());
+    // Decrepify only in Hell, and only that one there.
+    stats.skills[index] = stats.skills[slow_index] = 1;
+    curse = decrepify;
+    const bool early = first();
+    hero.character.header.difficulty = { 0, 0, 0x80 };
+    const bool in_hell = first();
+    curse = amplify;
+    const bool both = first();
+    assert(hero.character.header.active_difficulty() == 2 && !early && in_hell && !both);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_curse: %s\n", error.what());

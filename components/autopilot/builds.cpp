@@ -69,7 +69,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Cold Mastery", 5 }, { "Fire Mastery", 12 }, { "Fire Bolt", 20 }, { "Meteor", 20 }, { "Cold Mastery", 17 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
+        { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Decrepify", 3 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
         // Resist Fire for the Chaos Sanctuary, Resist Lightning for the council and Mephisto (aura_for): at one point
@@ -164,11 +164,13 @@ int misspent_points(const Snapshot& snap) {
 
 // d2d's own: a reset is worth it for Battle Orders too. A Barbarian who leveled with it last has his points where the
 // plan wants them only later, so misspent_points finds nothing: at level 40 he had 5 in it, not 17. In 63 pairs of
-// games of 40 to 47 minutes from Nightmare and Normal's Act 4, the party's deaths fell from 233 to 117.
+// games of 40 to 47 minutes from Nightmare and Normal's Act 4, the party's deaths fell from 233 to 117. And in Hell for
+// a Necromancer without Decrepify (Fighter::curse).
 bool behind_plan(const Snapshot& snap) {
-    if (snap.character_class != d2d::d2s::kBarbarian) return false;
-    const int index = class_skill_index(snap, "Battle Orders");
-    if (index < 0) return false;
+    const bool curser = snap.character_class == d2d::d2s::kNecromancer && snap.difficulty == 2;
+    if (snap.character_class != d2d::d2s::kBarbarian && !curser) return false;
+    const int index = class_skill_index(snap, curser ? "Decrepify" : "Battle Orders");
+    if (index < 0 || (curser && saved_points(snap, index) > 0)) return false;
     Snapshot fresh;
     fresh.game_data = snap.game_data;
     fresh.character_class = snap.character_class;
@@ -183,7 +185,7 @@ bool behind_plan(const Snapshot& snap) {
         ++fresh.skills[std::size_t(next)];
         --fresh.skill_points;
     }
-    return saved_points(fresh, index) >= saved_points(snap, index) + kMisspent;
+    return saved_points(fresh, index) >= saved_points(snap, index) + (curser ? 1 : kMisspent);
 }
 
 bool gains_by_reset(const Snapshot& snap) {

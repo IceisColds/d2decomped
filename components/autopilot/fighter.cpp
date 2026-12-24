@@ -409,12 +409,14 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
 }
 
 // Amplify Damage doubles what the others' weapons do to them: where most uncursed ones stand, three at least, or on
-// a unique. The build has it below level 24, while the party fights with weapons. Later curses cost more than they
-// gave: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2.
+// a unique. The build has it below level 24, while the party fights with weapons. In Nightmare a curse costs more than
+// it gives: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2. In Hell
+// Decrepify halves their speed and damage: over four pairs of games of 66 minutes, deaths fell from 150 to 47.
 bool Fighter::curse(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kNecromancer || now_ - cursed_at_ < kCurseTicks) return false;
-    const int skill = skill_named(world, "Amplify Damage");
+    const bool hell = lead.character.header.active_difficulty() == 2;
+    const int skill = skill_named(world, hell ? "Decrepify" : "Amplify Damage");
     if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
     // Its own spells need the mana more.
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});

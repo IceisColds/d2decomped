@@ -65,6 +65,21 @@ int main() try {
         spend(grown, level >= kEndgameLevel);
         assert(!gains_by_reset(grown));
     }
+    // A Necromancer who came to Hell without Decrepify wants one there, not before; with a point in it, no more.
+    auto necromancer = hero(d2d::d2s::kNecromancer, 70);
+    for (const auto& [name, count] : { std::pair{ "Teeth", 20 }, std::pair{ "Corpse Explosion", 1 }, std::pair{ "Bone Spear", 20 }, std::pair{ "Bone Armor", 3 },
+                                       std::pair{ "Bone Wall", 1 }, std::pair{ "Clay Golem", 1 }, std::pair{ "Bone Spirit", 20 }, std::pair{ "Bone Prison", 1 } })
+        necromancer.skills[std::size_t(class_skill_index(necromancer, name))] = std::uint8_t(count);
+    const bool before = gains_by_reset(necromancer);
+    necromancer.difficulty = 2;
+    const bool in_hell = gains_by_reset(necromancer);
+    assert(!before && in_hell);
+    necromancer.skills = {};
+    necromancer.skill_points = 67;
+    spend(necromancer, true);
+    const bool again = gains_by_reset(necromancer);
+    assert(points(necromancer, "Decrepify") == 3 && !again);
+
     std::printf("autopilot reset plans: ok\n");
     return 0;
 } catch (const std::exception& error) {
