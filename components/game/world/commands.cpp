@@ -1208,6 +1208,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         // and nothing walks (the branch below).
         const auto out_of_reach = [&](float at_x, float at_y) { return std::hypot(at_x - actor->player.x, at_y - actor->player.y) > kMeleeReach; };
         const bool stand_out_of_reach = use_skill.stand && skill && !fight.missile_skill(*skill) && !fight.spot_skill(*skill) && !moving_skill(*skill)
+                                        && (!fight.summon_skill(*skill) || skill->target_corpse)   // FUN_00461c70 asks for shift past 0x461d0c only: kinds 1 and 4
                                         && ((live && out_of_reach(target->unit.x, target->unit.y)) || (pvp && out_of_reach(struck_player->player.x, struck_player->player.y)));
         // Attack at a spot (the click's FUN_00461700(0) -> C->S 0x05 / 0x08 -> FUN_00549ad0): its start
         // (srvstfunc 1, FUN_0056ca40) asks for no target, only a bow's ammo, so the player swings where

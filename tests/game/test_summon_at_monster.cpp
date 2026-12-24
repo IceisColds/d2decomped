@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: game
-// A trap or a Hydra sent at a monster out of reach (its unit named, as a click on it does) goes out from where the
-// hero stands: FUN_00461c70 walks at the unit for a melee range only (0x461d02). Needs the game data.
+// A trap, a Hydra or any other summon sent at a monster out of reach (its unit named, as a click on it does) goes out
+// from where the hero stands: FUN_00461c70 walks at the unit for a melee range only (0x461d02). With shift too, and
+// a held click casts again and stops when let go. Needs the game data.
 
 #include <ai.hpp>
 #include <d2s.hpp>
@@ -39,8 +40,12 @@ int main() try {
     set_map_seed(*data, seed, 0);
     Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
     std::ranges::fill(open.walk, std::uint16_t(0));
-    struct Case { int character_class; std::string_view skill; };
-    for (const Case tried : { Case{ kAssassin, "Wake of Fire Sentry" }, Case{ kAssassin, "Lightning Sentry" }, Case{ kSorceress, "Hydra" } }) {
+    enum class Click { once, shift, held };
+    struct Case { int character_class; std::string_view skill; Click click; };
+    for (const Case tried : { Case{ kAssassin, "Wake of Fire Sentry", Click::once }, Case{ kAssassin, "Lightning Sentry", Click::shift }, Case{ kAssassin, "Lightning Sentry", Click::held },
+                              Case{ kAssassin, "Shadow Master", Click::once }, Case{ kSorceress, "Hydra", Click::once }, Case{ kSorceress, "Hydra", Click::shift }, Case{ kAmazon, "Valkyrie", Click::once },
+                              Case{ kAmazon, "Dopplezon", Click::once }, Case{ kNecromancer, "Clay Golem", Click::once }, Case{ kNecromancer, "FireGolem", Click::once }, Case{ kNecromancer, "Bone Prison", Click::once },
+                              Case{ kDruid, "Raven", Click::once }, Case{ kDruid, "Oak Sage", Click::once }, Case{ kDruid, "Summon Grizzly", Click::once }, Case{ kDruid, "Plague Poppy", Click::once } }) {
         const int skill = data->skills.by_name.at(std::string(tried.skill));
         const auto& ids = data->skills.class_ids[std::size_t(tried.character_class)];
         d2d::rules::Rng rng(seed);
@@ -70,17 +75,28 @@ int main() try {
         foe.stun_until = foe.stunned_until = now + 10000000;
         world.fight.monsters.clear();
         world.fight.monsters.push_back(std::move(foe));
-        std::vector<Order> orders{ { hero.id, cmd::UseSkill{ skill, 45.5f, 40.5f, 900000, true } } };
-        for (int tick = 0; tick < 30; ++tick, orders.clear()) {
-            std::erase_if(world.fight.monsters, [](const Monster& monster) { return monster.id != 900000; });
-            now += kTickMs;
-            world.tick(orders, now, now - kTickMs);
-        }
+        cmd::UseSkill click{ skill, 45.5f, 40.5f, 900000, true };
+        click.stand = tried.click == Click::shift;
+        const int held_ticks = tried.click == Click::held ? 60 : 1;
+        const auto run = [&](int ticks) {
+            for (int tick = 0; tick < ticks; ++tick) {
+                std::vector<Order> orders;
+                if (int(now / kTickMs) < 3000 + held_ticks) orders.push_back({ hero.id, click });
+                std::erase_if(world.fight.monsters, [](const Monster& monster) { return monster.id != 900000; });
+                now += kTickMs;
+                world.tick(orders, now, now - kTickMs);
+            }
+        };
+        const auto out = [&] { return std::ranges::count_if(hero.pets, [&](const auto& pet) { return pet.skill == skill && pet.monster.alive(); }); };
+        run(held_ticks + 29);
+        const auto made = out();
         const bool stood = std::hypot(hero.player.x - 40.5f, hero.player.y - 40.5f) < 0.1f;
-        const auto out = std::ranges::count_if(hero.pets, [&](const auto& pet) { return pet.skill == skill && std::hypot(pet.monster.unit.x - 45.5f, pet.monster.unit.y - 40.5f) < 1.5f; });
-        std::printf("%s: %lld out by the monster, the caster at %.1f\n", std::string(tried.skill).c_str(), static_cast<long long>(out), double(hero.player.x));
+        const bool by_it = std::ranges::any_of(hero.pets, [&](const auto& pet) { return pet.skill == skill && std::hypot(pet.monster.unit.x - 45.5f, pet.monster.unit.y - 40.5f) < 2.5f; });
+        run(40);
+        std::printf("%s: %lld out, by the monster %d, the caster at %.1f\n", std::string(tried.skill).c_str(), static_cast<long long>(made), int(by_it), double(hero.player.x));
         assert(stood);
-        assert(out > 0);
+        assert(made > 0 && by_it);
+        assert(tried.click != Click::held || (made > 1 && out() <= made));
     }
     std::puts("test_summon_at_monster: ok");
     return 0;
