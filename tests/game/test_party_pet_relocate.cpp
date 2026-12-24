@@ -55,14 +55,18 @@ int main() try {
 
     const auto& raise = *data.skills.get(data.skills.by_name.at("Raise Skeleton"));
     const auto& hydra = *data.skills.get(data.skills.by_name.at("Hydra"));
+    const auto& bear = *data.skills.get(data.skills.by_name.at("Summon Grizzly"));
+    const auto& sage = *data.skills.get(data.skills.by_name.at("Oak Sage"));
     Fight::Hero& mover = *world->actor;
     world->act_as(companion);
-    world->fight.skill_level = [&](int id) { return id == raise.id || id == hydra.id ? 1 : 0; };
+    world->fight.skill_level = [&](int id) { return id == raise.id || id == hydra.id || id == bear.id || id == sage.id ? 1 : 0; };
     world->fight.skill_base = world->fight.skill_level;
     const auto env = world->fight.calc_env();
     world->fight.summon_one(raise, data.monsters.row(raise.summon), 1, env, companion.player.x + 1, companion.player.y, 40000);
     world->fight.summon_one(hydra, data.monsters.row(hydra.summon), 1, env, companion.player.x, companion.player.y + 1, 40000);
-    assert(companion.pets.size() == 2);
+    world->fight.summon_one(bear, data.monsters.row(bear.summon), 1, env, companion.player.x - 1, companion.player.y, 40000);
+    world->fight.summon_one(sage, data.monsters.row(sage.summon), 1, env, companion.player.x, companion.player.y - 1, 40000);
+    assert(companion.pets.size() == 4);
     world->act_as(static_cast<World::Player&>(mover));
 
     world->arrive(plains, float(plains->ds1.width()) / 2, float(plains->ds1.height()) / 2, "a test");
@@ -71,6 +75,9 @@ int main() try {
     const bool hydra_kept = std::ranges::any_of(companion.pets, [&](const Fight::Pet& pet) { return kept(pet, hydra.id); });
     std::printf("the companion's skeleton came along %d, its Hydra kept %d\n", int(skeleton), int(hydra_kept));
     assert(skeleton && !hydra_kept);
+    // A Druid's bear and spirit too.
+    for (const int summon : { bear.id, sage.id })
+        assert(std::ranges::any_of(companion.pets, [&](const Fight::Pet& pet) { return kept(pet, summon) && pet.where == plains && pet.monster.alive(); }));
     std::puts("OK: a companion's pets go by their PetType on a shared-screen warp (FUN_005754b0)");
     return 0;
 } catch (const std::exception& error) {
