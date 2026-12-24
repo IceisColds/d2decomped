@@ -42,7 +42,8 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Bash", 5 }, { "Howl", 1 }, { "Concentrate", 12 }, { "Iron Skin", 1 }, { "Battle Orders", 8 }, { "Bash", 12 },
     };
     static const std::vector<SkillPlan> kDruid{
-        { "Firestorm", 5 }, { "Molten Boulder", 8 }, { "Cyclone Armor", 1 }, { "Oak Sage", 3 }, { "Twister", 4 }, { "Tornado", 20 },
+        // Fissure from 12, by his own hand between two: a Tornado of a few points does less until he may learn 20.
+        { "Firestorm", 5 }, { "Molten Boulder", 4 }, { "Oak Sage", 1 }, { "Cyclone Armor", 1 }, { "Eruption", 20 }, { "Oak Sage", 4 }, { "Firestorm", 10 },
     };
     static const std::vector<SkillPlan> kAssassin{
         // Wake of Fire as soon as she may, and Fire Blast, which adds 8% to it a point.
@@ -89,7 +90,8 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Natural Resistance", 5 }, { "Concentrate", 20 }, { "War Cry", 20 }, { "Shout", 10 },
     };
     static const std::vector<SkillPlan> kDruid{
-        { "Tornado", 20 }, { "Cyclone Armor", 10 }, { "Oak Sage", 10 }, { "Hurricane", 20 }, { "Twister", 20 }, { "Cyclone Armor", 20 },
+        // The wind: a bear in front at one point, his Oak Sage for everyone's life.
+        { "Tornado", 20 }, { "Summon Grizzly", 1 }, { "Hurricane", 20 }, { "Oak Sage", 10 }, { "Cyclone Armor", 10 }, { "Twister", 20 }, { "Oak Sage", 20 }, { "Cyclone Armor", 20 },
     };
     static const std::vector<SkillPlan> kAssassin{
         // Lightning Sentry with Death Sentry, each 12% more to the other a point. Till they have points enough
@@ -130,6 +132,12 @@ int learnable(const Snapshot& snap, int index, int depth = 0) {
 
 std::vector<SkillPlan> skill_plan(int character_class, bool endgame) {
     return endgame ? endgame_plan(character_class) : leveling_plan(character_class);
+}
+
+// A Druid's bear and Hurricane come at 30; with the points he has before that, Fissure fights better.
+int endgame_level(int character_class) {
+    constexpr int kWindLevel = 30;
+    return character_class == d2d::d2s::kDruid ? kWindLevel : kEndgameLevel;
 }
 
 int skill_id_named(const Snapshot& snap, std::string_view name) {
@@ -199,7 +207,7 @@ bool behind_plan(const Snapshot& snap) {
 }
 
 bool gains_by_reset(const Snapshot& snap) {
-    return snap.level >= kEndgameLevel && (misspent_points(snap) >= kMisspent || behind_plan(snap));
+    return snap.level >= endgame_level(snap.character_class) && (misspent_points(snap) >= kMisspent || behind_plan(snap));
 }
 
 int next_stat(const Snapshot& snap) {
@@ -241,7 +249,8 @@ const std::vector<Attack>& attacks_of(int character_class) {
         { "Concentrate", AttackStyle::melee, 1.f, 0 }, { "Berserk", AttackStyle::melee, 1.f, 1 }, { "Bash", AttackStyle::melee, 1.f, 0 },
     };
     static const std::vector<Attack> kDruid{
-        { "Tornado", AttackStyle::missile, 5.f, 0 }, { "Eruption", AttackStyle::spot, 6.f, 2 }, { "Twister", AttackStyle::missile, 5.f, 0 },
+        // Fissure lies two seconds; he throws the wind meanwhile. A Tornado goes astray: none hit five cells off.
+        { "Eruption", AttackStyle::spot, 6.f, 2 }, { "Tornado", AttackStyle::missile, 3.f, 0 }, { "Twister", AttackStyle::missile, 3.f, 0 },
         { "Molten Boulder", AttackStyle::missile, 6.f, 2 }, { "Firestorm", AttackStyle::missile, 3.5f, 2 },
     };
     static const std::vector<Attack> kAssassin{
@@ -267,7 +276,7 @@ const std::vector<Buff>& buffs_of(int character_class) {
     static const std::vector<Buff> kNecromancer{ { "Bone Armor", 45 }, { "Clay Golem", 120 } };
     static const std::vector<Buff> kPaladin{ { "Holy Shield", 25 } };
     static const std::vector<Buff> kBarbarian{ { "Battle Command", 10 }, { "Battle Orders", 30 }, { "Shout", 20 } };
-    static const std::vector<Buff> kDruid{ { "Cyclone Armor", 60 }, { "Oak Sage", 120 }, { "Hurricane", 10 } };
+    static const std::vector<Buff> kDruid{ { "Cyclone Armor", 5, true }, { "Oak Sage", 5, true }, { "Summon Grizzly", 5, true }, { "Hurricane", 1, true } };
     static const std::vector<Buff> kAssassin{ { "Fade", 110 }, { "Shadow Master", 120 } };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;

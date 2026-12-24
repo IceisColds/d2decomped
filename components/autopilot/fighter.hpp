@@ -32,7 +32,8 @@ struct Attack {
 // A class's attacks, best first (builds.cpp).
 [[nodiscard]] const std::vector<Attack>& attacks_of(int character_class);
 // Its lasting spells and how many seconds each is trusted to last.
-struct Buff { std::string_view name; int seconds = 60; };
+// `till_gone`: cast again only once it's gone, those seconds at least between two.
+struct Buff { std::string_view name; int seconds = 60; bool till_gone = false; };
 [[nodiscard]] const std::vector<Buff>& buffs_of(int character_class);
 
 class Fighter {
@@ -74,6 +75,7 @@ private:
     struct Seen { int tick = -1000; std::int64_t life = 0; };
     std::array<Seen, 25> lives_{};  // the hero's life over the last second, a tick a slot
     int casts_ = 0;
+    int shots_ = 0;                // a Druid's spells thrown: each a little beside the last
     int aura_ = -1, aura_at_ = -100;
     struct Left { int until = 0, times = 0, dropped = 0; };
     void leave(int monster, int ticks);          // alone for so long, twice that the next time

@@ -346,7 +346,7 @@ void draw_overview(Canvas& canvas, const Model& model, int mouse_x, int mouse_y)
     stat_cell(canvas, cell(right, 1), "DIFFICULTY, LEVEL", std::format("{}  {}", d2d::autopilot::difficulty_label(status.difficulty), status.character_level), kParchment);
     stat_cell(canvas, cell(left, 2), "FARM TARGET", std::string(d2d::autopilot::farm_name(status.farm_target)),
               status.mode == Mode::farming ? kGold : kMuted);
-    stat_cell(canvas, cell(right, 2), "BUILD", status.build == Build::automatic ? std::format("Auto (from Lvl {})", d2d::autopilot::kEndgameLevel)
+    stat_cell(canvas, cell(right, 2), "BUILD", status.build == Build::automatic ? std::format("Auto (from Lvl {})", d2d::autopilot::endgame_level(model.character_class))
                                                                 : std::format("{} ({})", build_name(status.build, model.character_class),
                                                                               status.build == Build::leveling ? "leveling" : "endgame"), kParchment);
 
@@ -507,7 +507,7 @@ void draw_builds(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
             title = "Auto";
             plan = std::format("{}  ->  {}", build_name(Build::leveling, cls), build_name(Build::endgame, cls));
             detail = std::format("Starts with the leveling plan and moves to the endgame plan from level {}. May use an Akara reset.",
-                                 d2d::autopilot::kEndgameLevel);
+                                 d2d::autopilot::endgame_level(cls));
         } else {
             title = build == Build::leveling ? "Leveling plan" : "Endgame plan";
             plan = std::string(build_name(build, cls));
@@ -775,7 +775,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
 namespace d2d::client {
 
 std::string_view build_name(d2d::autopilot::Build build, int character_class) {
-    constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Firestorm", "Fire Blast" };
+    constexpr std::string_view leveling[] = { "Jab", "Fire Bolt", "Teeth", "Holy Fire / Zeal", "Bash", "Fissure", "Fire Blast" };
     constexpr std::string_view endgame[] = { "Charged Strike", "Frozen Orb", "Bone Spear", "Blessed Hammer", "Concentrate", "Tornado", "Lightning Sentry" };
     using d2d::autopilot::Build;
     if (build == Build::automatic) return "Auto";

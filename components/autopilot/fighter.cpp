@@ -59,6 +59,8 @@ constexpr float kShoutReach = 3.6f;         // cells: a shout reaches an ally th
 constexpr int kCryTicks = 15;               // between two cries, and what's left of a stun when the next is due
 constexpr int kShoutTicks = 50;             // between two of the same shout
 constexpr int kShoutLeftFighting = 3, kShoutLeft = 20;      // seconds left when one is due again, among monsters and not
+constexpr float kStormRange = 1.6f;         // cells: inside his Hurricane
+constexpr float kStormStart = 5.f;          // cells: a monster this near is worth one
 constexpr float kForageReach = 5.f;         // cells: a corpse this near is searched
 constexpr float kForageClear = 9.f;         // with no monster this near
 
@@ -139,6 +141,21 @@ float trap_worth(World& world, const Monster& monster, const Attack& attack, int
     const float lands = attack.name == "Wake of Fire Sentry" ? 5.f * 3.f
         : attack.name == "Charged Bolt Sentry" ? float(5 + points("Lightning Sentry") / 4) * float(5 + points("Shock Field") / 3) * 0.8f : 10.f * 1.2f;
     return float(shot.elo + shot.ehi) * lands * float(100 - std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100));
+}
+
+// A lasting spell of the hero's still at work: what it summoned up, its armour not spent, its state on.
+bool still_on(const World& world, int skill) {
+    const auto& hero = *world.actor;
+    return standing(world, skill) > 0 || (hero.absorb_pool > 0 && hero.absorb_skill == skill)
+        || std::ranges::any_of(hero.self_states, [&](const auto& state) { return state.skill == skill && state.until > world.now; });
+}
+
+// A Druid in his Hurricane with a monster it can hurt: he stays beside it, where the wind blows (9 subtiles) and a
+// Tornado strikes most. Not with half his life gone.
+bool in_storm(const World& world, const Monster& monster) {
+    const auto& stats = world.actor->character.stats;
+    return world.actor->character.character_class == d2d::d2s::kDruid && still_on(world, skill_named(world, "Hurricane"))
+        && monster.target(*world.game_data).res[4] < 75 && stats.get(d2d::d2s::kLife) * 2 > stats.get(d2d::d2s::kMaxLife);
 }
 
 // An offline party hero up and within five cells of the monster: someone already on it.
@@ -469,23 +486,24 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
     // Face to face there's nothing to see round.
     const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
+    const bool stormy = ranged && in_storm(world, monster);
     // A caster steps back from what has closed in, a few casts apart.
     // Baal and his double can land several nova missiles in one frame.
     // Give the ring room to spread before casting, still within party range.
     const bool nova = ranged && world.level->id == d2d::rules::EveQuest::kChamber
         && (monster.type == d2d::rules::EveQuest::kBaal || world.game_data->monsters.types[std::size_t(monster.type)].id == "baalclone");
-    if (ranged && (nova ? distance < 4.f : casts_ >= 3 && distance < 2.2f)) {
+    if (ranged && (nova ? distance < 4.f : !stormy && casts_ >= 3 && distance < 2.2f)) {
         casts_ = 0;
         if (step_from(world, commands, monster, nova ? kPartyRange - 0.5f - distance : 4.f)) return true;
     }
     // Leading a party it comes as near as its followers go with it (Brain::assist): from
     // further off it fought alone.
     const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
-    const float range = leading ? std::min(attack->range, kPartyRange) : attack->range;
+    const float range = stormy ? kStormRange : leading ? std::min(attack->range, kPartyRange) : attack->range;
     const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
     if (!in_range) {
         // Round the corner till there's a clear line, however close it is already.
-        const float reach = sight && commit_till_ == 0 ? std::max(std::min(attack->range, 6.f) - 0.5f, 0.8f) : 0.8f;
+        const float reach = sight && commit_till_ == 0 ? std::max(std::min(range, 6.f) - 0.5f, 0.8f) : 0.8f;
         if (approach_.has_path() && reach != approach_reach_) turn();
         approach_reach_ = reach;
         const auto state = approach_.to(world, commands, float(monster.unit.x), float(monster.unit.y), reach);
@@ -499,7 +517,12 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     ++casts_;
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
-    else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+    else if (lead.character.character_class == d2d::d2s::kDruid) {
+        // A Tornado's way, and where a Fissure opens, go by the subtile aimed at: from one spot at one spot every cast
+        // misses or none does. So a subtile to the side of the last, over five.
+        const float aside = float(shots_++ % 5 - 2) * 0.2f;
+        commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x) + aside, float(monster.unit.y), -1, true });
+    } else commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     return true;
 }
 
@@ -825,17 +848,19 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
     }
     if (supports(world)) return rally(world, commands);
     // In a fight too: a Holy Shield that runs out among them is what kills.
-    for (const auto& [name, seconds] : buffs_of(lead.character.character_class)) {
+    for (const auto& [name, seconds, till_gone] : buffs_of(lead.character.character_class)) {
         const int skill = skill_named(world, name);
         if (skill < 0 || !learned(world, skill)) continue;
         // A summoner's golem stands with his skeletons: another as soon as it falls, not by the clock.
         const bool golem = name == "Clay Golem" && summons(world);
         if (golem && standing(world, skill) > 0) continue;
+        if (till_gone && still_on(world, skill)) continue;
+        if (name == "Hurricane" && hostiles(world, kStormStart) == 0) continue;
         if (const auto cast = buffed_.find(name); cast != buffed_.end() && now_ - cast->second < (golem ? kGolemTicks : seconds * 25)) continue;
         if (world.fight.skill_status(skill, world.now) != 0) continue;
         // Not at the cost of the attacks: a third of the mana at hand at the most.
         const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
-        if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * 3 > lead.character.stats.get(d2d::d2s::kMana)) continue;
+        if (std::int64_t(d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level)) * (till_gone ? 1 : 3) > lead.character.stats.get(d2d::d2s::kMana)) continue;
         buffed_[name] = now_;
         commands.emplace_back(cmd::UseSkill{ skill, float(lead.player.x), float(lead.player.y), -1, false });
         return true;
