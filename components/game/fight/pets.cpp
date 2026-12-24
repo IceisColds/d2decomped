@@ -1255,13 +1255,13 @@ auto Fight::pet_think_turn(Pet& pet, std::uint32_t now_ms, float elapsed, const 
         const bool own_search = type_info.ai_name == "Vines" || type_info.ai_name == "AssassinSentry" || type_info.ai_name == "DeathSentry";
         int second_gap = 0x7fffffff;
         const int second = own_search ? pet_second_foe(monster, size, crowd, second_gap, search.players) : found;
-        // The corpse: near the owner for Fenris (10) and the cycle vines
-        // (their skill's calc), near itself for the Death Sentry.
+        // The corpse: near the owner for Fenris (10) and the cycle vines (their skill's calc), about its foe for the
+        // Death Sentry (FUN_005ea980: FUN_0056e390 on the unit FUN_005ddc30 found, 0x5eaa0c..0x5eaa15).
         const auto* summoning = game_data->skills.get(pet.skill);
         const int corpse_reach = summoning && type_info.ai_name != "DruidWolf" ? std::clamp(d2d::rules::eval_calc(game_data->skills, summoning->calc[0], calc_env(), summoning->id, monster.stats.level), 5, 0x32) : 10;
-        const bool by_self = type_info.ai_name == "DeathSentry";
-        int corpse = corpse_near(by_self ? unit.x : actor->player.x, by_self ? unit.y : actor->player.y);
-        if (corpse >= 0 && !by_self && std::hypot(monsters[std::size_t(corpse)].unit.x - actor->player.x, monsters[std::size_t(corpse)].unit.y - actor->player.y) * 5 > float(corpse_reach)) corpse = -1;
+        const bool by_foe = type_info.ai_name == "DeathSentry";
+        int corpse = !by_foe ? corpse_near(actor->player.x, actor->player.y) : second >= 0 ? corpse_about(spot_of(second).x, spot_of(second).y) : -1;
+        if (corpse >= 0 && !by_foe && std::hypot(monsters[std::size_t(corpse)].unit.x - actor->player.x, monsters[std::size_t(corpse)].unit.y - actor->player.y) * 5 > float(corpse_reach)) corpse = -1;
         std::array<int, 6> index{ -1, -1, -1, found, second, corpse };   // by PetUnit: a unit's index (a corpse a monster's)
         d2d::rules::PetScene scene;
         scene.cls = monster.npc.hc_idx; scene.owner_id = 1; scene.owner_mode = actor->owner_mode; scene.town = town; scene.frame = int(now_ms / 40);
@@ -1324,6 +1324,8 @@ auto Fight::pet_think_turn(Pet& pet, std::uint32_t now_ms, float elapsed, const 
         for (std::size_t k = 0; k < 5; ++k) scene.aip[k] = per_difficulty.aip[k];
         const auto* skill1 = skill_named(type_info.skill[0]);
         const auto* skill2 = skill_named(type_info.skill[1]);
+        // Its blast's reach (FUN_004cc7c0 on Skill1, 0x5eaa2d): Param3 + (level - 1) x Param4, half of it the test's.
+        if (by_foe && skill1) scene.radius = skill1->par[2] + (std::max(pet.shot_level, 1) - 1) * skill1->par[3];
         scene.skill1 = skill1 ? skill1->id : -1; scene.skill2 = skill2 ? skill2->id : -1;
         scene.mode1 = monster_mode(type_info.sk_mode[0], 4); scene.mode2 = monster_mode(type_info.sk_mode[1], 4);
         scene.skill_mode = game_data->mon_seqs.contains(type_info.sk_mode[0]) ? kSequenceMode : scene.mode1;   // FUN_00644360

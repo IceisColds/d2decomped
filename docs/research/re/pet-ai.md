@@ -230,10 +230,15 @@ path test (`rules::path_found`) as the merc does.
   17. d2d: `Fight::trap_sequence`, `test_trap_shots`. Its missile goes to the
   target unit's spot, dead or alive (`FUN_0056d2c0`).
 - **DeathSentry** (`0x5ea980`, init `0x5ea290` as AssassinSentry's, so its
-  last corpse (+0x14) starts as the frame it was made): no skill level, nothing. A corpse (`FUN_0056e390`) not blown last
-  (+0x14) within half the radius (`FUN_004cc7c0`) of the foe: Skill1 in
+  last corpse (+0x14) starts as the frame it was made): no skill level, nothing. A corpse (`FUN_0056e390`: within 10 of
+  the foe, EDX at 0x5eaa11, not of the sentry) not blown last
+  (+0x14) within half the radius (`FUN_004cc7c0`: Skill1's Param3 + (level -
+  1) x Param4) of the foe: Skill1 in
   mode 9. The foe under aip4, rand(100) under aip3: Skill2 in mode 0xe.
-  Else stand aip2.
+  Else stand aip2. Its shots are 'mon death sentry''s calc4 (row +0x144,
+  0x5ea38f): 5 and a third of Fire Trauma's points. d2d:
+  `Fight::corpse_about`, `test_death_sentry`; `tools/emu/pet_ais.py` checks
+  the three calls' arguments.
 - **BladeCreeper** (`0x5ea540`, init `0x5ea510`: -1, 1, 0; Blade Sentinel): +0x14 its last frame
   (Skill1's calc on); past it, dies. Its missile is made once (+0x1c,
   `FUN_0056ede0`). It walks (path type 0xf, 20 steps) to one end of its line

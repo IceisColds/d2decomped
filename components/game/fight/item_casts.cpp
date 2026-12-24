@@ -97,25 +97,8 @@ auto Fight::item_cast(const ItemCast& cast, std::uint32_t now_ms) -> bool {
                 break;
             }
             case 3: {
-                // FUN_0056e390's walk (filter 0x1002, radius 10): the caster's room's near list, each room's units
-                // newest first; the first that FUN_0056e370 takes (blast_takes, whatever the skill).
-                if (!level) return false;
-                constexpr int kCorpseReach = 10;
-                std::vector<int> rooms;
-                for (const auto& [room_level, near_room] : near_rooms(*game_data, *level, from_x, from_y))
-                    if (room_level == level) rooms.push_back(near_room);
-                restamp();
-                const int at_x = int(std::floor(from_x * 5)), at_y = int(std::floor(from_y * 5));
-                std::vector<d2d::rules::RoomUnit> units;
-                units.reserve(monsters.size());
-                for (const auto& monster : monsters)
-                    units.push_back({ room_of(*level, monster.unit.x, monster.unit.y),
-                                      monster.usable_corpse() && corpse_takes(d2d::rules::ServerStartFunction::kCorpseBlast, monster)
-                                          && d2d::rules::area_reach(monster.unit.x.subtile() - at_x, monster.unit.y.subtile() - at_y, kCorpseReach),
-                                      monster.unit.room_stamp });
-                const auto order = d2d::rules::room_order(units, rooms);
-                if (order.empty()) return false;
-                const int corpse = order.front();
+                const int corpse = corpse_about(from_x, from_y);
+                if (corpse < 0) return false;
                 target = corpse;
                 to_x = monsters[std::size_t(corpse)].unit.x; to_y = monsters[std::size_t(corpse)].unit.y;
                 break;

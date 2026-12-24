@@ -543,6 +543,7 @@ def setup(rng, cls):
 
 
 CUR = {}
+CALC4 = 0x4c4
 
 
 def install(e):
@@ -591,10 +592,19 @@ def install(e):
     e.hook(0x57ccb0, lambda e: out(("die",)), 2)
     e.hook(0x6439f0, lambda e: 1, 0)
     e.hook(0x6442a0, lambda e: cur["s"]["skilllvl"], 3)
-    e.hook(0x646ca0, lambda e: cur["s"]["skillcalc"], 4)
+    def skill_calc(e):                                                     # FUN_005ea2b0's: Skill1's calc4 (+0x144) at its level
+        if cur["s"]["cls"] in (412, 416): assert (name(e.arg(0)), e.arg(1), e.arg(2)) == ("pet", CALC4, cur["s"]["row"]["skill1"])
+        return cur["s"]["skillcalc"]
+    e.hook(0x646ca0, skill_calc, 4)
     e.hook(0x644360, lambda e: cur["s"]["smode"].get(e.arg(0) - 0x1000, 0) if e.arg(0) >= 0x1000 else cur["s"]["skillmode"], 1)
-    e.hook(0x56e390, lambda e: unit("near") if cur["s"]["corpse"] else 0, 2)
-    e.hook(0x4cc7c0, lambda e: cur["s"]["radius"], 0)
+    def corpse(e):                                                         # the Death Sentry's: about its foe, not itself
+        if cur["s"]["cls"] == 416: assert tuple(map(name, regs(e))) == ("pet", "foe2")
+        return unit("near") if cur["s"]["corpse"] else 0
+    e.hook(0x56e390, corpse, 2)
+    def radius(e):                                                         # Skill1's Param3 + (level - 1) x Param4
+        assert regs(e) == (cur["s"]["row"]["skill1"] & MASK, cur["s"]["skilllvl"])
+        return cur["s"]["radius"]
+    e.hook(0x4cc7c0, radius, 0)
     e.hook(0x56ede0, lambda e: 0, 5)
     def ends(e):
         s = cur["s"]
@@ -658,7 +668,9 @@ def install(e):
 def run_game(e, s, addr, rng_moves):
     def alloc(n): a = e.alloc(n); e.mu.mem_write(a, bytes(n)); return a
     data = alloc(0x1000)                                                  # the excel tables: their counts
-    e.w32(0x744304, data); e.w32(data + 0xba0, SKILLS); e.w32(data + 0xb98, alloc(0x23c * SKILLS)); e.w32(data + 0xb6c, 1000)
+    skills = alloc(0x23c * SKILLS)
+    e.w32(0x744304, data); e.w32(data + 0xba0, SKILLS); e.w32(data + 0xb98, skills); e.w32(data + 0xb6c, 1000)
+    if s["row"]["skill1"] >= 0: e.w32(skills + 0x23c * s["row"]["skill1"] + 0x144, CALC4)
     game, params, ctrl, room, row, pdata = (alloc(n) for n in (0x2000, 0x40, 0x40, 0x100, 0x200, 0x100))
     units, names = {}, {}
     for k, n in enumerate(UNITS):

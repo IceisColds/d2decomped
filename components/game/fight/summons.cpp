@@ -111,6 +111,28 @@ auto Fight::corpse_near(float x, float y, d2d::rules::ServerStartFunction start)
         return best;
     }
 
+// FUN_0056e390 about a unit at (x, y) (filter 0x1002, radius 10; an item's corpse cast and the Death Sentry's
+// foe): its room's near list, each room's units newest first; the first that FUN_0056e370 takes (blast_takes,
+// whatever the skill).
+auto Fight::corpse_about(float x, float y) -> int {
+        if (!level) return -1;
+        constexpr int kCorpseReach = 10;
+        std::vector<int> rooms;
+        for (const auto& [room_level, near_room] : near_rooms(*game_data, *level, x, y))
+            if (room_level == level) rooms.push_back(near_room);
+        restamp();
+        const int at_x = int(std::floor(x * 5)), at_y = int(std::floor(y * 5));
+        std::vector<d2d::rules::RoomUnit> units;
+        units.reserve(monsters.size());
+        for (const auto& monster : monsters)
+            units.push_back({ room_of(*level, monster.unit.x, monster.unit.y),
+                              monster.usable_corpse() && corpse_takes(d2d::rules::ServerStartFunction::kCorpseBlast, monster)
+                                  && d2d::rules::area_reach(monster.unit.x.subtile() - at_x, monster.unit.y.subtile() - at_y, kCorpseReach),
+                              monster.unit.room_stamp });
+        const auto order = d2d::rules::room_order(units, rooms);
+        return order.empty() ? -1 : order.front();
+    }
+
 // Iron Golem's item (FUN_005c32a0, start 20 and do 57's check): the cast's
 // target unit (FUN_00553540, the command's type-4 id) is a ground item (type
 // 4, mode 3) of a metal base (FUN_00629cc0: Items bitfield1 & 2), identified
@@ -619,8 +641,10 @@ auto Fight::summon_one(const d2d::rules::Skill& skill, int type, int lvl, const 
             for (std::size_t k = 0; k < 5; ++k)
                 if (game_data->skills.by_name.contains(skill.sumskill[k]) && game_data->skills.by_name.at(skill.sumskill[k]) == pet.shot_skill)
                     pet.shot_level = std::max(d2d::rules::eval_calc(game_data->skills, skill.sumsk_calc[k], env, skill.id, lvl), 1);
-            const int calc4 = d2d::rules::eval_calc(game_data->skills, skill.calc[3], env, skill.id, lvl);
-            pet.shots = calc4 > 0 ? calc4 : std::max(skill.par[0], 1);
+            // Its shots: its MonStats Skill1's calc4 (FUN_005ea2b0, 0x5ea38f), not the summon's own row's (Death
+            // Sentry's has none; 'mon death sentry' adds one for every third Fire Trauma point).
+            const auto* shot = skill_named(type_info.skill[0]);
+            pet.shots = shot ? d2d::rules::eval_calc(game_data->skills, shot->calc[3], env, shot->id, pet.shot_level) : 0;
         }
         // The AI control a traced think starts from (the AIs' inits, the
         // MonAI rows' second word at 0x73ca18; the Hydra's last frame, a trap's

@@ -1152,6 +1152,8 @@ struct Fight {
     // ground item `item` (its unit id; Iron Golem's): its mana and SC, the
     // summon on the action frame.
     bool cast_summon(int skill, float target_x, float target_y, std::uint32_t now_ms, int item = -1);
+    // The newest corpse a blast takes within 10 subtiles of (x, y), or -1 (FUN_0056e390).
+    [[nodiscard]] int corpse_about(float x, float y);
     // The unraised corpse within 2 cells of (x, y) nearest it, or -1; with a corpse skill's start, one its test passes.
     [[nodiscard]] int corpse_near(float x, float y, d2d::rules::ServerStartFunction start = d2d::rules::ServerStartFunction::kNone) const;
     [[nodiscard]] bool corpse_takes(d2d::rules::ServerStartFunction start, const Monster& corpse) const;
