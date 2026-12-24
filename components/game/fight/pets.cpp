@@ -187,7 +187,7 @@ auto Fight::pet_foe(Pet& pet) const -> Foe {
         for (std::size_t k = 0; k < 4; ++k) fighter.res_base[k] = own_res[2 + k];
         fighter.res_magic = std::max(game_data->monsters.types[std::size_t(pet.monster.type)].diff[std::size_t(pet.monster.difficulty)].res[1]
                                      + pet_buff_stat(pet, d2d::d2s::kMagicResist), -100);   // its ResMa, the same
-        fighter.thorns_pct = pet.thorns;                             // Iron Golem's thorns
+        fighter.thorns_pct = pet.thorns + pet_buff_stat(pet, d2d::d2s::kThornsPercent);   // Iron Golem's thorns, an aura's
         // Its physical resistance: its own ResDm plus its buffs' and a curse's (Fade, Amplify Damage), -100 the least, no cap
         // (FUN_0057be00; the 50 cap is a player's).
         fighter.dr_pct = std::max(game_data->monsters.types[std::size_t(pet.monster.type)].diff[std::size_t(pet.monster.difficulty)].res[0]
@@ -445,7 +445,8 @@ auto Fight::pet_swing(const Pet& pet) const -> d2d::rules::Fighter {
         unscaled.a1_min = pet.a1_unscaled[0]; unscaled.a1_max = pet.a1_unscaled[1];
         if (pet.monster.classic) d2d::rules::classic_swing(unscaled, pet.monster.difficulty, pet.monster.row_align);
         const bool own_range = pet.a1_unscaled[1] > 0;
-        auto fighter = d2d::rules::simple_fighter(own_range ? unscaled.a1_min : swung.a1_min, own_range ? unscaled.a1_max : swung.a1_max, swung.to_hit);
+        auto fighter = d2d::rules::simple_fighter(own_range ? unscaled.a1_min : swung.a1_min, own_range ? unscaled.a1_max : swung.a1_max,
+                                                  swung.to_hit + pet.to_hit_unscaled * pet_buff_stat(pet, d2d::d2s::kToHitPercent) / 100);   // Blessed Aim's, Fanaticism's
         int low = fighter.min << 8, high = fighter.max << 8;
         if (low < 1) low = 0x100;
         if (high <= low) high = low + 0x100;
@@ -626,6 +627,7 @@ auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, b
             if (std::erase_if(pet.buffs, [&](const SelfState& buff) { return now_ms >= buff.until; }) > 0 || curse_spent) pet_buffs(pet);
             pet_speeds(pet);
             if (!monster.alive() || pet.where != level) continue;
+            pet_auras(pet);
             unit.turns_on = true;                                        // a monster unit's turn, a step a frame (turn_frame)
             if (!unit.walking) turn_frame(unit);
             const auto& ai_name = game_data->monsters.types[std::size_t(monster.type)].ai_name;
@@ -1755,7 +1757,21 @@ auto Fight::pet_speeds(Pet& pet) -> void {
         monster.anim_pct = pet_buff_stat(pet, kOtherAnimRate);
     }
 
-// What a Shadow's self states give it: their aurastats at their levels,
+// The friendly auras it stands in (do 65, FUN_005cf010 -> FUN_0056b7e0 -> FUN_005cedc0, which tests no unit type: a
+// summon stands for its owner, FUN_00554de0), any hero's of the party, its merc's or a totem's: Might, Defiance,
+// Oak Sage. Prayer's life is prayer_pulse's. tools/emu/max_life_share.py runs the walk.
+auto Fight::pet_auras(Pet& pet) -> void {
+        std::vector<std::pair<int, int>> stats;
+        for (const auto& aura : friendly_auras(pet.monster.unit.x, pet.monster.unit.y, &pet.monster))
+            for (std::size_t k = 0; k < aura.skill->aurastat.size(); ++k)
+                if (const int id = aura.skill->aurastat[k]; id > 0 && id != d2d::d2s::kLife)
+                    stats.emplace_back(id, d2d::rules::eval_calc(game_data->skills, aura.skill->aura_calc[k], aura.env, aura.skill->id, aura.level));
+        if (stats == pet.aura_stats) return;
+        pet.aura_stats = std::move(stats);
+        pet_buffs(pet);
+    }
+
+// What a Shadow's self states and the auras on it give it: their aurastats at their levels,
 // summed again as one starts or ends.
 auto Fight::pet_buffs(Pet& pet) -> void {
         pet.buff_stats.clear();
@@ -1777,6 +1793,7 @@ auto Fight::pet_buffs(Pet& pet) -> void {
         };
         for (const auto& buff : pet.buffs) add(buff.skill, buff.level);
         for (const auto& [id, value] : curse_stats(pet.curse, env)) if (id >= 0) pet.buff_stats[id] += value;
+        for (const auto& [id, value] : pet.aura_stats) pet.buff_stats[id] += value;
         // Battle Orders' and Oak Sage's maxhp percent on its life, which keeps its share, as the player's (bo_life).
         // ponytail: 0x55b966 sets its regeneration (stat 0x4a) from the new maximum too; here it stays its roll's.
         auto& stats = pet.monster.stats;

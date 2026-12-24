@@ -300,10 +300,14 @@ auto Fight::merc_cry_stat(int stat) const -> int {
         return sum;
     }
 
-// The states' maxhp percent on the merc now (Battle Orders'), its life keeping its share of the maximum as
+// The states' maxhp percent on the merc now (Battle Orders', Oak Sage's: FUN_005cedc0 tests no unit type), its life keeping its share of the maximum as
 // it changes (rules::max_life_share).
 auto Fight::merc_states_max() -> void {
-        const int percent = merc_cry_stat(d2d::d2s::kMaxLifePercent);
+        int percent = merc_cry_stat(d2d::d2s::kMaxLifePercent);
+        for (const auto& aura : friendly_auras(actor->merc->unit.x, actor->merc->unit.y))
+            for (std::size_t k = 0; k < aura.skill->aurastat.size(); ++k)
+                if (aura.skill->aurastat[k] == d2d::d2s::kMaxLifePercent)
+                    percent += d2d::rules::eval_calc(game_data->skills, aura.skill->aura_calc[k], aura.env, aura.skill->id, aura.level);
         if (percent == actor->merc_states_life) return;
         const std::int64_t before = std::int64_t(merc_max_life()) << 8;
         actor->merc_states_life = percent;

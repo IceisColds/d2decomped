@@ -1549,7 +1549,10 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   its owner's side: a pet or merc by `aura_takes` (FUN_00554de0 stands it
   for its owner), a player by `player_takes`. 1.14d's hireling and summon
   MonStats rows have no npc bit, so Might's 0x12003 takes them all
-  (`test_aura_states`). Their stats go the same way (`Fight::auras_at`):
+  (`test_aura_states`). Their stats go the same way (`Fight::auras_at`; a
+  summon's `Fight::pet_auras`, a merc's Oak Sage `Fight::merc_states_max`:
+  FUN_005cedc0 tests no unit type, and `tools/emu/max_life_share.py` runs Oak
+  Sage's walk with a hireling and summons in it):
   each hero here is a source, a friendly aura's for its party, an enemy
   aura's on the monster whoever strikes it (`test_party_auras`); Prayer's
   life too (`Fight::prayer_pulse`; `prayer_heal_cases.inc`'s

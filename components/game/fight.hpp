@@ -281,7 +281,8 @@ struct Fight {
             std::vector<SelfState> buffs;              // a Shadow's self states (Burst of Speed, Fade, Venom, Cloak, Blade Shield)
             Curse curse;                               // a monster's curse on it (the newest, as the player's)
             std::unordered_map<int, int> buff_stats;   // their aurastats summed (pet_buffs)
-            int bo_life = 0;                           // a war cry's maxhp percent on its life (pet_buffs)
+            int bo_life = 0;                           // a war cry's and Oak Sage's maxhp percent on its life (pet_buffs)
+            std::vector<std::pair<int, int>> aura_stats;   // the friendly auras' aurastats on it (pet_auras)
             std::uint32_t blade_next = 0;              // its Blade Shield's next strike
         };
         // What a Shadow summons while the pets take their turns (traps, Blade
@@ -1171,6 +1172,7 @@ struct Fight {
     [[nodiscard]] static int pet_buff_stat(const Pet& pet, int stat) { const auto found = pet.buff_stats.find(stat); return found == pet.buff_stats.end() ? 0 : found->second; }
     // Its IAS, FCR, FHR and stats 68 / 69 on its monster: as made, then its buffs' (its mode rates read them).
     static void pet_speeds(Pet& pet);
+    void pet_auras(Pet& pet);
     void pet_buffs(Pet& pet);
     // A Shadow's: the owner's fighter with its own damagepercent (a curse's) in.
     [[nodiscard]] static d2d::rules::Fighter shadow_fighter(const Pet& pet, d2d::rules::Fighter fighter);
