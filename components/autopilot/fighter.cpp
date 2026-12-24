@@ -443,7 +443,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
 // Amplify Damage doubles what the others' weapons do to them: where most uncursed ones stand, three at least, or on
 // a unique. The build has it below level 24, while the party fights with weapons. In Nightmare a curse costs more than
 // it gives: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2. In Hell
-// Decrepify halves their speed and damage: over four pairs of games of 66 minutes, deaths fell from 150 to 47.
+// Decrepify halves their speed and damage: over six pairs of games of 45 minutes, deaths fell from 55 to 41.
 bool Fighter::curse(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kNecromancer || now_ - cursed_at_ < kCurseTicks) return false;
@@ -545,11 +545,9 @@ bool Fighter::cry(World& world, std::vector<Command>& commands) {
 
 // A supporting Barbarian's shouts last minutes, not the seconds buffs_of trusts them: one is due when someone in reach
 // hasn't it (raised, or out of reach the last time) or it runs out, and before the next fight sooner than in one.
-// ponytail: a mercenary keeps only the last shout (Fight::merc_cry), so Battle Orders goes after the others.
 bool Fighter::rally(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     const std::uint32_t due = world.now + std::uint32_t(hostiles(world, kForageClear) > 0 ? kShoutLeftFighting : kShoutLeft) * 1000;
-    int latest = -1000;
     for (const std::string_view name : { "Battle Command", "Shout", "Battle Orders" }) {
         const int skill = skill_named(world, name);
         if (skill < 0 || !learned(world, skill)) continue;
@@ -560,9 +558,7 @@ bool Fighter::rally(World& world, std::vector<Command>& commands) {
                 && std::hypot(member->player.x - lead.player.x, member->player.y - lead.player.y) <= kShoutReach
                 && std::ranges::none_of(member->self_states, [&](const auto& state) { return state.skill == skill && state.until > due; });
         });
-        const bool last = name == "Battle Orders" && latest > cast_at;
-        latest = std::max(latest, cast_at);
-        if ((!lacking && !last) || now_ - cast_at < kShoutTicks || world.fight.skill_status(skill, world.now) != 0) continue;
+        if (!lacking || now_ - cast_at < kShoutTicks || world.fight.skill_status(skill, world.now) != 0) continue;
         const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
         if (d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level) > lead.character.stats.get(d2d::d2s::kMana)) continue;
         buffed_[name] = now_;

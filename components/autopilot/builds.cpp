@@ -71,7 +71,10 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Cold Mastery", 5 }, { "Fire Mastery", 12 }, { "Fire Bolt", 20 }, { "Meteor", 20 }, { "Cold Mastery", 17 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Bone Spear", 20 }, { "Bone Armor", 3 }, { "Clay Golem", 1 }, { "Bone Spirit", 20 }, { "Decrepify", 3 }, { "Teeth", 20 }, { "Bone Wall", 20 }, { "Bone Prison", 20 },
+        // Alex's: skeletons take the blows and make the first corpses for Corpse Explosion. Without a few points in Bone
+        // Spear he waits for others to make them.
+        { "Amplify Damage", 1 }, { "Raise Skeleton", 12 }, { "Corpse Explosion", 10 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Raise Skeleton", 20 },
+        { "Corpse Explosion", 20 }, { "Decrepify", 3 }, { "Bone Spear", 20 }, { "Skeleton Mastery", 20 }, { "Decrepify", 8 }, { "Summon Resist", 1 }, { "Bone Spirit", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
         // Resist Fire for the Chaos Sanctuary, Resist Lightning for the council and Mephisto (aura_for): at one point
@@ -80,9 +83,10 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{
-        // Battle Orders is the whole party's life, 35% and 3 more a point, and a point in it adds twice to Concentrate what one there does.
-        { "Concentrate", 1 }, { "Battle Orders", 20 }, { "Battle Command", 1 }, { "Concentrate", 20 }, { "Berserk", 10 }, { "Iron Skin", 5 }, { "Natural Resistance", 5 },
-        { "Shout", 10 }, { "Bash", 20 }, { "Howl", 5 },
+        // Alex's: for the party first. Battle Orders is everyone's life, 35% and 3 more a point, and a point in it adds
+        // twice to Concentrate what one there does. War Cry holds a pack (Fighter::cry).
+        { "Concentrate", 1 }, { "Battle Orders", 20 }, { "Battle Command", 1 }, { "War Cry", 12 }, { "Find Potion", 1 }, { "Berserk", 1 }, { "Battle Cry", 8 },
+        { "Natural Resistance", 5 }, { "Concentrate", 20 }, { "War Cry", 20 }, { "Shout", 10 },
     };
     static const std::vector<SkillPlan> kDruid{
         { "Tornado", 20 }, { "Cyclone Armor", 10 }, { "Oak Sage", 10 }, { "Hurricane", 20 }, { "Twister", 20 }, { "Cyclone Armor", 20 },
@@ -164,16 +168,15 @@ int misspent_points(const Snapshot& snap) {
     return spent;
 }
 
-// d2d's own: a reset is worth it for Battle Orders too. A Barbarian who leveled with it last has his points where the
-// plan wants them only later, so misspent_points finds nothing: at level 40 he had 5 in it, not 17. In 63 pairs of
-// games of 40 to 47 minutes from Nightmare and Normal's Act 4, the party's deaths fell from 233 to 117. And in Hell for
-// a Necromancer without Decrepify (Fighter::curse), and for an Amazon short of Lightning Fury (Fighter::volley).
+// d2d's own: a reset is worth it for what a build is made of, too. A hero who leveled by another plan has its points
+// where this one wants them only later, so misspent_points finds nothing: a Barbarian had 5 in Battle Orders at level
+// 40, not 17. In 63 pairs of games of 40 to 47 minutes from Nightmare and Normal's Act 4 his reset took the party's
+// deaths from 233 to 117.
 bool behind_plan(const Snapshot& snap) {
-    const bool curser = snap.character_class == d2d::d2s::kNecromancer && snap.difficulty == 2;
-    const bool thrower = snap.character_class == d2d::d2s::kAmazon;
-    if (snap.character_class != d2d::d2s::kBarbarian && !curser && !thrower) return false;
-    const int index = class_skill_index(snap, curser ? "Decrepify" : thrower ? "Lightning Fury" : "Battle Orders");
-    if (index < 0 || (curser && saved_points(snap, index) > 0)) return false;
+    struct Mainstay { int character_class; std::string_view name; };
+    constexpr Mainstay kMainstays[] = { { d2d::d2s::kAmazon, "Lightning Fury" }, { d2d::d2s::kBarbarian, "Battle Orders" }, { d2d::d2s::kBarbarian, "War Cry" },
+                                        { d2d::d2s::kNecromancer, "Raise Skeleton" } };
+    if (std::ranges::none_of(kMainstays, [&](const Mainstay& mainstay) { return mainstay.character_class == snap.character_class; })) return false;
     Snapshot fresh;
     fresh.game_data = snap.game_data;
     fresh.character_class = snap.character_class;
@@ -188,7 +191,9 @@ bool behind_plan(const Snapshot& snap) {
         ++fresh.skills[std::size_t(next)];
         --fresh.skill_points;
     }
-    return saved_points(fresh, index) >= saved_points(snap, index) + (curser ? 1 : kMisspent);
+    return std::ranges::any_of(kMainstays, [&](const Mainstay& mainstay) {
+        const int index = mainstay.character_class == snap.character_class ? class_skill_index(snap, mainstay.name) : -1;
+        return index >= 0 && saved_points(fresh, index) >= saved_points(snap, index) + kMisspent; });
 }
 
 bool gains_by_reset(const Snapshot& snap) {

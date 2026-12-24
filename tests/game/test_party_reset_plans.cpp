@@ -57,16 +57,22 @@ int main() try {
     assert(points(barbarian, "Battle Orders") == 17 && points(barbarian, "Battle Command") == 1);     // one a level from 24 on
     assert(!gains_by_reset(barbarian));
 
-    // From level 1 by the plans he never wants one, nor does an Amazon.
-    for (const int character_class : { int(d2d::d2s::kBarbarian), int(d2d::d2s::kAmazon) }) {
+    // From level 1 by the plans an Amazon never wants one, and a Necromancer Normal's, at 24. A Barbarian wants that and
+    // Nightmare's, once he may learn War Cry, with what Battle Orders couldn't take yet in Concentrate.
+    for (const int character_class : { int(d2d::d2s::kBarbarian), int(d2d::d2s::kAmazon), int(d2d::d2s::kNecromancer) }) {
         auto grown = hero(character_class, 1);
-        for (int level = 2; level <= 60; ++level) {
+        int resets = 0;
+        for (int level = 2; level <= 80; ++level) {
             grown.level = level;
             ++grown.skill_points;
             spend(grown, level >= kEndgameLevel);
-            const bool wants = gains_by_reset(grown);
-            assert(!wants);
+            if (!gains_by_reset(grown)) continue;
+            std::printf("class %d: a reset at level %d\n", character_class, level);
+            ++resets;
+            for (auto& count : grown.skills) grown.skill_points += std::exchange(count, std::uint8_t(0));
+            spend(grown, true);
         }
+        assert(resets == (character_class == d2d::d2s::kBarbarian ? 2 : character_class == d2d::d2s::kNecromancer ? 1 : 0));
     }
     // One who leveled before the plan had Lightning Fury does.
     auto amazon = hero(d2d::d2s::kAmazon, 60);
@@ -74,20 +80,30 @@ int main() try {
         amazon.skills[std::size_t(class_skill_index(amazon, name))] = std::uint8_t(count);
     const bool sooner = gains_by_reset(amazon);
     assert(sooner);
-    // A Necromancer who came to Hell without Decrepify wants one there, not before; with a point in it, no more.
+    // So does a Necromancer of the bone spells, once: skeletons, Corpse Explosion and Decrepify by the new plan.
     auto necromancer = hero(d2d::d2s::kNecromancer, 70);
     for (const auto& [name, count] : { std::pair{ "Teeth", 20 }, std::pair{ "Corpse Explosion", 1 }, std::pair{ "Bone Spear", 20 }, std::pair{ "Bone Armor", 3 },
                                        std::pair{ "Bone Wall", 1 }, std::pair{ "Clay Golem", 1 }, std::pair{ "Bone Spirit", 20 }, std::pair{ "Bone Prison", 1 } })
         necromancer.skills[std::size_t(class_skill_index(necromancer, name))] = std::uint8_t(count);
-    const bool before = gains_by_reset(necromancer);
-    necromancer.difficulty = 2;
-    const bool in_hell = gains_by_reset(necromancer);
-    assert(!before && in_hell);
+    const bool bones = gains_by_reset(necromancer);
+    assert(bones);
     necromancer.skills = {};
     necromancer.skill_points = 67;
     spend(necromancer, true);
     const bool again = gains_by_reset(necromancer);
-    assert(points(necromancer, "Decrepify") == 3 && !again);
+    assert(points(necromancer, "Raise Skeleton") == 20 && points(necromancer, "Corpse Explosion") == 20 && points(necromancer, "Decrepify") == 3 && !again);
+
+    // And a Barbarian without War Cry, once Battle Orders is full.
+    auto fighter = hero(d2d::d2s::kBarbarian, 70);
+    for (const auto& [name, count] : { std::pair{ "Bash", 1 }, std::pair{ "Howl", 1 }, std::pair{ "Shout", 1 }, std::pair{ "Stun", 1 }, std::pair{ "Concentrate", 20 },
+                                       std::pair{ "Battle Command", 1 }, std::pair{ "Berserk", 10 }, std::pair{ "Iron Skin", 5 }, std::pair{ "Battle Orders", 20 } })
+        fighter.skills[std::size_t(class_skill_index(fighter, name))] = std::uint8_t(count);
+    const bool shouts = gains_by_reset(fighter);
+    fighter.skills = {};
+    fighter.skill_points = 60;
+    spend(fighter, true);
+    const bool settled = gains_by_reset(fighter);
+    assert(shouts && !settled && points(fighter, "War Cry") == 12 && points(fighter, "Battle Orders") == 20);
 
     std::printf("autopilot reset plans: ok\n");
     return 0;
