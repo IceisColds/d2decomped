@@ -21,6 +21,7 @@ add_library(autopilot STATIC
     sockets.cpp
     town.cpp
     walker.cpp
+    wayside.cpp
 )
 target_include_directories(autopilot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(autopilot PUBLIC game)

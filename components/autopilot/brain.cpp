@@ -142,6 +142,8 @@ void Brain::new_game() {
     going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = broke_ = false;
     loot_item_ = -1;
     left_items_.clear();
+    wayside_ = -1;
+    passed_by_.clear();
     given_up_.clear();
     cleared_.clear();
     slain_.clear();
@@ -511,6 +513,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         const bool returning = snap.character_class == d2d::d2s::kSorceress && errand.kind == Kind::talk
             && errand.quest == d2d::rules::DenQuest::kQuest;
         if (!returning && !lead.held && loot(snap, decision)) return;
+        if (!returning && !lead.held && quiet && !going_home_ && !own_hand && wayside(snap, decision)) return;
     }
     if (going_home_) {
         phase_ = Phase::town;
@@ -579,6 +582,7 @@ Decision Brain::tick(const Snapshot& snap) {
         worn_.clear();
         walker_.reset();
         loot_item_ = -1;
+        wayside_ = -1;
         if (!snap.in_town) { town_done_ = false; reset_town(town_); }
         fighter_.forget();
     }

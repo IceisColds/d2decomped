@@ -178,6 +178,8 @@ private:
     void field(const Snapshot& snap, Decision& decision);
     void restart(Decision& decision, std::string_view why);
     [[nodiscard]] bool loot(const Snapshot& snap, Decision& decision);
+    // A shrine, a well or a chest close by, used on the way past.
+    [[nodiscard]] bool wayside(const Snapshot& snap, Decision& decision);
     // Whether it still waits for what fell, before a new game.
     bool lingers(const Snapshot& snap);
     [[nodiscard]] bool wants_town(const Snapshot& snap) const;
@@ -252,6 +254,8 @@ private:
     int grind_spot_ = 0, grind_at_ = -1000, grind_key_ = -1;       // grind_spot's answer, when, and for what
     int loot_item_ = -1, loot_ticks_ = 0;
     std::set<std::tuple<int, int, int>> left_items_;     // level and subtile of what on the floor isn't worth another try
+    int wayside_ = -1, wayside_ticks_ = 0;           // the object wayside() is on, and for how long
+    std::set<std::pair<int, int>> passed_by_;       // level and object it isn't to try again, this game
     std::set<std::string_view> given_up_;           // errands, by label, this game
     std::map<std::string_view, int> failures_;      // over games
     struct Danger { int times = 0, till = 0; };
