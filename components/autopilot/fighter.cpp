@@ -170,6 +170,17 @@ float trap_worth(World& world, const Monster& monster, const Attack& attack, int
     return float(shot.elo + shot.ehi) * lands * float(100 - std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100));
 }
 
+// What one of an Amazon's strikes does to the monster: its lightning, and from Charged Strike's bolts that of the two in
+// three that strike a big one again. A small one's they leave before they can (measured 2026-12-25, one to seven bolts).
+float strike_worth(World& world, const Monster& monster, const Attack& attack, int skill) {
+    constexpr int kBig = 3;                   // MonStats2's SizeX: the act bosses', and 200 more
+    const auto& tables = world.game_data->skills;
+    const int level = d2d::game::skill_level(*world.game_data, world.actor->character, skill, {});
+    const auto blow = d2d::rules::missile_damage(tables, tables.rows[std::size_t(skill)], world.fight.calc_env(), level);
+    const bool bolts = attack.name == "Charged Strike" && world.game_data->monsters.types[std::size_t(monster.type)].size >= kBig;
+    return float(blow.elo + blow.ehi) * (bolts ? float(3 + level / 5) * 0.65f : 1.f);
+}
+
 // A lasting spell of the hero's still at work: what it summoned up, its armour not spent, its state on.
 bool still_on(const World& world, int skill) {
     const auto& hero = *world.actor;
@@ -399,6 +410,8 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
     const std::int64_t mana = hero.character.stats.get(d2d::d2s::kMana), reserve = hero.character.stats.get(d2d::d2s::kMaxMana) * 3 / 10;   // 256ths, as mana_cost is
     const Attack* trap = nullptr;               // the best of the traps, which come first
     int trap_skill = 0;
+    const Attack* strike = nullptr;             // the best of an Amazon's, which come first
+    int strike_skill = 0;
     float most = 0.f;
     for (const auto& attack : attacks_of(hero.character.character_class)) {
         if (trap && attack.style != AttackStyle::trap) break;
@@ -421,6 +434,12 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
             if (const float worth = trap_worth(world, monster, attack, found); worth > most) { most = worth; trap = &attack; trap_skill = found; }
             continue;
         }
+        // Charged Strike came first whatever its points: at 18 she gave up Power Strike at 12 for a fifth of its damage.
+        if (attack.style == AttackStyle::melee && attack.resist == 3 && resists[3] < 75) {
+            if (const float worth = strike_worth(world, monster, attack, found); worth > most) { most = worth; strike = &attack; strike_skill = found; }
+            continue;
+        }
+        if (strike) break;
         if (attack.style == AttackStyle::around && distance > attack.range + 8.f) continue;
         // One point in it, for the traps after it, is no match for Fire Blast at ten.
         if (attack.name == "Shock Field" && resists[2] < 75 && points_in(world, "Fire Trauma") > points_in(world, "Shock Field")) continue;
@@ -428,6 +447,7 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
         if (!fallback) { fallback = &attack; fallback_skill = found; }
     }
     if (trap) { skill = trap_skill; return trap; }
+    if (strike) { skill = strike_skill; return strike; }
     if (fallback) { skill = fallback_skill; return fallback; }
     static constexpr Attack kSwing{ "Attack", AttackStyle::melee, 1.f, 0 };
     skill = 0;

@@ -204,6 +204,34 @@ int main() try {
     items.front().quantity = 60;
     assert(pack && !few && !last);
 
+    // On her own feet with Power Strike at 12: Charged Strike's bolts strike a big one again, not a small one, and one
+    // point of it does a fifth of what Power Strike does.
+    const auto points = [&](const char* name, int count) {
+        const auto& ids = data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];
+        hero.character.stats.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())] = std::uint8_t(count);
+    };
+    const auto strikes_with = [&](const char* foe, int charged) {
+        points("Power Strike", 12);
+        points("Charged Strike", charged);
+        put(1, 1.f);
+        world.fight.monsters.front().type = data->monsters.by_id.at(foe);
+        d2d::autopilot::Fighter fresh_fighter;
+        d2d::autopilot::Walker fresh_walker;
+        std::vector<Command> commands;
+        fresh_fighter.tick();
+        static_cast<void>(fresh_fighter.fight(world, fresh_walker, commands, 10.f));
+        for (const auto& command : commands)
+            if (const auto* use = std::get_if<cmd::UseSkill>(&command)) return use->skill;
+        return -1;
+    };
+    const int power = data->skills.by_name.at("Power Strike"), charged = data->skills.by_name.at("Charged Strike");
+    const int early = strikes_with("fallen1", 1), early_boss = strikes_with("duriel", 1), small = strikes_with("fallen1", 8), boss = strikes_with("duriel", 8);
+    std::printf("Power Strike is %d, Charged Strike %d: at 1 point a Fallen gets %d, Duriel %d; at 8 a Fallen %d, Duriel %d\n", power, charged, early, early_boss, small, boss);
+    std::fflush(stdout);
+    assert(early == power && early_boss == power && small == power && boss == charged);
+    points("Charged Strike", 10);
+    points("Power Strike", 10);
+
     // Ten seconds of misses, and she still strikes at the one beside her.
     put(1, 1.f);
     d2d::autopilot::Fighter fighter;
