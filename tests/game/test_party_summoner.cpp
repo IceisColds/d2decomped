@@ -199,6 +199,36 @@ int main() try {
     assert(casts(fighting(), teeth, 1000));
     raised_more(3);
     assert(!casts(fighting(), teeth));
+    // They turn back to him six steps off: from seven, where he'd throw Teeth from, they never struck at all.
+    const auto nears = [&](float away) {
+        scene();
+        raised(4);
+        put(1000, 40.f + away, 41.f, true);
+        const auto commands = fighting();
+        return std::ranges::any_of(commands, [](const Command& command) { return std::holds_alternative<cmd::Move>(command); });
+    };
+    assert(nears(6.5f) && !nears(3.f));
+    // Nor does he take them along, stepping back from what's near, while he's well.
+    const auto backs = [&](int life) {
+        scene();
+        raised(4);
+        nox.character.stats.values[d2d::d2s::kLife] = life << 8;
+        put(1000, 41.8f, 41.f, true);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        std::vector<Command> commands;
+        world.act_as(nox);
+        for (int tick = 0; tick < 250; ++tick) {
+            fighter.tick();
+            static_cast<void>(fighter.fight(world, walker, commands, 12.f));
+        }
+        world.act_as(leader);
+        return std::ranges::any_of(commands, [](const Command& command) { return std::holds_alternative<cmd::Move>(command); });
+    };
+    assert(!backs(2000) && backs(1200));
+    scene();
+    raised(4);
+    put(1000, 45.f, 41.f, true);
     learn(amplify, 1);
     assert(casts(fighting(), amplify, 1000));                                         // one alone is worth it to them
     learn(spear, 1);

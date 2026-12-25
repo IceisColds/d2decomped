@@ -35,6 +35,7 @@ constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots fr
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr float kCurseReach = 8.f;          // cells
+constexpr float kSkeletonRange = 4.5f;      // cells: his skeletons turn back to him about six off (rules::necropet_think)
 constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
 constexpr int kCurseTicks = 25;             // between two curses
@@ -548,6 +549,10 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
     if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
+    // Five skeletons with what they fight up to six steps from him did 220 damage a second, from seven none at all: he
+    // stood at seven, where he'd throw Teeth from. Stepping back takes them along, so not while he's well.
+    const bool waits = attack->name == "Teeth" && holds_fire(world);
+    const bool crowded = !waits || life * 10 < lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7;
     const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
     const bool sight = distance <= 1.5f ? !walled_off(world, monster) : clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
     const bool stormy = ranged && in_storm(world, monster);
@@ -556,14 +561,14 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // Give the ring room to spread before casting, still within party range.
     const bool nova = ranged && world.level->id == d2d::rules::EveQuest::kChamber
         && (monster.type == d2d::rules::EveQuest::kBaal || world.game_data->monsters.types[std::size_t(monster.type)].id == "baalclone");
-    if (ranged && (nova ? distance < 4.f : !stormy && casts_ >= 3 && distance < 2.2f)) {
+    if (ranged && crowded && (nova ? distance < 4.f : !stormy && casts_ >= 3 && distance < 2.2f)) {
         casts_ = 0;
         if (step_from(world, commands, monster, nova ? kPartyRange - 0.5f - distance : 4.f)) return true;
     }
     // Leading a party it comes as near as its followers go with it (Brain::assist): from
     // further off it fought alone.
     const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
-    const float range = stormy ? kStormRange : leading ? std::min(attack->range, kPartyRange) : attack->range;
+    const float range = waits ? std::min(attack->range, kSkeletonRange) : stormy ? kStormRange : leading ? std::min(attack->range, kPartyRange) : attack->range;
     const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
     if (!in_range) {
         // Round the corner till there's a clear line, however close it is already.
@@ -576,7 +581,6 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     }
     approach_.reset();
     if (now_ - sent_ < kAttackTicks && (attack->style == AttackStyle::melee ? lead.attack_mon >= 0 : false)) return true;
-    const bool waits = attack->name == "Teeth" && holds_fire(world);
     if (waits && now_ - sent_ < kAttackTicks) return true;                            // as near as he'd throw from, and backs off like one who does
     sent_ = now_;
     turns_ = commit_till_ = 0;
