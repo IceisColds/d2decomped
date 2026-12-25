@@ -206,10 +206,20 @@ bool spent(const World& world) {
                return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
 }
 
+// A wall between it and the hero, as a blow asks (Fight::melee_reach_to): one face to face through it is never hit. A
+// Barbarian swung at ten of them so for four minutes in the Catacombs, till a new game, and again in the next.
+bool walled_off(const World& world, const Monster& monster) {
+    const auto& player = world.actor->player;
+    const auto subtile = [](float cells) { return int(std::floor(cells * 5)); };
+    return d2d::rules::sight_blocked(subtile(player.x), subtile(player.y), 2, subtile(monster.unit.x), subtile(monster.unit.y),
+                                     world.game_data->monsters.types[std::size_t(monster.type)].size,
+                                     [&](int at_x, int at_y) { return world.level->blocked((float(at_x) + 0.5f) / 5, (float(at_y) + 0.5f) / 5, kMissileMask); });
+}
+
 // Face to face with one that walks: it won't be got away from. In Hell an Amazon who hit one blow in five gave up on
 // it after six seconds of missing, and stood there struck by it for thirty.
 bool at_blows(const World& world, const Monster& monster, float distance) {
-    return distance <= 1.5f && world.game_data->monsters.types[std::size_t(monster.type)].velocity > 0;
+    return distance <= 1.5f && world.game_data->monsters.types[std::size_t(monster.type)].velocity > 0 && !walled_off(world, monster);
 }
 
 // A hero that kills from further off than a death blast reaches.
@@ -500,8 +510,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
     if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
-    // Face to face there's nothing to see round.
-    const bool sight = distance <= 1.5f || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
+    const bool sight = distance <= 1.5f ? !walled_off(world, monster) : clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
     const bool stormy = ranged && in_storm(world, monster);
     // A caster steps back from what has closed in, a few casts apart.
     // Baal and his double can land several nova missiles in one frame.
