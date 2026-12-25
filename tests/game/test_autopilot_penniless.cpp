@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// A hero alone and poor climbs out of it (d2d's own): with no weapon left an Amazon takes up any blade and spends
+// what she has on one, a penniless hero picks up what sells at any level, and a Druid arms himself as a fighter till
+// Fissure comes at 12.
+
+#include <autopilot.hpp>
+#include <character_store.hpp>
+#include <gamedata.hpp>
+#include <gamedata_load.hpp>
+#include <gear.hpp>
+#include <level.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <utility>
+#include <vector>
+
+using namespace d2d::game;
+
+int main() try {
+    namespace fs = std::filesystem;
+    namespace place = d2d::d2s::item_location;
+    using d2d::autopilot::casts_spells;
+    using d2d::autopilot::improves;
+    using d2d::autopilot::unarmed;
+    using d2d::autopilot::worth_picking;
+    const char* root = std::getenv("D2_MPQ_DIR");
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    const char* patch = std::getenv("D2_PATCH_INSTALLER");
+    constexpr int seed = 4660;
+    auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
+    assert(data);
+    d2d::rules::Rng rng(seed);
+    set_map_seed(*data, seed, 0);
+    const auto make = [&](int cls, const char* name) {
+        auto fresh = new_character(*data, cls, name, false, true, rng);
+        Character character;
+        character.name = name;
+        character.character_class = cls;
+        character.header = std::move(fresh.header);
+        character.stats = fresh.stats;
+        character.items = std::move(fresh.items);
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.fresh = true;
+        character.expansion = true;
+        return character;
+    };
+    const auto purse = [](World& world, int level, int gold) {
+        auto& stats = world.lead().character.stats.values;
+        stats[d2d::d2s::kLevel] = level;
+        stats[d2d::d2s::kGold] = gold;
+        stats[d2d::d2s::kGoldBank] = 0;
+    };
+    const auto thing = [](const char* code) {
+        d2d::d2s::Item item;
+        item.id = 9001;
+        item.code = code;
+        item.quality = 2;
+        item.identified = true;
+        item.ilvl = 10;
+        item.durability = item.max_durability = 24;
+        item.location = place::kStored;
+        item.panel = d2d::d2s::item_panel::kInventory;
+        return item;
+    };
+    {
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kAmazon, "Bare"));
+        world.lead().autopiloted = true;
+        purse(world, 10, 300);
+        const auto blade = thing("ssd");
+        auto plate = thing("rng");                     // ring mail: a hundred and more to a vendor
+        plate.defense = 45;
+        assert(!unarmed(world) && !improves(world, blade));                       // her javelins suit her better
+        assert(worth_picking(world, plate));
+        purse(world, 10, 5000);
+        assert(!worth_picking(world, plate));
+        auto& items = world.lead().character.items;
+        std::erase_if(items, [](const d2d::d2s::Item& item) { return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm; });
+        assert(unarmed(world) && improves(world, blade) && worth_picking(world, blade));
+        const auto& worn = items.emplace_back(blade);
+        items.back().location = place::kEquipped;
+        items.back().slot = d2d::d2s::body_location::kRightArm;
+        items.back().id = 9002;
+        const auto javelins = thing("jav");
+        assert(d2d::autopilot::gear_score(world, javelins) > d2d::autopilot::gear_score(world, worn) + 1.f && !unarmed(world));      // only till then
+        items.pop_back();
+        std::puts("OK: a penniless hero picks up what sells, an empty-handed Amazon any blade");
+
+        purse(world, 10, 300);
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        int ticks = 0;
+        for (; ticks < 3000 && in_town(world.level) && unarmed(world); ++ticks) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+            now += kTickMs;
+        }
+        std::printf("armed after %d ticks, %d gold left\n", ticks, int(world.lead().character.stats.get(d2d::d2s::kGold)));
+        assert(!unarmed(world));
+        std::puts("OK: she buys a weapon before she leaves town");
+    }
+    World world(&*data, -1, -1);
+    world.enter(make(d2d::d2s::kDruid, "Young"));
+    purse(world, 11, 0);
+    assert(!casts_spells(world));
+    purse(world, 12, 0);
+    assert(casts_spells(world));
+    std::puts("OK: a Druid arms himself as a fighter till Fissure");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_autopilot_penniless: %s\n", error.what());
+    return 1;
+}

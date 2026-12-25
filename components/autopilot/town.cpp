@@ -114,6 +114,10 @@ const StoreGood* potion_for(const Snapshot& snap, bool healing) {
 }
 
 const StoreGood* shop_want(const Snapshot& snap) {
+    // The healer comes before the smith: a poor fighter whose weapon goes keeps what three potions leave for that.
+    constexpr int kSavingPotions = 3;
+    const bool saves = snap.world && !casts_spells(*snap.world) && penniless(*snap.world) && (unarmed(*snap.world) || weapon_failing(*snap.world));
+    if (saves && potion_count(snap, true) >= kSavingPotions) return nullptr;
     if (potion_count(snap, true) < want_healing(snap))
         if (const auto* good = potion_for(snap, true)) return good;
     if (potion_count(snap, false) < want_mana(snap))
@@ -138,7 +142,9 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
     const auto& store = snap.world->lead().store;
     const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
     // A weapon broken for good, or past paying for: another for up to half the purse, the potions' reserve or not.
-    const std::int64_t rearm = weapon_failing(*snap.world) ? std::max(budget, wealth(snap) / 2) : budget;
+    // A poor fighter with none left in hand: the whole purse. Not a caster's, whose staff can wait.
+    const bool bare = unarmed(*snap.world) && !casts_spells(*snap.world);
+    const std::int64_t rearm = bare && penniless(*snap.world) ? wealth(snap) : bare || weapon_failing(*snap.world) ? std::max(budget, wealth(snap) / 2) : budget;
     int best = -1, best_price = 0;
     float best_worth = 0;
     for (const auto& tab : store.tabs)

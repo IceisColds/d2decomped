@@ -62,7 +62,9 @@ bool suits_class(const World& world, const Item& item) {
     if (!info || info->kind != 2) return true;
     const int cls = world.actor->character.character_class;
     if (is_type(world, item, "miss") || is_type(world, item, "tpot")) return false;             // bows, crossbows, throwing potions
-    if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea");
+    // Her javelins wear away in the hand, one a break. Empty-handed any blade will do till there are more: one with
+    // none, and 21 gold, fought four hours with her fists.
+    if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea") || (unarmed(world) && !is_type(world, item, "thro"));
     if (is_type(world, item, "thro") && !is_type(world, item, "mele")) return false;
     if (cls == d2d::d2s::kPaladin && info->two_handed) return false;                              // the shield hand stays for Holy Shield
     return true;
@@ -175,6 +177,23 @@ float gain_of(const World& world, const Item& item) {
 
 }  // namespace
 
+bool unarmed(const World& world) {
+    const auto holds = [&](int slot) {
+        const auto* held = worn_at(world, slot);
+        const auto* info = held ? info_of(world, *held) : nullptr;
+        return info && info->kind == 2 && (held->max_durability <= 0 || held->durability > 0);
+    };
+    return !holds(body::kRightArm) && !holds(body::kLeftArm);
+}
+
+// Too poor for potions and a smith both, at any level. A hero alone who is stays so: worn gear, fights lost, the
+// last gold for potions, and at 13 it had 21 gold and nothing whole.
+bool penniless(const World& world) {
+    constexpr std::int64_t kPurse = 100;            // a level
+    const auto& stats = world.actor->character.stats;
+    return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < stats.get(d2d::d2s::kLevel) * kPurse;
+}
+
 bool throws_javelins(const World& world, const World::Player& hero) {
     if (hero.character.character_class != d2d::d2s::kAmazon) return false;
     const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];
@@ -250,7 +269,10 @@ bool casts_spells(const World& world) { return casts_spells(world, *world.actor)
 bool casts_spells(const World& world, const World::Player& hero) {
     const auto& character = hero.character;
     switch (character.character_class) {
-    case d2d::d2s::kSorceress: case d2d::d2s::kNecromancer: case d2d::d2s::kDruid: return true;
+    case d2d::d2s::kSorceress: case d2d::d2s::kNecromancer: return true;
+    // Fissure comes at 12. Before it nine of a Druid's ten attacks are swings: alone, counted a caster, he took a
+    // cracked wand, let it break, and at level 14 had 11 gold and no weapon.
+    case d2d::d2s::kDruid: return character.stats.get(d2d::d2s::kLevel) >= 12;
     case d2d::d2s::kPaladin: {                                                            // once it has Blessed Hammer (builds.cpp)
         const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kPaladin)];
         const auto hammer = world.game_data->skills.by_name.find("Blessed Hammer");
@@ -607,6 +629,8 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
         score += 200.f + float(d2d::rules::stack_most(world.game_data->rules, item)) * 0.3f;
         if (item.quantity <= kJavelinsKept) score *= 0.2f;
     }
+    // Jab and the strikes want a spear or javelins: another blade is only till she has one.
+    if (info->kind == 2 && hero.character.character_class == d2d::d2s::kAmazon && !is_type(world, item, "jave") && !is_type(world, item, "spea")) score *= 0.1f;
     if (item.max_durability > 0 && item.durability <= 0) score *= 0.2f;
     return score;
 }
@@ -819,6 +843,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
     // Short of gold, whatever sells well, for whichever class: they walked past what sold for 13000.
     if (level >= kLootForGoldLevel && short_of_gold(world) && free_cells(world) >= 12 && sale_price(world, item) >= level * 20) return true;
+    if (level < kLootForGoldLevel && info->kind != 0 && penniless(world) && sale_price(world, item) >= std::max(level * 8, 40)) return true;
     if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;
     if (item.quality == 5 || item.quality >= 7) return true;                    // sets, uniques
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;

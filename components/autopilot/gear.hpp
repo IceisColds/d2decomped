@@ -50,6 +50,10 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] bool worn_down(const d2d::game::World& world);
 // Whether its weapon has a fifth of its durability left or less, or no javelins to throw and none in the bags.
 [[nodiscard]] bool weapon_failing(const d2d::game::World& world);
+// The acting hero has no weapon in hand, or only a broken one.
+[[nodiscard]] bool unarmed(const d2d::game::World& world);
+// It has too little gold for potions and a smith both.
+[[nodiscard]] bool penniless(const d2d::game::World& world);
 // The weapon in the hand of one who throws javelins and has them in the bags: a spear leaves no room there to be
 // swapped for them, so it's sold where it is. By its id, -1 none.
 [[nodiscard]] int spear_to_sell(const d2d::game::World& world);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// What the autopilot's heroes make of loot from level 30 (d2d's own: worth_picking, fate_of): short of gold, whatever
-// sells well is picked up and gems and low runes are sold; with gold enough neither. A rare no better than what's
+// What the autopilot's heroes make of loot (d2d's own: worth_picking, fate_of): from level 30, short of gold, whatever
+// sells well is picked up and gems and low runes are sold; penniless, what sells is picked up at any level; with gold enough neither. A rare no better than what's
 // worn is sold either way; uniques, sets and high runes never.
 
 #include <autopilot.hpp>
@@ -91,8 +91,10 @@ int main() try {
     hero(70, 200000);
     assert(!worth_picking(world, plate) && fate_of(world, perfect) == ItemFate::stash);
 
-    hero(20, 500);                                    // below level 30 as before
+    hero(20, 5000);                                   // below level 30 only who's penniless, and gems are kept
     assert(!worth_picking(world, plate) && fate_of(world, perfect) == ItemFate::stash);
+    hero(20, 500);
+    assert(worth_picking(world, plate) && !worth_picking(world, chipped) && fate_of(world, perfect) == ItemFate::stash);
     std::puts("OK: loot valued by what it sells for");
 
     // A potion or a loose scroll the bags have room for, not one they haven't: she stood over it for ever.
