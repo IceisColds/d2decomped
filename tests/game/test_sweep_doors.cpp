@@ -79,6 +79,20 @@ int main() try {
     if (moor->lays == lays) { std::puts("FAIL: the Moor wasn't laid again: nothing checked"); return 1; }
     if (blocked) { std::printf("FAIL: the open object blocked after %d of 400 ticks\n", blocked); return 1; }
     std::printf("OK: open through %u lays\n", moor->lays - lays);
+
+    // From the level next door too: a hero in the Barracks was shut in by the cloister's door on their shared edge.
+    const auto* plains = data->level(d2d::rules::level_ids::kColdPlains);
+    if (!plains) { std::puts("FAIL: no Cold Plains"); return 1; }
+    const auto [far_x, far_y] = plains->nearest_free(float(plains->ds1.width()) / 2, float(plains->ds1.height()) / 2);
+    world.arrive(plains, far_x, far_y, "a test");
+    const auto left_at = moor->lays;
+    for (int frames = 0; frames < 400; ++frames) {
+        tick();
+        if (!open()) ++blocked;
+    }
+    if (world.level != plains || moor->lays == left_at) { std::puts("FAIL: the Moor wasn't laid again from next door: nothing checked"); return 1; }
+    if (blocked) { std::printf("FAIL: seen from next door the open object blocked after %d of 400 ticks\n", blocked); return 1; }
+    std::printf("OK: open from next door through %u lays\n", moor->lays - left_at);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_sweep_doors: %s\n", error.what());

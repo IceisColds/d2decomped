@@ -810,21 +810,30 @@ auto World::object_item(const cmd::ObjectItem& given, std::uint32_t now_ms) -> v
 // Rooms laid again (relevel) stamp every door and object as its preset left
 // it; the doors and the shrines / chests used since go back to their mode's
 // footprint.
-// Only after a relevel of this level (Level::lays moved on).
+// Only after a relevel (Level::lays moved on), of this level or of one next to it: a door on the edge they share
+// stands in the way from both sides.
+// ponytail: cmd::Interact names this level's objects only, so a shut door of the next level's on that edge can't be
+// opened from this side.
 auto World::reopen_doors() -> void {
-        if (std::exchange(doors_laid, std::pair{ level, level->lays }) == std::pair{ level, level->lays }) return;
-        for (const auto& [key, door] : doors)
-            if (key.first == level && std::size_t(key.second) < level->npcs.size())
-                set_footprint(*level, level->npcs[std::size_t(key.second)], level->npcs[std::size_t(key.second)].collision >> door.mode & 1);
-        // The used shrines and chests (World::operated) too: relevel stamps
-        // the preset mode's footprint, and tick_level re-stamps one only when
-        // its mode changes, so one already OP / ON is put back here.
-        for (const auto& [key, when_ms] : operated) {
-            const auto npc_index = std::size_t(key.second);
-            if (key.first != level || npc_index >= level->npcs.size() || npc_index >= npc_states.size() || npc_states[npc_index].mode.empty()) continue;
-            const auto& npc = level->npcs[npc_index];
-            set_footprint(*level, npc, npc.collision >> mode_index(npc_states[npc_index].mode) & 1);
-        }
+        const auto reopen = [&](const Level& laid, const std::vector<UnitState>& states) {
+            const auto [last, first_time] = doors_laid.try_emplace(&laid, laid.lays);
+            if (!first_time && std::exchange(last->second, laid.lays) == laid.lays) return;
+            for (const auto& [key, door] : doors)
+                if (key.first == &laid && std::size_t(key.second) < laid.npcs.size())
+                    set_footprint(laid, laid.npcs[std::size_t(key.second)], laid.npcs[std::size_t(key.second)].collision >> door.mode & 1);
+            // The used shrines and chests (World::operated) too: relevel stamps
+            // the preset mode's footprint, and tick_level re-stamps one only when
+            // its mode changes, so one already OP / ON is put back here.
+            for (const auto& [key, when_ms] : operated) {
+                const auto npc_index = std::size_t(key.second);
+                if (key.first != &laid || npc_index >= laid.npcs.size() || npc_index >= states.size() || states[npc_index].mode.empty()) continue;
+                const auto& npc = laid.npcs[npc_index];
+                set_footprint(laid, npc, npc.collision >> mode_index(states[npc_index].mode) & 1);
+            }
+        };
+        reopen(*level, npc_states);
+        for (const auto& neighbour : level->nearby)
+            if (const auto states = other_npcs.find(neighbour.level); states != other_npcs.end()) reopen(*neighbour.level, states->second);
     }
 
 auto World::set_door_mode(int npc_index, int mode, std::uint32_t now_ms) -> void {
