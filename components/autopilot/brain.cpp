@@ -147,6 +147,8 @@ void Brain::new_game() {
     wayside_ = -1;
     passed_by_.clear();
     given_up_.clear();
+    unlit_.clear();
+    lamp_ = {};
     cleared_.clear();
     slain_.clear();
     explored_.clear();

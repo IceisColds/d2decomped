@@ -258,6 +258,8 @@ private:
     int wayside_ = -1, wayside_ticks_ = 0, wayside_asks_ = 0;    // the object wayside() is on, for how long, and how long by it
     std::set<std::pair<int, int>> passed_by_;       // level and object it isn't to try again, this game
     std::set<std::string_view> given_up_;           // errands, by label, this game
+    struct Lamp { int level = 0, tries = 0, asked = 0; } lamp_;     // light_waypoint's, at that level's
+    std::set<int> unlit_;                           // levels whose waypoint it couldn't light, this game
     std::map<std::string_view, int> failures_;      // over games
     struct Danger { int times = 0, till = 0; };
     std::map<int, Danger> dangers_;                 // levels it had to run from, over games: not to level in till that tick

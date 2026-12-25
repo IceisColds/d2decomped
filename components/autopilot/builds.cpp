@@ -33,8 +33,10 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Teleport", 1 }, { "Static Field", 5 }, { "Fire Bolt", 12 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        // Skeletons first, to stand before him: alone with his points in Teeth he fled 12 to 36 times in 150 minutes, with them 4 to 6.
-        { "Teeth", 3 }, { "Amplify Damage", 1 }, { "Raise Skeleton", 8 }, { "Clay Golem", 1 }, { "Bone Armor", 1 }, { "Corpse Explosion", 4 }, { "Raise Skeleton", 12 }, { "Bone Spear", 20 }, { "Teeth", 12 },
+        // A solo summoner's guide of Alex's. A point in Skeleton Mastery gives each skeleton 2 damage and 8 life (Skills.txt),
+        // where one at Raise Skeleton 8 strikes for 2 and has 74.
+        { "Amplify Damage", 1 }, { "Skeleton Mastery", 1 }, { "Raise Skeleton", 3 }, { "Clay Golem", 1 }, { "Corpse Explosion", 1 }, { "Raise Skeleton", 8 }, { "Golem Mastery", 1 },
+        { "Raise Skeleton", 10 }, { "Skeleton Mastery", 5 }, { "Corpse Explosion", 3 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 8 }, { "Raise Skeleton", 20 }, { "Skeleton Mastery", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
         { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
@@ -75,7 +77,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     static const std::vector<SkillPlan> kNecromancer{
         // Alex's: skeletons take the blows and make the first corpses for Corpse Explosion. Without a few points in Bone
         // Spear he waits for others to make them.
-        { "Amplify Damage", 1 }, { "Raise Skeleton", 12 }, { "Corpse Explosion", 10 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Raise Skeleton", 20 },
+        { "Amplify Damage", 1 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 8 }, { "Corpse Explosion", 10 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Raise Skeleton", 20 },
         { "Corpse Explosion", 20 }, { "Decrepify", 3 }, { "Bone Spear", 20 }, { "Skeleton Mastery", 20 }, { "Decrepify", 8 }, { "Summon Resist", 1 }, { "Bone Spirit", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
@@ -216,7 +218,8 @@ int next_stat(const Snapshot& snap) {
     // Strength and dexterity enough for the gear of the level, some energy
     // for a caster's first levels, then life.
     const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer;
-    const int want_strength = std::min(25 + snap.level * 5 / 4, caster ? 75 : 110);
+    // A caster wears light things. With a fighter's strength a Necromancer of level 9 had 57 life, an Amazon of 8 had 128.
+    const int want_strength = caster ? std::min(12 + snap.level * 5 / 4, 75) : std::min(25 + snap.level * 5 / 4, 110);
     const int want_dexterity = snap.character_class == d2d::d2s::kAmazon && snap.level >= kEndgameLevel ? std::min(20 + snap.level * 3 / 2, 130)
                                                                                                           : std::min(20 + snap.level / 2, 50);
     // Keep Fire Bolt available through the early packs before investing in armor requirements.

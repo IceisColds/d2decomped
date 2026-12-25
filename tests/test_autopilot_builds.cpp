@@ -34,6 +34,13 @@ int main() try {
     snap.strength = 10;
     snap.energy = 35;
     assert(next_stat(snap) == 1);
+    // A Necromancer of level 9 with the strength for leather armour: life before more of it.
+    snap.character_class = d2d::d2s::kNecromancer;
+    snap.level = 9;
+    snap.strength = 24;
+    snap.energy = 44;
+    snap.vitality = 15;
+    assert(next_stat(snap) == 3);
     for (int cls = 0; cls < 7; ++cls) {
         assert(!skill_plan(cls, false).empty());
         assert(!skill_plan(cls, true).empty());

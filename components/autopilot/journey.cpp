@@ -230,19 +230,24 @@ bool Brain::to(const Snapshot& snap, Decision& decision, float goal_x, float goa
 }
 
 // Lights the waypoint of a level passed through: the way back is short then.
-// Whether that's what this tick went on.
+// Whether that's what this tick went on. Its waiting is its own, and what it gives up is that level's waypoint: counted
+// with the errand's, heroes gave up beside one at once, and lit no other till the next new game. From there a
+// Necromancer who had fled Andariel walked ten levels back to her, twice.
 bool Brain::light_waypoint(const Snapshot& snap, Decision& decision) {
     const auto& world = *snap.world;
-    if (going_home_ || given_up_.contains("Waypoint") || !has_waypoint(*world.game_data, world.level->id) || waypoint_lit(world, world.level->id)) return false;
+    const int level = world.level->id;
+    if (going_home_ || unlit_.contains(level) || !has_waypoint(*world.game_data, level) || waypoint_lit(world, level)) return false;
     const auto lamp = operated_by(world, operate_fn::kWaypoint);
     if (!lamp.spot) return false;
-    if (!to(snap, decision, lamp.spot->first, lamp.spot->second, 1.5f)) {
-        if (tries_ > 3) { given_up_.insert("Waypoint"); tries_ = 0; }
-        return true;
+    if (lamp_.level != level) lamp_ = { .level = level };
+    const auto state = stride(snap, decision, lamp.spot->first, lamp.spot->second, 1.5f);
+    if (state == Walker::State::stuck) {
+        walker_.reset();
+        if (++lamp_.tries > 3) unlit_.insert(level);
+    } else if (state == Walker::State::arrived) {
+        if (++lamp_.asked % kAskTicks == 1 && lamp.npc >= 0) decision.commands.emplace_back(cmd::Interact{ lamp.npc });
+        if (lamp_.asked > 15 * kAskTicks) unlit_.insert(level);
     }
-    if (lamp.npc >= 0 && ++wait_ % kAskTicks == 1) decision.commands.emplace_back(cmd::Interact{ lamp.npc });
-    else if (lamp.npc < 0) ++wait_;
-    if (wait_ > 15 * kAskTicks) { given_up_.insert("Waypoint"); wait_ = 0; }
     return true;
 }
 
@@ -644,7 +649,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
     case Kind::none: case Kind::finished:
         if (lingers(snap)) return;
         // A target it couldn't get to is no run.
-        if (status_.mode == Mode::farming && std::ranges::any_of(given_up_, [](const auto& label) { return label != "Waypoint"; })) { restart(decision, "No way there: a new game"); return; }
+        if (status_.mode == Mode::farming && !given_up_.empty()) { restart(decision, "No way there: a new game"); return; }
         if (status_.mode == Mode::farming) ++status_.runs;
         setbacks_ = 0;
         restart(decision, "Run done: a new game");

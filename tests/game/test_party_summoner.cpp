@@ -173,6 +173,9 @@ int main() try {
     put(1000, 45.f, 41.f, true);
     put(1001, 45.5f, 41.f, false);
     assert(casts(fighting(), blast, 1001) && between().empty());
+    nox.character.stats.values[d2d::d2s::kLevel] = 10;                                // as soon as he has it
+    assert(casts(fighting(), blast, 1001));
+    nox.character.stats.values[d2d::d2s::kLevel] = 70;
     put(1002, 40.f, 44.f, false);
     assert(casts(between(), raise, 1002));
     // With less than half of them he doesn't keep it back, once the blast isn't to be had.

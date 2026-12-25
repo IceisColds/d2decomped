@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// A party's hero goes for a monster that raises the dead before what stands nearer:
+// A hero goes for a monster that raises the dead before what stands nearer:
 // the party killed the same Fallen again and again with their Shaman looking
-// on. Not for one far off, or one it can't see, nor alone or in the Throne.
+// on, and one alone did in the Catacombs. Not for one far off, or one it can't see, nor in the Throne, nor alone
+// on an errand to clear a level.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -70,7 +71,7 @@ int main() try {
     const std::uint32_t now = 3000 * kTickMs;
     world.tick({}, now, now - kTickMs);
     // One close by to the right, another to the left; true when it goes left.
-    const auto goes_left = [&](const char* left, float off) {
+    const auto goes_left = [&](const char* left, float off, bool sweep = false) {
         world.fight.monsters.clear();
         for (const auto& [id, spot] : { std::pair{ "fallen1", 41.f }, std::pair{ left, 40.f - off } }) {
             auto& foe = world.fight.monsters.emplace_back();
@@ -90,17 +91,18 @@ int main() try {
         d2d::autopilot::Walker walker;
         std::vector<Command> commands;
         fighter.tick();
-        const bool engaged = fighter.fight(world, walker, commands, 10.f);
+        const bool engaged = fighter.fight(world, walker, commands, 10.f, -1, sweep);
         assert(engaged && commands.size() == 1);
         const auto* move = std::get_if<cmd::Move>(&commands.front());
         const auto* use = std::get_if<cmd::UseSkill>(&commands.front());
         assert(move || use);
         return (move ? move->x : use->x) < 40.f;
     };
-    assert(!goes_left("fallenshaman1", 5.f));  // alone
+    assert(goes_left("fallenshaman1", 5.f) && !goes_left("fallenshaman1", 5.f, true));  // alone
     world.join(make(4, "Friend")).offline_follower = true;
     world.act_as(world.lead());
     assert(goes_left("fallenshaman1", 5.f));
+    assert(goes_left("fallenshaman1", 5.f, true));
     assert(goes_left("unraveler1", 5.f));
     assert(goes_left("fetishshaman1", 5.f));
     assert(!goes_left("fallen1", 5.f));
