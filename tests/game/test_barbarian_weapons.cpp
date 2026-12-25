@@ -2,7 +2,7 @@
 // test-links: autopilot
 // A Barbarian's hands (d2d's own: gain_of, goes_on): with a point in Double Swing the autopilot puts a weapon in each
 // and leaves the shield, a mace before a sword as good. Without one he holds a weapon and a shield. A shield
-// fills the other hand only until there's a second weapon.
+// fills the other hand only until there's a second weapon. Alone he goes on with Frenzy where one in a party turns to shouts.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -89,6 +89,12 @@ int main() try {
             if (item.slot == body::kRightArm) held.first = item.code;
             if (item.slot == body::kLeftArm) held.second = item.code;
         }
+        assert(d2d::autopilot::endgame_level(d2d::autopilot::snapshot_from(world)) > d2d::autopilot::kEndgameLevel);
+        auto other = world.lead().character;
+        other.name = "Other";
+        world.join(std::move(other)).offline_follower = true;
+        world.act_as(world.lead());
+        assert(d2d::autopilot::endgame_level(d2d::autopilot::snapshot_from(world)) == d2d::autopilot::kEndgameLevel);
         std::printf("Double Swing %d: %s and %s\n", points, held.first.c_str(), held.second.c_str());
         std::fflush(stdout);
         return held;

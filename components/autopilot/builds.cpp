@@ -146,6 +146,13 @@ int endgame_level(int character_class) {
     return character_class == d2d::d2s::kDruid ? kWindLevel : kEndgameLevel;
 }
 
+// A Barbarian's endgame is shouts, for a party. Alone he goes on with Frenzy.
+int endgame_level(const Snapshot& snap) {
+    constexpr int kFrenzyTill = 45;
+    if (snap.character_class == d2d::d2s::kBarbarian && snap.world && snap.world->players.size() < 2) return kFrenzyTill;
+    return endgame_level(snap.character_class);
+}
+
 int skill_id_named(const Snapshot& snap, std::string_view name) {
     if (!snap.game_data) return -1;
     const auto found = snap.game_data->skills.by_name.find(std::string(name));
@@ -213,7 +220,7 @@ bool behind_plan(const Snapshot& snap) {
 }
 
 bool gains_by_reset(const Snapshot& snap) {
-    return snap.level >= endgame_level(snap.character_class) && (misspent_points(snap) >= kMisspent || behind_plan(snap));
+    return snap.level >= endgame_level(snap) && (misspent_points(snap) >= kMisspent || behind_plan(snap));
 }
 
 int next_stat(const Snapshot& snap) {

@@ -211,9 +211,9 @@ void Brain::spend_points(const Snapshot& snap, Decision& decision) {
         // none to come till it's full: a Paladin with one point in Blessed Hammer threw that instead of
         // its Zeal and Holy Fire.
         const bool endgame = status_.build == Build::endgame
-            || (status_.build == Build::automatic && snap.level >= endgame_level(snap.character_class) && misspent_points(snap) < kMisspent);
+            || (status_.build == Build::automatic && snap.level >= endgame_level(snap) && misspent_points(snap) < kMisspent);
         int skill = next_skill_index(snap, endgame);
-        if (skill < 0 && !endgame && status_.build == Build::automatic && snap.level >= endgame_level(snap.character_class)) skill = next_skill_index(snap, true);
+        if (skill < 0 && !endgame && status_.build == Build::automatic && snap.level >= endgame_level(snap)) skill = next_skill_index(snap, true);
         if (skill >= 0) decision.commands.emplace_back(cmd::SkillPoint{ skill });
     }
 }

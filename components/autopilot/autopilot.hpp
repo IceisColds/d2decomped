@@ -46,6 +46,7 @@ struct SkillPlan {
 inline constexpr int kEndgameLevel = 24;
 // The level a class goes over to its endgame plan at: that one, a Druid later.
 [[nodiscard]] int endgame_level(int character_class);
+[[nodiscard]] int endgame_level(const Snapshot& snap);        // later for a Barbarian alone
 // An offline follower walks onto gold this close; the leader leaves it to a poorer one.
 inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] std::vector<SkillPlan> skill_plan(int character_class, bool endgame);
