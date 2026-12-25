@@ -42,7 +42,9 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
     };
     static const std::vector<SkillPlan> kBarbarian{
-        { "Bash", 5 }, { "Howl", 1 }, { "Concentrate", 12 }, { "Iron Skin", 1 }, { "Battle Orders", 8 }, { "Bash", 12 },
+        // Alex's: a weapon in each hand, Double Swing from 6 and Frenzy from 24.
+        { "Bash", 1 }, { "Mace Mastery", 4 }, { "Double Swing", 6 }, { "Double Throw", 1 }, { "Shout", 1 }, { "Frenzy", 1 }, { "Battle Orders", 1 }, { "Mace Mastery", 10 },
+        { "Frenzy", 12 }, { "Battle Orders", 5 }, { "Frenzy", 20 }, { "Mace Mastery", 20 },
     };
     static const std::vector<SkillPlan> kDruid{
         // Fissure from 12, by his own hand between two: a Tornado of a few points does less until he may learn 20.
@@ -251,6 +253,8 @@ const std::vector<Attack>& attacks_of(int character_class) {
         { "Blessed Hammer", AttackStyle::around, 1.6f, 1 }, { "Zeal", AttackStyle::melee, 1.f, 0 },
     };
     static const std::vector<Attack> kBarbarian{
+        // The first two only with a weapon in each hand (Fight::skill_status).
+        { "Frenzy", AttackStyle::melee, 1.f, 0 }, { "Double Swing", AttackStyle::melee, 1.f, 0 },
         { "Concentrate", AttackStyle::melee, 1.f, 0 }, { "Berserk", AttackStyle::melee, 1.f, 1 }, { "Bash", AttackStyle::melee, 1.f, 0 },
     };
     static const std::vector<Attack> kDruid{

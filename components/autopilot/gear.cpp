@@ -57,6 +57,15 @@ bool is_quest_item(const World& world, const Item& item) {
 }
 
 // Weapons the class's attacks (attacks_of) go with.
+bool has_point(const World& world, const World::Player& hero, int character_class, const char* name) {
+    if (hero.character.character_class != character_class) return false;
+    const auto& skills = world.game_data->skills;
+    const auto& ids = skills.class_ids[std::size_t(character_class)];
+    const auto row = skills.by_name.find(name);
+    const auto index = row == skills.by_name.end() ? ids.end() : std::ranges::find(ids, row->second);
+    return index != ids.end() && hero.character.stats.skills[std::size_t(index - ids.begin())] > 0;
+}
+
 bool suits_class(const World& world, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info || info->kind != 2) return true;
@@ -66,6 +75,7 @@ bool suits_class(const World& world, const Item& item) {
     // none, and 21 gold, fought four hours with her fists.
     if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea") || (unarmed(world) && !is_type(world, item, "thro"));
     if (is_type(world, item, "thro") && !is_type(world, item, "mele")) return false;
+    if (swings_both(world, *world.actor) && info->two_handed) return false;
     if (cls == d2d::d2s::kPaladin && info->two_handed) return false;                              // the shield hand stays for Holy Shield
     return true;
 }
@@ -162,6 +172,14 @@ float gain_of(const World& world, const Item& item) {
         const Item* right = worn_at(world, body::kRightArm);
         const Item* left = worn_at(world, body::kLeftArm);
         now = 0;
+        if (swings_both(world, *world.actor)) {
+            // A weapon for each hand: a shield only while the other one's empty.
+            const auto is_weapon = [&](const Item* hand) { return hand && info_of(world, *hand) && info_of(world, *hand)->kind == 2; };
+            if (!weapon && left) return 0.f;
+            if (weapon && is_weapon(right) && is_weapon(left)) now = std::min(gear_score(world, *right), gear_score(world, *left)) + 1.f;
+            else if (weapon && is_weapon(right) && info_of(world, *right)->two_handed) now = gear_score(world, *right) / 2.f;
+            return now == 0 && score > 0 ? score + 1.f : score - now * 1.05f;
+        }
         // A shield is no weapon: not in place of the only one, however worn.
         if (!weapon && right && info_of(world, *right) && info_of(world, *right)->two_handed) return 0.f;
         for (const Item* hand : { right, left }) {
@@ -198,13 +216,9 @@ bool has_portal(const World& world) {
     return std::ranges::any_of(world.lead().character.items, [](const Item& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
 }
 
-bool throws_javelins(const World& world, const World::Player& hero) {
-    if (hero.character.character_class != d2d::d2s::kAmazon) return false;
-    const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];
-    const auto fury = world.game_data->skills.by_name.find("Lightning Fury");
-    const auto index = fury == world.game_data->skills.by_name.end() ? ids.end() : std::ranges::find(ids, fury->second);
-    return index != ids.end() && hero.character.stats.skills[std::size_t(index - ids.begin())] > 0;
-}
+bool throws_javelins(const World& world, const World::Player& hero) { return has_point(world, hero, d2d::d2s::kAmazon, "Lightning Fury"); }
+
+bool swings_both(const World& world, const World::Player& hero) { return has_point(world, hero, d2d::d2s::kBarbarian, "Double Swing"); }
 
 int javelin_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
     constexpr std::int64_t kSpareShare = 3;                        // of the budget: a spare is only that
@@ -634,6 +648,8 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
         const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f);
         score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
     }
+    // His mastery is of these, 28% and 8 more a point.
+    if (info->kind == 2 && swings_both(world, hero) && !is_type(world, item, "blun")) score *= 0.75f;
     if (thrower && is_type(world, item, "jave")) {
         // Lightning does her damage, whatever the point it's on, but only javelins throw it. A stack thrown down to
         // the last few gives way to the spare.
@@ -677,6 +693,12 @@ bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2
         const auto* info = info_of(world, *item);
         if (!info) return false;
         slot = info->kind == 2 ? body::kRightArm : body::kLeftArm;
+        if (const auto* right = worn_at(world, body::kRightArm); info->kind == 2 && right && swings_both(world, *world.actor)) {
+            const auto* left = worn_at(world, body::kLeftArm);
+            const auto* held = left ? info_of(world, *left) : nullptr;
+            const auto* wielded = info_of(world, *right);
+            if (!(wielded && wielded->two_handed) && (!held || held->kind != 2 || gear_score(world, *left) < gear_score(world, *right))) slot = body::kLeftArm;
+        }
     } else if (slot != body::kBelt) return false;
     if (!d2d::rules::pick_up(items, hand, std::size_t(item - items.begin()))) return false;
     if (!d2d::rules::equip(data.rules, items, hand, slot, wearer, needed, layout.cols, layout.rows)) return false;
