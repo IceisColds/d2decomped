@@ -2,7 +2,8 @@
 // test-links: autopilot
 // A Necromancer with points in Raise Skeleton (d2d's own: game.exe has no autopilot): he raises the dead till he has all
 // he may, leaves Corpse Explosion the corpses beside the living, keeps a golem up, and the others go out to a crowd his
-// skeletons hold. One with the point he was born with does none of it.
+// skeletons hold. One with the point he was born with does none of it. While he levels he leaves the first kill to them:
+// he curses what they fight, keeps his mana, and sets off Corpse Explosions, round corners too.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -100,8 +101,8 @@ int main() try {
             values[d2d::d2s::kMana] = values[d2d::d2s::kMaxMana] = 1000 << 8;
         }
     };
-    const auto put = [&](int id, float spot_x, float spot_y, bool alive) {
-        auto& foe = world.fight.monsters.emplace_back(make_monster(*data, data->monsters.by_id.at("fallen1"), spot_x, spot_y, rng, 0));
+    const auto put = [&](int id, float spot_x, float spot_y, bool alive, const char* type = "fallen1") {
+        auto& foe = world.fight.monsters.emplace_back(make_monster(*data, data->monsters.by_id.at(type), spot_x, spot_y, rng, 0));
         foe.id = id;
         if (alive) foe.hit_points = foe.stats.hit_points = 10000;
         else { foe.hit_points = 0; foe.mode = "DD"; }
@@ -135,12 +136,15 @@ int main() try {
         assert(engaged);
         return commands;
     };
-    const auto raised = [&](int count) {                                              // `count` skeletons of his about him
+    const auto raised_more = [&](int count) {
         world.act_as(nox);
         const auto& row = *data->skills.get(raise);
         for (int number = 0; number < count; ++number)
             world.fight.summon_one(row, data->monsters.row(row.summon), 20, world.fight.calc_env(), 39.f, 42.f + 0.3f * float(number), now);
         world.act_as(leader);
+    };
+    const auto raised = [&](int count) {                                              // `count` skeletons of his about him
+        raised_more(count);
         assert(std::ssize(nox.pets) == count);
     };
 
@@ -184,6 +188,39 @@ int main() try {
     learn(blast, 0);
     assert(casts(fighting(), raise, 1001));
     learn(blast, 1);
+
+    // Alex's way for one who levels: his skeletons make the first corpse, and his mana is for the blasts.
+    const int teeth = skill_id("Teeth"), amplify = skill_id("Amplify Damage"), spear = skill_id("Bone Spear");
+    learn(teeth, 1);
+    scene();
+    put(1000, 45.f, 41.f, true);
+    assert(casts(fighting(), teeth, 1000));                                           // nobody to do it for him
+    raised(1);
+    assert(casts(fighting(), teeth, 1000));
+    raised_more(3);
+    assert(!casts(fighting(), teeth));
+    learn(amplify, 1);
+    assert(casts(fighting(), amplify, 1000));                                         // one alone is worth it to them
+    learn(spear, 1);
+    assert(!casts(fighting(), amplify) && casts(fighting(), spear, 1000));
+    learn(spear, 0);
+    learn(amplify, 0);
+    // With mana for one blast, where he'd wait for three.
+    put(1001, 45.5f, 41.f, false, "zombie3");
+    nox.character.stats.values[d2d::d2s::kMana] = 20 << 8;
+    assert(casts(fighting(), blast, 1001));
+    // Skills.txt asks no line of sight for it (lineofsight 0): a corpse behind a wall will do.
+    scene();
+    raised(4);
+    put(1000, 40.f, 44.f, true);
+    put(1001, 45.f, 41.f, true);
+    put(1002, 45.5f, 41.f, false, "zombie3");
+    assert(casts(fighting(), blast, 1002));
+    for (int down = 0; down < open.ds1.height() * 5; ++down) open.walk[std::size_t(down * open.ds1.width() * 5 + 43 * 5)] = 0x0804;
+    assert(open.blocked(43.1f, 41.f, 0x0804));
+    assert(casts(fighting(), blast, 1002));
+    flat();
+    learn(teeth, 0);
 
     // A golem as soon as there's none, not by the clock.
     learn(golem, 1);

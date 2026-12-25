@@ -151,6 +151,14 @@ int points_in(const World& world, std::string_view name) {
     return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
 }
 
+// A summoner with Corpse Explosion and no spear yet: his Teeth, 2 to 4 a tooth at one point, took the mana for it.
+bool chains(const World& world) {
+    return summons(world) && points_in(world, "Corpse Explosion") > 0 && points_in(world, "Bone Spear") == 0 && points_in(world, "Bone Spirit") == 0;
+}
+
+// Alex's way: he curses what his skeletons fight and leaves them the first kill, two of them at least.
+bool holds_fire(const World& world) { return chains(world) && standing(world, skill_named(world, "Raise Skeleton")) >= 2; }
+
 // About what one trap does to the monster before it's spent: its shots, times what of each may land. A guess, not a
 // rule of the game's: these shares chose the traps that killed soonest in test fights (2026-12-24).
 float trap_worth(World& world, const Monster& monster, const Attack& attack, int skill) {
@@ -543,9 +551,12 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     }
     approach_.reset();
     if (now_ - sent_ < kAttackTicks && (attack->style == AttackStyle::melee ? lead.attack_mon >= 0 : false)) return true;
+    const bool waits = attack->name == "Teeth" && holds_fire(world);
+    if (waits && now_ - sent_ < kAttackTicks) return true;                            // as near as he'd throw from, and backs off like one who does
     sent_ = now_;
     turns_ = commit_till_ = 0;
     ++casts_;
+    if (waits) return true;
     if (attack->style == AttackStyle::melee) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
     else if (attack->style == AttackStyle::around) commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), -1, true });
     else if (lead.character.character_class == d2d::d2s::kDruid) {
@@ -558,7 +569,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
 }
 
 // Amplify Damage doubles what the others' weapons do to them: where most uncursed ones stand, three at least, or on
-// a unique. The build has it below level 24, while the party fights with weapons. In Nightmare a curse costs more than
+// a unique, or any at all for one who holds his fire. The build has it below level 24, while the party fights with weapons. In Nightmare a curse costs more than
 // it gives: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2. In Hell
 // Decrepify halves their speed and damage: over six pairs of games of 45 minutes, deaths fell from 55 to 41.
 bool Fighter::curse(World& world, std::vector<Command>& commands) {
@@ -577,7 +588,7 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
         return hostile(world, monster) && !(monster.curse.skill == skill && world.now < monster.curse.until);
     };
     const Monster* best = nullptr;
-    int most = kPack - 1;
+    int most = holds_fire(world) ? 0 : kPack - 1;
     for (const auto& monster : world.fight.monsters) {
         if (!open(monster) || off_player(world, monster) > kCurseReach || (monster.id == cursed_ && now_ - cursed_at_ < 3 * kCurseTicks)) continue;
         if (!clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
@@ -714,7 +725,9 @@ bool Fighter::forage(World& world, Walker& walker, std::vector<Command>& command
 }
 
 // Corpse Explosion does 70 to 120% of the dead one's life, half as fire, to those within half its range: with one point
-// and two beside the corpse that's more than a Bone Spear of 20 does to the one it's thrown at.
+// and two beside the corpse that's more than a Bone Spear of 20 does to the one it's thrown at. It asks no line of
+// sight (Skills.txt's lineofsight, none), so a corpse round a corner will do. One who chains them waits for the mana for
+// one: he drinks at a quarter of it, and stood between that and the mana for three.
 // ponytail: a Bone Spear through several counts as one hit.
 bool Fighter::explode(World& world, std::vector<Command>& commands, const Monster& monster, const Attack& attack, int attack_skill) {
     const auto& lead = *world.actor;
@@ -724,7 +737,7 @@ bool Fighter::explode(World& world, std::vector<Command>& commands, const Monste
     const auto& tables = world.game_data->skills;
     const auto& row = tables.rows[std::size_t(skill)];
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
-    if (std::int64_t(d2d::rules::mana_cost(row, level)) * 3 > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    if (std::int64_t(d2d::rules::mana_cost(row, level)) * (chains(world) ? 1 : 3) > lead.character.stats.get(d2d::d2s::kMana)) return false;
     const auto shot = d2d::rules::missile_damage(tables, tables.rows[std::size_t(attack_skill)], world.fight.calc_env(),
                                                  d2d::game::skill_level(*world.game_data, lead.character, attack_skill, {}));
     const int resist = std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100);
@@ -741,7 +754,7 @@ bool Fighter::explode(World& world, std::vector<Command>& commands, const Monste
             const auto resists = other.target(*world.game_data).res;
             worth += std::min(blast * float(200 - std::min(resists[0], 100) - std::min(resists[2], 100)) / 200.f, float(other.hit_points));
         }
-        if (worth <= most || !clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(corpse.unit.x), float(corpse.unit.y), kMissileMask)) continue;
+        if (worth <= most) continue;
         most = worth;
         best = &corpse;
     }
