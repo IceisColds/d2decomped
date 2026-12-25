@@ -18,6 +18,7 @@
 #include <object_ids.hpp>
 #include <protocol.hpp>
 #include <quests.hpp>
+#include <town_intros.hpp>
 #include <vendor.hpp>
 
 #include <algorithm>
@@ -574,6 +575,13 @@ bool party_wants_respec(World& world) {
     return found;
 }
 
+// Whether an NPC has more to say to the acting hero than who he is: an introduction waits for nobody.
+static bool has_word(World& world, int npc_class) {
+    const auto& hero = *world.actor;
+    return world.quest_talk(npc_class, false).size()
+        > d2d::rules::TownIntros::talk(world.quests(), world.town_intros(), npc_class, hero.character.header.cls).size();
+}
+
 std::vector<d2d::game::Command> own_reward(World& world) {
     namespace quest = d2d::rules::quest;
     auto& hero = *world.actor;
@@ -588,13 +596,13 @@ std::vector<d2d::game::Command> own_reward(World& world) {
         const float npc_x = townsman.path.empty() ? townsman.x : state.x, npc_y = townsman.path.empty() ? townsman.y : state.y;
         if (std::hypot(npc_x - hero.player.x, npc_y - hero.player.y) > 5.f) continue;
         if (townsman.hc_idx == who::kAkara && wants_respec(snapshot_from(world))) return { cmd::Respec{ int(npc) } };
-        const auto due = world.quest_talk(townsman.hc_idx, false);
+        if (!has_word(world, townsman.hc_idx)) continue;
         world.act_as(world.lead());
-        const bool leaders = !world.quest_talk(townsman.hc_idx, false).empty();       // it speaks first
+        const bool leaders = has_word(world, townsman.hc_idx);                        // it speaks first
         world.act_as(hero);
-        if (due.empty() || leaders) continue;
+        if (leaders) continue;
         std::vector<d2d::game::Command> heard;                                        // all of them: a greeting never runs out
-        for (const auto& line : due) heard.emplace_back(cmd::QuestMessage{ int(npc), line.string });
+        for (const auto& line : world.quest_talk(townsman.hc_idx, false)) heard.emplace_back(cmd::QuestMessage{ int(npc), line.string });
         return heard;
     }
     return {};
