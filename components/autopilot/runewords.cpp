@@ -517,6 +517,7 @@ std::vector<d2d::game::Command> make_word(World& world) {
                     if (held != other->character.items.end()) { found = &*held; from = &other->character.items; }
                 }
             if (!found) break;
+            if (found->id < 0) return {};                   // the Cube's just made it: its id comes with the next tick (World::item_ids)
             const int rune_id = found->id;
             if (from != &hero.character.items || found->panel != panel::kInventory) {
                 const auto [column, row] = room_in(world, panel::kInventory, *found);

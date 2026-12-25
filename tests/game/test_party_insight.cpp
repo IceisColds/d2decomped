@@ -251,10 +251,13 @@ int main() try {
     assert(!back());                                       // no waypoint to her in Normal: it would come straight back
     const int marsh = waypoint_index(*data, areas::kBlackMarsh);
     lead.character.header.waypoints[0][std::size_t(marsh >> 3)] |= std::uint8_t(1 << (marsh & 7));
+    settle(areas::kRogueEncampment);                       // asked in town: a camp in the marsh can hold a bare Sorceress for good
     assert(back() && !countess());
     std::vector<int> lows;
     for (const char* rune : { "r08", "r03", "r07" }) lows.push_back(give(follower, rune));
-    assert(!d2d::autopilot::insight_low_runes_short(world) && !back() && countess());
+    assert(!d2d::autopilot::insight_low_runes_short(world) && !back());
+    settle(areas::kRogueEncampment);
+    assert(countess());
     // She's dead, and what falls a moment later comes along before the new game.
     const auto lay_countess = [&] {
         settle(areas::kTowerCellarLevel5);
