@@ -609,6 +609,11 @@ int potions_needed(const World& world, bool healing) {
     const auto& character = world.actor->character;
     const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, character.items))].boxes;
     if (healing) return boxes / 2 + 3;
+    // An Amazon's strikes empty her 50 mana in seconds, and then she jabs: nine more potions, once there's gold for them.
+    // Alone on 20 maps, 200 minutes each, she was in Act 3 sooner on 14 and later on 5.
+    constexpr int kSpare = 300;                 // gold a level
+    if (has_point(world, *world.actor, d2d::d2s::kAmazon, "Power Strike")
+        && character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank) >= character.stats.get(d2d::d2s::kLevel) * kSpare) return boxes / 2 + 10;
     return boxes / 2 + (casts_spells(world) ? character.stats.get(d2d::d2s::kLevel) >= 24 ? 12 : character.stats.get(d2d::d2s::kLevel) >= 12 ? 8 : 4 : 1);
 }
 

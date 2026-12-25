@@ -85,7 +85,13 @@ int main() try {
     const auto pike = thing(2, "7p7", -1), harpoon = thing(3, "9ts", 80);
     const bool spear_first = d2d::autopilot::gear_score(world, pike) > d2d::autopilot::gear_score(world, items.front());
     // With Power Strike, a quick weapon before a strong one; a spear before plain javelins, but not before quick ones.
+    const int jabbing = d2d::autopilot::potions_needed(world, false);
     learn("Power Strike");
+    // Her strikes take mana: more potions for it, once she has the gold.
+    const int striking = d2d::autopilot::potions_needed(world, false);
+    hero.character.stats.values[d2d::d2s::kGold] = 500;
+    assert(striking >= jabbing + 9 && d2d::autopilot::potions_needed(world, false) == jabbing);
+    hero.character.stats.values[d2d::d2s::kGold] = 50000;
     const auto trident = thing(4, "tri", -1), plain = thing(5, "jav", 60);
     auto quick = trident, strong = trident, quick_javelins = plain;
     quick.quality = strong.quality = quick_javelins.quality = 4;
