@@ -114,11 +114,12 @@ const StoreGood* potion_for(const Snapshot& snap, bool healing) {
     return best;
 }
 
+constexpr int kPlainArms = 90;                  // gold: a stack of javelins
 // The healer comes before the smith: a poor fighter whose weapon goes keeps what the first potions leave for that.
 // With no weapon left and enough for a plain one, none first: a javelin is 90 gold, and an Amazon with 137 to 152 bought
 // potions four trips running, fought with her fists and fled, half an hour long.
 int potions_first(const Snapshot& snap) {
-    constexpr int kPotions = 3, kPlainArms = 90;
+    constexpr int kPotions = 3;
     return snap.world && unarmed(*snap.world) && wealth(snap) >= kPlainArms ? 0 : kPotions;
 }
 bool saves_for_arms(const Snapshot& snap) {
@@ -228,6 +229,8 @@ bool party_worn_down(World& world) {
 }
 
 bool worth_a_visit(const TownMemory& town, const Snapshot& snap, const Shop& shop, bool supplies) {
+    // Nothing in hand is nothing worn: with the rest whole and under 400 gold no smith was gone to.
+    if (shop.smith && snap.world && unarmed(*snap.world) && !casts_spells(*snap.world) && wealth(snap) >= kPlainArms) return true;
     if (shop.smith) return gear_worn_down(snap) || (snap.world && (wealth(snap) > 400 || party_worn_down(*snap.world)));
     if (shop.gambles && can_gamble(snap, town)) return true;
     // From store level 25 no shop has plain ones (docs/research/re/store.md), and in Act 1 only Gheed has magic ones, always.

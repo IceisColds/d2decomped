@@ -135,6 +135,40 @@ int main() try {
         std::puts("OK: the last gold goes on a weapon before potions");
     }
     {
+        // No weapon at all, the rest whole, and bags full of magic things nobody can read: two hours with her fists, 1,277
+        // gold on her and no room for a javelin. They go to the smith; a rare one stays.
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kAmazon, "Laden"));
+        world.lead().autopiloted = true;
+        purse(world, 13, 300);
+        auto& items = world.lead().character.items;
+        std::erase_if(items, [](const d2d::d2s::Item& item) { return item.location != place::kEquipped || item.slot == d2d::d2s::body_location::kRightArm; });
+        for (int column = 0; column < 10; column += 2)
+            for (int row = 0; row < 4; row += 2) {
+                auto& cap = items.emplace_back(thing("cap"));
+                cap.id = 9100 + column * 4 + row;
+                cap.quality = column == 0 && row == 0 ? 6 : 4;
+                cap.identified = false;
+                cap.column = column;
+                cap.row = row;
+            }
+        assert(unarmed(world));
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        for (int tick = 0; tick < 4000 && in_town(world.level) && unarmed(world); ++tick, now += kTickMs) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+        }
+        const auto rares = std::ranges::count_if(items, [](const d2d::d2s::Item& item) { return item.code == "cap" && item.quality == 6; });
+        std::printf("bags full of the unread: armed %d, %d caps left, %d rare\n", int(!unarmed(world)), int(std::ranges::count(items, "cap", &d2d::d2s::Item::code)), int(rares));
+        std::fflush(stdout);
+        assert(!unarmed(world) && rares == 1);
+        std::puts("OK: what can't be read is sold for a weapon");
+    }
+    {
         World world(&*data, -1, -1);
         world.enter(make(d2d::d2s::kNecromancer, "Poor"));
         world.lead().autopiloted = true;

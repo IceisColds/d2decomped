@@ -808,6 +808,14 @@ bool leads_party(const World& world) {
     return world.lead().autopiloted && std::ranges::any_of(world.players, [](const auto& hero) { return hero->offline_follower; });
 }
 
+// Magic things nobody can read, no gold for a scroll, and they're in the way: an Amazon's bags were full of them, so
+// nothing sold, no weapon went in, and she fought with her fists for two hours.
+bool unread_for_good(const World& world) {
+    constexpr int kCrowded = 12;                    // free cells
+    return penniless(world) && (free_cells(world) < kCrowded || (unarmed(world) && !casts_spells(world)))
+        && std::ranges::none_of(world.actor->character.items, [](const Item& item) { return item.code == "isc" || (item.code == "ibk" && item.quantity > 0); });
+}
+
 ItemFate fate_of(const World& world, const Item& item) {
     const int level = int(world.actor->character.stats.get(d2d::d2s::kLevel));
     if (item.location == place::kEquipped) return ItemFate::wear;
@@ -815,6 +823,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
     if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
+    if (!item.identified && item.quality == 4 && unread_for_good(world)) return ItemFate::sell;
     ItemView view;
     view.code = item.code;
     view.quality = item.quality;
