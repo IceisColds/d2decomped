@@ -464,6 +464,8 @@ void Brain::talk(const Snapshot& snap, Decision& decision, const Errand& errand)
 void Brain::kill(const Snapshot& snap, Decision& decision, const Errand& errand) {
     auto& world = *snap.world;
     if (!travel(snap, decision, errand.level)) return;
+    // The Arcane Sanctuary's first, and Travincal's: heroes who fled the Summoner walked the palace's cellars again.
+    if (light_waypoint(snap, decision)) return;
     phase_ = Phase::combat;
     if (const int target = quarry(world, errand.monster); target >= 0) {
         const auto& monster = world.fight.monsters[std::size_t(target)];

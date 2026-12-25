@@ -120,6 +120,9 @@ int main() try {
     }
     std::printf("%d ticks, %.1f cells off\n", ticks, double(off()));
     assert(ticks < kMostTicks);
+    // Its waypoint is where she came in. Not lit for the level the errand itself is on, an escape from there cost the
+    // three cellars again.
+    assert(d2d::autopilot::waypoint_lit(world, d2d::rules::level_ids::kArcaneSanctuary));
     std::puts("OK: over the pads to the Summoner");
     return 0;
 } catch (const std::exception& error) {
