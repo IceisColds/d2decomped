@@ -14,8 +14,18 @@ int main() try {
     assert(grind_level(0, 0, 3, [](int) { return false; }) == ids::kCaveLevel1);
     assert(grind_level(0, 0, 3, [](int area) { return area == ids::kCaveLevel1; }) == ids::kColdPlains);
     assert(grind_level(0, 0, 3, [](int area) { return area == ids::kColdPlains || area == ids::kCaveLevel1; }) == ids::kBloodMoor);
+    // On to the next place while its monsters are about the hero's level: in Act 1 they give two to three times the
+    // experience of the one before.
+    const auto fresh = [](int area) { return area == ids::kCaveLevel1; };
+    assert(grind_level(0, 0, 4, fresh) == ids::kColdPlains);
+    assert(grind_level(0, 0, 5, fresh) == ids::kUndergroundPassageLevel1);
+    assert(grind_level(0, 0, 8, fresh) == ids::kTamoeHighland);
+    assert(grind_level(0, 0, 10, fresh) == ids::kJailLevel2);
+    assert(grind_level(0, 2, 21, fresh) == 100);                            // the Durance, with the council dead
+    assert(grind_level(1, 0, 39, fresh) == ids::kOuterCloister);            // Nightmare's as they were
     assert(farm_level("andariel") == ids::kCatacombsLevel4);
     assert(readiness_level(0, 0) == 12);
+    assert(readiness_level(0, 2) == 21);                                    // Mephisto, about the level the council leaves her at
     assert(readiness_level(1, 2) == 48);
     assert(readiness_level(1, 3) == 50 && readiness_level(1, 4) == 56);     // Nightmare's Diablo and Baal
     assert(readiness_level(2, 4) == 85);

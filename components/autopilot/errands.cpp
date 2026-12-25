@@ -389,19 +389,21 @@ private:
 
 // Levels to gain experience on, in the order they get harder, and the
 // character level each starts to suit in each difficulty.
+// Normal's two levels sooner than at first: over nine games of single heroes level 12 came at 76 minutes, not 91, and
+// Act 2 at 95, not 115 (2026-12-25), though they fled more, 58 times to 37. Below that the monsters give too little.
 struct GrindSpot { int level; std::array<int, 3> from; };
 constexpr GrindSpot kGrind[] = {
     { ids::kBloodMoor, { 1, 34, 62 } }, { ids::kColdPlains, { 3, 35, 63 } }, { ids::kBurialGrounds, { 5, 36, 63 } }, { ids::kStonyField, { 5, 37, 64 } },
-    { ids::kUndergroundPassageLevel1, { 7, 37, 64 } }, { ids::kDarkWood, { 8, 38, 65 } }, { ids::kBlackMarsh, { 9, 38, 65 } }, { ids::kTamoeHighland, { 10, 39, 66 } },
-    { ids::kOuterCloister, { 11, 39, 66 } }, { ids::kBarracks, { 11, 40, 67 } }, { ids::kJailLevel1, { 12, 40, 67 } }, { ids::kJailLevel2, { 12, 41, 68 } },
-    { ids::kCatacombsLevel1, { 13, 41, 68 } }, { ids::kCatacombsLevel2, { 14, 42, 69 } },
-    { ids::kRockyWaste, { 14, 42, 69 } }, { 42, { 15, 43, 70 } }, { 43, { 16, 44, 70 } }, { ids::kLostCity, { 17, 45, 71 } }, { ids::kValleyOfSnakes, { 17, 45, 71 } },
-    { ids::kClawViperTempleLevel1, { 18, 46, 72 } }, { ids::kAncientTunnels, { 18, 46, 72 } }, { ids::kCanyonOfTheMagi, { 18, 47, 73 } },
-    { 76, { 20, 48, 73 } }, { 77, { 21, 49, 74 } }, { 78, { 21, 49, 74 } }, { 79, { 22, 50, 75 } }, { 80, { 22, 50, 75 } }, { 81, { 22, 51, 76 } }, { ids::kTravincal, { 23, 52, 77 } },
-    { 100, { 23, 53, 77 } }, { 101, { 24, 54, 78 } },
-    { 104, { 24, 54, 78 } }, { ids::kPlainsOfDespair, { 25, 55, 79 } }, { 106, { 26, 56, 80 } }, { ids::kRiverOfFlame, { 27, 57, 81 } },
-    { ids::kBloodyFoothills, { 27, 57, 81 } }, { ids::kFrigidHighlands, { 28, 58, 82 } }, { 112, { 29, 59, 82 } }, { 113, { 29, 59, 82 } }, { 115, { 30, 60, 83 } },
-    { 117, { 30, 60, 83 } }, { 118, { 31, 61, 84 } }, { 128, { 32, 62, 85 } }, { 129, { 33, 63, 85 } }, { 130, { 34, 64, 86 } },
+    { ids::kUndergroundPassageLevel1, { 5, 37, 64 } }, { ids::kDarkWood, { 6, 38, 65 } }, { ids::kBlackMarsh, { 7, 38, 65 } }, { ids::kTamoeHighland, { 8, 39, 66 } },
+    { ids::kOuterCloister, { 9, 39, 66 } }, { ids::kBarracks, { 9, 40, 67 } }, { ids::kJailLevel1, { 10, 40, 67 } }, { ids::kJailLevel2, { 10, 41, 68 } },
+    { ids::kCatacombsLevel1, { 11, 41, 68 } }, { ids::kCatacombsLevel2, { 12, 42, 69 } },
+    { ids::kRockyWaste, { 12, 42, 69 } }, { 42, { 13, 43, 70 } }, { 43, { 14, 44, 70 } }, { ids::kLostCity, { 15, 45, 71 } }, { ids::kValleyOfSnakes, { 15, 45, 71 } },
+    { ids::kClawViperTempleLevel1, { 16, 46, 72 } }, { ids::kAncientTunnels, { 16, 46, 72 } }, { ids::kCanyonOfTheMagi, { 16, 47, 73 } },
+    { 76, { 18, 48, 73 } }, { 77, { 19, 49, 74 } }, { 78, { 19, 49, 74 } }, { 79, { 20, 50, 75 } }, { 80, { 20, 50, 75 } }, { 81, { 20, 51, 76 } }, { ids::kTravincal, { 21, 52, 77 } },
+    { 100, { 21, 53, 77 } }, { 101, { 22, 54, 78 } },
+    { 104, { 22, 54, 78 } }, { ids::kPlainsOfDespair, { 23, 55, 79 } }, { 106, { 24, 56, 80 } }, { ids::kRiverOfFlame, { 25, 57, 81 } },
+    { ids::kBloodyFoothills, { 25, 57, 81 } }, { ids::kFrigidHighlands, { 26, 58, 82 } }, { 112, { 27, 59, 82 } }, { 113, { 27, 59, 82 } }, { 115, { 28, 60, 83 } },
+    { 117, { 28, 60, 83 } }, { 118, { 29, 61, 84 } }, { 128, { 30, 62, 85 } }, { 129, { 31, 63, 85 } }, { 130, { 32, 64, 86 } },
 };
 
 }  // namespace
@@ -457,7 +459,9 @@ int readiness_level(int difficulty, int act) {
     // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than
     // half the experience the Durance gives. Its Diablo and Baal sooner too: a level there takes the better part of an
     // hour, and parties at 50 to 53 beat Diablo.
-    static constexpr int kReady[3][5] = { { 12, 18, 23, 26, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
+    // Normal's Mephisto waited for 23: an Assassin alone who had beaten the council at 21 trained in the jungle for 25
+    // minutes and more. At 21 she beat him in all of eight games, and was in Act 4 where none that waited was.
+    static constexpr int kReady[3][5] = { { 12, 18, 21, 26, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
 
