@@ -233,13 +233,16 @@ bool Brain::to(const Snapshot& snap, Decision& decision, float goal_x, float goa
 // Whether that's what this tick went on. Its waiting is its own, and what it gives up is that level's waypoint: counted
 // with the errand's, heroes gave up beside one at once, and lit no other till the next new game. From there a
 // Necromancer who had fled Andariel walked ten levels back to her, twice.
-bool Brain::light_waypoint(const Snapshot& snap, Decision& decision) {
-    const auto& world = *snap.world;
+bool Brain::light_waypoint(const Snapshot& snap, Decision& decision, int target) {
+    auto& world = *snap.world;
     const int level = world.level->id;
     if (going_home_ || unlit_.contains(level) || !has_waypoint(*world.game_data, level) || waypoint_lit(world, level)) return false;
     const auto lamp = operated_by(world, operate_fn::kWaypoint);
     if (!lamp.spot) return false;
-    if (lamp_.level != level) lamp_ = { .level = level };
+    if (lamp_.level != level) {
+        lamp_ = { .level = level };
+        if (target > 0 && waypoint_out_of_the_way(world, graph_, target)) { unlit_.insert(level); return false; }
+    }
     const auto state = stride(snap, decision, lamp.spot->first, lamp.spot->second, 1.5f);
     if (state == Walker::State::stuck) {
         walker_.reset();
@@ -274,7 +277,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     auto& world = *snap.world;
     if (level <= 0 || world.level->id == level) return true;
     if (!going_home_) phase_ = Phase::travel;
-    if (light_waypoint(snap, decision)) return false;
+    if (light_waypoint(snap, decision, level)) return false;
     const auto* scroll = carried(world, "tbk");
     if (!scroll || scroll->quantity <= 0) scroll = carried(world, "tsc");
     const bool can_leave = scroll && !snap.in_town && world.level->id != ids::kArreatSummit;

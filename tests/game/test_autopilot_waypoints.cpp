@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // A waypoint the autopilot can't get to costs it that one, not every other till the next new game: a Necromancer alone
-// fled Andariel to a new game, and walked the ten levels back from the Black Marsh.
+// fled Andariel to a new game, and walked the ten levels back from the Black Marsh. And one far off the way on isn't
+// gone to at all when the next level has its own: the Great Marsh's on some maps.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -10,11 +11,13 @@
 #include <level_ids.hpp>
 #include <object_ids.hpp>
 #include <protocol.hpp>
+#include <route.hpp>
 #include <world.hpp>
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -82,6 +85,26 @@ int main() try {
     std::printf("lit: the one walled off %d, the next %d\n", int(shut), int(open));
     std::fflush(stdout);
     assert(!shut && open);
+
+    // Map 1's Great Marsh: 223 cells to the waypoint and 108 back to the way out, 138 off. Map 6's lies near the way.
+    // The Ancients' Way's is the last before the Ancients: gone to whatever it costs.
+    constexpr int kGreatMarsh = 77;
+    struct Way { std::uint32_t map; int level, target; float in_x, in_y; bool passed; };
+    for (const auto& way : { Way{ 1, kGreatMarsh, ids::kFlayerJungle, 63.f, 182.f, true }, Way{ 6, kGreatMarsh, ids::kFlayerJungle, 20.f, 191.f, false },
+                             Way{ 2, ids::kAncientsWay, ids::kArreatSummit, 20.f, 20.f, false } }) {
+        set_map_seed(*data, way.map, 0);
+        World lands(&*data, -1, -1);
+        lands.enter(hero.character);
+        const auto& ground = *data->level(way.level);
+        d2d::autopilot::LevelGraph graph;
+        graph.refresh(*data);
+        const auto [in_x, in_y] = ground.nearest_free(way.in_x, way.in_y);
+        lands.arrive(&ground, in_x, in_y, "the level before");
+        const bool passed = d2d::autopilot::waypoint_out_of_the_way(lands, graph, way.target);
+        std::printf("map %u level %d: its waypoint passed by %d\n", way.map, way.level, int(passed));
+        std::fflush(stdout);
+        assert(passed == way.passed);
+    }
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_waypoints: %s\n", error.what());

@@ -190,7 +190,7 @@ private:
     [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
-    [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision);
+    [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision, int target = 0);
     // One of the freed prisoners who wait for their portal, null for none.
     [[nodiscard]] const d2d::game::Monster* freed_waiting(const d2d::game::World& world) const;
     // Up to them. Whether that's what this tick went on.
@@ -259,7 +259,7 @@ private:
     std::set<std::pair<int, int>> passed_by_;       // level and object it isn't to try again, this game
     std::set<std::string_view> given_up_;           // errands, by label, this game
     struct Lamp { int level = 0, tries = 0, asked = 0; } lamp_;     // light_waypoint's, at that level's
-    std::set<int> unlit_;                           // levels whose waypoint it couldn't light, this game
+    std::set<int> unlit_;                           // levels whose waypoint it couldn't light, or passed by, this game
     std::map<std::string_view, int> failures_;      // over games
     struct Danger { int times = 0, till = 0; };
     std::map<int, Danger> dangers_;                 // levels it had to run from, over games: not to level in till that tick

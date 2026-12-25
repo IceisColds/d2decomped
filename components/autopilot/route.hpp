@@ -64,6 +64,8 @@ private:
 // Whether the waypoint of `level` is lit in this difficulty.
 [[nodiscard]] bool waypoint_lit(const d2d::game::World& world, int level);
 [[nodiscard]] bool has_waypoint(const d2d::game::GameData& game_data, int level);
+// Whether the waypoint here is a long way round on the way to `target`, and the next level has one of its own.
+[[nodiscard]] bool waypoint_out_of_the_way(d2d::game::World& world, LevelGraph& graph, int target);
 
 // A unit its DS1 places: an object's (by objects.txt Id) or a monster's
 // (a MonStats row, or kSuperUnique + a SuperUniques row). Known before the

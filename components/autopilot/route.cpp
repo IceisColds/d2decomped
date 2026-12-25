@@ -555,4 +555,33 @@ PathFinder::Path PathFinder::search(const Level& level, float from_x, float from
     return path;
 }
 
+// On map 1 the Great Marsh's stands at the far end of a dead end: 223 cells there and 108 back, 138 without it. Heroes
+// went home for potions three times on that walk, from the act's town each time, and 6 of 48 lost ten minutes and more.
+// The next level's does as well. Where that has none, by Andariel, Duriel, Mephisto and the Ancients, it's worth any walk.
+bool waypoint_out_of_the_way(World& world, LevelGraph& graph, int target) {
+    constexpr float kDetour = 100;              // cells
+    const auto& level = *world.level;
+    const auto hop = next_hop_to(world, graph, target, false);
+    if ((hop.kind != Hop::Kind::edge && hop.kind != Hop::Kind::warp) || !has_waypoint(*world.game_data, hop.level)) return false;
+    const Spot here{ float(world.actor->player.x), float(world.actor->player.y) };
+    const auto lamp = placed_operate(*world.game_data, level, operate_fn::kWaypoint, here.first, here.second);
+    if (!lamp) return false;
+    static_cast<void>(world.game_data->level(hop.level));                 // built, and the one after, so that they're next to it
+    if (hop.onward > 0) static_cast<void>(world.game_data->level(hop.onward));
+    PathFinder finder;
+    const auto way_out = [&](const Spot& from) {
+        return hop.kind == Hop::Kind::warp ? finder.to_warp(level, from.first, from.second, level.warps[std::size_t(hop.index)])
+                                           : finder.to_edge(level, from.first, from.second, hop.level, hop.onward); };
+    const auto length = [](const PathFinder::Path& path, Spot from) {
+        float cells = 0;
+        for (const auto& spot : path.points) { cells += std::hypot(spot.first - from.first, spot.second - from.second); from = spot; }
+        return cells;
+    };
+    const auto there = finder.to_spot(level, here.first, here.second, lamp->first, lamp->second, 1.5f);
+    if (!there.reached || there.points.empty()) return false;
+    const Spot beside_lamp = there.points.back();
+    const auto straight = way_out(here), after = way_out(beside_lamp);
+    return straight.reached && after.reached && length(there, here) + length(after, beside_lamp) - length(straight, here) > kDetour;
+}
+
 }  // namespace d2d::autopilot
