@@ -93,6 +93,7 @@ int main() try {
     world.level = &open;
     world.fight.enter(&open);
     world.loot.ground_level = &open;
+    assert(!world.paladin_companion);                           // archived: only who asks for him
     world.paladin_companion = true;
     auto& hero = *world.actor;
     hero.character.name = "Tester";

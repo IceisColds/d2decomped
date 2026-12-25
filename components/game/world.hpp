@@ -578,7 +578,7 @@ struct World {
     bool dismiss_effects = false;           // optional deviation, controlled by the host
     bool  autoloot_gold = true;            // d2d: gold walked over goes into the purse (deviations.md #5, --toggle autoloot)
     bool  cow_portal_again = true;         // d2d: the Cow Portal opens though the Cow King's dead (deviations.md #27, --toggle cow_portal)
-    bool  paladin_companion = true;        // d2d: Paladin hireling companion (--toggle paladin_companion)
+    bool  paladin_companion = false;       // d2d: Paladin hireling companion, archived (--toggle paladin_companion)
     std::vector<int> not_there;            // levels walked toward that aren't built (logged once)
     struct WirtGold { std::uint32_t next_ms; int left, item_level; };
     std::map<std::pair<const Level*, int>, WirtGold> wirt_gold;
