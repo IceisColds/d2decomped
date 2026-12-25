@@ -7,6 +7,7 @@
 #include "panels/hireling.hpp"
 #include "panels/panels.hpp"
 #include "scene.hpp"
+#include "screen.hpp"
 #include "skills/tree.hpp"
 #include "skills/tree_close.hpp"
 #include "ui.hpp"
@@ -37,17 +38,18 @@ struct Box {
     [[nodiscard]] bool holds(int x, int y) const { return x >= left && x < left + width && y >= top && y < top + height; }
 };
 
-constexpr int kLeft = 0x50, kTop = 0x3c, kWidth = 0x140, kHeight = 0x1b0, kRight = kLeft + kWidth;   // the left panel's place
+constexpr int kWidth = 0x140, kHeight = 0x1b0;
+int panel_right() { return panel_dx() + kWidth; }                // the left panel's place: panel_dx(), panel_dy()
 constexpr int kTabHeight = 20, kLineHeight = 18;                // the page buttons over it, a line of text over those
 constexpr int kCloseSize = 0x20;
 constexpr Rgb kGold{ 199, 179, 119 }, kBlue{ 105, 105, 255 }, kRed{ 255, 77, 77 }, kWhite{ 255, 255, 255 };
 
-Box page_button(int index) { return { kLeft + index * 80, kTop - kTabHeight, 78, kTabHeight }; }
+Box page_button(int index) { return { panel_dx() + index * 80, panel_dy() - kTabHeight, 78, kTabHeight }; }
 
 // The Paladin's inventory, moved from the right panel's place to the left's.
 Scene::InvLayout gear_layout(const Scene& scene) {
-    auto layout = scene.inv_layout[std::size_t(d2d::rules::kPaladinClass)];
-    const int moved = kLeft - layout.panel_x;
+    auto layout = scene.layouts().inv_layout[std::size_t(d2d::rules::kPaladinClass)];
+    const int moved = panel_dx() - layout.panel_x;
     layout.panel_x += moved;
     layout.grid_x += moved;
     for (auto& slot : layout.slots) slot[0] += moved;
@@ -61,10 +63,10 @@ Box close_box(const Scene& scene, CompanionPanel::Page page, int tree_tab) {
         return { layout.panel_x + 0x12, layout.panel_y + 416 - kCloseSize, kCloseSize, kCloseSize };
     }
     if (page == CompanionPanel::Page::skills) {
-        const auto close = skill_tree_close(d2d::rules::kPaladinClass, tree_tab, kRight);
+        const auto close = skill_tree_close(d2d::rules::kPaladinClass, tree_tab, panel_right(), tree_bottom());
         return { close.left, close.bottom - kCloseSize + 1, kCloseSize, kCloseSize };
     }
-    return { kLeft + 0x110, int(kScreenHeight) - 0x3f - kTop - kCloseSize, kCloseSize, kCloseSize };
+    return { panel_dx() + 0x110, ui_height() - 0x3f - panel_dy() - kCloseSize, kCloseSize, kCloseSize };
 }
 
 int slot_at(const Scene::InvLayout& layout, int x, int y) {
@@ -87,9 +89,9 @@ std::pair<int, int> cell_at(const Scene& scene, const Scene::InvLayout& layout, 
 
 template <class Paint>
 void each_pixel(std::vector<std::uint8_t>& framebuffer, const Box& box, Paint&& paint) {
-    for (int y = std::max(box.top, 0); y < std::min(box.top + box.height, int(kScreenHeight)); ++y)
-        for (int x = std::max(box.left, 0); x < std::min(box.left + box.width, int(kScreenWidth)); ++x)
-            paint(&framebuffer[(std::size_t(y) * kScreenWidth + std::size_t(x)) * 4], x, y);
+    for (int y = std::max(box.top, 0); y < std::min(box.top + box.height, ui_height()); ++y)
+        for (int x = std::max(box.left, 0); x < std::min(box.left + box.width, ui_width()); ++x)
+            paint(&framebuffer[(std::size_t(y) * std::size_t(ui_width()) + std::size_t(x)) * 4], x, y);
 }
 
 void frame_box(std::vector<std::uint8_t>& framebuffer, const Box& box, int thick, const Rgb& colour) {
@@ -115,7 +117,7 @@ void words(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Box
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto* font = scene.font_small.line_height() > 0 ? &scene.font_small : &scene.font;
     if (font->measure(text) > box.width && scene.font_tiny.line_height() > 0) font = &scene.font_tiny;
-    font->draw_tinted(framebuffer, kScreenWidth, kScreenHeight, pal, box.left + std::max((box.width - font->measure(text)) / 2, 0),
+    font->draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, box.left + std::max((box.width - font->measure(text)) / 2, 0),
                       box.top + glyph_top(*font, (box.height + int(font->sheet().frame(0, 0).height)) / 2), text, colour[0], colour[1], colour[2]);
 }
 
@@ -137,7 +139,7 @@ void gear_labels(std::vector<std::uint8_t>& framebuffer, const Scene& scene, con
 }
 
 // The class skill under the mouse on the shown tab, -1 none.
-int tree_skill(const Scene& scene, int tree_tab, int x, int y) { return skill_at(scene, d2d::rules::kPaladinClass, tree_tab, x, y, kRight); }
+int tree_skill(const Scene& scene, int tree_tab, int x, int y) { return skill_at(scene, d2d::rules::kPaladinClass, tree_tab, x, y, panel_right()); }
 
 std::string status(const View::CompanionSheet& sheet, const View::MercSheet& numbers, CompanionPanel::Page page) {
     if (sheet.companion.dead) return sheet.companion.name + " is dead: a hireling captain can bring him back";
@@ -147,7 +149,7 @@ std::string status(const View::CompanionSheet& sheet, const View::MercSheet& num
 
 }  // namespace
 
-bool CompanionPanel::covers(int mouse_x, int mouse_y) { return Box{ kLeft, kTop - kTabHeight - kLineHeight, kWidth, kHeight + kTabHeight + kLineHeight }.holds(mouse_x, mouse_y); }
+bool CompanionPanel::covers(int mouse_x, int mouse_y) { return Box{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kHeight + kTabHeight + kLineHeight }.holds(mouse_x, mouse_y); }
 
 CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const std::optional<d2d::d2s::Item>& held, const View::CompanionSheet& sheet) {
     using Kind = CompanionAsk::Kind;
@@ -163,7 +165,7 @@ CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const
         if (const auto [column, row] = cell_at(scene, layout, held, mouse.x, mouse.y); column >= 0) return { .kind = Kind::bag, .column = column, .row = row };
     }
     if (page == Page::skills && !held) {
-        if (const int tab = mouse.press_this_frame ? skill_tab_at(mouse.x, mouse.y, kRight) : 0; tab > 0) { tree_tab = tab; return {}; }
+        if (const int tab = mouse.press_this_frame ? skill_tab_at(mouse.x, mouse.y, panel_right()) : 0; tab > 0) { tree_tab = tab; return {}; }
         const int index = mouse.press_this_frame || mouse.rpress_this_frame ? tree_skill(scene, tree_tab, mouse.x, mouse.y) : -1;
         if (index < 0 || sheet.companion.dead) return {};
         if (mouse.press_this_frame && d2d::rules::companion_can_learn(scene.rules, sheet.companion, index)) return { .kind = Kind::skill, .skill = index };
@@ -177,7 +179,7 @@ CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const
 void CompanionPanel::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const View::CompanionSheet& sheet, const View::MercSheet& numbers,
                           const std::optional<d2d::d2s::Item>& held, int mouse_x, int mouse_y) const {
     const auto& companion = sheet.companion;
-    const Box line{ kLeft, kTop - kTabHeight - kLineHeight, kWidth, kLineHeight };
+    const Box line{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kLineHeight };
     shade(framebuffer, line);
     words(framebuffer, scene, line, status(sheet, numbers, page), companion.dead ? kRed : kGold);
     static constexpr std::array<const char*, 3> kPages{ "Gear", "Skills", "Stats" };
@@ -236,13 +238,13 @@ void CompanionPanel::draw(std::vector<std::uint8_t>& framebuffer, const Scene& s
     const d2d::rules::CalcEnv env{ [&](int skill) { return level_in(companion.skills, skill); }, [&](int skill) { return level_in(sheet.levels, skill); },
                                    [](int) { return 0; }, companion.level, nullptr };
     SkillTreeTip tip;
-    draw_skill_tree(framebuffer, scene, d2d::rules::kPaladinClass, tree_tab, companion.skills, stats, { own.str, 0, own.dex, 0 }, env, -1, over_x, over_y, kRight, &tip);
+    draw_skill_tree(framebuffer, scene, d2d::rules::kPaladinClass, tree_tab, companion.skills, stats, { own.str, 0, own.dex, 0 }, env, -1, over_x, over_y, panel_right(), &tip);
     // What he uses: his attack in gold, his aura in blue.
     const auto& list = scene.rules.class_skills[std::size_t(d2d::rules::kPaladinClass)];
     for (const auto& [pinned, colour] : { std::pair{ companion.pinned_skill, kGold }, std::pair{ companion.pinned_aura, kBlue } }) {
         const int index = d2d::rules::companion_skill_index(pinned);
         if (index < 0 || std::size_t(index) >= list.size() || list[std::size_t(index)].page != tree_tab) continue;
-        const auto [icon_x, icon_y] = skill_icon_at(list[std::size_t(index)], kRight);
+        const auto [icon_x, icon_y] = skill_icon_at(list[std::size_t(index)], panel_right());
         frame_box(framebuffer, { icon_x - 2, icon_y - 0x30 - 1, 0x30 + 4, 0x30 + 4 }, 2, colour);
     }
     draw_close();

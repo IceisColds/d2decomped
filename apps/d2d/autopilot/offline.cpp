@@ -5,6 +5,7 @@
 #include "common.hpp"
 #include "load.hpp"
 #include "scene.hpp"
+#include "screen.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -185,14 +186,14 @@ void OfflineParty::draw(std::vector<std::uint8_t>& framebuffer, const ClientSess
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto& font = scene.font_small.line_height() > 0 ? scene.font_small : scene.font;
     const int width = fb_width(framebuffer);
-    const int offset = (width - int(kScreenWidth)) / 2;
+    const int offset = (width - ui_width()) / 2;   // ponytail: laid out for 800x600; at 640x480 its edges are cut off
     const auto text = [&](int left, int top, std::string_view value, bool gold = false) {
-        font.draw_tinted(framebuffer, std::uint32_t(width), kScreenHeight, pal, left + offset, top, value,
+        font.draw_tinted(framebuffer, std::uint32_t(width), std::uint32_t(fb_height()), pal, left + offset, top, value,
                          gold ? 249 : 222, gold ? 211 : 229, gold ? 129 : 231);
     };
     const auto box = [&](int left, int top, int wide, int high, bool accent = false) {
-        for (int row = top; row < top + high; ++row) {
-            for (int col = left; col < left + wide; ++col) {
+        for (int row = top; row < std::min(top + high, fb_height()); ++row) {
+            for (int col = left; col < std::min(left + wide, width - offset); ++col) {
                 auto* pixel = framebuffer.data() + (std::size_t(row) * std::size_t(width) + std::size_t(col + offset)) * 4;
                 const bool edge = row == top || col == left || row == top + high - 1 || col == left + wide - 1;
                 pixel[0] = edge ? (accent ? 189 : 78) : 16;

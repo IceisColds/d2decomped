@@ -4,6 +4,7 @@
 #include "autopilot/offline.hpp"
 #include "common.hpp"
 #include "scene.hpp"
+#include "screen.hpp"
 #include "session.hpp"
 
 #include <autopilot.hpp>
@@ -30,13 +31,14 @@ using d2d::autopilot::Build;
 
 // Draws the panel on the game's RGBA frame with the game's own fonts.
 // Widescreen: the UI sits in the centre 800 columns, as the mouse counts from them.
+// ponytail: laid out for 800x600; at 640x480 its edges are cut off.
 class FrameCanvas final : public Canvas {
 public:
     FrameCanvas(std::vector<std::uint8_t>& framebuffer, const Scene& scene)
-        : framebuffer_(framebuffer), scene_(scene), width_(fb_width(framebuffer)), offset_((width_ - int(kScreenWidth)) / 2) {}
+        : framebuffer_(framebuffer), scene_(scene), width_(fb_width(framebuffer)), offset_((width_ - ui_width()) / 2) {}
 
     void fill(const Rect& rect, Colour colour, int alpha) override {
-        for (int row = std::max(0, rect.y); row < std::min(int(kScreenHeight), rect.bottom()); ++row)
+        for (int row = std::max(0, rect.y); row < std::min(fb_height(), rect.bottom()); ++row)
             for (int column = std::max(0, rect.x + offset_); column < std::min(width_, rect.right() + offset_); ++column) {
                 auto* pixel = &framebuffer_[(std::size_t(row) * std::size_t(width_) + std::size_t(column)) * 4];
                 const auto blend = [&](std::uint8_t below, std::uint8_t above) {
@@ -62,7 +64,7 @@ public:
         if (align == Align::right) x -= width;
         const auto& pal = scene_.act_pal.entries().empty() ? scene_.pal : scene_.act_pal;
         const int lift = face == Face::small ? 0 : 3;          // font16's letters sit low in its line
-        font.draw_tinted(framebuffer_, std::uint32_t(width_), kScreenHeight, pal, x + offset_, middle - font.line_height() / 2 - lift, value,
+        font.draw_tinted(framebuffer_, std::uint32_t(width_), std::uint32_t(fb_height()), pal, x + offset_, middle - font.line_height() / 2 - lift, value,
                          colour.red, colour.green, colour.blue);
         return width;
     }
