@@ -45,11 +45,6 @@ constexpr int kPackSize = 12;             // so many, that a party with Teleport
 
 int percent(std::int64_t part, std::int64_t whole) { return int(part * 100 / std::max<std::int64_t>(whole, 1)); }
 
-// A scroll or a charge of Town Portal.
-bool has_portal(const d2d::game::World& world) {
-    return std::ranges::any_of(world.lead().character.items, [](const auto& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
-}
-
 // d2d's own (game.exe has no offline party): a champion, a unique or its minions close by, or a big pack. From
 // Nightmare's Act 2, twelve parties on maps of their own, 120,000 ticks: 215 deaths past these against 249, and five
 // in Act 3 against none. Past everyone they came to the bosses a level short and died there: 195 against 157.

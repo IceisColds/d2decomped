@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // A hero alone and poor climbs out of it (d2d's own): with no weapon left an Amazon takes up any blade and spends
-// what she has on one, a penniless hero picks up what sells at any level, and a Druid arms himself as a fighter till
-// Fissure comes at 12.
+// what she has on one, a penniless hero picks up what sells at any level, a Druid arms himself as a fighter till Fissure
+// comes at 12, and whoever has a few potions buys a Town Portal before more: without one they walked home each time.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -109,6 +109,31 @@ int main() try {
         std::printf("armed after %d ticks, %d gold left\n", ticks, int(world.lead().character.stats.get(d2d::d2s::kGold)));
         assert(!unarmed(world));
         std::puts("OK: she buys a weapon before she leaves town");
+    }
+    {
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kNecromancer, "Poor"));
+        world.lead().autopiloted = true;
+        purse(world, 10, 400);
+        std::erase_if(world.lead().character.items, [](const d2d::d2s::Item& item) { return item.location != place::kEquipped; });
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        for (int tick = 0; tick < 4000 && in_town(world.level); ++tick, now += kTickMs) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+        }
+        int scrolls = 0, healing = 0;
+        for (const auto& item : world.lead().character.items) {
+            if (item.code == "tsc" || item.code == "tbk") scrolls += std::max(item.quantity, 1);
+            if (item.code == "hp1") ++healing;
+        }
+        std::printf("out of town %d with %d ways home, %d healing potions, %d gold\n", int(!in_town(world.level)), scrolls, healing, int(world.lead().character.stats.get(d2d::d2s::kGold)));
+        std::fflush(stdout);
+        assert(!in_town(world.level) && scrolls > 0 && healing >= 3);
+        std::puts("OK: a poor hero buys a way home before the last of the potions");
     }
     World world(&*data, -1, -1);
     world.enter(make(d2d::d2s::kDruid, "Young"));

@@ -194,6 +194,10 @@ bool penniless(const World& world) {
     return stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < stats.get(d2d::d2s::kLevel) * kPurse;
 }
 
+bool has_portal(const World& world) {
+    return std::ranges::any_of(world.lead().character.items, [](const Item& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
+}
+
 bool throws_javelins(const World& world, const World::Player& hero) {
     if (hero.character.character_class != d2d::d2s::kAmazon) return false;
     const auto& ids = world.game_data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];

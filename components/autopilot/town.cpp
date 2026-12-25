@@ -114,11 +114,26 @@ const StoreGood* potion_for(const Snapshot& snap, bool healing) {
     return best;
 }
 
+// The healer comes before the smith: a poor fighter whose weapon goes keeps what the first potions leave for that.
+constexpr int kPotionsFirst = 3;
+bool saves_for_arms(const Snapshot& snap) {
+    return snap.world && !casts_spells(*snap.world) && penniless(*snap.world) && (unarmed(*snap.world) || weapon_failing(*snap.world));
+}
+
+// One Town Portal for whoever has none, once a few healing potions are bought: every shop with the one has the other.
+// The rest of the potions first left a poor hero nothing for it. It walked home each time, up to 50 times in 200
+// minutes, sold little for the time it took, and stayed poor. One, not a tome's fill: that's 500 gold and more.
+int portal_purchase(const Snapshot& snap) {
+    if (!snap.world || has_portal(*snap.world) || potion_count(snap, true) < kPotionsFirst || saves_for_arms(snap)) return -1;
+    const auto& store = snap.world->actor->store;
+    for (const auto& tab : store.tabs)
+        for (const auto& good : tab)
+            if (good.code == "tsc" && d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced) <= wealth(snap)) return good.id;
+    return -1;
+}
+
 const StoreGood* shop_want(const Snapshot& snap) {
-    // The healer comes before the smith: a poor fighter whose weapon goes keeps what three potions leave for that.
-    constexpr int kSavingPotions = 3;
-    const bool saves = snap.world && !casts_spells(*snap.world) && penniless(*snap.world) && (unarmed(*snap.world) || weapon_failing(*snap.world));
-    if (saves && potion_count(snap, true) >= kSavingPotions) return nullptr;
+    if (saves_for_arms(snap) && potion_count(snap, true) >= kPotionsFirst) return nullptr;
     if (potion_count(snap, true) < want_healing(snap))
         if (const auto* good = potion_for(snap, true)) return good;
     if (potion_count(snap, false) < want_mana(snap))
@@ -244,6 +259,7 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             }
         }
     } else {
+        if (const int portal = may_buy ? portal_purchase(snap) : -1; portal >= 0) { commands.emplace_back(cmd::Buy{ portal, false }); return; }
         if (snap.world && may_buy && potion_count(snap, true) >= 2) {
             const int stamina = stamina_purchase(*snap.world, snap.world->actor->store);
             if (stamina >= 0) { commands.emplace_back(cmd::Buy{ stamina, false }); return; }
