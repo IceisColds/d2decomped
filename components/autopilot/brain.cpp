@@ -38,6 +38,8 @@ constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
 constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
 constexpr int kWornShare = 20;            // a boss down by this share of its life is something
 
+constexpr int kOverEdgeTicks = 250;       // so long a fight may lead off the level it's leveling on
+
 constexpr float kEliteReach = 14, kPackReach = 12;     // cells off, a champion or unique, or a pack of
 constexpr int kPackSize = 12;             // so many, that a party with Teleport goes past
 
@@ -492,7 +494,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool all_up = std::ranges::none_of(world.players, [](const auto& member) { return member->ghost || member->body; });
     const bool jumping = world.party_teleport && skips && all_up && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
     walker_.set_jumps(jumping);
-    const bool passing = jumping || (leveling ? world.level->id != grind_spot(snap)
+    // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
+    // it again, and changed levels 3,180 times.
+    const bool on_spot = leveling && world.level->id == grind_spot(snap);
+    if (on_spot) on_spot_at_ = ticks_;
+    const bool passing = jumping || (leveling ? !on_spot && ticks_ - on_spot_at_ > kOverEdgeTicks
                                               : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
