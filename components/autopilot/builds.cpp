@@ -49,8 +49,9 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Firestorm", 5 }, { "Molten Boulder", 4 }, { "Oak Sage", 1 }, { "Cyclone Armor", 1 }, { "Eruption", 20 }, { "Oak Sage", 4 }, { "Firestorm", 10 },
     };
     static const std::vector<SkillPlan> kAssassin{
-        // Wake of Fire as soon as she may, and Fire Blast, which adds 8% to it a point.
-        { "Fire Trauma", 1 }, { "Wake of Fire Sentry", 20 }, { "Fire Trauma", 20 },
+        // Wake of Fire as soon as she may, and Fire Blast, which adds 8% to it a point. Two points for lightning, which
+        // she needs at 24 anyway: Witch Doctor Endugu is immune to fire, and she went at him by hand among his dolls.
+        { "Fire Trauma", 1 }, { "Charged Bolt Sentry", 1, 17 }, { "Wake of Fire Sentry", 20 }, { "Fire Trauma", 20 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -161,7 +162,7 @@ int next_skill_index(const Snapshot& snap, bool endgame) {
     if (snap.skill_points <= 0 || !snap.game_data) return -1;
     for (const auto& step : endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class)) {
         const int index = class_skill_index(snap, step.name);
-        if (index < 0 || saved_points(snap, index) >= step.want) continue;
+        if (index < 0 || snap.level < step.from || saved_points(snap, index) >= step.want) continue;
         if (const int learn = learnable(snap, index); learn >= 0) return learn;
     }
     return -1;

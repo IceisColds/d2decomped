@@ -116,9 +116,23 @@ int main() try {
     assert(first() == skill("Wake of Fire Sentry"));
     hero.pets.clear();
 
-    // The trap that does most: fire to what lightning can't hurt, Lightning Sentry at twenty to the rest.
+    // A point of lightning for what fire can't hurt, and no more: five traps up, Fire Blast still does the rest.
+    learn("Fire Trauma", 11);
     learn("Shock Field", 1);
     learn("Charged Bolt Sentry", 1);
+    auto& tough = data->monsters.types[std::size_t(data->monsters.by_id.at("zombie1"))].diff[2].res;
+    tough[2] = 115;
+    stand("zombie1", 1);
+    assert(first() == skill("Charged Bolt Sentry"));
+    tough[2] = 0;
+    stand("zombie1", 1);
+    assert(first() == skill("Wake of Fire Sentry"));
+    for (int trap = 0; trap < 5; ++trap) lay("Wake of Fire Sentry", 45.5f);
+    assert(first() == skill("Fire Trauma"));
+    hero.pets.clear();
+    learn("Fire Trauma", 5);
+
+    // The trap that does most: fire to what lightning can't hurt, Lightning Sentry at twenty to the rest.
     learn("Lightning Sentry", 20);
     assert(first() == skill("Lightning Sentry"));
     const auto resist = [&](int fire, int lightning) {
@@ -152,7 +166,7 @@ int main() try {
     stand("zombie1", 3, 2);
     assert(first() == skill("Death Sentry"));
 
-    // The plans: Wake of Fire from level 12, a point as soon as she may; from 24 the lightning, and a reset for one who
+    // The plans: Wake of Fire from level 12, a point as soon as she may, with two for lightning by 19; from 24 the lightning, and a reset for one who
     // leveled the old way.
     using namespace d2d::autopilot;
     Snapshot snap;
@@ -165,6 +179,9 @@ int main() try {
     for (snap.level = 2; snap.level <= 14; ++snap.level) { ++snap.skill_points; spend(false); }
     snap.level = 14;
     assert(points("Wake of Fire Sentry") == 3 && points("Fire Trauma") == 10);
+    // Before the Flayer Dungeon she has a trap for Witch Doctor Endugu, who's immune to fire: she went at him by hand.
+    for (snap.level = 15; snap.level <= 19; ++snap.level) { ++snap.skill_points; spend(false); }
+    assert(points("Charged Bolt Sentry") == 1 && points("Shock Field") == 1 && points("Wake of Fire Sentry") == 6);
     snap.skills = {};
     snap.level = 45;
     snap.skill_points = 50;

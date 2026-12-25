@@ -145,17 +145,20 @@ bool blasts(const World& world, const Monster& monster) {
         return other.usable_corpse() && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kBlastReach; });
 }
 
+// The hero's level in the skill, 0 when it's not learned.
+int points_in(const World& world, std::string_view name) {
+    const int found = skill_named(world, name);
+    return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
+}
+
 // About what one trap does to the monster before it's spent: its shots, times what of each may land. A guess, not a
 // rule of the game's: these shares chose the traps that killed soonest in test fights (2026-12-24).
 float trap_worth(World& world, const Monster& monster, const Attack& attack, int skill) {
     const auto& tables = world.game_data->skills;
     const auto& character = world.actor->character;
     const auto shot = d2d::rules::missile_damage(tables, tables.rows[std::size_t(skill)], world.fight.calc_env(), d2d::game::skill_level(*world.game_data, character, skill, {}));
-    const auto points = [&](std::string_view name) {
-        const int found = skill_named(world, name);
-        return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, character, found, {}) : 0; };
     const float lands = attack.name == "Wake of Fire Sentry" ? 5.f * 3.f
-        : attack.name == "Charged Bolt Sentry" ? float(5 + points("Lightning Sentry") / 4) * float(5 + points("Shock Field") / 3) * 0.8f : 10.f * 1.2f;
+        : attack.name == "Charged Bolt Sentry" ? float(5 + points_in(world, "Lightning Sentry") / 4) * float(5 + points_in(world, "Shock Field") / 3) * 0.8f : 10.f * 1.2f;
     return float(shot.elo + shot.ehi) * lands * float(100 - std::min(monster.target(*world.game_data).res[std::size_t(attack.resist)], 100));
 }
 
@@ -406,6 +409,8 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
             continue;
         }
         if (attack.style == AttackStyle::around && distance > attack.range + 8.f) continue;
+        // One point in it, for the traps after it, is no match for Fire Blast at ten.
+        if (attack.name == "Shock Field" && resists[2] < 75 && points_in(world, "Fire Trauma") > points_in(world, "Shock Field")) continue;
         if (resists[std::size_t(attack.resist)] < 75) { skill = found; return &attack; }
         if (!fallback) { fallback = &attack; fallback_skill = found; }
     }
