@@ -24,7 +24,8 @@ off with `--toggle name=off[,name=off...]` (apps/d2d/main.cpp `kToggles`):
 `hwcursor` (improvement 19), `touch_classic_hud` (improvement 20),
 `direct_casts` (improvement 23, off by default),
 `ladder_runewords` (improvement 25, off by default),
-`party_teleport` (improvement 26).
+`party_teleport` (improvement 26),
+`cow_portal` (improvement 27).
 `--toggle scalemode=pixelart|nearest|linear` picks the upscale filter (Additions).
 
 ## Improvements
@@ -57,6 +58,7 @@ off with `--toggle name=off[,name=off...]` (apps/d2d/main.cpp `kToggles`):
 | 25 | Ladder runewords in single player | Runes.txt's `server` rows (Insight, Spirit, Infinity) only in a ladder game (`FUN_00562660`: game +0x74), so never in single player | With `--toggle ladder_runewords=on` (off by default) they're made in any d2d game | Offline players can use the whole of Runes.txt | only when on: the runes make the word | rules.cpp `runeword_row`, main.cpp `g_ladder_runewords` |
 | 24 | An S->C packet over 0x200 bytes in the host's queue | `FUN_0053b280` checks only whether length + size fits the tail block's 0x200 data bytes; a bigger packet on a new block is copied past its data area, over the next link at +0x204 (bugs.md 93) | `scmd::PacketQueue` puts it on a block of its own, whole; the block's length is the same as game.exe's. No toggle: game.exe's behaviour is a memory overrun | The overrun corrupts the queue; the builders traced in net-packets.md send at most 0x21 bytes, so it is latent | no | net/d2gs/scmd.cpp `PacketQueue::push`; test_scmd_builders |
 | 26 | The leader's Teleport in the offline party | One player to a game on one machine, so no such party; Teleport (do 27, `FUN_005ca360`) moves its caster alone | The followers land beside the leader, mercs and pets along. Off with `--toggle party_teleport=off` | On the one screen they share, the leash undoes a jump that leaves the others behind | yes, only with offline followers | world/setup.cpp `land_with_leader`; test_party_teleport |
+| 27 | The Cow Portal after the Cow King's death | His death sets quest 4's bit 10 for the killer and everyone in the Moo Moo Farm (`FUN_00593e70`), and the Cube's Cow Portal is refused to who has it (`FUN_00594140`): no more cows in that difficulty | The bit is ignored: once each game, whoever has it. Off with `--toggle cow_portal=off`. d2d doesn't set the bit yet (quests.cpp's ponytail note), so off differs only for a save game.exe has played | The farm can be played again without leaving its king alive | yes | quests.cpp `cow_portal_opens`, world.hpp `cow_portal_again`, main.cpp `g_cow_portal` |
 
 ## Approximations
 

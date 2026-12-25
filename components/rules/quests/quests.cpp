@@ -1375,8 +1375,10 @@ auto CainQuest::portal_mode(int frame, int closed) -> int {
 // flag set (FUN_00544720); else the inputs stay. The Pandemonium and
 // Finale portals (kinds 2 / 3: FUN_00594270 / FUN_00594280) are a bare
 // `return 0` in 1.14d, so their keys and organs stay too.
-auto CainQuest::cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id) -> bool {
-    return !opened && !quest::bit(quest_bits, kQuest, 10) && quest::bit(quest_bits, expansion ? 0x28 : 0x1a, 0) && level_id == level_ids::kRogueEncampment;
+// ponytail: nothing sets bit 10 yet: the Cow King's death (FUN_00593e70: the killer's and everyone's in the level,
+// then eight stamina potions) isn't ported, so only a save from game.exe has it.
+auto CainQuest::cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id, bool again) -> bool {
+    return !opened && (again || !quest::bit(quest_bits, kQuest, 10)) && quest::bit(quest_bits, expansion ? 0x28 : 0x1a, 0) && level_id == level_ids::kRogueEncampment;
 }
 
 // The player joins (LAB_00595860).

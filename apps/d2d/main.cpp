@@ -422,6 +422,7 @@ static pad::Config g_pad_config;          // d2d.cfg pad_* (gamepad_map.hpp load
 static std::array<int, 6> g_automap_options{ 0, 0, 1, 1, 1, 0 };   // d2d.cfg automap_mode/fade/center/party/names/left (game.exe's registry)
 static bool        g_pad_controls = true;
 static bool        g_direct_casts = false;    // host opt-in for touch/controller location casts
+static bool        g_cow_portal = true;        // the Cow Portal opens again once the Cow King's dead; off: --toggle cow_portal=off (deviations.md)
 static bool        g_party_teleport = true;    // the offline party lands with its leader's Teleport; off: --toggle party_teleport=off (deviations.md)
 static bool        g_ladder_runewords = false;   // the ladder runewords in single player; off: game.exe's way (deviations.md)
 static bool        g_offline_party = false;
@@ -877,6 +878,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     const CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
     session.world.characters = g_no_save ? nullptr : &characters;
     session.world.autoloot_gold = g_autoloot;
+    session.world.cow_portal_again = g_cow_portal;
     session.world.direct_casts = g_direct_casts;
     session.world.dismiss_effects = g_dismiss_effects;
     if (scene) scene->rules.ladder_runewords = g_ladder_runewords;
@@ -2412,6 +2414,7 @@ int main(int argc, char** argv) try {
             { "pad_controls", &g_pad_controls },   // Configure Controls' gamepad page
             { "click_keys", &g_click_keys },       // Attack / Use and Right-hand Skill on more keys (Mouse 3..5)
             { "coop_lobby", &g_coop_lobby },       // SINGLE PLAYER / COOP, partners pick their characters on character select
+            { "cow_portal", &g_cow_portal },       // the Cow Portal again after the Cow King's death
             { "ladder_runewords", &g_ladder_runewords },   // optional: Insight, Spirit and the rest outside a ladder game
             { "party_teleport", &g_party_teleport },   // the offline party lands with its leader's Teleport
             { "light_grid", &g_light_grid },       // the light grid over the whole view, not game.exe's 48 x 48
@@ -2436,7 +2439,7 @@ int main(int argc, char** argv) try {
             }
             const auto toggle = std::ranges::find(kToggles, name, &std::pair<std::string_view, bool*>::first);
             if (toggle == std::end(kToggles) || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, ladder_runewords, party_teleport, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
+                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, cow_portal, ladder_runewords, party_teleport, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
                 continue;
             }
             *toggle->second = value == "on";

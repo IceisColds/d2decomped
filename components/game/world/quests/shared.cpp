@@ -337,7 +337,7 @@ auto World::transmute(std::uint32_t now_ms) -> void {
         if (const int kind = recipe.outputs[0].kind; kind >= d2d::rules::cube_out::kCowPortal && kind <= d2d::rules::cube_out::kFinale) {
             const Level* farm = game_data->level(d2d::rules::level_ids::kMooMooFarm);
             if (kind != d2d::rules::cube_out::kCowPortal || !farm || farm->ds1.width() == 0
-                || !d2d::rules::CainQuest::cow_portal_opens(quests(), cow_portal_opened, actor->character.expansion, level->id)) {
+                || !d2d::rules::CainQuest::cow_portal_opens(quests(), cow_portal_opened, actor->character.expansion, level->id, cow_portal_again)) {
                 d2d::log::info("transmute: {} refused", recipe.description);
                 return;
             }

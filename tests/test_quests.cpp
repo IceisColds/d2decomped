@@ -241,6 +241,8 @@ int main() try {
     assert(!CainQuest::cow_portal_opens(cain_bits, true, true, 1) && !CainQuest::cow_portal_opens(cain_bits, false, true, 40));
     quest::set(cain_bits, CainQuest::kQuest, 10);
     assert(!CainQuest::cow_portal_opens(cain_bits, false, true, 1));
+    // d2d's own: open though he's dead, still once a game (deviations.md #27, --toggle cow_portal).
+    assert(CainQuest::cow_portal_opens(cain_bits, false, true, 1, true) && !CainQuest::cow_portal_opens(cain_bits, true, true, 1, true));
     cain_bits = {};
     CainQuest cain;
     cain.join(cain_bits, false, false);

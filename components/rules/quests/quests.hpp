@@ -847,8 +847,8 @@ struct CainQuest {
     static int portal_closed_frame(int entered);
     // The portal's mode at `frame` from its opening, mode 4 at `closed` (portal_closed_frame.
     [[nodiscard]] static int portal_mode(int frame, int closed);
-    // The Cube's Cow Portal.
-    [[nodiscard]] static bool cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id);
+    // The Cube's Cow Portal. `again`: d2d's own, the Cow King's death doesn't close it for good (deviations.md #27).
+    [[nodiscard]] static bool cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id, bool again = false);
 };
 
 // The Forgotten Tower, one game's (a1q5.cpp, the record at FUN_00595920).
