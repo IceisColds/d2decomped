@@ -108,6 +108,17 @@ int main() try {
     assert(better.first == "mst" && better.second == "mst");
     const auto shop = hands(1, { "mst", "mst", "ywn" });                 // from a shop in Act 2, over a mace
     assert(shop.first == "mst" && shop.second == "mst");
+    d2d::autopilot::Snapshot grown;                                      // the dexterity a flail asks for, then life
+    grown.game_data = &*data;
+    grown.character_class = d2d::d2s::kBarbarian;
+    grown.level = 14;
+    grown.stat_points = 1;
+    grown.strength = 60;
+    grown.dexterity = data->rules.item_info.at("fla").req_dex - 1;
+    grown.vitality = 60;
+    assert(d2d::autopilot::next_stat(grown) == 2);
+    ++grown.dexterity;
+    assert(d2d::autopilot::next_stat(grown) == 3);
     std::puts("OK: a Barbarian's two weapons");
     return 0;
 } catch (const std::exception& error) {

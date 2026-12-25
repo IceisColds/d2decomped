@@ -232,8 +232,12 @@ int next_stat(const Snapshot& snap) {
     const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer;
     // A caster wears light things. With a fighter's strength a Necromancer of level 9 had 57 life, an Amazon of 8 had 128.
     const int want_strength = caster ? std::min(12 + snap.level * 5 / 4, 75) : std::min(25 + snap.level * 5 / 4, 110);
+    // Fara has a plain flail from level 14 on: two do 71 damage a second at 18, the two scepters he held for want of
+    // seven points 45.
+    constexpr int kFlailLevel = 12, kFlailDexterity = 35;
+    const bool flails = snap.character_class == d2d::d2s::kBarbarian && snap.level >= kFlailLevel;
     const int want_dexterity = snap.character_class == d2d::d2s::kAmazon && snap.level >= kEndgameLevel ? std::min(20 + snap.level * 3 / 2, 130)
-                                                                                                          : std::min(20 + snap.level / 2, 50);
+                                                                                                          : std::max(std::min(20 + snap.level / 2, 50), flails ? kFlailDexterity : 0);
     // Keep Fire Bolt available through the early packs before investing in armor requirements.
     if (snap.character_class == d2d::d2s::kSorceress && snap.level < kEndgameLevel && snap.energy < 60) return 1;
     if (snap.strength < want_strength) return 0;
