@@ -162,8 +162,8 @@ int main() try {
     };
     assert(beside_corpse(0.f) == explosion);
     assert(beside_corpse(-3.f) == spear);
-    grown(23);
-    assert(beside_corpse(0.f) == spear);
+    grown(23);                                       // as soon as he has it, not only from level 24
+    assert(beside_corpse(0.f) == explosion);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_damage: %s\n", error.what());

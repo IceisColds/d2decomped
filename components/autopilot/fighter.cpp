@@ -713,7 +713,7 @@ bool Fighter::forage(World& world, Walker& walker, std::vector<Command>& command
 // ponytail: a Bone Spear through several counts as one hit.
 bool Fighter::explode(World& world, std::vector<Command>& commands, const Monster& monster, const Attack& attack, int attack_skill) {
     const auto& lead = *world.actor;
-    if (lead.character.character_class != d2d::d2s::kNecromancer || lead.character.stats.get(d2d::d2s::kLevel) < kEndgameLevel) return false;
+    if (lead.character.character_class != d2d::d2s::kNecromancer) return false;
     const int skill = skill_named(world, "Corpse Explosion");
     if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
     const auto& tables = world.game_data->skills;
