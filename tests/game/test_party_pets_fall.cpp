@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: game
 // A dead player's summons die once his death has played (FUN_0057fca0 -> FUN_00575bc0 -> FUN_00574570 ->
-// FUN_00574450), Oak Sage's life with its spirit; another's stand, and his mercenary does.
+// FUN_00574450), Oak Sage's life with its spirit, and his mercenary, to be paid for; another's stand.
 
 #include <ai.hpp>
 #include <character.hpp>
@@ -119,10 +119,10 @@ int main() try {
     assert(druid.pmode == kModeDT || druid.pmode == kModeDD);
     run(150);                                                      // the death played out, and theirs
     assert(!pet_of(druid, "Oak Sage") && !pet_of(druid, "Summon Grizzly") && !pet_of(druid, "Raven"));
-    assert(druid.merc && druid.merc->alive());
+    assert(!(druid.merc && druid.merc->alive()));
     assert(pet_of(necromancer, "Clay Golem"));
     assert(max_life(sorceress) == bare);
-    std::puts("OK: a dead player's summons fall");
+    std::puts("OK: a dead player's summons and mercenary fall");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_pets_fall: %s\n", error.what());

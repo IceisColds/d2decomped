@@ -14,7 +14,7 @@ Your `.d2s` stays a normal save: he lives in `<name>.companion` beside it.
    also offer him even when they have no regular hire list.
 2. A mercenary you already had steps aside with his gear; both stay in the
    `.d2s` as they were. While the Paladin is hired no other is offered.
-3. When he dies, the same NPCs resurrect him for gold (a mercenary's price).
+3. When he dies, or you do, the same NPCs resurrect him for gold (a mercenary's price).
 
 ## The panel (O)
 
