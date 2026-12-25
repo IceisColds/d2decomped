@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -110,12 +111,18 @@ int main() try {
         return [&data, row = shrine(code).second](World& world) { static_cast<void>(data); world.lead().boost = { row, {}, 10'000'000, 1 }; };
     };
 
-    assert(uses(operate_fn::kChest, [](World&, Npc&) {}));
-    assert(!uses(operate_fn::kChest, [](World&, Npc& chest) { chest.locked = true; }));
-    std::puts("OK: she opens a chest, and leaves a locked one");
-    assert(passes_by(15, as_is) && passes_by(12, as_is) && passes_by(18, as_is) && passes_by(13, as_is));
+    const auto in_nightmare = [](World& world) {
+        for (int each = 0; each < 3; ++each) world.lead().character.header.difficulty[std::size_t(each)] = each == 1 ? 0x80 : each < 1 ? 4 : 0;
+        d2d::rules::quest::set(world.quests(), d2d::rules::DenQuest::kQuest, 0);
+    };
+    assert(uses(operate_fn::kChest, [&](World& world, Npc&) { in_nightmare(world); }));
+    assert(!uses(operate_fn::kChest, [&](World& world, Npc& chest) { in_nightmare(world); chest.locked = true; }));
+    assert(!uses(operate_fn::kChest, [](World&, Npc&) {}));
+    std::puts("OK: she opens a chest from Nightmare on, and leaves a locked one");
+    assert(passes_by(15, as_is) && passes_by(12, as_is) && passes_by(13, as_is) && passes_by(18, in_nightmare));
+    assert(!passes_by(18, as_is));
     assert(!passes_by(19, as_is) && !passes_by(20, as_is) && !passes_by(21, as_is) && !passes_by(22, as_is) && !passes_by(14, as_is));
-    std::puts("OK: experience, skill, mana and gem shrines, not the ones that hurt");
+    std::puts("OK: experience, skill and mana shrines, a gem's from Nightmare on, not the ones that hurt");
     assert(passes_by(15, boosted(12)) && !passes_by(12, boosted(15)) && !passes_by(15, boosted(15)));
     std::puts("OK: a boost isn't given up for a lesser one");
     assert(!passes_by(1, as_is) && passes_by(1, [](World& world) { world.lead().character.stats.values[d2d::d2s::kMana] = 70 << 8; }));

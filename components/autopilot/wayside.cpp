@@ -3,6 +3,8 @@
 // shrine names itself to a player who points at it, so only the ones worth the steps are gone for; whether a chest
 // is trapped shows nowhere, so that isn't asked.
 // The bodies that lie about (OperateFn 14) aren't searched: 50 to 140 in a 40 minute game.
+// Nor are Normal's chests opened, or its gem shrines used: a Sorceress on her own had a tenth less experience after twelve minutes (eight
+// maps), a party of level 26 as many deaths and 8% less experience.
 // ponytail: only the leader uses them, and locked chests stay shut: keys are sold (fate_of).
 #include "autopilot.hpp"
 #include "gear.hpp"
@@ -27,7 +29,9 @@ constexpr float kWellReach = 8.f;
 constexpr float kChestReach = 10.f;
 constexpr float kClear = 8.f;              // no enemy this near to it
 constexpr float kDetour = 1.6f;            // the way there may be so much longer than the straight line
-constexpr int kAskTicks = 20;              // between two goes at it
+constexpr float kAskReach = 2.5f;          // it's clicked from here
+constexpr int kAskTicks = 20;              // between two clicks
+constexpr int kAsks = 4;
 constexpr int kLongEnough = 300;           // ticks on one, and it's left
 
 // Shrines.txt codes: which boost is the better one to have on, 0 not worth a step. One ends the other.
@@ -48,16 +52,17 @@ bool short_of(const d2d::d2s::Stats& stats, int now, int most, int percent) { re
 float reach_for(const World& world, const d2d::game::Npc& object) {
     const auto& lead = world.lead();
     const auto& stats = lead.character.stats;
+    const bool normal = lead.character.header.active_difficulty() == 0;
     using namespace d2d::d2s;
     switch (object.operate_fn) {
-        case operate_fn::kChest: return object.locked ? 0.f : kChestReach;
+        case operate_fn::kChest: return object.locked || normal ? 0.f : kChestReach;
         case operate_fn::kWell: return short_of(stats, kLife, kMaxLife, 60) || short_of(stats, kMana, kMaxMana, 40) ? kWellReach : 0.f;
         case operate_fn::kShrine: break;
         default: return 0.f;
     }
     const bool hurt = short_of(stats, kLife, kMaxLife, 60), dry = short_of(stats, kMana, kMaxMana, 50);
     const int code = world.shrine_code(object.shrine);
-    if (code == 18) return kShrineReach;                            // a gem
+    if (code == 18) return normal ? 0.f : kShrineReach;             // a gem: a chipped one so early
     if (code >= 1 && code <= 3) return (code != 3 && hurt) || (code != 2 && dry) ? kShrineReach : 0.f;
     const bool caster = casts_spells(world);
     const int running = world.now < lead.boost.until ? boost_worth(world.shrine_code(lead.boost.shrine), caster) : 0;
@@ -86,7 +91,7 @@ bool Brain::wayside(const Snapshot& snap, Decision& decision) {
         return false;
     };
     // The one it's on its way to stays the one, though the way there leads round a wall.
-    if (wayside_ >= 0 && (std::size_t(wayside_) >= objects.size() || !open(wayside_) || reach_for(world, objects[std::size_t(wayside_)]) <= 0.f)) {
+    if (wayside_ >= 0 && (std::size_t(wayside_) >= objects.size() || !open(wayside_) || off(wayside_) > 2.f * reach_for(world, objects[std::size_t(wayside_)]))) {
         wayside_ = -1;
         walker_.reset();
     }
@@ -102,25 +107,26 @@ bool Brain::wayside(const Snapshot& snap, Decision& decision) {
             wayside_ = index;
         }
         if (wayside_ < 0) return false;
-        wayside_ticks_ = 0;
+        wayside_ticks_ = wayside_asks_ = 0;
         walker_.reset();
     }
     if (++wayside_ticks_ > kLongEnough) return leave();
     phase_ = Phase::loot;
     const auto& object = objects[std::size_t(wayside_)];
     const float apart = off(wayside_);
-    if (apart > 2.f) {
+    if (apart > kAskReach) {
+        wayside_asks_ = 0;
         const auto state = walker_.to(world, decision.commands, object.x, object.y, 1.5f);
         if (state == Walker::State::walking) {
-            if (wayside_ticks_ > 1 || walker_.left() < std::max(4.f, kDetour * apart)) return true;
-            decision.commands.clear();                              // across a river or a wall: not worth the way
-            return leave();
+            // Behind a wall the path ends at the nearest open spot (not reached); round one it's too long.
+            if (wayside_ticks_ > 1 || (walker_.reached() && walker_.left() < std::max(4.f, kDetour * apart))) return true;
+            decision.commands.clear();
         }
-        if (state == Walker::State::stuck || apart > 3.f) return leave();
+        return leave();
     }
-    if (wayside_ticks_ % kAskTicks == 1 || apart <= 2.f) {
-        if (world.lead().interact_npc != wayside_) decision.commands.emplace_back(cmd::Interact{ wayside_ });
-    }
+    // The click walks the last steps: a path of its own ends against the object's foot, out of its reach.
+    if (wayside_asks_++ >= kAsks * kAskTicks) return leave();
+    if (wayside_asks_ % kAskTicks == 1) decision.commands.emplace_back(cmd::Interact{ wayside_ });
     return true;
 }
 

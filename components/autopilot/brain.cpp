@@ -505,15 +505,15 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }
-    // A pickup under way is finished: the count changes with every step round a corner.
+    // A pickup under way is finished, as a shrine or a chest is: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;
-    if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0)) {
+    if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0 || wayside_ >= 0)) {
         if (quiet && !own_hand && tidy_bags(snap, decision)) return;
         // An early Sorceress often runs dry clearing the Den. Return for mana and the skill reward first.
         const bool returning = snap.character_class == d2d::d2s::kSorceress && errand.kind == Kind::talk
             && errand.quest == d2d::rules::DenQuest::kQuest;
-        if (!returning && !lead.held && loot(snap, decision)) return;
-        if (!returning && !lead.held && quiet && !going_home_ && !own_hand && wayside(snap, decision)) return;
+        if (!returning && !lead.held && (quiet || loot_item_ >= 0) && loot(snap, decision)) return;
+        if (!returning && !lead.held && (quiet || wayside_ >= 0) && !going_home_ && !own_hand && wayside(snap, decision)) return;
     }
     if (going_home_) {
         phase_ = Phase::town;
