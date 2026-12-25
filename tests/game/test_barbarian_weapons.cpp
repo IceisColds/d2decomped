@@ -2,7 +2,7 @@
 // test-links: autopilot
 // A Barbarian's hands (d2d's own: gain_of, goes_on): with a point in Double Swing the autopilot puts a weapon in each
 // and leaves the shield, a mace before a sword as good. Without one he holds a weapon and a shield. A shield
-// fills the other hand only until there's a second weapon. Alone he goes on with Frenzy where one in a party turns to shouts.
+// fills the other hand only until there's a second weapon. A Necromancer's wand is a stick to him, whatever it teaches. Alone he goes on with Frenzy where one in a party turns to shouts.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -39,6 +39,7 @@ int main() try {
     const auto* town = data->level(d2d::rules::level_ids::kRogueEncampment);
     assert(town);
     // What he has in the right hand and the left once he has put on what he likes of `bags`.
+    const int raise = data->skills.by_name.at("Raise Skeleton");
     const auto hands = [&](int points, const std::vector<std::string>& bags) {
         d2d::rules::Rng rng(seed);
         auto fresh = new_character(*data, d2d::d2s::kBarbarian, "Rurik", false, true, rng);
@@ -63,6 +64,7 @@ int main() try {
             item.durability = item.max_durability = 30;
             item.location = d2d::d2s::item_location::kStored;
             item.panel = d2d::d2s::item_panel::kInventory;
+            if (code == "ywn") item.props = { { .stat = d2d::d2s::kSingleSkill, .param = raise, .value = 3 }, { .stat = d2d::d2s::kSingleSkill, .param = raise + 1, .value = 3 } };
             item.column = column;
             column += 2;
         }
@@ -104,6 +106,8 @@ int main() try {
     assert((both == std::pair<std::string, std::string>{ "mst", "fla" }) || (both == std::pair<std::string, std::string>{ "fla", "mst" }));
     const auto better = hands(1, { "lsd", "mst", "mst" });                 // the long sword does more, but his mastery is of maces
     assert(better.first == "mst" && better.second == "mst");
+    const auto shop = hands(1, { "mst", "mst", "ywn" });                 // from a shop in Act 2, over a mace
+    assert(shop.first == "mst" && shop.second == "mst");
     std::puts("OK: a Barbarian's two weapons");
     return 0;
 } catch (const std::exception& error) {

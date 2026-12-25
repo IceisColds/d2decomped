@@ -80,6 +80,11 @@ bool suits_class(const World& world, const Item& item) {
     return true;
 }
 
+// A +1 to one skill is its own class's alone. Counted for all, a Barbarian took wands for 3,450 gold and struck with them.
+bool may_learn(const World& world, int character_class, int skill) {
+    return std::ranges::contains(world.game_data->skills.class_ids[std::size_t(character_class)], skill);
+}
+
 float prop_score(const World& world, const World::Player& hero, const d2d::d2s::ItemProp& prop, bool caster) {
     const int cls = hero.character.character_class;
     const float value = float(prop.value);
@@ -119,7 +124,7 @@ float prop_score(const World& world, const World::Player& hero, const d2d::d2s::
     case stat::kAllSkills: return value * 35.f;
     case 83: return prop.param == cls ? value * 35.f : 0.f;                    // item_addclassskills
     case 188: return prop.param / 8 == cls ? value * 12.f : 0.f;   // item_addskill_tab
-    case stat::kSingleSkill: return value * 5.f;
+    case stat::kSingleSkill: return may_learn(world, cls, prop.param) ? value * 5.f : 0.f;
     case stat::kCrushingBlow: return caster ? 0.f : value * 1.2f;
     case stat::kDeadlyStrike: return caster ? 0.f : value;
     case stat::kCannotBeFrozen: return caster ? 12.f : 50.f;                  // chilled among them it strikes at half speed
