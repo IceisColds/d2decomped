@@ -33,7 +33,8 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Teleport", 1 }, { "Static Field", 5 }, { "Fire Bolt", 12 },
     };
     static const std::vector<SkillPlan> kNecromancer{
-        { "Teeth", 5 }, { "Amplify Damage", 3 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Teeth", 12 },
+        // Skeletons first, to stand before him: alone with his points in Teeth he fled 12 to 36 times in 150 minutes, with them 4 to 6.
+        { "Teeth", 3 }, { "Amplify Damage", 1 }, { "Raise Skeleton", 8 }, { "Clay Golem", 1 }, { "Bone Armor", 1 }, { "Corpse Explosion", 4 }, { "Raise Skeleton", 12 }, { "Bone Spear", 20 }, { "Teeth", 12 },
     };
     static const std::vector<SkillPlan> kPaladin{
         { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
