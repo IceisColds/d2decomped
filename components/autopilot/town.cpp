@@ -708,6 +708,12 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         const auto spot = whereabouts(snap, healer_npc(snap.act));
         if (hurt && spot && town.wait_ticks < kWalkTicks && town.heal_ticks < 75) {
             status.objective = "Healer";
+            // The talk's own walk goes round what's between them (Akara's fire): called back to the near side each tick,
+            // an Amazon at 22 life of 89 was never healed and left town like that 900 times in one game.
+            if (town.heal_ticks % 25 != 0 && ++town.wait_ticks < kWalkTicks) {
+                ++town.heal_ticks;
+                return false;
+            }
             if (!walk_to(town, snap, decision, spot->first, spot->second)) return false;
             const auto* healer = find_npc(snap, healer_npc(snap.act));
             if (town.heal_ticks++ % 25 == 0 && healer) decision.commands.emplace_back(cmd::Interact{ healer->index });
