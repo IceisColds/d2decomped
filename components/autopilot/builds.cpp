@@ -25,7 +25,9 @@ namespace {
 
 const std::vector<SkillPlan>& leveling_plan(int character_class) {
     static const std::vector<SkillPlan> kAmazon{
-        { "Jab", 5 }, { "Power Strike", 5 }, { "Charged Strike", 20 }, { "Critical Strike", 3 }, { "Inner Sight", 1 },
+        // Power Strike does 45 of lightning at 5 points and 145 at 12, her javelin 9, and adds 10% a point to Charged
+        // Strike. Alone at level 17 she still had 5, and three hours in was in Act 2.
+        { "Jab", 1 }, { "Power Strike", 12 }, { "Charged Strike", 20 }, { "Critical Strike", 3 }, { "Inner Sight", 1 },
         { "Dodge", 2 }, { "Avoid", 2 }, { "Valkyrie", 1 },
     };
     static const std::vector<SkillPlan> kSorceress{

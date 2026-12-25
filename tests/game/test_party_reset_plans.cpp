@@ -68,6 +68,8 @@ int main() try {
             grown.level = level;
             ++grown.skill_points;
             spend(grown, level >= kEndgameLevel);
+            // Until Charged Strike at 18 her damage is Power Strike's.
+            assert(character_class != d2d::d2s::kAmazon || level != 17 || points(grown, "Power Strike") >= 10);
             if (!gains_by_reset(grown)) continue;
             std::printf("class %d: a reset at level %d\n", character_class, level);
             ++resets;
