@@ -475,7 +475,8 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     const bool swap = behind || (ours && snap.act == 1 && header.active_difficulty() == 1 && !freezes(int(header.merc_type), merc_level));
     const std::int64_t trip = trip_cost(world.lead().character.stats);
     int name = -1;
-    std::int64_t price = revival_price(world);
+    const std::int64_t revival = revival_price(world);
+    std::int64_t price = revival;
     bool together = price * 2 > wealth(snap);       // the followers chip in
     if (!revive || swap) {
         // Nobody along: the strongest the purse runs to. Act 1's rogues join
@@ -493,7 +494,9 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
             const bool dear = std::int64_t(offer.cost) * 3 > wealth(snap) * 2;
             if (dear && !(frozen && polearm_lacks_guard(world) && offer.cost + trip <= wealth(snap) + party_spare(world))) continue;
             if (frozen != best_freezes ? best_freezes : offer.level < best_level) continue;
-            if (behind && offer.level < merc_level + kLevelsBehind) continue;
+            // One that fell isn't brought back when a new one about as good costs less: 1,680 gold at level 15, not 665.
+            const bool cheaper = revive && offer.cost < revival && offer.level + 1 >= merc_level;
+            if (behind && offer.level < merc_level + kLevelsBehind && !cheaper) continue;
             if (swap && !behind && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
             best_freezes = frozen;
             best_level = offer.level;

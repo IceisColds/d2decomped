@@ -5,6 +5,7 @@
 // A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls. What they
 // chip in isn't lent to a follower short of potions before he's paid.
 // In Normal a mercenary well behind its hero is let go for a new one near the hero's level, and one that keeps up isn't.
+// Fallen, that one makes way too when a new one about as good costs less than bringing it back.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -129,7 +130,7 @@ int main() try {
         return freezes;
     };
     // The levels a Normal hero of 16's rogue gains by a visit to town, the hero with one of `level`.
-    const auto gained = [&](int level, bool helm) {
+    const auto gained = [&](int level, bool helm, bool fallen = false) {
         d2d::rules::Rng rng(seed);
         auto fresh = new_character(*data, d2d::d2s::kSorceress, "Leader", false, true, rng);
         Character character;
@@ -137,6 +138,7 @@ int main() try {
         character.character_class = d2d::d2s::kSorceress;
         character.header = std::move(fresh.header);
         character.header.merc_seed = 77;
+        character.header.merc_dead = fallen;
         character.header.merc_type = 0;
         character.header.merc_exp = std::uint32_t((level + 1) * 100 * level * level);     // Hireling.txt's Exp/Lvl, as merc_offer
         character.stats = fresh.stats;
@@ -157,7 +159,7 @@ int main() try {
         World world(&*data, -1, -1);
         world.enter(std::move(character));
         world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
-        world.spawn_merc();
+        if (!fallen) world.spawn_merc();
         const int before = d2d::autopilot::merc_level(world, world.lead());
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
@@ -169,6 +171,8 @@ int main() try {
             now += kTickMs;
         }
         const int after = d2d::autopilot::merc_level(world, world.lead());
+        assert(!world.lead().character.header.merc_dead);
+        assert(!fallen || world.lead().character.header.merc_seed != 77);
         std::printf("Normal, helm %d: mercenary of level %d, then %d\n", int(helm), before, after);
         std::fflush(stdout);
         return after - before;
@@ -176,6 +180,7 @@ int main() try {
     assert(gained(6, false) >= 4);
     assert(gained(13, false) == 0);
     assert(gained(6, true) == 0);
+    assert(gained(13, false, true) >= -1);
     assert(visit(false));
     assert(!visit(true));
     data->rules.ladder_runewords = true;
