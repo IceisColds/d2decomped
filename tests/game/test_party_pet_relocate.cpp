@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -68,6 +70,9 @@ int main() try {
     world->fight.summon_one(sage, data.monsters.row(sage.summon), 1, env, companion.player.x, companion.player.y - 1, 40000);
     assert(companion.pets.size() == 4);
     world->act_as(static_cast<World::Player&>(mover));
+    auto& walker = companion.pets.front().monster;                // the skeleton, caught on its way somewhere
+    walker.mode = "WL"; walker.unit.walking = true;
+    walker.unit.path = { { float(walker.unit.x) + 3, float(walker.unit.y) } };
 
     world->arrive(plains, float(plains->ds1.width()) / 2, float(plains->ds1.height()) / 2, "a test");
     const auto kept = [&](const Fight::Pet& pet, int skill) { return pet.skill == skill; };
@@ -80,6 +85,23 @@ int main() try {
         assert(std::ranges::any_of(companion.pets, [&](const Fight::Pet& pet) { return kept(pet, summon) && pet.where == plains && pet.monster.alive(); }));
     const auto& raised = companion.pets.front().monster;          // on its owner's own spot, no path left (FUN_00574cc0)
     assert(raised.unit.x.subtile() == companion.player.x.subtile() && raised.unit.y.subtile() == companion.player.y.subtile() && raised.unit.path.empty());
+    // It thinks again two frames on (FUN_00573780): left at its walk with no path it stood there for good.
+    const float landed_x = raised.unit.x, landed_y = raised.unit.y;
+    std::uint32_t now = 100000;
+    for (int tick = 0; tick < 250; ++tick, now += kTickMs) {
+        if (tick == 5) {
+            const auto [spot_x, spot_y] = plains->nearest_free(landed_x + 6, landed_y);
+            companion.player.x = spot_x; companion.player.y = spot_y;
+            companion.target_x = spot_x; companion.target_y = spot_y;
+        }
+        world->fight.monsters.clear();
+        world->tick({}, now + kTickMs, now);
+    }
+    const auto& after = companion.pets.front().monster.unit;
+    const float went = std::hypot(float(after.x) - landed_x, float(after.y) - landed_y);
+    std::printf("the skeleton moved under way went %.1f cells after its owner\n", double(went));
+    std::fflush(stdout);
+    assert(went > 1.f);
     std::puts("OK: a companion's pets go by their PetType on a shared-screen warp (FUN_005754b0)");
     return 0;
 } catch (const std::exception& error) {

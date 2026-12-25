@@ -320,6 +320,9 @@ auto Fight::pets_relocate(const Level* from, const Level* destination, float x, 
         for (auto& pet : actor->pets) {
             if (pet.where != from || pet.shot_skill >= 0 || !pet.monster.alive() || pet.unlisted) continue;
             pet.where = destination; pet.target = -1; pet.target_hero = -1;
+            // Its event 2 comes whatever its mode: at its walk still, with no path left, it stood there for good.
+            if (pet.monster.mode == "WL" || pet.monster.mode == "RN") set_mode(*game_data, pet.monster, "NU", now_ms);
+            pet.chase = pet.to_owner = false;
             put_on_owner(pet.monster, x, y, now_ms);
         }
         if (actor->merc && actor->merc->mode != "DT") put_on_owner(*actor->merc, x, y, now_ms);
