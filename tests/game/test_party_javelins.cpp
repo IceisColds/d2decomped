@@ -2,7 +2,8 @@
 // test-links: autopilot
 // An Amazon with Lightning Fury throws it into big packs, not at a few, and keeps her last javelins to strike with. She
 // takes javelins over a better spear, buys and keeps a second stack, has both filled up again, and swaps to the
-// spare when she's down to the last few. One who misses the monster beside her for a while doesn't give up on it.
+// spare when she's down to the last few. Before it she takes a spear, or quick javelins, and strikes with what does
+// the target most. One who misses the monster beside her for a while doesn't give up on it.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -82,6 +84,17 @@ int main() try {
     items = { hold(thing(1, "9ja", 60)) };
     const auto pike = thing(2, "7p7", -1), harpoon = thing(3, "9ts", 80);
     const bool spear_first = d2d::autopilot::gear_score(world, pike) > d2d::autopilot::gear_score(world, items.front());
+    // With Power Strike, a quick weapon before a strong one; a spear before plain javelins, but not before quick ones.
+    learn("Power Strike");
+    const auto trident = thing(4, "tri", -1), plain = thing(5, "jav", 60);
+    auto quick = trident, strong = trident, quick_javelins = plain;
+    quick.quality = strong.quality = quick_javelins.quality = 4;
+    quick.props = quick_javelins.props = { { .stat = d2d::d2s::kFasterAttackRate, .value = 20 } };
+    strong.props = { { .stat = d2d::d2s::kMaxDamagePercent, .value = 60 } };
+    const auto worth = [&](const d2d::d2s::Item& item) { return d2d::autopilot::gear_score(world, item); };
+    std::printf("Power Strike: Trident %.0f, 20%% faster %.0f, 60%% stronger %.0f, javelins %.0f, 20%% faster %.0f\n", double(worth(trident)), double(worth(quick)),
+                double(worth(strong)), double(worth(plain)), double(worth(quick_javelins)));
+    assert(worth(quick) > worth(strong) && worth(trident) > worth(plain) && worth(quick_javelins) > worth(trident) && !d2d::autopilot::throws_javelins(world, hero));
     learn("Charged Strike");
     learn("Lightning Fury");
     const bool throws = d2d::autopilot::throws_javelins(world, hero), javelins_now = d2d::autopilot::gear_score(world, pike) < d2d::autopilot::gear_score(world, items.front());

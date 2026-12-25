@@ -624,13 +624,16 @@ float gear_score(const World& world, const Item& item) { return gear_score(world
 float gear_score(const World& world, const World::Player& hero, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info) return 0.f;
-    const bool caster = casts_spells(world, hero), thrower = info->kind == 2 && throws_javelins(world, hero);
+    const bool caster = casts_spells(world, hero), striker = has_point(world, hero, d2d::d2s::kAmazon, "Power Strike"), thrower = info->kind == 2 && throws_javelins(world, hero);
     float score = 0.5f;
     int enhanced = 0;
     const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
         for (const auto& prop : props) {
             score += prop_score(world, hero, prop, caster);
             if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
+            // Alex's: attack speed first. Plain javelins are quicker than a spear, but on an Amazon's 50 mana she jabs half
+            // the time: 78 damage a second with a Trident, 45 with them, and Act 3 in one solo game of six, not four.
+            if (striker && prop.stat == stat::kFasterAttackRate) score += float(prop.value) * 0.9f;
             if (thrower && prop.stat == d2d::rules::kReplenishQuantity) score += 30.f;
             if (thrower && prop.stat == d2d::rules::kExtraStack) score += float(prop.value) * 0.3f;
         }
@@ -653,6 +656,7 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
     if (thrower && is_type(world, item, "jave")) {
         // Lightning does her damage, whatever the point it's on, but only javelins throw it. A stack thrown down to
         // the last few gives way to the spare.
+        if (base != bases.end()) score -= float(base->second.speed) * 0.5f;
         score += 200.f + float(d2d::rules::stack_most(world.game_data->rules, item)) * 0.3f;
         if (item.quantity <= kJavelinsKept) score *= 0.2f;
     }
