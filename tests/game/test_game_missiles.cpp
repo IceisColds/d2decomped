@@ -564,6 +564,8 @@ int main() try {
         assert(!world.fight.pending.empty());
         for (std::size_t k = 0; k < world.fight.pending.size(); ++k) {
             const auto& bolt = world.fight.pending[k];
+            // The unit marked as struck already is the owner (0x59fdbb), so they may strike the one they start in.
+            assert(bolt.struck && bolt.struck->empty());
             assert(bolt.bolt == int(k) && bolt.aim_at && subtile(bolt.aim_at->first) == to_x && subtile(bolt.aim_at->second) == to_y);
         }
         world.fight.pending.clear();

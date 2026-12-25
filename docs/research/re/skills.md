@@ -2092,6 +2092,9 @@ at row 10, two rows on (`Fight::press_open`, `inferno_client_start`).
   from the unit struck, away from the caster, wandering: Charged Bolt's
   setup (flags 0x21, FUN_005c9290 with each one's index) aimed at the
   subtile twice the struck unit's less the caster's; none at calc1 < 1
+  The caster is the record's +4 (0x5db9da), which FUN_0059fa30 marks as
+  the last unit struck (0x59fdb6..0x59fdbb): the bolts may strike the
+  unit they start in, as big ones are and small ones (size 2) aren't
   (Fight::strike_bolts, test_game_missiles). **14**
   (FUN_005dbe50, Lightning Strike): from the unit struck at another within
   calc1 (FUN_0056bd10), calc2 hops. **73** (FUN_005d0040, Blessed Hammer):

@@ -2131,7 +2131,6 @@ auto Fight::strike_bolts(const d2d::rules::Skill& skill, const UnitState& centre
             for (int k = 0; k < calc(skill, skill.calc[0], lvl); ++k) {
                 auto& bolt = launch(found->second, skill, lvl, x, y, to_x - x, to_y - y, found->second.range + found->second.lev_range * lvl, now_ms);
                 bolt.aim_at = { to_x, to_y }; bolt.bolt = k;
-                bolt.struck->push_back(struck_key);
             }
             return;
         }
