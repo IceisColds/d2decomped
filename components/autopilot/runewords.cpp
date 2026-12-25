@@ -31,10 +31,11 @@ namespace panel = d2d::d2s::item_panel;
 
 constexpr int kDesertGuard = 338;               // Hireling.txt Class: Act 2's, a spear or polearm in hand
 
-enum class Role { anyone, shield, melee_shield, caster, mercenary };
+enum class Role { anyone, shield, melee_shield, caster, mercenary, both_hands };
 
 // In the order the runes go: Stealth while the party levels, the mercenary's Meditation for everyone, Spirit for the
-// casters, Rhyme's Cannot Be Frozen for whoever strikes from close by, Ancients' Pledge for the shields left.
+// casters, Rhyme's Cannot Be Frozen for whoever strikes from close by, Ancients' Pledge for the shields left, Steel for
+// each hand of a Barbarian with two weapons: at level 18 two flails of it do 156 damage a second, two scepters 45.
 struct Word {
     Role role;
     const char* sample;                          // a base to weigh it on
@@ -47,9 +48,14 @@ constexpr std::array kWords{
     Word{ Role::caster, "crs", body::kRightArm, { "r07", "r10", "r09", "r11" } },    // Spirit: Tal Thul Ort Amn
     Word{ Role::melee_shield, "bsh", body::kLeftArm, { "r13", "r05" } },             // Rhyme: Shael Eth
     Word{ Role::shield, "kit", body::kLeftArm, { "r08", "r09", "r07" } },            // Ancients' Pledge: Ral Ort Tal
+    Word{ Role::both_hands, "fla", body::kRightArm, { "r03", "r01" } },              // Steel: Tir El
 };
 constexpr const Word& kInsight = kWords[1];
 constexpr const Word& kPledge = kWords[4];
+constexpr const Word& kSteel = kWords[5];
+
+// How many of it one hero has use for.
+int copies(const Word& word) { return word.role == Role::both_hands ? 2 : 1; }
 
 int length(const Word& word) { return int(std::ranges::count_if(word.runes, [](std::string_view rune) { return !rune.empty(); })); }
 
@@ -105,10 +111,16 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     const auto made = sample_of(world, word, spirit_shield ? "pa3" : word.sample);
     if (!made.runeword) return false;
     const auto same = [&](const Item& item) { return item.runeword && item.runeword_id == made.runeword_id; };
-    if (std::ranges::any_of(items, same)) return false;
+    if (std::ranges::count_if(items, same) >= copies(word)) return false;
     if (word.role == Role::mercenary) return &hero == &world.lead() && !hero.companion.hired && std::ranges::none_of(hero.character.merc_items, same);
     const int slot = spirit_shield ? int(body::kLeftArm) : word.slot;
     const auto* worn = worn_at(hero, slot);
+    if (word.role == Role::both_hands) {
+        if (!swings_both(world, hero)) return false;
+        const auto* other = worn_at(hero, body::kLeftArm);                        // in place of the weaker
+        if (!worn || !other || is_shield(world, *other)) return true;
+        if (gear_score(world, hero, *other) < gear_score(world, hero, *worn)) worn = other;
+    }
     const bool caster = casts_spells(world, hero);
     if (word.role == Role::caster && !caster) return false;
     if (word.role == Role::melee_shield && caster) return false;
@@ -182,6 +194,7 @@ std::vector<Claim> claims(const World& world) {
     // Back from Nightmare for its runes (Brain::rune_run), Normal's Baal dead, it goes first there too.
     const bool waiting = !normal || d2d::rules::quest::bit(world.lead().character.header.quests[0], d2d::rules::EveQuest::kQuest, 0);
     if (waiting) each(kInsight, false, true);
+    if (normal) each(kSteel, false, true);                       // there's another Tir long before there's a Sol
     // One set of its runes is kept for it, whole or not, once everyone has a Stealth: a party without a Tal left
     // farmed Nightmare's Countess for one with the rest in hand.
     const bool reserved = waiting || std::ranges::none_of(world.players, [&](const auto& hero) { return in_party(*hero) && due(world, *hero, kWords[0]); });
@@ -372,7 +385,7 @@ int runes_wanted(const World& world, std::string_view code) {
         const auto uses = std::ranges::count(word.runes, code);
         if (uses == 0) continue;
         for (const auto& hero : world.players)
-            if (in_party(*hero) && due(world, *hero, word)) wanted += int(uses);
+            if (in_party(*hero) && due(world, *hero, word)) wanted += int(uses) * copies(word);
     }
     return wanted;
 }

@@ -202,6 +202,73 @@ int main() try {
     give(barbarian, "r05");
     assert(d2d::autopilot::stealth_runes_short(world) == 0 && !objective());
     std::puts("OK: runes to the base, a caster's first, and the mercenary armed");
+
+    // Steel for each hand of a Barbarian with two weapons, and no third; its runes are kept for it when gold is short.
+    {
+        World alone(&*data, -1, -1);
+        alone.enter(make(d2d::d2s::kBarbarian, "Alone"));
+        auto& hero = alone.lead();
+        hero.autopiloted = true;
+        alone.arrive(camp, camp->start.first, camp->start.second, "Rogue Encampment");
+        alone.act_as(hero);
+        auto& items = hero.character.items;
+        items.clear();
+        hero.character.stats.values[d2d::d2s::kGold] = 100;
+        hero.character.stats.values[d2d::d2s::kGoldBank] = 0;
+        const auto put = [&](const char* code, int sockets, int slot = 0) {
+            d2d::d2s::Item item;
+            item.id = ++next_id;
+            item.code = code;
+            item.quality = 2;
+            item.identified = true;
+            item.ilvl = 20;
+            item.sockets = sockets;
+            item.socketed = sockets > 0;
+            if (item.code.front() != 'r') item.durability = item.max_durability = 40;
+            item.location = slot ? d2d::d2s::item_location::kEquipped : d2d::d2s::item_location::kStored;
+            item.slot = slot;
+            item.panel = d2d::d2s::item_panel::kInventory;
+            if (!slot) {
+                const auto [column, row] = d2d::autopilot::room_in(alone, d2d::d2s::item_panel::kInventory, item);
+                assert(column >= 0);
+                item.column = column;
+                item.row = row;
+            }
+            items.push_back(std::move(item));
+            return next_id;
+        };
+        put("scp", 0, d2d::d2s::body_location::kRightArm);
+        put("scp", 0, d2d::d2s::body_location::kLeftArm);
+        put("r01", 0);
+        assert(!d2d::autopilot::rune_kept(alone, "r01"));                            // one weapon and a shield
+        const auto& ids = data->skills.class_ids[std::size_t(d2d::d2s::kBarbarian)];
+        hero.character.stats.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at("Double Swing")) - ids.begin())] = 6;
+        assert(d2d::autopilot::rune_kept(alone, "r01"));
+        const auto obey = [&](const std::vector<Command>& commands) {
+            std::vector<Order> orders;
+            for (const auto& command : commands) orders.push_back({ hero.id, command });
+            alone.tick(orders, now + kTickMs, now);
+            now += kTickMs;
+            alone.act_as(hero);
+        };
+        const auto steels = [&] {
+            return std::ranges::count_if(items, [](const auto& item) { return item.runeword && item.location == d2d::d2s::item_location::kEquipped; }); };
+        for (int made = 1; made <= 2; ++made) {
+            if (made == 2) put("r01", 0);
+            put("r03", 0);
+            const int flail = put("fla", 2);
+            assert(d2d::autopilot::base_wanted(alone, *std::ranges::find(items, flail, &d2d::d2s::Item::id)));
+            obey(d2d::autopilot::make_word(alone));
+            assert(std::ranges::find(items, flail, &d2d::d2s::Item::id)->runeword);
+            std::vector<Command> commands;
+            assert(d2d::autopilot::equip_upgrade(alone, commands));
+            obey(commands);
+            assert(steels() == made);
+        }
+        const int third = put("fla", 2);
+        assert(!d2d::autopilot::base_wanted(alone, *std::ranges::find(items, third, &d2d::d2s::Item::id)));
+        std::puts("OK: Steel in each of a Barbarian's hands");
+    }
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_runewords: %s\n", error.what());
