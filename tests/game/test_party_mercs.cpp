@@ -322,6 +322,7 @@ int main(int argc, char** argv) try {
     const auto its_gear = std::exchange(galen.character.merc_items, {});
     assert(!d2d::autopilot::mercenary_deal(world));                        // nor one with nothing to fight with
     galen.character.merc_items = its_gear;
+    for (int potion = 0; potion < 8; ++potion) world.give_item("hp5", now);   // short of them, he'd wait for the next visit
     world.act_as(lead);
     visit();
     assert(galen.merc && galen.merc->alive() && !galen.character.header.merc_dead);
