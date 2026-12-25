@@ -17,6 +17,7 @@
 #include <save_file.hpp>
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <fstream>
 #include <span>
@@ -29,6 +30,8 @@ namespace d2d::client {
 namespace {
 using d2d::autopilot::Build;
 constexpr int kTop = 142, kRow = 44;
+// Who starts beside Lyra, by slot: Galen, Rurik, Rowan and Vex, the five with the fewest deaths (docs/autopilot.md).
+constexpr std::array kStarters{ true, true, false, false, true, true, false };
 constexpr std::string_view kClasses[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };
 
 Build next_build(Build value) {
@@ -109,7 +112,7 @@ void OfflineParty::enter(ClientSession& session) {
     if (leader_ != lead.name) {
         leader_ = lead.name;
         for (std::size_t index = 0; index < slots.size(); ++index) {
-            slots[index].active = fixed && index < 4;
+            slots[index].active = fixed && kStarters[index];
             slots[index].build = Build::automatic;
         }
         if (std::ifstream input(store_.dir / "roster.txt"); input) {

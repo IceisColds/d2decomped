@@ -26,8 +26,8 @@ struct OfflineParty {
         std::unique_ptr<d2d::autopilot::Brain> brain;
     };
     std::array<Slot, 7> slots{{
-        { "Galen", 3, true }, { "Rurik", 4, true }, { "Nox", 2, true }, { "Kira", 0, true },
-        { "Rowan", 5, false }, { "Vex", 6, false }, { "Ember", 1, false },
+        { "Galen", 3, true }, { "Rurik", 4, true }, { "Nox", 2, false }, { "Kira", 0, false },
+        { "Rowan", 5, true }, { "Vex", 6, true }, { "Ember", 1, false },
     }};
     // fixed: the --offline-party game (Lyra leads, saves in its own folder). Else any local softcore
     // expansion hero may lead: `available` lets the Party button open the roster, `enabled` once a hero joined.
