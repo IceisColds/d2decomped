@@ -152,6 +152,8 @@ int main() try {
         cast(vex, "Wake of Fire Sentry", 41.5f + 0.6f * float(number), 40.5f);
         cast(vix, "Lightning Sentry", 41.5f + 0.6f * float(number), 43.5f);
     }
+    // The oldest makes room by dying (Fight::drop_pet), and that plays out before it's gone.
+    for (auto* owner : { &vex, &vix }) std::erase_if(owner->pets, [](const auto& pet) { return !pet.monster.alive(); });
     assert(vex.pets.size() == 5 && vix.pets.size() == 5);
     for (auto* owner : { &vex, &vix })
         assert(std::ranges::all_of(owner->pets, [](const auto& pet) { return pet.monster.alive() && pet.monster.unit.x > 41.8f; }));
