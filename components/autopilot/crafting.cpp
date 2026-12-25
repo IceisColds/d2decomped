@@ -388,7 +388,8 @@ void hand_down(World& world) {
 }  // namespace
 
 bool polearm_part(const World& world, const Item& item) {
-    if (item.quality > 3 || item.runeword || item.socketed) return false;
+    // Alone the Cube isn't used (use_cube): a staff, a belt, a kris and a gem took up a third of the bags all game long.
+    if (world.players.size() < 2 || item.quality > 3 || item.runeword || item.socketed) return false;
     const auto* recipe = polearm_row(world);
     if (!recipe || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
     const auto input = std::ranges::find_if(recipe->inputs, [&](const CubeInput& wanted) { return wanted.flags != 0 && plain_part(world, wanted, item); });
@@ -400,7 +401,7 @@ bool polearm_part(const World& world, const Item& item) {
 
 bool sol_gem(const World& world, const Item& item) {
     // Amn's topaz and Sol's amethyst (cubemain.txt), one of each.
-    if ((item.code != "gcy" && item.code != "gcv") || !sol_sought(world) || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
+    if (world.players.size() < 2 || (item.code != "gcy" && item.code != "gcv") || !sol_sought(world) || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
     for (const auto& hero : world.players) {
         if (!hero->autopiloted && !hero->offline_follower) continue;
         const auto held = std::ranges::find_if(hero->character.items, [&](const Item& other) { return other.code == item.code && other.location == place::kStored; });

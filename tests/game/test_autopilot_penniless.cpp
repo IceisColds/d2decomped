@@ -6,10 +6,12 @@
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
+#include <crafting.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>
 #include <level.hpp>
+#include <runewords.hpp>
 #include <world.hpp>
 
 #include <algorithm>
@@ -19,6 +21,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -169,6 +172,42 @@ int main() try {
         std::puts("OK: what can't be read is sold for a weapon");
     }
     {
+        // Bags full of rare finds to keep: they go to the stash first, or nothing the smith has fits.
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kBarbarian, "Keeper"));
+        world.lead().autopiloted = true;
+        purse(world, 13, 20000);
+        auto& items = world.lead().character.items;
+        std::erase_if(items, [](const d2d::d2s::Item& item) { return item.location != place::kEquipped; });
+        for (int column = 0; column < 10; column += 2)
+            for (int row = 0; row < 4; row += 2) {
+                auto& cap = items.emplace_back(thing("cap"));
+                cap.id = 9100 + column * 4 + row;
+                cap.quality = 6;
+                cap.column = column;
+                cap.row = row;
+            }
+        const auto in_hand = [&] {
+            const auto held = std::ranges::find_if(items, [](const d2d::d2s::Item& item) { return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm; });
+            return held == items.end() ? std::string("nothing") : held->code;
+        };
+        const auto before = in_hand();
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        for (int tick = 0; tick < 4000 && in_town(world.level) && in_hand() == before; ++tick, now += kTickMs) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+        }
+        const auto put_by = std::ranges::count_if(items, [](const d2d::d2s::Item& item) { return item.panel == d2d::d2s::item_panel::kStash && item.location == place::kStored; });
+        std::printf("bags full of rares: %s, then %s, %d in the stash\n", before.c_str(), in_hand().c_str(), int(put_by));
+        std::fflush(stdout);
+        assert(in_hand() != before && put_by > 0);
+        std::puts("OK: what's kept goes to the stash before the shops");
+    }
+    {
         World world(&*data, -1, -1);
         world.enter(make(d2d::d2s::kNecromancer, "Poor"));
         world.lead().autopiloted = true;
@@ -192,6 +231,28 @@ int main() try {
         std::fflush(stdout);
         assert(!in_town(world.level) && scrolls > 0 && healing >= 3);
         std::puts("OK: a poor hero buys a way home before the last of the potions");
+    }
+    {
+        // The parts of a guard's polearm, for the Cube he doesn't use alone: no reason to carry them.
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kBarbarian, "Alone"));
+        world.lead().autopiloted = true;
+        purse(world, 20, 50000);
+        for (const auto& row : data->rules.hirelings)
+            if (world.lead().character.header.merc_seed == 0 && row.version >= 100 && row.difficulty == 1 && d2d::autopilot::guard_with(world, row.id, 20, {})) {
+                world.lead().character.header.merc_seed = 77;
+                world.lead().character.header.merc_type = decltype(world.lead().character.header.merc_type)(row.id);
+            }
+        auto& items = world.lead().character.items;
+        items.push_back(thing("box"));
+        items.push_back(thing("kri"));
+        items.back().id = 9003;
+        world.act_as(world.lead());
+        assert(!d2d::autopilot::polearm_part(world, items.back()));
+        world.join(make(d2d::d2s::kSorceress, "Other")).offline_follower = true;
+        world.act_as(world.lead());
+        assert(d2d::autopilot::polearm_part(world, *std::ranges::find(world.lead().character.items, 9003, &d2d::d2s::Item::id)));
+        std::puts("OK: alone he carries nothing for the Cube");
     }
     World world(&*data, -1, -1);
     world.enter(make(d2d::d2s::kDruid, "Young"));

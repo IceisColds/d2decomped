@@ -724,6 +724,13 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
     }
     if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
     if (!town.shared && snap.world) { town.shared = true; share_gear(*snap.world); }
+    // What's to be kept goes first: rare finds in the bags left no room for up to half of what the smiths had.
+    if (!town.cleared && snap.world && !snap.store_open && town.vendor == 0 && !town.opened) {
+        if ((snap.world->lead().held || bag_item(snap, ItemFate::stash) >= 0) && stashing(town, snap, status, decision)) return false;
+        town.cleared = true;
+        town.stashed = false;
+        town.moves = town.wait_ticks = 0;
+    }
     if (unstashing(town, snap, status, decision)) return false;
     if (shopping(town, snap, status, decision)) return false;
     if (socketing(town, snap, status, decision)) return false;

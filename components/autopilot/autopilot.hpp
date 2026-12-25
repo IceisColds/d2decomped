@@ -107,6 +107,7 @@ struct TownMemory {
     bool in_visit = false;
     bool healed = false, gambled = false, stashed = false, hired = false, party_hired = false, respecced = false;
     bool shared = false;            // gear handed round the party
+    bool cleared = false;           // keepsakes put by before the shops
     int unstashed = 0;              // pieces brought out of the stash to sell
     int stash_piece = -1;           // the next, -1 not looked for yet
     int socket_ticks = 0;           // beside Larzuk with a polearm for him
