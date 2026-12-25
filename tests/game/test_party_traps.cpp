@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The autopilot's Assassin fights with traps (d2d's own): five at a time that reach her target, another as one is spent
-// or left behind, whichever does most to it, Death Sentries for a pack and for corpses among what lightning can't hurt.
+// or left behind, whichever does most to it, Death Sentries only for corpses: one for a pack, two for a big one.
 // Wake of Fire as she levels, Lightning Sentry with Death Sentry after. Needs the game data.
 
 #include <ai.hpp>
@@ -144,16 +144,21 @@ int main() try {
     stand("zombie1", 1);
     assert(first() == skill("Wake of Fire Sentry"));
 
-    // A Death Sentry for a pack of three, two for six, none for one alone.
+    // Lightning Sentries till the first of them falls, however many: a Death Sentry has five shots to their ten. Then
+    // one for a pack of three, corpse and all, two for six, none for one alone.
     resist(0, 0);
     learn("Death Sentry", 10);
     stand("zombie1", 1);
     assert(first() == skill("Lightning Sentry"));
-    stand("zombie1", 3);
+    stand("zombie1", 6);
+    assert(first() == skill("Lightning Sentry"));
+    stand("zombie1", 1, 1);
+    assert(first() == skill("Lightning Sentry"));
+    stand("zombie1", 2, 1);
     assert(first() == skill("Death Sentry"));
     lay("Death Sentry", 45.5f);
     assert(first() == skill("Lightning Sentry"));
-    stand("zombie1", 6);
+    stand("zombie1", 5, 1);
     assert(first() == skill("Death Sentry"));
     lay("Death Sentry", 45.5f);
     assert(first() == skill("Lightning Sentry"));

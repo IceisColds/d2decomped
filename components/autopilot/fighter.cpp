@@ -410,9 +410,14 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
             if (cost > 0 && mana - cost < reserve) { saving = true; continue; }
         }
         if (attack.style == AttackStyle::trap && !lays(world, monster, found)) continue;
-        if (attack.name == "Death Sentry" && blasts(world, monster)) { skill = found; return &attack; }
+        // Alex's way: Lightning Sentries till they drop, a Death Sentry for the corpses. Two in three of them had none.
+        if (attack.name == "Death Sentry") {
+            if (!blasts(world, monster)) continue;
+            skill = found;
+            return &attack;
+        }
         if (resists[std::size_t(attack.resist)] >= 100) continue;
-        if (attack.style == AttackStyle::trap && attack.name != "Death Sentry" && resists[std::size_t(attack.resist)] < 75) {
+        if (attack.style == AttackStyle::trap && resists[std::size_t(attack.resist)] < 75) {
             if (const float worth = trap_worth(world, monster, attack, found); worth > most) { most = worth; trap = &attack; trap_skill = found; }
             continue;
         }
