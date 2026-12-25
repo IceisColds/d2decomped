@@ -293,7 +293,7 @@ bool guard_fallen(const World& world, const Hero& hero) {
 
 // A spear or polearm for the acting hero's guard, one the hero has no use for: a guard's own damage counts only
 // with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one. The leader's gets one in
-// Normal: from Nightmare on its hand is for Insight.
+// Normal, once it has the guard, as it buys one then (guard_purchase): from Nightmare on that hand is for Insight.
 bool guard_weapon(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     const bool leads = &hero == &world.lead();
@@ -302,7 +302,7 @@ bool guard_weapon(const World& world, const Item& item) {
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
     const bool armed = worn != hero.character.merc_items.end();
     const bool fallen = leads && guard_fallen(world, hero);
-    if (!fallen && (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {}))) return !armed && awaits_guard(world, item);
+    if (!fallen && (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {}))) return !leads && !armed && awaits_guard(world, item);
     if (fallen ? !guard_holds(world, int(hero.character.header.merc_type), hero.character.header.merc_exp, item) : merc_slot_for(world, hero, item) != body::kRightArm) return false;
     if (armed && (kept(*worn) || cube_polearm(world, *worn))) return false;
     if (cube_polearm(world, item) && (!armed || worn->quality < 4)) return true;      // made for it
