@@ -466,8 +466,13 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     const auto& header = world.lead().character.header;
     const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
     constexpr int kLevelsLost = 5;                  // at the most, for the aura
-    const bool swap = snap.merc_hired && !world.lead().companion.hired && snap.act == 1 && header.active_difficulty() == 1
-        && outfitted_here(world, world.lead()) && !freezes(int(header.merc_type), merc_level);
+    const bool ours = snap.merc_hired && !world.lead().companion.hired && outfitted_here(world, world.lead());
+    // In Normal, one far under its hero for a new one, which costs a few hundred gold. A weak one falls within a minute
+    // or so and earns no levels: nine heroes alone came to Act 2 at 12 to 15 with one of 5 to 7. A guard isn't let go for a rogue.
+    constexpr int kLevelsBehind = 4;
+    const bool behind = ours && header.active_difficulty() == 0
+        && (snap.act == 1 || (snap.act == 0 && !guard_with(world, int(header.merc_type), merc_level, {})));
+    const bool swap = behind || (ours && snap.act == 1 && header.active_difficulty() == 1 && !freezes(int(header.merc_type), merc_level));
     const std::int64_t trip = trip_cost(world.lead().character.stats);
     int name = -1;
     std::int64_t price = revival_price(world);
@@ -488,7 +493,8 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
             const bool dear = std::int64_t(offer.cost) * 3 > wealth(snap) * 2;
             if (dear && !(frozen && polearm_lacks_guard(world) && offer.cost + trip <= wealth(snap) + party_spare(world))) continue;
             if (frozen != best_freezes ? best_freezes : offer.level < best_level) continue;
-            if (swap && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
+            if (behind && offer.level < merc_level + kLevelsBehind) continue;
+            if (swap && !behind && (!freezes(offer.id, offer.level) || offer.level + kLevelsLost < merc_level)) continue;
             best_freezes = frozen;
             best_level = offer.level;
             name = offer.name;

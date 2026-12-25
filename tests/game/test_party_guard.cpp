@@ -4,6 +4,7 @@
 // Holy Freeze in place of a rogue, once; a rogue who wears something of its own stays.
 // A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls. What they
 // chip in isn't lent to a follower short of potions before he's paid.
+// In Normal a mercenary well behind its hero is let go for a new one near the hero's level, and one that keeps up isn't.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -127,6 +128,54 @@ int main() try {
         assert(!polearm || (fallen > 0 && !lead.character.header.merc_dead));
         return freezes;
     };
+    // The levels a Normal hero of 16's rogue gains by a visit to town, the hero with one of `level`.
+    const auto gained = [&](int level, bool helm) {
+        d2d::rules::Rng rng(seed);
+        auto fresh = new_character(*data, d2d::d2s::kSorceress, "Leader", false, true, rng);
+        Character character;
+        character.name = "Leader";
+        character.character_class = d2d::d2s::kSorceress;
+        character.header = std::move(fresh.header);
+        character.header.merc_seed = 77;
+        character.header.merc_type = 0;
+        character.header.merc_exp = std::uint32_t((level + 1) * 100 * level * level);     // Hireling.txt's Exp/Lvl, as merc_offer
+        character.stats = fresh.stats;
+        character.stats.values[d2d::d2s::kLevel] = 16;
+        character.stats.values[d2d::d2s::kGoldBank] = 40000;                // it comes with nothing on, and buys that first
+        if (helm) {
+            auto& worn = character.merc_items.emplace_back();
+            worn.id = 700;
+            worn.code = "cap";
+            worn.identified = true;
+            worn.durability = worn.max_durability = 12;
+            worn.location = d2d::d2s::item_location::kEquipped;
+            worn.slot = d2d::d2s::body_location::kHead;
+        }
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.fresh = true;
+        character.expansion = true;
+        World world(&*data, -1, -1);
+        world.enter(std::move(character));
+        world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
+        world.spawn_merc();
+        const int before = d2d::autopilot::merc_level(world, world.lead());
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        std::uint32_t now = 1000;
+        for (int tick = 0; tick < 3000 && in_town(world.level); ++tick) {
+            std::vector<Order> orders;
+            for (auto& command : brain.tick_party(world).commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+            now += kTickMs;
+        }
+        const int after = d2d::autopilot::merc_level(world, world.lead());
+        std::printf("Normal, helm %d: mercenary of level %d, then %d\n", int(helm), before, after);
+        std::fflush(stdout);
+        return after - before;
+    };
+    assert(gained(6, false) >= 4);
+    assert(gained(13, false) == 0);
+    assert(gained(6, true) == 0);
     assert(visit(false));
     assert(!visit(true));
     data->rules.ladder_runewords = true;
