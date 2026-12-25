@@ -247,29 +247,13 @@ flag tests. `tools/emu/quest_hellforge_alert.py` checks 486 combinations with
 the flag helper hooked, including non-boolean values. The upper EAX bytes and
 helper internals are outside the check.
 
-## Tyrael's farewell gossip ("Spoke to Malachai", not a journal quest)
+## Hadriel (record 0x1d, not a journal quest)
 
-An internal pseudo-quest slot (namespace `A4Q4`,
-`nQuestIdReal = QUEST_SpokeToMalachai`), registered through
-`Q30_InitData` the same way Quest 39 is (`quests.md` "Quest slot 39"),
-drives Tyrael's (MonStats 0x198) Act 4 → Act 5 transition chatter.
-`Q30_Callback00_NpcActivate` (`FUN_005b6940`) only fires for Tyrael:
-while the Hellforge (a4q3.cpp, word 0x1b, above) is not yet
-Completed/RewardAwaits/JustCompleted, it queues gossip line 0; once the
-forge is done, it checks `QUESTINT_TerrorsEnd`'s own
-`bDiabloKilledBroadcast` flag and, while Diablo isn't dead yet, queues
-line 1 instead. `Q30_ActiveFilter` (`FUN_005b69f0`) only shares the
-Hellforge gate, not the Diablo one: once the forge is done it checks
-the player's own `QUESTSTATE_JustCompleted` / `QUESTSTATE_Completed`
-bits on `QUEST_TerrorsEnd`, not the callback's game-wide
-`bDiabloKilledBroadcast` flag. The two can disagree: a player who
-already completed Terror's End in an earlier game carries those bits
-set, so the filter goes inactive, while a game where Diablo is still
-alive (`bDiabloKilledBroadcast` unset) would have the callback still
-queue line 1 if that player did talk to Tyrael. So Tyrael keeps a line
-of dialog for most of the act, but the option's visibility and the
-line it plays can come from different players' state. Flavor text
-only; reads `QuestRecord` but never writes it. Not ported.
+`FUN_005b6a70` sets up record 0x1d (word 0x21) for hcIdx 408 (malachai: Hadriel, on the bridge to the Sanctuary;
+Tyrael is 251). On a talk `FUN_005b6940` sends 668 while the player's word 0x1b (the Hellforge) has none of bits 0, 1
+and 0xd, else 669 unless Terror's End's data +0x14 (Diablo dead this game) is set (block 0x73e5c0, kind 1: a greeting).
+The "!" (`FUN_005b69f0`) has the same first test, else asks the player's word 0x1a for bits 0xd and 0, so it can show
+with no line left. Hearing one does nothing (`0x5b69e0`). d2d: `rules::Hadriel`, `tests/test_hadriel.cpp`.
 
 ## Act 4's other objects
 
@@ -333,6 +317,10 @@ The endgame screen (`FUN_0044e770`, classic `endgame`): its palette
 colour 4, centred: 0x13ea at baseline 62, 0x13eb 107 (classic only), the
 name 187 (`FUN_0044e5a0`), 0x13ec 232, then the title for the game's
 difficulty (`FUN_005068a0`) and the name at 277 (LoD 100 / 272 / 357).
+LoD (`DAT_007a04f4` set; reached after the last portal, quests-act5.md):
+`ui\menu\endgame2` on `palette\endgame2\pal.dat`, twelve cels at x 0, 256,
+512, 768 on bottoms 256, 512 and 600 (`FUN_0044d3e0` 0x44d43e / 0x44d4a3
+for the 100 / 272 baselines, `FUN_0044e5a0` 0x165 for the title).
 OK: `endgameok` at (W/2−48, H−80), pressed frame 1; 0x13ee in font16
 colour 0 at baseline H−88 (pressed: 2 left, 2 down); its box W/2±48,
 H−112..H−80; down then up on it (`FUN_0044e460` / `FUN_0044e4f0`) ends it.
@@ -340,8 +328,9 @@ H−112..H−80; down then up on it (`FUN_0044e460` / `FUN_0044e4f0`) ends it.
 d2d (2026-10-16): `World::act4_update` keeps the 90 / 95 s timer
 (`diablo_dead_at`; the 75 s step is realm-only), `end_movie` is the client's
 DAT_007a0604; any leave with it set plays ACT04END (skippable) and then
-`Screen::Endgame` (`render_endgame`), OK to the title. Classic only: LoD's
-end (Tyrael's portal, cinematic 5) waits for Act 5.
+`Screen::Endgame` (`render_endgame`), OK to the title. LoD's act 4 end
+(Tyrael's portal, cinematic 5) goes back into the game; the endgame
+screen comes after Act 5's last portal (quests-act5.md).
 
 ## The quest log (+0xb)
 

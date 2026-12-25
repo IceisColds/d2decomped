@@ -34,11 +34,11 @@ namespace {
 // 0xc0 up three quarters of the tile (table 0, +0x3500), 0x80 up half (table 1), else a quarter (table 2).
 // The roof's hole (d2d's) blends in RGB.
 template <class ColourAt>
-void blit_tile_pixels(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Tile& tile,
+void blit_tile_pixels(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Tile& tile,   // 0x4f7ea0
                       int screen_x, int screen_y, int alpha_all, const Hole* hole, Rows rows, ColourAt colour_at) {
     const int screen_w = fb_width(framebuffer);
     const int x_begin = std::max(0, -screen_x), x_end = std::min(tile.width, screen_w - screen_x);
-    const int y_begin = std::max(0, rows.begin - screen_y), y_end = std::min(std::abs(tile.height), std::min(int(kScreenHeight), rows.end) - screen_y);
+    const int y_begin = std::max(0, rows.begin - screen_y), y_end = std::min(std::abs(tile.height), std::min(fb_height(), rows.end) - screen_y);
     if (x_begin >= x_end) return;
     const bool opaque = !hole && alpha_all >= 255;
     if (!hole && alpha_all < 0x40) return;
@@ -76,6 +76,7 @@ void blit_tile_pixels(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Ti
 }  // namespace
 
 void blit_dt1_tile(std::vector<std::uint8_t>& framebuffer,
+                   // 0x4f69b0, 0x4f8810: a flat-lit block, its spans or RLE.
                    const d2d::dt1::Tile& tile,
                    const d2d::palette::Palette& pal,
                    int screen_x, int screen_y, int alpha_all , const Hole* hole, Rows rows) {
@@ -84,7 +85,7 @@ void blit_dt1_tile(std::vector<std::uint8_t>& framebuffer,
     if (!hole && alpha_all >= 255) {
         const int screen_w = fb_width(framebuffer);
         const int x_begin = std::max(0, -screen_x), x_end = std::min(tile.width, screen_w - screen_x);
-        const int y_begin = std::max(0, rows.begin - screen_y), y_end = std::min(std::abs(tile.height), std::min(int(kScreenHeight), rows.end) - screen_y);
+        const int y_begin = std::max(0, rows.begin - screen_y), y_end = std::min(std::abs(tile.height), std::min(fb_height(), rows.end) - screen_y);
         if (x_begin >= x_end) return;
         std::array<std::uint32_t, 256> lut{};
         for (std::size_t i = 0; i < 256; ++i) {
@@ -109,7 +110,7 @@ void blit_dt1_shadow(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Til
                      const d2d::palette::Palette& pal, int screen_x, int screen_y) {
     const int screen_w = fb_width(framebuffer);
     const int x_begin = std::max(0, -screen_x), x_end = std::min(tile.width, screen_w - screen_x);
-    const int y_begin = std::max(0, -screen_y), y_end = std::min(std::abs(tile.height), int(kScreenHeight) - screen_y);
+    const int y_begin = std::max(0, -screen_y), y_end = std::min(std::abs(tile.height), fb_height() - screen_y);
     if (x_begin >= x_end) return;
     for (int y = y_begin; y < y_end; ++y) {
         const auto* row = tile.pixels.data() + std::size_t(y) * std::size_t(tile.width);
@@ -148,7 +149,9 @@ void blit_dt1_tile_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::T
     // (the right one with game.exe's odd pick: C, not D), top-left,
     // top-right, bottom-right, bottom-left of the block; each row runs down
     // the left and right edges (FUN_004f8850), then across through the ramp
-    // table 0x7ca320 (floor(L + (R - L) * u / 32)); A..D are entries 9, 10, 17, 18.
+    // table 0x7ca320 (floor(L + (R - L) * u / 32)), each pixel palette[ramp][index] (an iso block
+    // FUN_004f6bb0, an RLE one FUN_004f71a0; at the view's edge FUN_004f89f0, a flat block there
+    // FUN_004f88b0); A..D are entries 9, 10, 17, 18.
     struct Block { bool flat; int level, v0, v1, v2, v3; };
     std::array<Block, 25> blocks{};
     auto entry = [&](int row, int col) { return table[std::size_t(row * 8 + col)]; };
@@ -174,14 +177,14 @@ void blit_dt1_tile_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::T
         if (block.flat) return std::size_t(block.level);
         const int along = std::clamp(offset_x - ((block_x - block_y) * 16 - 16), 0, 31), row_in = std::clamp(offset_y - (block_x + block_y) * 8, 0, 15);
         const int left = (block.v0 * 16 + (block.v3 - block.v0) * row_in) >> 7, right = (block.v1 * 16 + (block.v2 - block.v1) * row_in) >> 7;
-        return std::size_t(std::clamp(left + (((right - left) * along) >> 5), 0, 31));
+        return std::size_t(std::clamp(left + (((right - left) * along) >> 5), 0, 31));   // 0x4f7cc0
     };
     blit_tile_pixels(framebuffer, tile, screen_x, screen_y, alpha_all, hole, rows, [&](int x, int y, std::uint8_t idx) {
         return pals[level(x - kIsoW / 2, y - tile.y_shift)][idx];   // from the diamond's top: block (0, 0) at x 64, y 0
     });
 }
 
-void blit_dt1_wall_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Tile& tile, const Lighting& light,
+void blit_dt1_wall_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::Tile& tile, const Lighting& light,   // 0x5131b0
                        int screen_x, int screen_y, int cell_x, int cell_y, bool in_front, int alpha_all, const Hole* hole) {
     // 0x72a9e8 (0x72abc8 for a wall in front) by the tile's direction, filled
     // at start-up (read live): subtiles from the cell's top corner, one per
@@ -211,7 +214,8 @@ void blit_dt1_wall_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::T
     const auto& pals = *light.pal;
     if (low >> 3 == high >> 3) { blit_dt1_tile(framebuffer, tile, pals[std::size_t(low >> 3)], screen_x, screen_y, alpha_all, hole); return; }
     // A block (FUN_004f8120): flat at the left light's level when its two
-    // lights differ by under 10, else the ramp between their levels.
+    // lights differ by under 10 (FUN_004f8050: map[src], FUN_004f6f60, at the view's edge FUN_004f7580), else
+    // the ramp between their levels (its columns FUN_004f71a0, at the view's edge FUN_004f7850).
     blit_tile_pixels(framebuffer, tile, screen_x, screen_y, alpha_all, hole, {}, [&](int x, int, std::uint8_t idx) {
         const int column = std::min(x / 32, 4), along = x - column * 32;
         const int left = lights[std::size_t(column)], right = lights[std::size_t(column) + 1];
@@ -221,7 +225,7 @@ void blit_dt1_wall_lit(std::vector<std::uint8_t>& framebuffer, const d2d::dt1::T
 }
 
 void draw_in_bands(int bands, const std::function<void(Rows)>& draw) {
-    const int band_height = (int(kScreenHeight) + bands - 1) / bands;
+    const int band_height = (fb_height() + bands - 1) / bands;
     const std::function<void(int)> band = [&](int index) { draw({ index * band_height, (index + 1) * band_height }); };
     if (bands <= 1) { band(0); return; }
     // Made on the first call and never destroyed: at exit a static pool's

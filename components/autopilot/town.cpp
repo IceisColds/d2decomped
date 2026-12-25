@@ -434,7 +434,7 @@ int revival_price(const World& world) {
     const auto& lead = world.lead();
     if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
     const auto& header = lead.character.header;
-    return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level);
+    return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level);
 }
 
 bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
@@ -447,7 +447,7 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     // In Nightmare, Act 2's guard with Holy Freeze in place of whoever's along, but one who wears a person's gifts stays.
     const auto freezes = [&](int hire_id, int level) { return guard_with(world, hire_id, level, "Holy Freeze"); };
     const auto& header = world.lead().character.header;
-    const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
+    const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
     constexpr int kLevelsLost = 5;                  // at the most, for the aura
     const bool swap = snap.merc_hired && !world.lead().companion.hired && snap.act == 1 && header.active_difficulty() == 1
         && outfitted_here(world, world.lead()) && !freezes(int(header.merc_type), merc_level);

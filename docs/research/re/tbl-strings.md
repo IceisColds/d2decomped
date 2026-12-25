@@ -334,6 +334,8 @@ The three number formatters were run in stock `Game.exe` 1.14d (SHA-256
   counts UTF-16 units; the routine reserves one slot beyond the output and its
   terminator. A capacity at or below 2 halts at `0x4ed`; an output that does
   not fit takes the decoded fallback at `0x6d5830`.
+  Its one caller is the character panel (`FUN_004a7d00`): experience
+  (stat 13) and the next level's (30). d2d: `d2d::tbl::format_uint_commas`.
 - `0x525490`: stdcall 4, `(u16* out, low, high, capacity)`, with a signed
   64-bit value formed from `high:low`. It inserts commas the same way and
   prepends `-` for negative values. The INT64_MIN path negates the value
@@ -365,3 +367,11 @@ each be below `end`, or it halts at `0xe0` and `0xe1` respectively. It returns
 the buffer after the loop. It does not check that those offsets point to
 terminated strings or validate the key/value contents. The oracle uses a
 synthetic one-node table and checks the valid path plus the three fatal lines.
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_005249e0` | the .tbl hash nodes walked by the key's hash | looks a key up in its own map (components/tbl/tbl.hpp) |

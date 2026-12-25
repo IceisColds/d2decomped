@@ -45,12 +45,14 @@ using d2d::rules::ServerDoFunction;
 // ItemEffect over 1 with the flag; a srvmissile goes too, aimed through the target with the flag. Nothing is paid
 // and no delay starts. ItemEffect 36 (FUN_005d4db0, Nova and Frost Nova) is the ring of srvmissilea (FUN_0056d400)
 // centred on the target, the caster its owner (EDX at 0x5d4e53, the target the first stack word), none without
-// one; 151 (FUN_005ca260, Chain Lightning) is do 26's bolt at the target (dx, dy = target - caster where do 26
+// one; 151 (FUN_005ca260, the client's own do 96 FUN_004e37c0, Chain Lightning) is do 26's bolt at the target (dx, dy = target - caster where do 26
 // passes 0, 0). With flag 0 (a cast when struck, or by the struck unit) the do is srvdofunc's, so a Nova is the
 // caster's own.
 // ItemTarget 2's point test is FUN_0064d870 with the caster's pattern (FUN_00649180) and its path's mask
 // (FUN_00648c10): the grid by Level::unit_blocked (a player's plus and 0x1c09), the units' footprints by the
 // frame's Crowd, the caster's own not lifted (it isn't moving).
+// 0x5fd9c0: 3's.
+// 0x5fda10: 4's.
 // ponytail: a start function (+8 & 2) as the do's own checks. The merc casts its missiles, curses (Caster's spot kinds)
 // and self states without an aura event (merc_add_state) only; the helpers' packets (0x99 / 0x9a: ItemCltEffect on a
 // joined client) aren't sent.

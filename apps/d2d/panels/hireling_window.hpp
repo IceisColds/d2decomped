@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Hireling screen's window (UI 0x24, FUN_004929f0): the left-panel spot
-// at 800x600 (0x7a2858, -0x7a285c), 320 x 432. A click there is the panel's.
+// (0x7a2858, -0x7a285c; `left`, `top`: panel_dx(), panel_dy(), 800x600's by default), 320 x 432. A click there is the panel's.
 #pragma once
 
 namespace d2d::client {
@@ -8,9 +8,9 @@ namespace d2d::client {
 inline constexpr int kHirelingLeft = 0x50, kHirelingTop = 0x3c;
 inline constexpr int kHirelingWidth = 320, kHirelingHeight = 432;
 
-[[nodiscard]] constexpr bool hireling_covers(int mouse_x, int mouse_y) {
-    return mouse_x >= kHirelingLeft && mouse_x < kHirelingLeft + kHirelingWidth
-        && mouse_y >= kHirelingTop && mouse_y < kHirelingTop + kHirelingHeight;
+[[nodiscard]] constexpr bool hireling_covers(int mouse_x, int mouse_y, int left = kHirelingLeft, int top = kHirelingTop) {
+    return mouse_x >= left && mouse_x < left + kHirelingWidth
+        && mouse_y >= top && mouse_y < top + kHirelingHeight;
 }
 
 // The window takes the click: the press flags go, and a press sets

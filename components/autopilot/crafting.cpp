@@ -227,7 +227,7 @@ const CubeRecipe* polearm_row(const World& world) {
 bool lacks_polearm(const World& world, const Hero& hero) {
     const auto& header = hero.character.header;
     if ((!hero.autopiloted && !hero.offline_follower) || !hero.character.expansion || hero.companion.hired || header.merc_seed == 0) return false;
-    const int level = d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
+    const int level = d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
     if (!guard_with(world, int(header.merc_type), level, {})) return false;
     return std::ranges::none_of(hero.character.merc_items, [](const Item& worn) {
         return worn.slot == d2d::d2s::body_location::kRightArm && (worn.runeword || worn.quality >= 4); });

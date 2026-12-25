@@ -14,6 +14,9 @@ all of it is **cited**. "No caller" comes from a byte scan of the image
 for each address as a dword and as a call, jump or `jcc` target. d2d
 has no counterpart: its crash reports are Sentry's, off unless the
 player turns them on in the launcher (`-DD2D_SENTRY=ON` builds only).
+So the library's functions, and `FUN_00407a80` (the header), are listed in
+replaced.tsv: out of the gap map's totals while no d2d code ports them.
+The switch parser beside it (`FUN_00405610`, `FUN_00405710`) stays counted.
 
 ## The report object
 
@@ -203,3 +206,12 @@ uv run --project tools/emu python tools/emu/disasm.py 4040b0     # the copy to t
 uv run --project tools/emu python tools/emu/disasm.py 404110     # dst EDX, src EDI, room ECX
 uv run --project tools/emu python tools/emu/disasm.py 401020 20  # the root's setter
 ```
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_00401090` | crashy::Report's deleting destructor (vftable, fclose, delete); reached by its vtable 0x6ff984 | its crash reports are Sentry's (off unless turned on) |
+| `FUN_00525100`, `FUN_005251c0` | the system language's name for the crash report; only caller FUN_00407a80 | its crash reports are Sentry's (off unless turned on) |

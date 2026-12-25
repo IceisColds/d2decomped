@@ -256,7 +256,7 @@ int main(int argc, char** argv) try {
     // Each kills by itself, and what it kills is its own experience, up a level.
     for (std::size_t slot = 1; slot < 4; ++slot) {
         auto& hero = *world.players[slot];
-        const auto* row = d2d::rules::hireling_row(data->rules, int(hero.character.header.merc_type), hero.merc_st.level);
+        const auto* row = d2d::rules::hireling_row(data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level);
         assert(row);
         const int level = hero.merc_st.level, next = level + 1;
         hero.character.stats.values[d2d::d2s::kLevel] = next + 5;

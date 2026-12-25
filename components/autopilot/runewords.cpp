@@ -200,7 +200,7 @@ std::vector<Claim> claims(const World& world) {
 int merc_slot_for(const World& world, const Hero& hero, const Item& item) {
     if (!hero.merc) return 0;
     const auto gear = world.fight.merc_gear(hero);
-    const auto* row = d2d::rules::hireling_row(world.game_data->rules, int(hero.character.header.merc_type), hero.merc_st.level);
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level);
     return !row ? 0 : d2d::rules::merc_slot(world.game_data->rules, item, row->cls, int(hero.merc_st.str + gear.sum[std::size_t(d2d::d2s::kStr)]),
                                             int(hero.merc_st.dex + gear.sum[std::size_t(d2d::d2s::kDex)]), hero.merc_st.level);
 }
@@ -239,7 +239,7 @@ int strength_of(const World& world, const Item& weapon) {
 // Whether a guard of this hire id and experience could hold it, bare as it's hired.
 bool guard_holds(const World& world, int hire_id, std::uint32_t experience, const Item& item) {
     const auto& tables = world.game_data->rules;
-    const auto stats = d2d::rules::merc_stats(tables, hire_id, experience);
+    const auto stats = d2d::rules::merc_stats(tables, world.actor->character.header.expansion(), hire_id, experience);
     return guard_with(world, hire_id, stats.level, {}) && d2d::rules::merc_slot(tables, item, kDesertGuard, int(stats.str), int(stats.dex), stats.level) == body::kRightArm;
 }
 
@@ -583,7 +583,7 @@ std::vector<d2d::game::Command> arm_mercenary(World& world) {
 
 int merc_level(const World& world, const Hero& hero) {
     const auto& header = hero.character.header;
-    return d2d::rules::merc_stats(world.game_data->rules, header.merc_type, header.merc_exp).level;
+    return d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
 }
 
 bool outfitted_here(const World& world, const World::Player& hero) {
@@ -610,7 +610,7 @@ bool weapon_waits(const World& world, int hire_id, std::uint32_t experience) {
 bool mercenary_takes(const World& world, const World::Player& hero, const Item& item) { return merc_slot_for(world, hero, item) > 0; }
 
 bool guard_with(const World& world, int hire_id, int level, std::string_view aura) {
-    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hire_id, level);
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, world.actor->character.header.expansion(), hire_id, level);
     return row && row->cls == kDesertGuard && (aura.empty() || std::ranges::any_of(row->skills, [&](const auto& skill) { return skill.name == aura; }));
 }
 

@@ -60,6 +60,9 @@ inline constexpr std::array<std::array<int, 2>, 64> kNovaRing{ {
     { 21, -21 }, { 23, -19 }, { 24, -16 }, { 26, -14 }, { 27, -11 }, { 28, -8 }, { 29, -5 }, { 29, -2 },
 } };
 
+// The Frozen Orb's last ring (FUN_005af170, the client's own FUN_004d47f0): a bolt's way, turned an eighth and shorter.
+[[nodiscard]] constexpr std::pair<int, int> curled_way(int way_x, int way_y) { return { (way_x - way_y) / 2, (way_x + way_y) / 2 }; }
+
 // The missile fan (srvdofunc 8): `count` aims in subtiles, a step apart across the line from the caster's subtile to
 // the point's, `mid` unflagged in the middle (0: all), the rest `side` (flag 0x10000).
 struct FanShot { int x = 0, y = 0; bool side = false; };
@@ -194,9 +197,10 @@ bool missile_rect_off(const std::array<int, 4>& room, int left, int top, int rig
 }
 
 // A missile's dynamic path (unit +0x2c): 16.16 subtiles (+0 / +4), the unit
-// vector (+0x6a / +0x6e), velocity (+0x7c), MaxVel << 8 (+0x84), Accel
+// vector (+0x6a / +0x6e), velocity (+0x7c, read by FUN_006486c0), MaxVel << 8 (+0x84), Accel
 // (+0x88) and its frame count (+0x8c); Charged Bolt's points (+0x9c, the
-// index +0x24). `crossed`: the subtiles a frame entered (+0x1d4 / +0x1d8).
+// index +0x24). `crossed`: the subtiles a frame entered (+0x1d4 / +0x1d8;
+// FUN_005ae1f0 and FUN_004d30c0 read them through FUN_00648f40).
 struct MissileFlight {
     std::uint32_t x = 0, y = 0;
     int aim_x = 0, aim_y = 4096;
@@ -308,6 +312,7 @@ private:
 // when the walk is over: on its subtile's centre (FUN_006507b0), `point`
 // past the last. tools/emu/walk_step.py; tests/test_walk_step.cpp.
 template <class Blocked>
+// 0x650660: a unit's step.
 bool walk_frame(std::uint32_t& x, std::uint32_t& y, std::span<const std::pair<int, int>> points, std::size_t& point, int velocity,
                 Blocked&& blocked, bool* hit = nullptr) {
     MissileFlight flight;

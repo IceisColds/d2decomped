@@ -18,8 +18,11 @@ add_library(game STATIC
     character/character.cpp
     character/character_store.cpp
     client_ask.cpp
+    client_missiles.cpp
+    client_shows.cpp
     companion.cpp
     effect_policy.cpp
+    fight/client_casts.cpp
     fight/companion.cpp
     fight/deaths.cpp
     fight/direct.cpp
@@ -41,6 +44,7 @@ add_library(game STATIC
     items/inventory.cpp
     items/item_text.cpp
     items/loot.cpp
+    monster_shows.cpp
     objgroups.cpp
     protocol.cpp
     replication.cpp

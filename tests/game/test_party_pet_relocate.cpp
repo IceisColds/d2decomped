@@ -78,6 +78,8 @@ int main() try {
     // A Druid's bear and spirit too.
     for (const int summon : { bear.id, sage.id })
         assert(std::ranges::any_of(companion.pets, [&](const Fight::Pet& pet) { return kept(pet, summon) && pet.where == plains && pet.monster.alive(); }));
+    const auto& raised = companion.pets.front().monster;          // on its owner's own spot, no path left (FUN_00574cc0)
+    assert(raised.unit.x.subtile() == companion.player.x.subtile() && raised.unit.y.subtile() == companion.player.y.subtile() && raised.unit.path.empty());
     std::puts("OK: a companion's pets go by their PetType on a shared-screen warp (FUN_005754b0)");
     return 0;
 } catch (const std::exception& error) {

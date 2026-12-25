@@ -51,6 +51,7 @@ add_library(rules STATIC
     quests/quests_act4.cpp
     quests/quests_act5.cpp
     quests/stone_scroll.cpp
+    quests/town_intros.cpp
     rules.cpp
     sound/object_sounds.cpp
     sound/sound_ids.cpp
@@ -61,14 +62,17 @@ add_library(rules STATIC
     ui/automap_miniature.cpp
     ui/chat_commands.cpp
     ui/class_anim.cpp
+    ui/edit_box.cpp
     ui/hire_list.cpp
     ui/hud_glide.cpp
+    ui/merc_sheet.cpp
     ui/overlays.cpp
     ui/show_items.cpp
     world/ambient_dip.cpp
     world/click_spot.cpp
     world/clickables.cpp
     world/light.cpp
+    world/motion.cpp
     world/player_relations.cpp
     world/shake.cpp
     world/shrines.cpp

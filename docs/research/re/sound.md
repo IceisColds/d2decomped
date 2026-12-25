@@ -93,6 +93,12 @@ this original grouped lifetime operation.
 
 ### Lifecycle and cache touch
 
+The sample cache below (init and shutdown, the group counts, load, touch,
+release, evict, the tick's load sweep) is listed in replaced.tsv with the
+sound layer's sample create, release, music thread and WAV header parse
+(src-frontier.md): d2d loads, caches and plays its sounds through SDL
+itself (`apps/d2d/audio`).
+
 `FUN_00482260` checks `FUN_00513b50` before initializing the sound table and
 five sound subsystems in order, then clears the sound tick and three adjacent
 counters. It passes its ECX argument to `FUN_004e0050` and 255 to
@@ -361,3 +367,16 @@ Screen shake uses its own unplaced quake loop and instance-volume envelope;
 see [unit-sounds.md](unit-sounds.md#screen-shake-and-quest-control-missiles).
 Andariel death and Diablo arrival start it; Diablo also plays its arrival
 taunt. Other shake triggers and the control missiles' visuals remain open.
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_00481820` | the sound tick counter 0x7bc9bc read | counts sound ticks from the frame's time (kTickMs) |
+| `FUN_004b93f0`, `FUN_004b94e0`, `FUN_004b9b20`, `FUN_004b9b50`, `FUN_004b9ca0`, `FUN_004b9d00`, `FUN_004b9d20` | sound slot pool: alloc / free / handle look-ups of 0x59-byte records and their chain 0x7c5458 | streams and mixes through OpenAL channels (apps/d2d/audio/audio.hpp) |
+| `FUN_004b9590`, `FUN_004b9610`, `FUN_004b9be0`, `FUN_004b9c60`, `FUN_004b9d50` | walk of the playing list 0x7c5458 for one handle / row / unit | its channels hold their own state (Audio::Channel) |
+| `FUN_004cc160` | a unit's samples counted in and out of memory | loads, caches and plays its sounds through SDL itself (apps/d2d/audio) |
+| `FUN_004dca30` | the song and ambience words cleared for a new game | loads, caches and plays its sounds through SDL itself (apps/d2d/audio) |
+| `FUN_004e4160` | x x + y y | the standard library |

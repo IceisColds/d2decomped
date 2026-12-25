@@ -56,7 +56,7 @@ int main() try {
         world.hire_list(2);                                  // the talk rolls it (World::tick)
         world.act3_said(Blade::kAsheara, Blade::kAshearaMerc);
         const auto& header = world.lead().character.header;
-        const auto* row = d2d::rules::hireling_row(data->rules, int(header.merc_type), 20);
+        const auto* row = d2d::rules::hireling_row(data->rules, header.expansion(), int(header.merc_type), 20);
         std::printf("had %d: mercenary class %d, dead %d\n", int(had), row ? row->cls : -1, int(header.merc_dead));
         std::fflush(stdout);
         assert(d2d::rules::quest::bit(world.quests(), Blade::kQuest, 7));

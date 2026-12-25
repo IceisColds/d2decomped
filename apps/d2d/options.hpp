@@ -37,6 +37,7 @@ struct Options {
     bool autopilot = false;               // --autopilot: start with the native autopilot on
     bool no_video = false;
     int fps_cap = 0;
+    std::string frame_clock = "wall";     // --frame-clock wall|stepping: where the frame time comes from (stepping: headless only)
     std::string log_level = "info";
     std::string join_host;
     std::string lan_connect;

@@ -542,6 +542,8 @@ Left uncited although a ported caller reads them (gap map, 2026-12-19):
   such flag.
 - `FUN_00625bb0`, `FUN_00625be0`: the state bitmap's address and end, for
   `FUN_00639fb0` / `FUN_0063a130`'s word walks; d2d keeps no bitmap.
+  These six are stat-list internals too, so they are listed in
+  replaced.tsv with the ones below.
 - `FUN_00624c80`, `FUN_00624d10`, `FUN_00624d90`, `FUN_00624dd0`,
   `FUN_00624f40`, `FUN_006250b0`, `FUN_00625870`, `FUN_006258d0`,
   `FUN_00625960`, `FUN_00626920`, `FUN_00626c00`, `FUN_00626d10`,
@@ -554,3 +556,14 @@ Left uncited although a ported caller reads them (gap map, 2026-12-19):
 Re-check: `python3 tools/ghidra/fn.py 0056e970`, `python3 tools/ghidra/fn.py 00557ab0`,
 `python3 tools/ghidra/fn.py 0057e7b0`, `python3 tools/ghidra/fn.py 004e86f0`,
 `git grep -n -E "00625650|006296f0|0062e8d0|00626110|00625310|00625db0|006252b0|00625730" components apps`.
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_0045d3e0`, `FUN_004609f0` | client stat callback: light colour / radius (0x59, 0x5a), oskill nodes (0x61, 0x6b), charged skill nodes (0xcc); own_player_level_up re-hangs item lists whose level is now met | its stats and skills are worked out from the items and level each time (d2s::Stats, game::charged_skills): no hook adding or dropping skill nodes |
+| `FUN_00577470` | each worn item's list off and on the unit again as the merc is raised | keeps stats in plain arrays (d2s::Stats, an item's props, a monster's state slots): no stat list to sort, queue, push up, make or free |
+| `FUN_00624c10`, `FUN_00627170`, `FUN_00627220`, `FUN_00627250`, `FUN_00627410`, `FUN_006274f0`, `FUN_00627540`, `FUN_00627810` | stat-list internals: binary search by (stat, param), set with the difference pushed up the owners, lists dropped with their state, an item's list turned on and off in its owner | keeps stats in plain arrays (d2s::Stats, an item's props, a monster's state slots): no stat list to sort, queue, push up, make or free |
+| `FUN_0065cbf0` | finds the item's or owner's stat list for a state and flags, makes and links one when missing (fatal 0x201) | keeps stats in plain arrays (d2s::Stats, an item's props, a monster's state slots): no stat list to sort, queue, push up, make or free |

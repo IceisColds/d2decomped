@@ -42,7 +42,7 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
                    "Enable the devctl crash-test command (requires crash reporting)");
     app.add_option("--start-screen", options.start_screen,
                    "Jump directly to a screen at startup")
-        ->check(CLI::IsMember({"title", "credits", "charselect", "charcreate", "ingame", "video", "othermultiplayer", "tcpip", "endgame"}));
+        ->check(CLI::IsMember({"title", "credits", "charselect", "charcreate", "ingame", "video", "othermultiplayer", "tcpip", "endgame", "trademark"}));
     app.add_option("--start-class", options.start_class,
                    "Preselect a class index (0..6)")
         ->check(CLI::Range(0, 6));
@@ -65,6 +65,9 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
     app.add_flag("--offline-party", options.offline_party, "Start or resume the local Sorceress party in its own save directory");
     app.add_flag("--autopilot", options.autopilot, "Start with the native autopilot on (same as --toggle autopilot=on)");
     app.add_flag  ("--no-video", options.no_video, "Skip the startup cinematics");
+    app.add_option("--frame-clock", options.frame_clock,
+                   "Where the frame time comes from: wall (default), or stepping, one 40 ms World tick a frame whatever the wall says (needs --headless)")
+        ->check(CLI::IsMember({"wall", "stepping"}));
     app.add_option("--fps-cap", options.fps_cap, "Frames a second at most, 0 = the display's refresh (also `fps_cap =` in d2d.cfg)")
         ->check(CLI::Range(0, 1000));
     app.add_option("--log-level", options.log_level, "error, warning, info, debug or trace");

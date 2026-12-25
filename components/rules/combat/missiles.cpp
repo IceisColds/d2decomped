@@ -47,7 +47,7 @@ GuidedFrame guided_frame(bool owner_alive, bool town, bool target_foe, int param
 
 // Draws on {the owner's stat 0x148 (pierce_idx), 666} count while each
 // lands under `chance` (skill_pierce + item_pierce), 4 at most.
-int pierce_charges(int chance, std::uint32_t seed) {
+int pierce_charges(int chance, std::uint32_t seed) {   // 0x4cd420: the client's
     Rng roll{ seed };
     int charges = 0;
     while (charges < 4 && roll(100) < chance) ++charges;
@@ -136,7 +136,8 @@ std::vector<std::pair<int, int>> wiggle_points(int x, int y, int to_x, int to_y,
 }
 
 // Do 143's missiles' route (FUN_005d4870's path callback FUN_005d4680, path
-// type 10): `count` points (the range, 77 at most) from subtile (x, y), each
+// type 10; it fills the path's points from FUN_006487d0 and stores their
+// count with FUN_00648790): `count` points (the range, 77 at most) from subtile (x, y), each
 // two subtiles on (0x6e32ac x, 0x6e328c y) along the 8-way (0x745600:
 // (dir + 4) / 8) of a heading that starts at direction64 toward (to_x, to_y)
 // and turns by turn x sign at every point: sign +1 when the first draw on

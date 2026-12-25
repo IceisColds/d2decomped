@@ -3,11 +3,13 @@
 // the rest the levels place.
 #include "ai.hpp"
 #include "ai/units.hpp"
+#include "level.hpp"
 
 #include "gamedata.hpp"
 #include "internal.hpp"
 
 #include <monsters.hpp>
+#include <quests_act5.hpp>
 #include <rules.hpp>
 #include <skills.hpp>
 #include <uniques.hpp>
@@ -18,12 +20,24 @@
 #include <cstddef>
 #include <cstdlib>
 #include <span>
+#include <string>
+#include <vector>
 
 namespace d2d::game {
 
 namespace {
 
 struct Act5Ai : ThinkCtx {
+    [[nodiscard]] int bin_base(std::size_t bin_id) const {
+        if (bin_id < game_data.mon_bin.size()) return int(game_data.mon_bin[bin_id]);
+        return game_data.mon_bin.empty() ? int(bin_id) : -1;
+    }
+    [[nodiscard]] int base_of(const Monster& other) const {
+        return other.type >= 0 && std::size_t(other.type) < game_data.monsters.types.size()
+                 ? game_data.monsters.types[std::size_t(other.type)].base : -1;
+    }
+    [[nodiscard]] static bool mode_dead(const Monster& other) { return other.mode == "DT" || other.mode == "DD"; }
+    [[nodiscard]] static bool mode_live(const Monster& other) { return !other.gone && !mode_dead(other); }
     // The Minion's command's unit (its in reach by melee) and its last
     // frame: only Cry Help sends a minion one.
     void minion() {
@@ -38,16 +52,14 @@ struct Act5Ai : ThinkCtx {
     // within 24 (squared 0x240; Nihlathak's 0), the first not special (data
     // +0x16 & 8, FUN_005a0180) within 20 (0x190; his 25, 0x271).
     void minion_search(int hurt_reach, int free_reach) {
-        const int minion = 0x1c5 < game_data.mon_bin.size() ? int(game_data.mon_bin[0x1c5]) : -1;
+        const int minion = bin_base(0x1c5);
         const auto lusted = [&](const Monster& other) {
             const auto* lust = game_data.skills.get(other.curse.skill);             // a curse state: put_state's curse slot
             return lust && lust->srvdofunc == d2d::rules::ServerDoFunction::kOverseerWhip && now_ms < other.curse.until;
         };
         for (const int found : near_order([&](const Monster& other) {
-                 const int base = other.type >= 0 && std::size_t(other.type) < game_data.monsters.types.size()
-                                ? game_data.monsters.types[std::size_t(other.type)].base : -1;
-                 return &other != &monster && base >= 0 && base == minion
-                     && !other.gone && other.mode != "DT" && other.mode != "DD"
+                 const int base = base_of(other);
+                 return &other != &monster && base >= 0 && base == minion && mode_live(other)
                      && d2d::rules::friends(monster.align, other.align) && !lusted(other);
              })) {
             const auto& other = pack[std::size_t(found)];
@@ -76,7 +88,8 @@ struct Act5Ai : ThinkCtx {
         minion_search(0, 0x271);
         corpse = first_near([&](const Monster& other) {
             const int off_x = subtile(other.unit.x) - x, off_y = subtile(other.unit.y) - y;
-            return other.usable_corpse()
+            return !other.gone && other.mode == "DD" && !other.corpse_used && !other.shatter
+                && other.type >= 0 && std::size_t(other.type) < game_data.monsters.types.size()
                 && game_data.monsters.types[std::size_t(other.type)].corpse_sel && off_x * off_x + off_y * off_y <= 100;
         });
         input.corpse = corpse >= 0;
@@ -84,12 +97,11 @@ struct Act5Ai : ThinkCtx {
     // The spawner's (FUN_005e2b70 via FUN_005dd0b0 mode 1) counts near living minions and suicide minions
     // (0x1cd) not under Confuse / Attract / Conversion (FUN_006259b0 0).
     void minion_spawner() {
-        const int minion = 0x1c5 < game_data.mon_bin.size() ? int(game_data.mon_bin[0x1c5]) : -1;
-        const int suicide = 0x1cd < game_data.mon_bin.size() ? int(game_data.mon_bin[0x1cd]) : -1;
+        const int minion = bin_base(0x1c5);
+        const int suicide = bin_base(0x1cd);
         input.young = int(near_order([&](const Monster& other) {
-            const int base = other.type >= 0 && std::size_t(other.type) < game_data.monsters.types.size()
-                           ? game_data.monsters.types[std::size_t(other.type)].base : -1;
-            return &other != &monster && other.alive() && base >= 0 && (base == minion || base == suicide) && other.align == 0;
+            const int base = base_of(other);
+            return &other != &monster && mode_live(other) && base >= 0 && (base == minion || base == suicide) && other.align == 0;
         }).size());
     }
     // The Ancients: Madawc's Shout on him; which by class, a foe picked (the
@@ -125,16 +137,26 @@ struct Act5Ai : ThinkCtx {
     // its mount found, dead or its alignment (FUN_005e2d80: one branch).
     void imp() {
         if (monster.ai_state == 0 && monster.special != 16) monster.ai_state = -1;   // its init, FUN_005e2fd0 (rules::ai_toggle)
-        for (std::size_t k = 0; k < 4; ++k)
-            input.imp_aip[k] = game_data.monsters.types[std::size_t(game_data.mon_bin[0x1ec + k])].diff[std::size_t(std::clamp(monster.difficulty, 0, 2))].aip;
+        const int clamped_diff = std::clamp(monster.difficulty, 0, 2);
+        for (std::size_t k = 0; k < 4; ++k) {
+            const int imp_row = bin_base(0x1ec + k);
+            input.imp_aip[k] = imp_row >= 0 && std::size_t(imp_row) < game_data.monsters.types.size()
+                             ? game_data.monsters.types[std::size_t(imp_row)].diff[std::size_t(clamped_diff)].aip
+                             : std::array<int, 8>{};
+        }
         int mount = -1;
-        if (monster.special == 16) mount = monster.bound >= 0 && std::size_t(monster.bound) < pack.size() ? monster.bound : -1;
-        else if (const auto found = std::ranges::find(pack, monster.ai_state, &Monster::id); monster.ai_state != -1 && found != pack.end()) mount = int(found - pack.begin());
+        if (monster.special == 16) {
+            mount = monster.bound >= 0 && std::size_t(monster.bound) < pack.size() && !pack[std::size_t(monster.bound)].gone ? monster.bound : -1;
+        } else if (monster.ai_state != -1) {
+            const auto found = std::ranges::find_if(pack, [&](const Monster& other) { return other.id == monster.ai_state && !other.gone; });
+            if (found != pack.end()) mount = int(found - pack.begin());
+        }
         if (mount >= 0) {
             const auto& ride = pack[std::size_t(mount)];
             input.command_unit = true;
-            input.command_busy = !ride.alive() || ride.align != 0;
-            input.rider = monster.special == 16 || ride.bound >= 0;
+            input.command_busy = mode_dead(ride) || ride.align != 0;
+            const bool ride_bound = ride.bound >= 0 && std::size_t(ride.bound) < pack.size() && !pack[std::size_t(ride.bound)].gone;
+            input.rider = monster.special == 16 || ride_bound;
             kin = mount;
             input.kin_x = subtile(ride.unit.x); input.kin_y = subtile(ride.unit.y);
         }
@@ -147,15 +169,15 @@ struct Act5Ai : ThinkCtx {
     // FUN_006259b0 align 0, ride word -1, within the beast's aip1 / the
     // tower's 20, squared <=).
     void mount_search(int reach) {
-        const Monster* rider = monster.bound >= 0 && std::size_t(monster.bound) < pack.size() ? &pack[std::size_t(monster.bound)] : nullptr;
+        const Monster* rider = monster.bound >= 0 && std::size_t(monster.bound) < pack.size() && !pack[std::size_t(monster.bound)].gone
+                             ? &pack[std::size_t(monster.bound)] : nullptr;
         input.rider = rider != nullptr;
-        input.command_busy = rider && !rider->alive();
-        const int imp = 0x1ec < game_data.mon_bin.size() ? int(game_data.mon_bin[0x1ec]) : -1;
+        input.command_busy = rider && mode_dead(*rider);
+        const int imp = bin_base(0x1ec);
         imp_found = first_near([&](const Monster& other) {
             const int off_x = subtile(other.unit.x) - x, off_y = subtile(other.unit.y) - y;
-            const int base = other.type >= 0 && std::size_t(other.type) < game_data.monsters.types.size()
-                           ? game_data.monsters.types[std::size_t(other.type)].base : -1;
-            return &other != &monster && other.alive() && base >= 0 && base == imp
+            const int base = base_of(other);
+            return &other != &monster && mode_live(other) && base >= 0 && base == imp
                 && d2d::rules::friends(monster.align, other.align) && other.align == 0
                 && other.ai_state == -1 && off_x * off_x + off_y * off_y <= reach * reach;
         });
@@ -273,15 +295,29 @@ struct Act5Ai : ThinkCtx {
     // The corpses are FUN_0056dcc0's (flags 0x3002, radius 40): baal_corpse_spent.
     // They're spent on S3's action frame (FUN_0056f7f0 runs the do-func).
     bool baal_throne() {
-        if (frame < monster.ai_state3) { idle(monster.ai_state3 - frame); return true; }
+        // 0x5ef34d passes (frame - ai_state3) < 0 to FUN_005de080 -> FUN_005416b0,
+        // which clamps the next event frame to frame + 1.
+        if (frame < monster.ai_state3) { idle(1); return true; }
         const bool others = first_near([&](const Monster& other) {
-            return &other != &monster && other.alive() && d2d::rules::friends(monster.align, other.align)
+            return &other != &monster && mode_live(other) && d2d::rules::friends(monster.align, other.align)
                 && d2d::rules::near_distance(subtile(other.unit.x) - x, subtile(other.unit.y) - y, type_info.size) < 0x40;
         }) >= 0;
+        const auto has_state = [&](const std::string& state_name) {
+            if (state_name.empty()) return false;
+            const auto matches = [&](const Monster::SkillState& held) {
+                if (held.skill < 0 || now_ms >= held.until) return false;
+                const auto* held_row = game_data.skills.get(held.skill);
+                return held_row && (held_row->aurastate == state_name || held_row->auratarget == state_name);
+            };
+            return matches(monster.curse) || matches(monster.self_state) || matches(monster.frenzy)
+                || std::ranges::any_of(monster.states, matches);
+        };
         if (others) {
             const int curse = skill_id(game_data, type_info.skill[0]);
-            const auto* row = game_data.skills.get(curse);
-            if (!target || !row || (!row->auratarget.empty() && std::ranges::contains(target->states, row->auratarget)) || monster.seed(100) >= per_difficulty.aip[0]) {
+            const auto* row = curse > 0 ? game_data.skills.get(curse) : nullptr;
+            if (curse <= 0 || !target || !row || has_state(row->aurastate)
+                || (!row->auratarget.empty() && std::ranges::contains(target->states, row->auratarget))
+                || monster.seed(100) >= per_difficulty.aip[0]) {
                 idle(10);
                 return true;
             }
@@ -294,6 +330,7 @@ struct Act5Ai : ThinkCtx {
         }
         if (monster.ai_state2 & 1) {
             if (monster.ai_state >= 5) { monster.baal_leaves = true; idle(5); return true; }
+            if (monster.ai_state < 0) return true;
             monster.baal_wave = 61 + monster.ai_state;
             set_mode(game_data, monster, "S3", now_ms);
             monster.skill = -1;
@@ -303,6 +340,11 @@ struct Act5Ai : ThinkCtx {
             monster.ai_state2 = (monster.ai_state2 | 2) & ~1;
             return true;
         }
+        // 0x5ef3a4..0x5ef3cb: waves 0..4 look up SuperUnique 61 + wave and bail early if missing or class < 0.
+        if (monster.ai_state >= 0 && monster.ai_state <= 4 && !game_data.superuniques.empty()) {
+            const std::size_t su_index = std::size_t(61 + monster.ai_state);
+            if (su_index >= game_data.superuniques.size() || game_data.superuniques[su_index].type < 0) return true;
+        }
         set_mode(game_data, monster, "S3", now_ms);
         monster.skill = skill_id(game_data, "Baal Corpse Explode");   // 285
         monster.next_act = monster.mode_until;
@@ -311,17 +353,47 @@ struct Act5Ai : ThinkCtx {
         monster.taunt_sound = true;
         return true;
     }
-    // BaalToStairs (138, FUN_005ef620): the Chamber's portal (object 563)
-    // within 25 (FUN_005ef5e0), a walk to it (FUN_005deca0) on a player's path
-    // (FUN_005de190(1, 0, 0) at 0x5ef6df: type 7); within
-    // aip1 (FUN_006416d0) he's gone in (FUN_0058e600, state 0x92). None:
-    // stands 25.
+    // BaalToStairs (138, FUN_005ef620 / FUN_005ef5e0): searches near rooms for
+    // the Chamber's portal (object 563) within unit_range <= 25 (FUN_006416d0).
+    // Within aip1 it enters (FUN_0058e600, state 0x92); else walks with path type 7.
     bool baal_to_stairs() {
-        if (!monster.chamber_portal) { idle(25); return true; }
-        const auto [portal_x, portal_y] = *monster.chamber_portal;
-        const int dist = d2d::rules::ai_distance(portal_x - x, portal_y - y);
-        if (dist > 25) { idle(25); return true; }   // FUN_005ef5e0: the boundary itself (25) is in range
-        if (dist < per_difficulty.aip[0]) { monster.baal_in = true; monster.gone = true; return true; }
+        std::vector<int> rooms;
+        for (const auto& [room_level, near_room] : near_rooms(game_data, level, unit.x, unit.y))
+            if (room_level == &level) rooms.push_back(near_room);
+        bool saw_portal = false;
+        bool found = false;
+        int portal_x = 0;
+        int portal_y = 0;
+        int best_dist = 0;
+        for (const auto& npc : level.npcs) {
+            if (npc.object_id != d2d::rules::EveQuest::kChamberPortal) continue;
+            saw_portal = true;
+            if (!std::ranges::contains(rooms, room_of(level, npc.x, npc.y))) continue;
+            const int npc_x = subtile(npc.x);
+            const int npc_y = subtile(npc.y);
+            const int dist = d2d::rules::unit_range(npc_x - x, npc_y - y, type_info.size, npc.size_x);
+            if (dist <= 25) {
+                found = true;
+                portal_x = npc_x;
+                portal_y = npc_y;
+                best_dist = dist;
+                break;
+            }
+        }
+        if (!saw_portal && monster.chamber_portal) {
+            const auto [fallback_x, fallback_y] = *monster.chamber_portal;
+            if (std::ranges::contains(rooms, room_of(level, (float(fallback_x) + 0.5f) / 5.f, (float(fallback_y) + 0.5f) / 5.f))) {
+                const int dist = d2d::rules::unit_range(fallback_x - x, fallback_y - y, type_info.size, 0);
+                if (dist <= 25) {
+                    found = true;
+                    portal_x = fallback_x;
+                    portal_y = fallback_y;
+                    best_dist = dist;
+                }
+            }
+        }
+        if (!found) { idle(25); return true; }
+        if (best_dist < per_difficulty.aip[0]) { monster.baal_in = true; monster.gone = true; return true; }
         monster.next_path_type = 7;
         walk_to(portal_x - x, portal_y - y, false);
         return true;
@@ -350,9 +422,9 @@ constexpr auto kRows = std::to_array<AiRow>({
     { .ai_name = "NpcBarb", .thinks_alone = true },
     { .ai_name = "HellMeteor", .aim = &part_as<ThinkCtx, &ThinkCtx::aim_ground> },
     { .ai_name = "CatapultSpotter", .skill = &part_as<Act5Ai, &Act5Ai::catapult_spotter_skill> },
-    { .ai_name = "Wussie", .think = &part_as<Act5Ai, &Act5Ai::wussie> },
-    { .ai_name = "BaalThrone", .think = &part_as<Act5Ai, &Act5Ai::baal_throne> },
-    { .ai_name = "BaalToStairs", .think = &part_as<Act5Ai, &Act5Ai::baal_to_stairs> },
+    { .ai_name = "Wussie", .thinks_alone = true, .think = &part_as<Act5Ai, &Act5Ai::wussie> },
+    { .ai_name = "BaalThrone", .thinks_alone = true, .think = &part_as<Act5Ai, &Act5Ai::baal_throne> },
+    { .ai_name = "BaalToStairs", .think_targeted = &part_as<Act5Ai, &Act5Ai::baal_to_stairs> },
 });
 
 }  // namespace

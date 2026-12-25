@@ -24,6 +24,17 @@ namespace d2d::rules {
 // the same seed (0x596b48). tools/emu/flavie_talk.py.
 int flavie_block(bool warn, Rng& player_seed) { return warn ? player_seed(2) : 2 + int(player_seed.next() % 3); }
 
+bool quest_blocks_warp(int from, int destination, const WarpGates& gates) {
+    switch (destination) {
+    case level_ids::kDurielsLair: return gates.tomb_shut;                                          // FUN_0059db20
+    case level_ids::kDuranceOfHateLevel1: return gates.orb_whole && from != level_ids::kDuranceOfHateLevel1 + 1;   // FUN_005bbfa0
+    case level_ids::kAncientsWay:
+    case level_ids::kWorldstoneKeepLevel1: return from == level_ids::kArreatSummit && gates.ancients_up;   // FUN_0058d090
+    case level_ids::kWorldstoneChamber: return gates.baal_out;                                     // FUN_0058e640
+    default: return false;
+    }
+}
+
 // The save loader (FUN_00532be0, after "Woo!" version 6) copies each
 // difficulty's 96 bytes with FUN_0065c4d0(dst, src, 0x60, 1): for bit k =
 // 14, 30, .. while k < 0x2ae (quest words 0..41) it clears bits k - 1 and k
@@ -37,12 +48,12 @@ void quest_bits_loaded(QuestBits& quest_bits) {
 }
 namespace quest {
 
-bool bit(const QuestBits& quest_bits, int quest, int bit) {
+bool bit(const QuestBits& quest_bits, int quest, int bit) {   // 0x410b30
     const int bit_index = quest * 16 + bit;
     return quest_bits[std::size_t(bit_index >> 3)] >> (bit_index & 7) & 1;
 }
 
-void set(QuestBits& quest_bits, int quest, int bit, bool set) {
+void set(QuestBits& quest_bits, int quest, int bit, bool set) {   // 0x410b10, 0x410b50
     const int bit_index = quest * 16 + bit;
     const auto mask = std::uint8_t(1u << (bit_index & 7));
     auto& byte = quest_bits[std::size_t(bit_index >> 3)];
@@ -457,9 +468,12 @@ auto AndyQuest::join(const QuestBits& quest_bits) -> void {
 
 // A quest-clock step (QuestClock). 1: the kill's town portal is due at
 // the player, if they're in Andariel's lair (her timer's 10, FUN_00596490).
+// Her death hook sets +0x192 whoever killed her, but starts the timer
+// (LAB_00596500) only with +9 (0x59678f skips FUN_00543f10): a game whose
+// first join had the quest done or closed opens no portal.
 auto AndyQuest::tick() -> int {
     if (start_in > 0 && --start_in == 0 && state == 0) quest::state_to(state, 1);
-    if (after_kill == 0) { after_kill_steps = 0; return 0; }
+    if (after_kill == 0 || !active) { after_kill_steps = 0; return 0; }
     if (++after_kill_steps < quest_timer_steps(1)) return 0;
     after_kill_steps = 0;
     ++after_kill;
@@ -1367,6 +1381,16 @@ auto CainQuest::portal_mode(int frame, int closed) -> int {
     return frame < kStep ? 1 : 2;
 }
 
+// FUN_006616e0, an insertion sort (FUN_006615f0) on LAB_006615d0.
+// 0x6612f0: a message put in the list.
+void sort_messages(std::vector<QuestMsg>& messages) { std::ranges::stable_sort(messages, {}, &QuestMsg::string); }
+
+auto CainQuest::cow_king_slain(QuestBits& quest_bits, bool expansion) -> bool {
+    if (quest::bit(quest_bits, kQuest, kCowKingBit) || !quest::bit(quest_bits, expansion ? 0x28 : 0x1a, 0)) return false;
+    quest::set(quest_bits, kQuest, kCowKingBit);
+    return true;
+}
+
 // The Cube's Cow Portal (output kind 1, FUN_00594140): none opened this
 // game yet (record 0xb's flag, FUN_00544760), the Cow King alive (bit
 // 10), the last act's boss down in this difficulty (expansion: quest
@@ -1375,15 +1399,13 @@ auto CainQuest::portal_mode(int frame, int closed) -> int {
 // flag set (FUN_00544720); else the inputs stay. The Pandemonium and
 // Finale portals (kinds 2 / 3: FUN_00594270 / FUN_00594280) are a bare
 // `return 0` in 1.14d, so their keys and organs stay too.
-// ponytail: nothing sets bit 10 yet: the Cow King's death (FUN_00593e70: the killer's and everyone's in the level,
-// then eight stamina potions) isn't ported, so only a save from game.exe has it.
 auto CainQuest::cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id, bool again) -> bool {
-    return !opened && (again || !quest::bit(quest_bits, kQuest, 10)) && quest::bit(quest_bits, expansion ? 0x28 : 0x1a, 0) && level_id == level_ids::kRogueEncampment;
+    return !opened && (again || !quest::bit(quest_bits, kQuest, kCowKingBit)) && quest::bit(quest_bits, expansion ? 0x28 : 0x1a, 0) && level_id == level_ids::kRogueEncampment;
 }
 
 // The player joins (LAB_00595860).
 auto TowerQuest::join(const QuestBits& quest_bits) -> void {
-    if (quest::bit(quest_bits, kQuest, 0) || quest::bit(quest_bits, kQuest, 15)) return;
+    if (quest::bit(quest_bits, kQuest, 0) || quest::bit(quest_bits, kQuest, 15)) { active = false; return; }
     if (quest::bit(quest_bits, kQuest, 4)) { state = 3; log = 1; }
     else if (quest::bit(quest_bits, kQuest, 6)) { state = 3; log = 4; }
     else if (quest::bit(quest_bits, kQuest, 5)) { state = 2; log = 3; }
@@ -1445,8 +1467,10 @@ auto TowerQuest::enter(const QuestBits& quest_bits, int from, int dest, int play
 // the player's kill for the quest (FUN_00594f10: in cellar 5 — bits 13
 // and 0, the voice); elsewhere bit 14. The 7-tick timer starts.
 // Called for each player in turn (FUN_00594f10's pass); the record's
-// part once.
+// part once. All of it, d+0x118 too, only with +9 (0x59572a): a game
+// whose first join had it done or closed makes no treasure (FUN_005954f0).
 auto TowerQuest::killed(QuestBits& quest_bits, bool in_cellar, int player) -> bool {
+    if (!active) return false;
     if (!dead) {
         dead = true;
         quest::state_to(state, 5);

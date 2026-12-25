@@ -37,6 +37,13 @@ recorded in `names.tsv`; `FUN_0041e360` carries the row `storm_quantize_forward_
 with its oracle and reading in storm-quantize-forward-1.md. The three further
 entries carry no row on main.
 
+| Address | Name | Reading | d2d |
+|---|---|---|---|
+| `FUN_0041e3c0` | `scomp_method_0x80` | The `{0x80, FUN_0041e3c0}` entry, read from the local Ghidra disassembly (0x41e3c0..0x41e3f7, 56 bytes) on 2026-12-19 and pinned by `tools/emu/scomp_method_0x80.py`: ECX is the destination (the staged buffer), EDX the capacity cell, and the four stack words are the source pointer, the bound item p3 (the dispatcher's count), the out pointer `&a5`, and the selector; it calls `storm_bits_widths` (`FUN_0041da30`) with the selector in EDX, `&[EBP+0x10]` in ECX and that slot's pointer in EAX, writes one width byte into the slot's low byte and the width dword through the old pointer, reloads the slot word, then calls `quantize_word_stream` with capacity read from `*[EDX]` after widths (which becomes the width dword when widths wrote through an aliasing cell), source `[EBP+0x8]`, bound `[EBP+0xc]`, count 2, and the reloaded slot word as the shift byte; EAX carries the destination and `RET 0x10` pops the four stack words, the quantizer's return landing in the capacity cell. The sibling entry `FUN_0041e360` is the same shape with the count word set to 1 | no counterpart: d2d stores MPQ sectors with StormLib's own compressors |
+
+The oracle hooks both callees, so the five words the entry stages are observed
+rather than run, and `--mutation-check` plants one defect at a time in the model.
+
 ## Staging, and the zero work pointer
 
 Each entry stages a buffer before the call: the work buffer when the counter is
@@ -54,3 +61,11 @@ so the work buffer is taken, which is the layout a caller reaches in practice.
 `XrefsTo 0x41e570` on 2026-12-13 reports no call, jump or pointer reference:
 the function is an orphan, listed in `stubs.md` beside the other SCOMP.CPP
 entries. `storm-file.md` carries the same function in its "Fifteen more" table.
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_0041d880`, `FUN_0041d920`, `FUN_0041d940`, `FUN_0041d950`, `FUN_0041d9a0`, `FUN_0041d9e0`, `FUN_0041dec0`, `FUN_0041df00`, `FUN_0041e000`, `FUN_0041ebc0`, `FUN_0041ef20`, `FUN_0041f350`, `FUN_0041f4a0`, `FUN_0041f510`, `FUN_0041f6a0`, `FUN_0041f740`, `FUN_0041f850`, `FUN_0041f950`, `FUN_0041f9e0` | SCOMP.CPP method: ADPCM / explode / Huffman entries of the tables at 0x6cfe9c and 0x6cfed8, and the adaptive Huffman tree and bit stream only they use; StormLib has the same codecs | reads the MPQs through StormLib (components/mpq) |

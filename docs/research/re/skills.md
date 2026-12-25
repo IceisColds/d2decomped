@@ -363,8 +363,11 @@ flag 0x2000, set by what isn't traced.
 
 ### Kicks — Dragon Talon (srvstfunc 24 / srvdofunc 42)
 - Start (FUN_005d5970): in reach, the kick count = **calc1**
-  (`lvl/6+1`); the first kick lands now, the rest on the following action
-  frames (FUN_005d5a30).
+  (`lvl/6+1`), one less kept, and the first kick's record built.
+- Do (FUN_005d5a30), on the action frame: that record lands, then with kicks
+  left the next is built and lands at once, and with more the swing starts
+  over from frame 0 (FUN_0056e210, 100). So kicks 1 and 2 land together and
+  calc1 kicks take calc1 - 1 swings (d2d: `Fight::talon_kicks`).
 - Each kick (FUN_005d5880): to hit with toht + stat 325; the record's
   enhanced damage = `ln12`; the last kick adds flags 0x0c.
 - Damage (FUN_005d54b0): the skill's own physical damage (FUN_00647bc0:
@@ -377,7 +380,10 @@ flag 0x2000, set by what isn't traced.
   hand's item when it too is type 0x2d `weap`, usable and its stats on;
   d2d: `Fight::pf_kick`), and the record is marked built (flags | 3), so
   FUN_0057b7d0 skips the weapon damage and the crit / deadly doubling but
-  still adds the rest of the gear's elemental damage and leech.
+  still adds the rest of the gear's elemental damage and leech. For that
+  part FUN_00535d10 (EDX 1) takes both weapons' stats off, but keeps the
+  wielded one's on for a Barbarian or an Assassin (classes 4, 6) and a
+  Shadow (`tools/emu/kick_lists.py`; d2d: `Fight::kick_fighter`).
 - The last kick's knockback (FUN_005d5a30, 0x5d5aeb..0x5d5b8f): the
   chance is 100, or the calc `rules::knockback_calc` picks (calc4 a player
   or a hireling, calc3 a MonStats boss, calc2 monster data +0x16 & 8: a
@@ -649,7 +655,12 @@ flag 0x2000, set by what isn't traced.
   target within **5** (round by id): toht, ResultFlags, ED calc1, the
   element. It ends at the point.
 - **Leap Attack**, start 41 (FUN_005da540): the leap's path to the target
-  (FUN_00645ca0 finds the landing spot), flags 0x1080. Do 78 (FUN_005da7e0)
+  (FUN_00645ca0 finds the landing spot, held with bits 0x80 till it lands),
+  flags 0x1080; no spot is FUN_0056e230's plain attack in reach (paid all
+  the same: FUN_0056f640 pays any start that returned nonzero), else the
+  start fails. The client's FUN_004c8d90 (Leap Attack) and
+  FUN_004c83c0 (Leap) ask the same first; FUN_004c8890 takes the hold off
+  again, as it lands. Do 78 (FUN_005da7e0)
   per event, by flags: take off (0x100: FUN_005da120 / 005da490), land,
   strike (0x200: FUN_005da660: toht, **knockback** (flags | 8), flags 0x20,
   ED calc1 (ln34 + Leap's level × par8), the element; a stun on the target
@@ -891,6 +902,29 @@ does (`game::client_ask`, `test_client_ask`): skilldelay is the host's state
 121 on its player (States.txt sends it), and the guard (0x4c68b8, `CMP EDI,0xc`)
 runs from the local do (`client_skill_guard`), or for a cast at the ground, which plays no mode on the client, from its send to the SC mode's action frame plus min(delay, 12) (`Fight::ground_cast_guard`); startmana's state inferno is `Hero::burning`
 (`FUN_005c8e30`: 20 frames from the start, 6 past each later start while it is on: "Inferno's channel").
+
+### The start's line test (lineofsight, traced 2026-12-20)
+`FUN_0056f640` (the server start) tests the row's `lineofsight` byte
+(+0x18f, `0x56f6eb`) after its InTown test and before the start function
+and the cost. With the byte set and a target point (`FUN_0056d2c0`, `0x56f701`:
+the target unit's subtile from `FUN_00553540`, else the path's point
+`FUN_00648a00` / `FUN_00648a10`; 0 when either coordinate is 0, which skips
+the test), the byte picks a mask: 1 → 4, 2 → 0x1c09, 3 → 0x180, 4 → 0x804,
+5 → 0x805, any other returns 0. `FUN_00645950(x, y, caster, mask)`
+(`0x56f74b`) is `FUN_0064e260(room, {x, y}, {caster's subtile}, mask) == 0`:
+the room line walk from the point to the caster, both ends in, no sizes
+(monster-ai.md "Line of sight"; the walk isn't symmetric). A blocked line returns 0
+with no sound (the InTown refusal's `FUN_005809d0` is its own branch). The
+client's start `FUN_004c6140` runs the same test first (`0x4c617d..0x4c61e2`, its
+point from `FUN_004c52e0`). Stock 1.14d sets 4 (0x804: walls that stop missiles,
+and doors) on 48 rows: Inner Sight, Slow Missiles, the curses, the golems,
+Static Field, Fire Wall, Meteor, Blizzard, Hydra, the Druid's summons,
+Eruption, Volcano, Tornado and Armageddon, Fist of the Heavens, Psychic Hammer, the sentries and Shadow Warrior;
+none on a monster's row.
+Oracle: `tools/emu/skill_sight.py` runs `FUN_0056f640` on 600 cases
+(`tests/skill_sight_cases.inc`, `test_skill_sight`). d2d: `rules::start_sight_open`
+(start_sight.hpp), asked by `Fight::start_sight_open` in `cast_missile`,
+`cast_summon` and `cast` (`test_skill_sight_cast`).
 
 ### Item charges (traced 2026-10-28)
 - Stat 0xcc (204, item_charged_skill): param skill << 6 | level, value
@@ -1390,7 +1424,8 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   player (do 66's callback FUN_005cf2a0 puts it the same way, 0x5cf349, length FUN_0056cd50 + 1 - now at
   0x5cf426..0x5cf43d: `Hero::conviction` cuts the player's foe; `tools/emu/conviction_list.py`), and on the merc
   (a type-1 hireling unit: the callback tests no type, FUN_0056e970 lets these rows have it, FUN_005c3540 takes no fifth
-  for a hireling, FUN_0063ee90: `Hero::merc_conviction`; `tools/emu/merc_conviction.py`); a boss's Holy Freeze on the
+  for a hireling, FUN_0063ee90: `Hero::merc_conviction`; `tools/emu/merc_conviction.py`; its 0xab joins the merc's own
+  armor %, as a player's: FUN_006223f0 scales the bare defense once by the sum, `Fighter::armor`; `tools/emu/merc_defense_cut.py`); a boss's Holy Freeze on the
   merc too (FUN_005d07c0 passes a monster whose coldeffect is below 0, 0x5d0811..0x5d081d, the hireling rows' -50,
   and FUN_0057af30 floors it there: `Hero::merc_holy_freeze`, read by its walk, `merc_state_stats` and `anim_pct`,
   as FUN_00623f50 reads 0x43 / 0x44 / 0x45 at 0x624140 / 0x624202 / 0x624336; `tools/emu/merc_holy_freeze.py`), the player's and merc's
@@ -1603,6 +1638,16 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   its owner.
   Hydra's three (hydra1..3) stand a subtile apart round the target
   (FUN_005ca910: 0x6e312c / 0x6e3120).
+- **Do 119's gate** (FUN_005c7390, and 114's FUN_005c6910 alike): the
+  skill row, `FUN_0056e620`, then the pettype byte (+0xbe) 0 or more and
+  under the PetType row count (tables +0xbf0); its name isn't read, so any
+  PetType row summons. d2d: `Fight::summon_skill` (`GameData::pet_type`),
+  `test_druid_summon_pettype`; 114's check isn't made (1.14d's one 114
+  summon, Raven, has its row).
+- **In town**: the start (`FUN_0056f640`) refuses a skill in town only
+  when Skills +5 bit 0 (InTown, bin column bit 8 of +4) is clear, so the
+  golems, the Valkyrie, the Druid's summons and the Shadows come out in
+  town. d2d: `World::apply`'s summon branch, `test_summon_in_town`.
 - **FUN_005c49e0**(game, owner; pet, forced, bonus): the pet's level
   (stat 12) = a forced level above 0 as it is, else min(max(owner's × 3 /
   4 + bonus, 1), owner's level). Raise, the golems, the Decoy and the
@@ -1715,15 +1760,22 @@ hooked: `tools/emu/skills_combat_helpers.py`. No d2d comparison.
   0x73c840, pSrvDmgFunc 0x73c960 (4-byte entries, index = the column).
 - **Do 10** (FUN_005db6d0: Guided Arrow, Bone Spirit): srvmissilea at the
   target unit (flags 0x20; 0x420 with none: flag 0x400, FUN_0056ee90, its
-  range the frames to the point, so it ends there; nothing seeks one, do 7
-  steering only at the unit it was given; `test_guided_no_target`); calc1 through the callback
+  range the frames to the point; its data +0x28 is 2, 1 at a unit, and +0x2c
+  the offset it was sent; `test_guided_no_target`); calc1 through the callback
   **0x5db6a0**, which adds it to the missile's stat 25 (damage %). Missile
   do **7** (FUN_005ae780) ends (returns 2, no step) with its owner gone or
   dead or its room a town's; else it re-aims at a live hostile target when
   its frames left (FUN_0064a380, ticked down after by the step
   FUN_005ae1f0) are a multiple of Param1 (at most 0: 5) and it's 4..24 off
   (FUN_006416d0; `rules::guided_frame`, `tools/emu/guided.py`); hit
-  **10** (FUN_005aa650) lets a guided one pass all but its target.
+  **10** (FUN_005aa650) lets a guided one pass all but its target. One sent
+  at a point passes every unit; on its last frame FUN_005adf10 calls hit 10
+  with no unit, and FUN_005aa5b0 picks the lowest id within Param2 (15,
+  FUN_0056bd10) as its target (+0x28 5), or FUN_005aa460 sends it on by the
+  offset (6, any unit is struck then), with its whole Range again, once
+  (`tools/emu/guided_arrives.py check`: 0 differ,
+  2026-12-23; the client's FUN_004ccbe0,
+  FUN_004ccb50 and FUN_004cca00 the same).
 - **St 8** (FUN_005dacd0, Strafe): n = the monsters within aurarange,
   clamped to [min(calc3, calc1), calc1]; **do 12** (FUN_005dba40) shoots one
   at the next (FUN_0056bd10) per call, calc2 as its damage % (0x5db6a0);
@@ -2053,7 +2105,9 @@ at row 10, two rows on (`Fight::press_open`, `inferno_client_start`).
   Twister / Tornado): calc1 of them (FUN_005c7040). **123** (FUN_005c8080,
   Volcano): at the point. **43** (FUN_005d5d70 -> FUN_005d5bf0, Shock
   Web): prgcalc of them scattered within aurarange. **48** (FUN_005d68a0,
-  Blade Fury): one per attack frame while it's held. **33**
+  Blade Fury): past its entry's +0x18, which it sets prgcalc1 - 1 (4) frames
+  on, so one in five while state 0xc is on (start 26, FUN_005d69d0: 21
+  frames, 7 more a held press), its mana paid as each leaves (usemanaondo). **33**
   (FUN_005d3140, Psychic Hammer): the skill's damage on the unit, knockback
   at calc1 % (calc2 a champion or a plain unique, calc3 a MonStats boss,
   calc4 a player or a hireling: as Talon's last kick), its rand(100) on
@@ -3583,9 +3637,10 @@ No bug found in this batch; the oracles are the evidence (bugs.md unchanged).
 ### Skill HUD (SkillsBar / SkillsPal)
 
 The `.\\SKILLS\\SkillsBar.cpp` / `.\\SKILLS\\SkillsPal.cpp` asserts sit in
-the SERVER-side skill-use path (D2Game, 004c83c0..004c9b40), not the
-client HUD. They gate can-cast, pick a slot in world space, and emit the
-"cast this" command. Line numbers seen: Bar 0x1ba (FUN_004c83c0), 0x237
+the CLIENT's skill starts and dos (004c83c0..004c9b40: Barbarian,
+Paladin), not the HUD: FUN_004c83c0 and FUN_004c8d90 compare the unit
+with the client's own player (d2d_client_player). An earlier reading
+here called them the server's. Line numbers seen: Bar 0x1ba (FUN_004c83c0), 0x237
 (FUN_004c85b0), 0x3a2 (FUN_004c8d90), 0x469 / 0x499 / 0x49f (FUN_004c9120);
 Pal 0x176 / 0x1ca (FUN_004c9b40). None of them draws icons.
 
@@ -3893,3 +3948,13 @@ Re-check: `python3 tools/ghidra/fn.py 006c1820`; disassemble `006c1820`..
 `006c1867` and read the table bytes at `0x6c186c` (five dwords) and `0x6c1880`
 (22 bytes); oracle with
 `cd tools/emu && .venv/bin/python calc_tag_arity.py --exe <game.exe> --mutation-check`.
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_005c6bf0`, `FUN_005c6c50` | a shape's end gives the skill node of stat 0x15e its human mode back (FUN_00645270 of a player's own mode) | keeps a character's skill levels in an array (d2s::Stats::skills), its item skills on the items and a cast's own words on the player or monster: no skill node list |
+| `FUN_00643860`, `FUN_00643ad0`, `FUN_00644340`, `FUN_006444d0`, `FUN_00644500`, `FUN_00644530`, `FUN_00647530` | skill node list access: find by id (the best item-given one), first, next, left, right, current, the node's scratch words +0x18..+0x24, flags, owner item +0x34 | keeps a character's skill levels in an array (d2s::Stats::skills), its item skills on the items and a cast's own words on the player or monster: no skill node list |
+| `FUN_00647b20` | the client adds S->C 0x21's bonus to its node +0x2c, floor 0, a node made when missing, for rows with Skills +6 bit 1 | keeps a character's skill levels in an array (d2s::Stats::skills), its item skills on the items and a cast's own words on the player or monster: no skill node list |

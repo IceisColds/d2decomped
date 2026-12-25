@@ -12,6 +12,11 @@ A row run by an oracle says so in the row, with the command.
 
 ## Memory pools, async data and the front end
 
+Fog's pools (`0x4095e0..0x40a080`, `FUN_0040b430`) and AsyncData
+(`0x40a390..0x40ab00`, the MPQ reads behind the COF and sprite loaders) are
+listed in replaced.tsv: d2d allocates its own way and reads the MPQs
+through StormLib.
+
 | Address | Name | Reading | d2d |
 |---|---|---|---|
 | `FUN_00409ab0` | `pool_free_block` | Fastcall (_, `*ptr`, file, line): the pool block holding the pointer (`FUN_004099d0`); a slot inside its range has its in-use bit cleared (masks `0x6ce268` / `0x6ce2e8`) and the count dropped under the block's lock (`FUN_00409a60`); outside, or no block, the general free `FUN_00409810`. Callers `FUN_0040a1f0` and the frees `FUN_0040b3c0`, `FUN_0040b480` | no counterpart: d2d owns its memory |
@@ -40,7 +45,7 @@ A row run by an oracle says so in the row, with the command.
 | `FUN_00435e00` | `frontend_ret1_00435580` | `FUN_00435580`, then 1. Only caller `FUN_00439840` | not compared |
 | `FUN_00437a20` | `realm_known` | `EDI` name: 1 when it matches (case-insensitive, `FUN_00413590`) one of the realm names, else 0. Callers `FUN_0043a0d0`, `FUN_0043b080` | no counterpart (as `realm_count`) |
 | `FUN_00437d00` | `char_select_block_addr` | No argument and no frame: the six bytes `b8 40 9a 77 00 c3` are `MOV EAX,0x00779a40` then a plain `RET`, so the answer is that immediate and the function reads no memory and writes no memory. Two call sites, both inside `FUN_00435e10` (XrefsTo, 2026-12-05): at 0x435e19 the answer becomes the ECX of `FUN_00432480` with EDX zeroed, at 0x4360b3 it is pushed after `0x7fffffff` into `FUN_004135d0`. The block holds zero bytes over the 0x40 dumped at `0x00779a40` (DumpBytes, 2026-12-05). Run: `cd tools/emu && .venv/bin/python char_select_accessors.py --exe /path/to/game.exe --mutation-check` | not compared |
-| `FUN_00437d20` | `char_select_strings_init` | Once (`DAT_00779da8`): seven strings converted, then the 0x80-word slots from `0x779df0` to `0x77abf0` filled (`FUN_005264f0`), 1 at the first failure. Only caller `FUN_00438ad0` | not compared |
+| `FUN_00437d20` | `beta_realm_names_init` | Once (`DAT_00779da8`): seven beta realms' names (`0x6d4dd0`) converted, then the 0x80-word slots from `0x779df0` to `0x77abf0` filled (`FUN_005264f0`), 1 at the first failure. Only caller `FUN_00438ad0` | not compared |
 | `FUN_00437f60` | `char_class_name` | `EAX` class 0..6: that class's string (other values a default) copied out. Callers `FUN_004380f0`, `FUN_00438560`, `FUN_00439210` | not compared |
 | `FUN_00438030` | `char_select_flag_lookup` | `EAX` index, no frame and a plain `RET`: for 0..9 (`CMP EAX,0x9` then `JA`) the byte at `0x438054[index]` selects one of the two jump-table dwords at `0x43804c` (`0x00438043` answers 0, `0x00438046` answers 1), and an index above 9 answers 1. The ten table bytes are `00 00 01 01 01 01 00 01 01 00` (DumpBytes, 2026-12-05). One call site, `FUN_00439210` at 0x439490 (XrefsTo, 2026-12-05): the index is the zero-extended byte at `+0x320` of the record in `ECX`, and the answer picks 8 or 9. Run: `cd tools/emu && .venv/bin/python char_select_flag_lookup.py --exe /path/to/game.exe --mutation-check` | not compared |
 | `FUN_004380b0` | `char_select_days_ahead` | One `EAX` argument, a plain `RET` over a frame torn down with `MOV ESP,EBP`: `PUSH ECX` then `PUSH ESI` keep `ECX` and `ESI`, the argument moves to `ESI`, and `0x6850e6` (the time call `bnsend.py` hooks as `TIME`, no names.tsv row) is called with the address of the `ECX` slot, answers in `EAX` and stores that answer through the pointer, so the slot ends the case holding the answer and not `ECX`. With the argument above the answer (unsigned `JA`) the result is bits 48..63 of the 64-bit product `0xc22e4507 * (argument - answer)` (`EDX` of `MUL`, then `SHR 0x10`); with the argument at or below the answer it is 0 and the function stores nothing of its own. XrefsTo: 1 caller, `FUN_00438560` at 0x438a06, which passes the dword at `+0x348` of its record (2026-12-05). Run: `cd tools/emu && .venv/bin/python char_select_days_ahead.py --exe /path/to/game.exe --mutation-check` | not compared |
@@ -106,6 +111,7 @@ digit in a string is a colour change.
 | `FUN_005019c0` | `text_height` | `ESI` wide text: (line breaks) × the font's line height × `DAT_0072e004` / 10. Callers `FUN_00502520`, `d2d_gamemenu_cels`, `FUN_00503000` | verified: `apps/d2d/items/items.cpp` (gaps.py, 2026-12-18) |
 | `FUN_00501a60` | `text_rect_mode_call` | 29 bytes: `PUSH EBP`, `MOV EBP,ESP`, then `PUSH EDX`, `PUSH [EBP+0x10]`, `PUSH EAX`, `PUSH [EBP+8]+ECX`, `PUSH EAX-[EBP+0xc]`, `PUSH ECX` and `CALL 0x4f6300` (`renderer_rect_mode`, video-drivers.md `+0xb8`, which ends in `RET 0x18`); `POP EBP`, `RET 0xc`, so `EDX` still holds `[EBP+8]+ECX` at the return. No reference | not compared |
 | `FUN_00501fe0` | `text_draw_clipped` | Draws wide text glyph by glyph (`d2d_renderer_cel_colour`, mode 5) from x, a line break moving up a line, colour codes switching the colour (a digit above 12 stops the colour), until x passes the limit. Only caller `FUN_004fbf30` | not compared |
+| `FUN_00502190` | `text_draw_lines` | Draws wide text glyph by glyph through the cel draw relay (`-1, 5, 0`) from x (EDX) and y (EAX): a line break steps y up by 1.5x the font's line height (the font table entry at `DAT_0x841db0 + font*0x14` holds a pointer and the height is byte `+0xa` of the font record it points to) and restores x, a unit `0xff` and the two words after it are swallowed; the scan runs past its NUL (text-draw-lines.md). Only named caller `font_call_502190`; verified with tools/emu/text_draw_lines.py | not compared |
 | `FUN_005023a0` | `font_call_502190` | Its one stack word into `EAX`, `ECX` and `EDX` left as they are, then `FUN_00502190` and the value that call returns; `RET 0x4`. No xref names a caller or takes the address; `FUN_00502190` is reached through it alone | not compared |
 | `FUN_00502480` | `hint_box_draw` | A text box kept on screen (clamped to the buffer size, 0x1f from the bottom): a rectangle (`d2d_renderer_rect_mode`) the text's width and one line high, then the text (`FUN_00501a80`). Only caller `FUN_004ffe50` | not compared |
 | `FUN_005025c0` | `hint_box_draw_multi` | As `hint_box_draw` for several lines (`text_height`), 4 px in from the given width. Only caller `FUN_004fbf30` | not compared |
@@ -177,6 +183,7 @@ music").
 | `FUN_005103b0` | `ddraw_error_log` | Logs `***** DirectDraw error: %s - %s (0x%x)` with the name of a DirectDraw result (DD_OK and about 90 DDERR codes), except DDERR_SURFACEBUSY and DDERR_SURFACELOST. Only caller `FUN_005122e0` | no counterpart: d2d has no DirectDraw driver |
 | `FUN_00512700` | `ddraw_get_14` | `*(DAT_007c9148 + 0x14)`. Only caller `FUN_005122e0` | no counterpart (as `ddraw_error_log`) |
 | `FUN_00513ae0` | `launch_expansion` | Returns `DAT_00881790`, the launch config's expansion flag (sound.md). Callers `FUN_00514860`, `FUN_00514990` | not compared |
+| `FUN_00513b50` | `sound_get_881768` | Returns `DAT_00881768`, the DirectSound manager object `sound_init` (`FUN_005140d0`, frontier-ring.md) creates through DirectSoundCreate8; its callers test the answer nonzero for "sound is up". XrefsTo (2026-12-22): 12 call sites in 11 functions — `FUN_00514780`, `FUN_005153c0` (sample-buffer-init.md), `FUN_00515c60`, `FUN_00515ce0`, `FUN_00515f50` (twice), `ui_sounds_init` (`FUN_00514db0`), `sound_flag_72f9b0` (`FUN_00515d60`), `FUN_00482260`, `FUN_00482940`, `FUN_004df800` and `FUN_004dfaa0`. Run: `cd tools/emu && .venv/bin/python sound_get_881768.py --exe /path/to/game.exe --mutation-check` (its `_leaf_rig` harness catches 6/6 mutations at the default count and at `--count 1`, after the one-line zero-edge fix this item carries on `_leaf_rig`) | not compared |
 | `FUN_00513b60` | `sound_get_88176c` | Returns `DAT_0088176c`. Callers `FUN_004dfc20`, `FUN_004e0050` | not compared |
 | `FUN_00513b70` | `sound_get_881770` | Returns `DAT_00881770`. Callers `FUN_004df630`, `FUN_004dfc20`, `FUN_004e0050` | not compared |
 | `FUN_00513b90` | `sound_3d_mode` | Returns `DAT_00881774` (1 and 2 pick the 3D paths in `sample_set_pan` / `sample_set_far`). Callers `FUN_005157b0`, the mix `FUN_00515890` | not compared |
@@ -189,9 +196,11 @@ music").
 | `FUN_00514ca0` | `sound_mixer_save` | Fastcall: saves the value as `Diablo II\Sound Mixer` (`FUN_004150e0`) and returns it. Callers `FUN_004dfc20`, `FUN_004e0050` | not compared |
 | `FUN_00514cf0` | `music_volume` | Returns `DAT_008817b4`, the music volume (menu.md). Callers `FUN_004ba020`, `FUN_004dcaa0`, `FUN_004dfc20` | matches: d2d scales by music / 100 (apps/d2d/audio/audio.hpp:112) |
 | `FUN_00514d20` | `sound_get_8817b8` | Returns `DAT_008817b8`. Only caller `FUN_004dfc20` | verified: `components/rules/sound/sound_mix.hpp`, `tools/emu/sound_bias.py` (gaps.py, 2026-12-18) |
+| `FUN_00514d80` | `music_on_get` | Returns `DAT_008817c0`, the "Options Music" on flag `sound_options_load` (`FUN_00514b60`) defaults to 1 and the Ctrl+M handler's setter `FUN_00514d90` stores (d2win-messages.md:171). XrefsTo (2026-12-22): seven call sites — `title_screen_build` (`0x42fcb7`, which runs `FUN_005148f0(1)` on a nonzero answer, frontend-menu-table.md:149), `d2d_title_rules_title_primary_bottoms` (`0x4337f4`), `bnet_login_screen` (`0x43555f` in `FUN_00435330`), `FUN_0043ae30` (`0x43b052`), `FUN_0043b080` (`0x43b469`), `FUN_00441b70` (`0x441e99`) and the Ctrl+M toggle `FUN_004fa160` (`0x4fa175`, d2win-messages.md:166). Run: `cd tools/emu && .venv/bin/python music_on_get.py --exe /path/to/game.exe --mutation-check` (its `_leaf_rig` harness catches 6/6 mutations at the default count and at `--count 1`, after the one-line zero-edge fix this item carries on `_leaf_rig`) | not compared |
 | `FUN_00514db0` | `ui_sounds_init` | Once sound is up (`FUN_00513b50`) and `DAT_008817fc` unset: its lock, `FUN_00515ce0`, eight samples (`FUN_00515530`) into `0x8817dc`. Only caller `d2d_frontend_screen_run` | not compared |
 | `FUN_00514e10` | `ui_sound_load` | Reads a file (`FUN_00517079`, line 0x77); a WAV (`wav_header_parse`) with format 0x5622 (22050 Hz) becomes a 0x85-byte record on the list `DAT_00881800`: data, size, stereo flag, its name. Only caller `d2d_frontend_screen_run` | not compared |
 | `FUN_00514ec0` | `ui_sound_play` | Fastcall name: the list's record with that name (case-sensitive), then the first of the eight samples with the same channel count that isn't busy (`FUN_00515710`): reset, loaded, mixed, played. Callers `FUN_00433bf0`, the button click `FUN_00501090` | not compared |
+| `FUN_00515020` | `ui_sounds_stop_busy` | No argument: while `DAT_008817fc` is set it walks the eight sample pointers at `0x8817dc` (stride 4, the bound the immediate `0x8817fc`) and stops each one whose `sample_key_get` key (`+0x1c`) is nonzero with `FUN_00515c60(sample, 0, 0xc8)`, the volume ramp d2win-messages.md:176 describes. The flag clear skips the walk. Same list and bound as `ui_sounds_busy` (`FUN_00514fb0`, ui_sounds_busy.md). Callers `FUN_0042fdd0`, `FUN_00433bf0`, `FUN_00434790`, `frontend_screen_run` (`FUN_004359d0`), `FUN_004361b0`; `tools/emu/ui_sounds_stop_busy.py` hooks the ramp and checks the slots it stops | not compared: d2d has no DirectSound UI sample list |
 | `FUN_00515180` | `sample_stream_fill` | Fastcall (sample, source offset, buffer offset, bytes): locks the buffer (`+0x2c`) and copies from the sample data, wrapping to the loop start (`+0x44`) when looping (`+0x40`), the rest zeroed; unlocks (`+0x4c`); a finished one-shot sets `+0x2c`. Only caller `FUN_00516250` | no counterpart: d2d streams through OpenAL |
 | `FUN_00515300` | `buffer_zero` | Locks the whole buffer, zeroes it, unlocks; 1, or 0 when the lock fails. Only caller `FUN_00516250` | no counterpart (as `sample_stream_fill`) |
 | `FUN_00515530` | `sample_create` | Fastcall-style (ECX the flags, EDX stored at `DAT_00881804`): bit 1 gates the call on `DAT_0088176c` being nonzero and then bit 0 refuses it; allocates a 0x60 sample (`FUN_0040b380`, `.\Src\D2SoundSmp.cpp`, line 0x1d9), fills it (`FUN_00681ef0`), initialises it through `FUN_005153c0` with the flags on the stack; a zero result frees it (line 0x1e0) and answers 0, otherwise under the `0x88174c` lock the sample joins the list at `0x881808` (`FUN_00516950`) and is returned. Callers `d2d_ui_sounds_init` (the eight UI samples, flags 1 for the first four and 0 for the rest), `FUN_00514780` (flags 1, its own argument as the payload) and `FUN_004dfaa0` (the slot kinds). Verified by `tools/emu/sample_create.py` | not compared |
@@ -224,6 +233,13 @@ music").
 
 ## The sprite cache, tile getters and the DC6 row writers
 
+game.exe's caches (SpriteCache.cpp's slots and layer loads, LRUCache.cpp,
+GfxHash.cpp, CelDataHash.cpp, FindTiles.cpp's tile hash, D2Comp.cpp's and
+Gfx.cpp's COF caches, the DS1 cache) are listed in replaced.tsv: d2d keeps
+its decoded sprites, COFs and tiles in its own maps (`apps/d2d/scene.hpp`,
+`components/drlg/tile_pick.hpp`). The decoders and row writers stay
+counted.
+
 The row writers below decode one cel's DC6 rows (a byte with bit 7 set
 skips `& 0x7f` pixels, 0x80 ends the row, else that many literal bytes)
 upward from the destination, as the cel draw `FUN_00608540` picks them
@@ -242,17 +258,28 @@ clipped one takes the left and right edges). "Blend" is
 | `FUN_00604cb0` | `tile_get_8` | A tile record's `+8`. Only caller the automap `FUN_004dd7c0` | not compared |
 | `FUN_00604ce0` | `tile_get_28_ptr` | The tile record + 0x28. Only caller `FUN_0064c4c0` | not compared |
 | `FUN_00606d10` | `dc6_skip_rows` | Fastcall (rows data, n): skips n rows | no counterpart: d2d decodes the whole frame (`decode_rle`, components/dc6/dc6.hpp) and skips no rows |
-| `FUN_00606d40` | `dc6_rows_copy` | Opaque copy of `param_3` rows, pitch `param_4` | matches: the same tokens as d2d's `decode_rle` (0x80 ends a row, bit 7 skips the low 7 bits, else that many bytes) |
+| `FUN_00606d40` | `dc6_rows_copy` | Opaque copy of `param_3` rows, pitch `param_4` | matches: the same tokens as d2d's `decode_rle` (0x80 ends a row, bit 7 skips the low 7 bits, else that many bytes); `blit_sprite` (apps/d2d/common.cpp) draws them, a 0 see-through where game.exe would write it: no 1.14d DC6 has a 0 in a literal run (the 367 in the MPQs' listfile, scanned 2026-12-21) |
 | `FUN_00606da0` | `dc6_rows_copy_clip` | As `dc6_rows_copy`, only columns between the two edges | matches (as `dc6_rows_copy`) |
 | `FUN_00606e40` | `dc6_rows_blend_map` | Blend after a colour map: `blend[dst × 256 + map[src]]` | differs: d2d blends in RGB, not through the tables (todo.md 30) |
 | `FUN_00607060` | `dc6_rows_blend_map_clip` | Clipped `dc6_rows_blend_map` | differs (todo.md 30) |
 | `FUN_006072f0` | `dc6_rows_map2` | Two colour maps: `map_a[map_b[src]]` | not compared |
 | `FUN_00607480` | `dc6_rows_map2_clip` | Clipped `dc6_rows_map2` | not compared |
-| `FUN_00607680` | `dc6_rows_map` | One colour map: `map[src]` | not compared |
-| `FUN_006077c0` | `dc6_rows_map_clip` | Clipped `dc6_rows_map` | not compared |
+| `FUN_00607680` | `dc6_rows_map` | One colour map: `map[src]` | matches: `Scene::mapped` (apps/d2d/scene.hpp) puts the map through the palette, entry 0 aside (no 1.14d DC6 has a 0 in a literal run, as `dc6_rows_copy`) |
+| `FUN_006077c0` | `dc6_rows_map_clip` | Clipped `dc6_rows_map` | matches (as `dc6_rows_map`) |
 | `FUN_00607970` | `dc6_rows_blend_map_b` | The same per-pixel formula as `dc6_rows_blend_map`; what tells the two apart wasn't followed | differs (todo.md 30) |
 | `FUN_00607b90` | `dc6_rows_blend_map_b_clip` | Clipped `dc6_rows_blend_map_b` | differs (todo.md 30) |
 | `FUN_00607e20` | `dc6_rows_map_b` | The same per-pixel formula as `dc6_rows_map` | not compared |
 | `FUN_00607f60` | `dc6_rows_map_b_clip` | Clipped `dc6_rows_map_b` | not compared |
-| `FUN_006082e0` | `dc6_rows_blend_clip` | Clipped blend with no map: `blend[dst × 256 + src]` | differs (todo.md 30) |
+| `FUN_006082e0` | `dc6_rows_blend_clip` | Clipped blend with no map: `blend[dst × 256 + src]` over the columns between the two edges | matches: `blit_half_at_anchor` (apps/d2d/common.cpp) blends through the act's tables (`palette::blend`, blend.hpp), its sprite and screen colours found back as indices |
 | `FUN_0060ab10` | `gfx_pair_unlink` | A record's `+0x28` and `+0x2c` are a linked pair: the first link's `+0x2c` takes the second and the second link's `+0x28` takes the first, each behind its own null test, so a record with one link set unwires that side only. A null record asserts (line 0x141) and exits. Then `FUN_0060a9d0` (`GfxHash.cpp`, celcmp.md) runs with `EDX` in `ECX` and two words, the incoming `ECX` and the record. `XrefsTo 0x60ab10` on 2026-12-10 lists one unconditional call, at `005fe1bb`, which Ghidra leaves outside a function. `tools/emu/gfx_pair_unlink.py` hooks the release and the assert trio | not compared |
+
+## Plumbing d2d does its own way
+
+Nothing to port: `replaced.tsv` has a row for each.
+
+| Functions | What | In d2d |
+|---|---|---|
+| `FUN_005015f0`, `FUN_00505100` | font table / composite nodes and their COF list freed | keeps its decoded sprites, COFs and tiles in its own maps (apps/d2d/scene.hpp) |
+| `FUN_00513a20`, `FUN_00514530`, `FUN_00515060`, `FUN_00515740`, `FUN_00516a10`, `FUN_00516a70`, `FUN_00516ca0` | DirectSound probe, sample buffer, list or flag getter | loads, caches and plays its sounds through SDL itself (apps/d2d/audio) |
+| `FUN_00516720` | flag or state getter, sample free, or the PCM format record | loads, caches and plays its sounds through SDL itself (apps/d2d/audio) |
+| `FUN_005fe060`, `FUN_005fe070`, `FUN_005fe990`, `FUN_005fec50`, `FUN_00600cb0`, `FUN_0060ace0`, `FUN_0060adc0`, `FUN_0060af90`, `FUN_0060b010`, `FUN_0060cd30` | SpriteCache.cpp / GfxHash.cpp / CelDataHash.cpp: hash find and insert, cache init and reset, a layer's cells found, queued async or linked (asserts name the files); picks which directions to load into the cache, d2d decodes them all | keeps its decoded sprites, COFs and tiles in its own maps (apps/d2d/scene.hpp, components/drlg/tile_pick.hpp) |
