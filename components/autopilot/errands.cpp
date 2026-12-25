@@ -461,7 +461,9 @@ int readiness_level(int difficulty, int act) {
     // hour, and parties at 50 to 53 beat Diablo.
     // Normal's Mephisto waited for 23: an Assassin alone who had beaten the council at 21 trained in the jungle for 25
     // minutes and more. At 21 she beat him in all of eight games, and was in Act 4 where none that waited was.
-    static constexpr int kReady[3][5] = { { 12, 18, 21, 26, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
+    // Its Diablo for 26: at 24 she beat him alone on four maps of six within 65 minutes of Act 4, where of four that
+    // waited none did.
+    static constexpr int kReady[3][5] = { { 12, 18, 21, 24, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
 
