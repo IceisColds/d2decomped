@@ -582,6 +582,13 @@ Decision Brain::tick(const Snapshot& snap) {
         if (snap.in_town && errand_.label == "Akara: skills reset") { town_done_ = false; reset_town(town_); }
         stage_ = 0;
         if (visited_.insert(snap.level_id).second) still_ = 0;
+        // Back to town after a fight, the same way out again is no standstill: over two levels it had emptied a party
+        // was two minutes with nothing gained, and began a new game with everyone in its way alive again.
+        if (snap.in_town) {
+            const std::int64_t earned = world.lead().character.stats.get(d2d::d2s::kExp);
+            if (earned > town_exp_) trail_.clear();
+            town_exp_ = earned;
+        }
         worn_.clear();
         walker_.reset();
         loot_item_ = -1;
