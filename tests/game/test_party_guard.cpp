@@ -132,7 +132,7 @@ int main() try {
         return freezes;
     };
     // The levels a Normal hero of 16's rogue gains by a visit to town, the hero with one of `level`.
-    const auto gained = [&](int level, bool helm, bool fallen = false) {
+    const auto gained = [&](int level, bool helm, bool fallen = false, bool guarded = false) {
         d2d::rules::Rng rng(seed);
         auto fresh = new_character(*data, d2d::d2s::kSorceress, "Leader", false, true, rng);
         Character character;
@@ -141,8 +141,8 @@ int main() try {
         character.header = std::move(fresh.header);
         character.header.merc_seed = 77;
         character.header.merc_dead = fallen;
-        character.header.merc_type = 0;
-        character.header.merc_exp = std::uint32_t((level + 1) * 100 * level * level);     // Hireling.txt's Exp/Lvl, as merc_offer
+        character.header.merc_type = guarded ? 6 : 0;                     // Hireling.txt's Id
+        character.header.merc_exp = std::uint32_t((level + 1) * (guarded ? 110 : 100) * level * level);     // Hireling.txt's Exp/Lvl, as merc_offer
         character.stats = fresh.stats;
         character.stats.values[d2d::d2s::kLevel] = 16;
         character.stats.values[d2d::d2s::kGoldBank] = 40000;                // it comes with nothing on, and buys that first
@@ -164,7 +164,7 @@ int main() try {
         if (!fallen) world.spawn_merc();
         const int before = d2d::autopilot::merc_level(world, world.lead());
         std::uint32_t now = 1000;
-        for (int stay = 0; stay < 2; ++stay) {                            // the shops come before the hire: its weapon the next time
+        for (int stay = 0; stay < (guarded ? 1 : 2); ++stay) {                            // the shops come before the hire: its weapon the next time
             if (stay > 0) world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
             d2d::autopilot::Brain brain;
             brain.set_enabled(true);
@@ -192,6 +192,7 @@ int main() try {
     assert(gained(13, false) == 0);
     assert(gained(6, true) == 0);
     assert(gained(13, false, true) >= -1);
+    assert(gained(13, false, true, true) >= -1);                         // a guard who fell: armed the visit it's back
     assert(visit(false));
     assert(!visit(true));
     data->rules.ladder_runewords = true;

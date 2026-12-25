@@ -285,6 +285,12 @@ bool awaits_guard(const World& world, const Item& item) {
     });
 }
 
+// Whether the hero's mercenary is a guard who's down: the leader is often home for just that, and shops before it's back.
+bool guard_fallen(const World& world, const Hero& hero) {
+    const auto& header = hero.character.header;
+    return header.merc_seed != 0 && header.merc_dead && guard_with(world, int(header.merc_type), merc_level(world, hero), {});
+}
+
 // A spear or polearm for the acting hero's guard, one the hero has no use for: a guard's own damage counts only
 // with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one. The leader's gets one in
 // Normal: from Nightmare on its hand is for Insight.
@@ -295,8 +301,9 @@ bool guard_weapon(const World& world, const Item& item) {
     if (hero.companion.hired || !item.identified || item.runeword) return false;
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
     const bool armed = worn != hero.character.merc_items.end();
-    if (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return !armed && awaits_guard(world, item);
-    if (merc_slot_for(world, hero, item) != body::kRightArm) return false;
+    const bool fallen = leads && guard_fallen(world, hero);
+    if (!fallen && (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {}))) return !armed && awaits_guard(world, item);
+    if (fallen ? !guard_holds(world, int(hero.character.header.merc_type), hero.character.header.merc_exp, item) : merc_slot_for(world, hero, item) != body::kRightArm) return false;
     if (armed && (kept(*worn) || cube_polearm(world, *worn))) return false;
     if (cube_polearm(world, item) && (!armed || worn->quality < 4)) return true;      // made for it
     if (improves(world, item) || base_wanted(world, item)) return false;
@@ -491,7 +498,8 @@ int base_purchase(const World& world, const d2d::rules::Store& store, std::int64
 
 int guard_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
     const auto& hero = *world.actor;
-    if (store.npc < 0 || store.gamble || hero.held || !hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return -1;
+    if (store.npc < 0 || store.gamble || hero.held) return -1;
+    if (!guard_fallen(world, hero) && (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {}))) return -1;
     // One on its way already (arm_mercenary), then only one a good deal stronger.
     if (std::ranges::any_of(hero.character.items, [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && guard_weapon(world, item); })) return -1;
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
