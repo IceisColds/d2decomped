@@ -277,7 +277,8 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     auto& world = *snap.world;
     if (level <= 0 || world.level->id == level) return true;
     if (!going_home_) phase_ = Phase::travel;
-    if (light_waypoint(snap, decision, level)) return false;
+    if (back_out_level_ != world.level->id) back_out_ = 0;
+    if (back_out_ == 0 && light_waypoint(snap, decision, level)) return false;
     const auto* scroll = carried(world, "tbk");
     if (!scroll || scroll->quantity <= 0) scroll = carried(world, "tsc");
     const bool can_leave = scroll && !snap.in_town && world.level->id != ids::kArreatSummit;
@@ -291,31 +292,38 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
         if (++wait_ % kAskTicks == 1) ask();
         if (wait_ > 25 * kAskTicks) { wait_ = 0; state = Walker::State::stuck; }
     };
+    // On the side of the level that doesn't lead there: back out, and in again by another way. With stairs next as well:
+    // a party fought over the Flayer Jungle's border into a corner of it gave up there at once, for a new game.
+    const auto back_out = [&](int next) {
+        for (const int other : graph_.from(world.level->id)) {
+            if (other == next || !graph_.walks(world.level->id, other)) continue;
+            walker_.reset();
+            if (walker_.over(world, decision.commands, other) == Walker::State::stuck) continue;
+            back_out_ = other;
+            back_out_level_ = world.level->id;
+            if (lamp_.level == back_out_level_) { unlit_.erase(back_out_level_); lamp_ = {}; }      // its waypoint may be on the other side too
+            state = Walker::State::walking;
+            return;
+        }
+    };
+    if (back_out_ > 0 && (hop.kind == Hop::Kind::edge || hop.kind == Hop::Kind::warp)) {
+        if (walker_.over(world, decision.commands, back_out_) != Walker::State::stuck) return false;
+        back_out_ = 0;
+        walker_.reset();
+        if (++tries_ >= 4) failed(errand_, decision);
+        return false;
+    }
     switch (hop.kind) {
     case Hop::Kind::none:
         if (++wait_ > 100) { wait_ = 0; failed(errand_, decision); }
         return false;
     case Hop::Kind::edge:
-        // On the side of the level that doesn't lead there: back out, and in again by another way.
-        if (back_out_ > 0 && back_out_level_ == world.level->id) {
-            state = walker_.over(world, decision.commands, back_out_);
-            if (state == Walker::State::stuck) back_out_ = 0;
-            break;
-        }
-        back_out_ = 0;
         state = walker_.over(world, decision.commands, hop.level, hop.onward);
-        if (state == Walker::State::stuck && !walker_.has_path())
-            for (const int other : graph_.from(world.level->id))
-                if (back_out_ == 0 && other != hop.level && graph_.walks(world.level->id, other)) {
-                    walker_.reset();
-                    if (walker_.over(world, decision.commands, other) == Walker::State::stuck) continue;
-                    back_out_ = other;
-                    back_out_level_ = world.level->id;
-                    state = Walker::State::walking;
-                }
+        if (state == Walker::State::stuck && !walker_.has_path()) back_out(hop.level);
         break;
     case Hop::Kind::warp:
         state = walker_.through(world, decision.commands, hop.index);
+        if (state == Walker::State::stuck && !walker_.reached()) back_out(hop.level);
         break;
     case Hop::Kind::object: {
         const auto passage = operated_by(world, hop.index);
