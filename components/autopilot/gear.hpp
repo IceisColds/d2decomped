@@ -29,14 +29,16 @@ inline constexpr int kJavelinsKept = 8;
 [[nodiscard]] std::vector<d2d::game::Command> room_for_javelins(const d2d::game::World& world, const d2d::rules::Store& store);
 // Whether a hero of the party who throws them lacks a second stack and can pay for one.
 [[nodiscard]] bool party_lacks_javelins(d2d::game::World& world);
-// How many healing and mana potions to carry: a spell build lives on mana.
+// How many healing and mana potions a hero needs: a spell build lives on mana.
+[[nodiscard]] int potions_needed(const d2d::game::World& world, bool healing);
+// How many to carry: a few more for a hero alone.
 [[nodiscard]] int potions_wanted(const d2d::game::World& world, bool healing);
 // Early runners keep a small supply in their belt or backpack.
 [[nodiscard]] int stamina_needed(const d2d::game::World& world);
 [[nodiscard]] int stamina_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
 // A follower's healing or mana potion from the leader's open shop while it carries too few, -1 none.
 [[nodiscard]] int potion_purchase(const d2d::game::World& world, const d2d::rules::Store& store);
-// Whether the actor has under half the healing or (a caster) mana potions to carry.
+// Whether the actor has under half the healing or (a caster) mana potions it needs.
 [[nodiscard]] bool short_of_potions(const d2d::game::World& world);
 // The acting follower to town and back alone, paying for a portal scroll and the potions it lacks
 // (World::step_out). False: not from here, not now or not with this purse, and nothing's paid.
@@ -59,7 +61,7 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] int spear_to_sell(const d2d::game::World& world);
 // Something in the acting hero's bags to sell, by its id, -1 nothing.
 [[nodiscard]] int bag_junk(const d2d::game::World& world);
-// Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions to carry.
+// Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions it needs.
 [[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
 // Whether a follower within `reach` cells of the leader still has something to buy from the leader's open shop.
 [[nodiscard]] bool follower_buying(d2d::game::World& world, float reach);

@@ -248,7 +248,7 @@ std::int64_t supplies_of(d2d::game::World& world, Hero& hero, bool mana) {
         if (!healing && (!mana || !casts_spells(world))) break;
         const auto had = std::ranges::count_if(hero.character.items, [&](const d2d::d2s::Item& item) {
             return item.panel != d2d::d2s::item_panel::kStash && (healing ? is_healing(item.code) : is_mana(item.code)); });
-        missing += std::max<std::int64_t>((potions_wanted(world, healing) + 1) / 2 - had, 0);
+        missing += std::max<std::int64_t>((potions_needed(world, healing) + 1) / 2 - had, 0);
     }
     const auto cost = missing * trip_cost(hero.character.stats) / 12;
     world.act_as(before);

@@ -452,8 +452,8 @@ int bag_junk(const World& world) {
 }
 
 bool short_of_potions(const World& world) {
-    return potions_carried(world, true) * 2 < potions_wanted(world, true)
-        || (casts_spells(world) && potions_carried(world, false) * 2 < potions_wanted(world, false));
+    return potions_carried(world, true) * 2 < potions_needed(world, true)
+        || (casts_spells(world) && potions_carried(world, false) * 2 < potions_needed(world, false));
 }
 
 bool party_lacks_ward(World& world, int npc) {
@@ -587,11 +587,18 @@ void drink_stamina(const Snapshot& snap, Decision& decision) {
     }
 }
 
-int potions_wanted(const World& world, bool healing) {
+int potions_needed(const World& world, bool healing) {
     const auto& character = world.actor->character;
     const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, character.items))].boxes;
     if (healing) return boxes / 2 + 3;
     return boxes / 2 + (casts_spells(world) ? character.stats.get(d2d::d2s::kLevel) >= 24 ? 12 : character.stats.get(d2d::d2s::kLevel) >= 12 ? 8 : 4 : 1);
+}
+
+// Alone nobody holds the line while it drinks, and the way home costs more than the potions: 70 to 150 trips in five
+// hours of Normal. It isn't short without them, though: a poor one stopped the story to earn their price.
+int potions_wanted(const World& world, bool healing) {
+    constexpr int kAlone = 5;
+    return potions_needed(world, healing) + (world.players.size() < 2 && (healing || casts_spells(world)) ? kAlone : 0);
 }
 
 float gear_score(const World& world, const Item& item) { return gear_score(world, *world.actor, item); }
