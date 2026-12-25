@@ -285,11 +285,14 @@ bool awaits_guard(const World& world, const Item& item) {
     });
 }
 
-// A spear or polearm for the acting follower's guard, one the hero has no use for: a guard's own damage counts only
-// with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one.
+// A spear or polearm for the acting hero's guard, one the hero has no use for: a guard's own damage counts only
+// with a two-handed weapon in hand (Fight::merc_fighter's sums), and it's hired without one. The leader's gets one in
+// Normal: from Nightmare on its hand is for Insight.
 bool guard_weapon(const World& world, const Item& item) {
     const auto& hero = *world.actor;
-    if (!hero.offline_follower || hero.companion.hired || !item.identified || item.runeword) return false;
+    const bool leads = &hero == &world.lead();
+    if (leads ? !hero.autopiloted || hero.character.header.active_difficulty() > 0 : !hero.offline_follower) return false;
+    if (hero.companion.hired || !item.identified || item.runeword) return false;
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
     const bool armed = worn != hero.character.merc_items.end();
     if (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return !armed && awaits_guard(world, item);
@@ -486,6 +489,24 @@ int base_purchase(const World& world, const d2d::rules::Store& store, std::int64
     return best;
 }
 
+int guard_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
+    const auto& hero = *world.actor;
+    if (store.npc < 0 || store.gamble || hero.held || !hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {})) return -1;
+    // One on its way already (arm_mercenary), then only one a good deal stronger.
+    if (std::ranges::any_of(hero.character.items, [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && guard_weapon(world, item); })) return -1;
+    const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
+    int best = -1, most = worn == hero.character.merc_items.end() ? 0 : strength_of(world, *worn) * 5 / 4;
+    for (const auto& tab : store.tabs)
+        for (const auto& item : tab) {
+            if (strength_of(world, item) <= most || !guard_weapon(world, item) || room_in(world, panel::kInventory, item).first < 0) continue;
+            const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
+            if (price <= 0 || price > budget) continue;
+            best = item.id;
+            most = strength_of(world, item);
+        }
+    return best;
+}
+
 std::vector<d2d::game::Command> make_word(World& world) {
     namespace cmd = d2d::game::cmd;
     auto& hero = *world.actor;
@@ -590,7 +611,8 @@ int merc_level(const World& world, const Hero& hero) {
 bool outfitted_here(const World& world, const World::Player& hero) {
     const auto insight = sample_of(world, kInsight, kInsight.sample);
     return std::ranges::all_of(hero.character.merc_items, [&](const Item& worn) {
-        return worn.slot == body::kHead ? life_stolen(worn) > 0 : cube_polearm(world, worn) || (worn.runeword && worn.runeword_id == insight.runeword_id); });
+        if (worn.slot == body::kHead) return life_stolen(worn) > 0;
+        return cube_polearm(world, worn) || (worn.runeword && worn.runeword_id == insight.runeword_id) || (!kept(worn) && strength_of(world, worn) > 0); });
 }
 
 bool holds_insight(const World& world, const World::Player& hero) {

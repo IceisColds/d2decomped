@@ -5,7 +5,8 @@
 // A leader with a polearm for Insight and too little gold has him paid for by the party, and brought back when he falls. What they
 // chip in isn't lent to a follower short of potions before he's paid.
 // In Normal a mercenary well behind its hero is let go for a new one near the hero's level, and one that keeps up isn't.
-// Fallen, that one makes way too when a new one about as good costs less than bringing it back.
+// Fallen, that one makes way too when a new one about as good costs less than bringing it back. The leader buys Normal's
+// guard a spear or polearm: it's hired without one, and does next to nothing bare-handed.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -16,6 +17,7 @@
 #include <runewords.hpp>
 #include <world.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -161,18 +163,27 @@ int main() try {
         world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
         if (!fallen) world.spawn_merc();
         const int before = d2d::autopilot::merc_level(world, world.lead());
-        d2d::autopilot::Brain brain;
-        brain.set_enabled(true);
         std::uint32_t now = 1000;
-        for (int tick = 0; tick < 3000 && in_town(world.level); ++tick) {
-            std::vector<Order> orders;
-            for (auto& command : brain.tick_party(world).commands) orders.push_back({ world.lead().id, std::move(command) });
-            world.tick(orders, now + kTickMs, now);
-            now += kTickMs;
+        for (int stay = 0; stay < 2; ++stay) {                            // the shops come before the hire: its weapon the next time
+            if (stay > 0) world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
+            d2d::autopilot::Brain brain;
+            brain.set_enabled(true);
+            for (int tick = 0; tick < 3000 && in_town(world.level); ++tick) {
+                std::vector<Order> orders;
+                for (auto& command : brain.tick_party(world).commands) orders.push_back({ world.lead().id, std::move(command) });
+                world.tick(orders, now + kTickMs, now);
+                now += kTickMs;
+            }
         }
         const int after = d2d::autopilot::merc_level(world, world.lead());
         assert(!world.lead().character.header.merc_dead);
         assert(!fallen || world.lead().character.header.merc_seed != 77);
+        const auto& worn = world.lead().character.merc_items;
+        const auto weapon = std::ranges::find(worn, int(d2d::d2s::body_location::kRightArm), &d2d::d2s::Item::slot);
+        const bool guard = d2d::autopilot::guard_with(world, int(world.lead().character.header.merc_type), after, {});
+        std::printf("  a guard %d, holds %s\n", int(guard), weapon == worn.end() ? "nothing" : weapon->code.c_str());
+        std::fflush(stdout);
+        assert(guard == (weapon != worn.end()));
         std::printf("Normal, helm %d: mercenary of level %d, then %d\n", int(helm), before, after);
         std::fflush(stdout);
         return after - before;

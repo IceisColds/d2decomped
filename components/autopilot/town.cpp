@@ -291,6 +291,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
                 commands.emplace_back(cmd::Buy{ spare, false });
                 return;
             }
+        if (snap.world && may_buy)
+            if (const int weapon = guard_purchase(*snap.world, snap.world->actor->store, (wealth(snap) - std::int64_t(snap.level) * snap.level * 8) / 2); weapon >= 0) {
+                commands.emplace_back(cmd::Buy{ weapon, false });
+                return;
+            }
         if (may_buy && town.pieces < kMaxPieces)
             if (const int want = gear_want(snap, town.gear_gold); want >= 0) {
                 town.bought_gear = true;

@@ -40,6 +40,8 @@ namespace d2d::autopilot {
 // Such a base in the open shop for `budget` gold at most, -1 none: once the party holds the hero's runes for it, or
 // ahead of them while it's cheap (vendors have none from character level 20 but in Normal's Acts 1 and 2).
 [[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
+// The strongest spear or polearm in the open shop for the acting hero's guard, for `budget` gold at most, -1 none.
+[[nodiscard]] int guard_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // In town: the runes for the acting hero's base brought over from the party, and the orders that set them.
 [[nodiscard]] std::vector<d2d::game::Command> make_word(d2d::game::World& world);
 // Whether `item` is for a mercenary: the leader's finished runeword for its own, or a helm that steals more life than
