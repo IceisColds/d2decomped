@@ -79,6 +79,7 @@ int main() try {
     character.items = made.items;
     character.panel = panel_stats(*data, character.header, character.items, character.stats);
     World world(&*data, -1, -1);
+    world.paladin_companion = true;
     world.enter(character);
     auto& fight = world.fight;
     auto& hero = *world.actor;

@@ -4,7 +4,9 @@ This fork can hire a Paladin who fights beside you with the game's own
 Paladin skills, wears player gear, and keeps his own backpack and skill tree.
 Your `.d2s` stays a normal save: he lives in `<name>.companion` beside it.
 
-`--toggle paladin_companion=off` turns the feature off. The file is kept.
+He's archived: the party of your own heroes took his place, so nobody offers him
+and one you hired stays home. `--toggle paladin_companion=on` brings both back;
+off, his file is kept as it is.
 
 ## Hire and revive
 
