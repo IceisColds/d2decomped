@@ -111,6 +111,30 @@ int main() try {
         std::puts("OK: she buys a weapon before she leaves town");
     }
     {
+        // Broken in the hand and 137 gold: three healing potions first left her 34, trip after trip, for half an hour.
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kAmazon, "Broken"));
+        world.lead().autopiloted = true;
+        purse(world, 10, 137);
+        for (auto& item : world.lead().character.items)
+            if (item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm) { item.ethereal = true; item.durability = 0; }
+        std::erase_if(world.lead().character.items, [](const d2d::d2s::Item& item) { return item.location != place::kEquipped; });
+        assert(unarmed(world));
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        for (int tick = 0; tick < 4000 && in_town(world.level) && unarmed(world); ++tick, now += kTickMs) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+        }
+        std::printf("broken weapon, 137 gold: armed %d, %d gold left\n", int(!unarmed(world)), int(world.lead().character.stats.get(d2d::d2s::kGold)));
+        std::fflush(stdout);
+        assert(!unarmed(world));
+        std::puts("OK: the last gold goes on a weapon before potions");
+    }
+    {
         World world(&*data, -1, -1);
         world.enter(make(d2d::d2s::kNecromancer, "Poor"));
         world.lead().autopiloted = true;

@@ -115,7 +115,12 @@ const StoreGood* potion_for(const Snapshot& snap, bool healing) {
 }
 
 // The healer comes before the smith: a poor fighter whose weapon goes keeps what the first potions leave for that.
-constexpr int kPotionsFirst = 3;
+// With no weapon left and enough for a plain one, none first: a javelin is 90 gold, and an Amazon with 137 to 152 bought
+// potions four trips running, fought with her fists and fled, half an hour long.
+int potions_first(const Snapshot& snap) {
+    constexpr int kPotions = 3, kPlainArms = 90;
+    return snap.world && unarmed(*snap.world) && wealth(snap) >= kPlainArms ? 0 : kPotions;
+}
 bool saves_for_arms(const Snapshot& snap) {
     return snap.world && !casts_spells(*snap.world) && penniless(*snap.world) && (unarmed(*snap.world) || weapon_failing(*snap.world));
 }
@@ -124,7 +129,7 @@ bool saves_for_arms(const Snapshot& snap) {
 // The rest of the potions first left a poor hero nothing for it. It walked home each time, up to 50 times in 200
 // minutes, sold little for the time it took, and stayed poor. One, not a tome's fill: that's 500 gold and more.
 int portal_purchase(const Snapshot& snap) {
-    if (!snap.world || has_portal(*snap.world) || potion_count(snap, true) < kPotionsFirst || saves_for_arms(snap)) return -1;
+    if (!snap.world || has_portal(*snap.world) || potion_count(snap, true) < potions_first(snap) || saves_for_arms(snap)) return -1;
     const auto& store = snap.world->actor->store;
     for (const auto& tab : store.tabs)
         for (const auto& good : tab)
@@ -133,7 +138,7 @@ int portal_purchase(const Snapshot& snap) {
 }
 
 const StoreGood* shop_want(const Snapshot& snap) {
-    if (saves_for_arms(snap) && potion_count(snap, true) >= kPotionsFirst) return nullptr;
+    if (saves_for_arms(snap) && potion_count(snap, true) >= potions_first(snap)) return nullptr;
     if (potion_count(snap, true) < want_healing(snap))
         if (const auto* good = potion_for(snap, true)) return good;
     if (potion_count(snap, false) < want_mana(snap))
