@@ -49,8 +49,10 @@ public:
     bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
     // A summoning Necromancer's next skeleton from a corpse near him. Whether he raised one.
     bool raise(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
-    // Whether a Paladin alone, worn down and with no one about, stands by corpses his Redemption can take.
+    // Whether a Paladin alone, worn down and with no one about, has corpses near his Redemption can take.
     bool redeems(const d2d::game::World& world);
+    // Over to those corpses, then he stands.
+    void to_the_dead(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands) const;
     // A Barbarian's Find Potion on a corpse close by while someone in the party is short of them, else Find Item: whether it took the tick.
     bool forage(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     // The hostile monsters within `radius` cells.
@@ -113,6 +115,7 @@ private:
     int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
     int raised_at_ = -100;
     bool redeeming_ = false;
+    float dead_x_ = 0.f, dead_y_ = 0.f, dead_off_ = 0.f;                  // the nearest of them
     // A Sorceress's Static Field on a boss, or the short step in to it.
     bool static_field(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     int fielded_at_ = -100;

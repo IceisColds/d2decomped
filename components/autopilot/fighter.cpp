@@ -885,22 +885,39 @@ bool Fighter::raise(World& world, std::vector<Command>& commands) {
     return true;
 }
 
+constexpr float kRedeemReach = 3.f;                                // cells: its 16 subtiles
 // Redemption gives 25 life and as much mana for a corpse, one in four of those within its reach every two seconds (Skills.txt).
 // A Paladin alone has mana for a dozen hammers: 38 of 42 trips home from two levels of Act 5 were for it, and he had no
-// gold for potions. So he stands till he's whole or the corpses are gone. Not in a party, whose others want them.
+// gold for potions. So he stands till he's whole or the corpses are gone. Not in a party, whose others want them. His
+// hammers leave them cells away, so he goes over: broke in Nightmare he had fought on with two percent of his mana.
 bool Fighter::redeems(const World& world) {
-    constexpr float kReach = 3.f, kCompany = 8.f;                  // cells: its 16 subtiles, and who'd come
+    constexpr float kFarthest = 10.f, kCompany = 8.f;              // cells: as far as he goes for one, and who'd come
     const auto& lead = *world.actor;
     const int skill = lead.character.character_class == d2d::d2s::kPaladin && world.players.size() < 2 ? skill_named(world, "Redemption") : -1;
     const auto& stats = lead.character.stats;
     const auto under = [&](int tenths) {
         return stats.get(d2d::d2s::kLife) * 10 < stats.get(d2d::d2s::kMaxLife) * tenths || stats.get(d2d::d2s::kMana) * 10 < stats.get(d2d::d2s::kMaxMana) * tenths; };
-    redeeming_ = skill >= 0 && learned(world, skill) && !d2d::game::in_town(world.level) && under(redeeming_ ? 9 : 6) && hostiles(world, kCompany) == 0
-        && std::ranges::any_of(world.fight.monsters, [&](const Monster& corpse) {
-            if (!corpse.usable_corpse() || off_player(world, corpse) > kReach) return false;
-            const auto& type = world.game_data->monsters.types[std::size_t(corpse.type)];
-            return type.corpse_sel && !type.no_aura; });
+    redeeming_ = skill >= 0 && learned(world, skill) && !d2d::game::in_town(world.level) && under(redeeming_ ? 9 : 6) && hostiles(world, kCompany) == 0;
+    if (!redeeming_) return false;
+    dead_off_ = kFarthest;
+    redeeming_ = false;
+    for (const auto& corpse : world.fight.monsters) {
+        const float off = off_player(world, corpse);
+        if (!corpse.usable_corpse() || off >= dead_off_) continue;
+        const auto& type = world.game_data->monsters.types[std::size_t(corpse.type)];
+        if (!type.corpse_sel || type.no_aura) continue;
+        const float dead_x = float(corpse.unit.x), dead_y = float(corpse.unit.y);
+        if (off > kRedeemReach && !clear_line(*world.level, float(lead.player.x), float(lead.player.y), dead_x, dead_y, kWalkMask)) continue;
+        redeeming_ = true;
+        dead_off_ = off;
+        dead_x_ = dead_x;
+        dead_y_ = dead_y;
+    }
     return redeeming_;
+}
+
+void Fighter::to_the_dead(World& world, Walker& walker, std::vector<Command>& commands) const {
+    if (redeeming_ && dead_off_ > kRedeemReach) walker.to(world, commands, dead_x_, dead_y_, 1.f);
 }
 
 // Static Field takes a quarter of what life is left (FUN_005c9800), so it's worth most on what has most: a unique

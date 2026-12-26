@@ -11,10 +11,12 @@
 #include <gamedata_load.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <route.hpp>
 #include <world.hpp>
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -69,8 +71,8 @@ int main() try {
     assert(moor);
     std::uint32_t now = 1000;
     auto& values = galen.character.stats.values;
-    // Seconds he stands with the aura on, a tenth of his mana left, among `dead` corpses.
-    const auto rests = [&](int dead) {
+    // Seconds he stands with the aura on, a tenth of his mana left, among `dead` corpses `off` cells away, a zombie `foe_off`.
+    const auto rests = [&](int dead, float off = 0.f, float foe_off = 0.f) {
         world.portal[0] = world.portal[1] = {};
         const auto [spot_x, spot_y] = moor->nearest_free(float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2);
         world.arrive(moor, spot_x, spot_y, "the test");
@@ -78,12 +80,19 @@ int main() try {
         galen.aura = 0;
         values[d2d::d2s::kLife] = galen.character.stats.get(d2d::d2s::kMaxLife);
         values[d2d::d2s::kMana] = galen.character.stats.get(d2d::d2s::kMaxMana) / 10;
+        // Some way with nothing between, the one `off` cells along first.
+        float dead_x = spot_x + off, dead_y = spot_y;
+        for (int turn = 1; turn < 16 && !d2d::autopilot::clear_line(*moor, spot_x, spot_y, dead_x, dead_y, d2d::autopilot::kWalkMask); ++turn) {
+            dead_x = spot_x + off * float(std::cos(turn * 0.4));
+            dead_y = spot_y + off * float(std::sin(turn * 0.4));
+        }
         for (int number = 0; number < dead; ++number) {
-            auto corpse = make_monster(*data, data->monsters.row("zombie1"), spot_x + 0.2f * float(number % 5), spot_y + 0.2f * float(number / 5), rng, 0);
+            auto corpse = make_monster(*data, data->monsters.row("zombie1"), dead_x + 0.2f * float(number % 5), dead_y + 0.2f * float(number / 5), rng, 0);
             corpse.hit_points = 0;
             corpse.mode = "DD";
             world.fight.add_monster(std::move(corpse), moor);
         }
+        if (foe_off > 0.f) world.fight.add_monster(make_monster(*data, data->monsters.row("zombie1"), spot_x - foe_off, spot_y, rng, 0), moor);
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
         int still = 0;
@@ -93,15 +102,20 @@ int main() try {
             for (auto& command : decision.commands) orders.push_back({ galen.id, std::move(command) });
             world.tick(orders, now + kTickMs, now);
             if (galen.aura == redemption && !galen.player.walking) ++still;
-            else if (still > 0) break;
+            else if (still > 0 && (galen.aura != redemption || galen.character.stats.get(d2d::d2s::kMana) * 10 >= galen.character.stats.get(d2d::d2s::kMaxMana) * 9)) break;
         }
-        std::printf("%d dead: %.1f seconds, mana %d of %d\n", dead, double(still) / 25., int(galen.character.stats.get(d2d::d2s::kMana) >> 8),
+        std::printf("%d dead %.0f cells off, a foe %.0f: %.1f seconds, mana %d of %d\n", dead, double(off), double(foe_off), double(still) / 25., int(galen.character.stats.get(d2d::d2s::kMana) >> 8),
                     int(galen.character.stats.get(d2d::d2s::kMaxMana) >> 8));
         std::fflush(stdout);
         return still;
     };
     assert(rests(6) > 25);
     assert(galen.character.stats.get(d2d::d2s::kMana) * 10 >= galen.character.stats.get(d2d::d2s::kMaxMana) * 9);
+    const bool found = rests(6, 7.f) > 0;
+    assert(found && galen.character.stats.get(d2d::d2s::kMana) * 10 >= galen.character.stats.get(d2d::d2s::kMaxMana) * 9);
+    std::puts("OK: he walks over to them");
+    assert(rests(6, 0.f, 9.5f) > 25);
+    std::puts("OK: he rests before he goes for the next");
     const auto [spot_x, spot_y] = moor->nearest_free(float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2);
     world.arrive(moor, spot_x, spot_y, "the test");                // home for potions since
     d2d::autopilot::Fighter fighter;
@@ -122,6 +136,35 @@ int main() try {
     const bool alone = ready(1, false), watched = ready(1, true), bare = ready(0, false);
     assert(alone && !watched && !bare);
     std::puts("OK: he rests on Redemption among the dead, no foe about");
+    // One he sees six cells off he goes to, one twelve off he leaves.
+    const auto goes = [&](float off) {
+        const float from_x = float(galen.player.x), from_y = float(galen.player.y);
+        float dead_x = from_x + off, dead_y = from_y;
+        bool open = false;
+        for (int turn = 0; turn < 16 && !open; ++turn) {
+            dead_x = from_x + off * float(std::cos(turn * 0.4));
+            dead_y = from_y + off * float(std::sin(turn * 0.4));
+            open = d2d::autopilot::clear_line(*moor, from_x, from_y, dead_x, dead_y, d2d::autopilot::kWalkMask);
+        }
+        assert(open);
+        world.fight.monsters.clear();
+        auto body = make_monster(*data, data->monsters.row("zombie1"), dead_x, dead_y, rng, 0);
+        body.hit_points = 0;
+        body.mode = "DD";
+        world.fight.add_monster(std::move(body), moor);
+        world.act_as(world.lead());
+        values[d2d::d2s::kMana] = 0;
+        d2d::autopilot::Walker walker;
+        std::vector<Command> commands;
+        const bool wants = fighter.redeems(world);
+        fighter.to_the_dead(world, walker, commands);
+        std::printf("one %.0f cells off: %d, %d orders\n", double(off), int(wants), int(commands.size()));
+        std::fflush(stdout);
+        return wants && !commands.empty();
+    };
+    assert(goes(6.f));
+    assert(!goes(12.f));
+    std::puts("OK: he goes over to one he sees");
     world.join(make(d2d::d2s::kNecromancer, "Nox")).offline_follower = true;
     world.act_as(world.lead());
     assert(!ready(1, false));
