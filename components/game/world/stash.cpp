@@ -14,8 +14,9 @@
 #include "shared_stash.hpp"
 
 #include <d2s_items.hpp>
+#include <grail.hpp>
 #include <item_list.hpp>
-#include <log.hpp>
+#include <materials.hpp>
 #include <rules.hpp>
 #include <wear.hpp>
 
@@ -36,12 +37,15 @@ namespace {
 
 namespace place = d2d::d2s::item_location;
 namespace panel = d2d::d2s::item_panel;
+constexpr int kGrailCategory = 100;   // cmd::StashShow::index: a category's pages
 
 StashKind kind_of(const Character& character) { return { .hardcore = character.header.hardcore(), .expansion = character.expansion }; }
 
 // The original's quest items stay with their character (one each, tied to
-// that character's quests), as does the Cube, which can hold others.
-bool stays_personal(const d2d::rules::Tables& tables, const d2d::d2s::Item& item) {
+// that character's quests), as does the Cube, which can hold others. The
+// materials may go, whatever their quest byte.
+bool stays_personal(const d2d::rules::Tables& tables, const d2d::d2s::Item& item, bool expansion) {
+    if (d2d::rules::material_slot(item.code, expansion)) return false;
     const auto base = tables.item_base.find(item.code);
     return item.code == "box" || (base != tables.item_base.end() && base->second.quest != 0);
 }
@@ -96,7 +100,7 @@ struct StashMover {
     void refuse() const { world.class_cue("impossible_1", now_ms); }
     void cue(const std::string& sound) const { world.cues.cue(sound, now_ms, world.actor->player.x, world.actor->player.y); }
     [[nodiscard]] bool may_enter(const d2d::d2s::Item& item) const {
-        return !stays_personal(tables(), item) && keeps(item, *world.game_data->item_tables);
+        return !stays_personal(tables(), item, stash.kind.expansion) && keeps(item, *world.game_data->item_tables);
     }
 
     void show(const cmd::StashShow& page) const {
@@ -105,30 +109,55 @@ struct StashMover {
         world.actor->stash_index = std::max(page.index, 0);
     }
 
+    // Straight into the pile or the slot it has on `page`; false: none, or the slot is filled.
+    bool file_away(d2d::d2s::Item& item, StashPage page) const {
+        auto* pile = &stash.grail;
+        if (page == StashPage::kMaterials) {
+            if (!d2d::rules::material_slot(item.code, stash.kind.expansion)) return false;
+            pile = &stash.materials[item.code];
+        } else {
+            const int slot = d2d::rules::grail_slot(world.grail_slots, item);
+            const auto fills = [&](const d2d::d2s::Item& kept) { return d2d::rules::grail_slot(world.grail_slots, kept) == slot; };
+            if (slot < 0 || std::ranges::any_of(stash.grail, fills)) return false;
+        }
+        auto& kept = pile->emplace_back(std::move(item));
+        kept.location = place::kStored;
+        kept.panel = panel::kStash;
+        kept.column = kept.row = 0;
+        return true;
+    }
+
     void put(const cmd::StashPut& onto) const {
         auto& held = world.actor->held;
-        StashTab* const into = onto.page == StashPage::kShared ? tab(onto.index) : nullptr;
-        if (!held || !into) return;
+        if (!held || onto.page == StashPage::kPersonal) return;
         if (!may_enter(*held)) { refuse(); return; }
+        const auto sound = item_sound(*world.game_data, *held, false);
+        if (onto.page != StashPage::kShared) {
+            if (!file_away(*held, onto.page)) { refuse(); return; }
+            held.reset();
+            cue(sound);
+            return;
+        }
+        StashTab* const into = tab(onto.index);
+        if (!into) return;
         const auto& layout = grid();
         // The one a swap would hand over: as if picked up.
         const auto under = d2d::rules::held_on_grid(tables(), into->items, *held, panel::kStash, layout.cols, layout.rows, onto.col, onto.row, 0, 0);
         const auto covered = std::ranges::find(into->items, under.target, &d2d::d2s::Item::id);
         if (under.target >= 0 && covered != into->items.end() && !world.loot.may_take(*covered)) { refuse(); return; }
-        const auto sound = item_sound(*world.game_data, *held, false);
         if (d2d::rules::put_in_grid(tables(), into->items, held, panel::kStash, layout.cols, layout.rows, onto.col, onto.row)) cue(sound);
     }
 
-    // `items[index]` into the hand or the inventory; false: it stays.
-    bool give(std::vector<d2d::d2s::Item>& items, std::size_t index, bool to_bag) const {
+    // `items[index]` into the hand or the inventory, or it stays.
+    void give(std::vector<d2d::d2s::Item>& items, std::size_t index, bool to_bag) const {
         auto& player = *world.actor;
-        if (!to_bag && player.held) return false;
-        if (!world.loot.may_take(items[index])) { refuse(); return false; }
+        if (!to_bag && player.held) return;
+        if (!world.loot.may_take(items[index])) { refuse(); return; }
         const auto sound = item_sound(*world.game_data, items[index], true);
         if (!to_bag) {
-            if (!d2d::rules::pick_up(items, player.held, index)) return false;
+            if (!d2d::rules::pick_up(items, player.held, index)) return;
             cue(sound);
-            return true;
+            return;
         }
         const auto had = world.item_ids_now();
         const auto quantities = world.item_quantities_now();
@@ -137,40 +166,55 @@ struct StashMover {
         world.tome_add_new(had);
         world.tome_add_grown(quantities);
         if (taken == d2d::rules::Pickup::kNoRoom) world.class_cue("cantcarry_1", now_ms);
-        if (taken != d2d::rules::Pickup::kGone) return false;
+        if (taken != d2d::rules::Pickup::kGone) return;
         items.erase(items.begin() + std::ptrdiff_t(index));
         cue(sound);
-        return true;
     }
 
     void take(const cmd::StashTake& wanted) const {
-        if (wanted.page != StashPage::kShared) return;
-        if (StashTab* const from = tab_with(wanted.item)) {
-            const auto found = std::ranges::find(from->items, wanted.item, &d2d::d2s::Item::id);
-            give(from->items, std::size_t(found - from->items.begin()), wanted.to_bag);
+        auto* from = &stash.grail;
+        if (wanted.page == StashPage::kMaterials) {
+            const auto pile = stash.materials.find(wanted.code);
+            if (pile != stash.materials.end() && !pile->second.empty()) give(pile->second, pile->second.size() - 1, wanted.to_bag);
+            return;
         }
+        if (wanted.page == StashPage::kShared) {
+            StashTab* const with = tab_with(wanted.item);
+            if (!with) return;
+            from = &with->items;
+        } else if (wanted.page != StashPage::kGrail) return;
+        const auto found = std::ranges::find(*from, wanted.item, &d2d::d2s::Item::id);
+        if (wanted.item >= 0 && found != from->end()) give(*from, std::size_t(found - from->begin()), wanted.to_bag);
     }
 
     void send(const cmd::StashSend& sent) const {
         auto& items = world.actor->character.items;
         const auto found = std::ranges::find(items, sent.item, &d2d::d2s::Item::id);
         if (sent.item < 0 || found == items.end() || found->location != place::kStored || found->panel != panel::kInventory) return;
-        StashTab* const into = sent.page == StashPage::kShared ? tab(sent.index) : nullptr;
-        if (!into) return;
-        if (!may_enter(*found)) { refuse(); return; }
+        if (sent.page == StashPage::kPersonal) return;
+        const auto sound = item_sound(*world.game_data, *found, false);
+        const auto leaving = *found;                    // its tome count goes with it, once it's gone
+        if (!may_enter(*found) || !(sent.page == StashPage::kShared ? to_tab(*found, sent.index) : file_away(*found, sent.page))) { refuse(); return; }
+        items.erase(found);
+        world.tome_remove(leaving);
+        cue(sound);
+    }
+
+    // Into the tab's best free spot, as a pickup finds one; false: no room.
+    bool to_tab(d2d::d2s::Item& item, int index) const {
+        StashTab* const into = tab(index);
+        if (!into) return false;
         std::vector<const d2d::d2s::Item*> placed;
         placed.reserve(into->items.size());
-        for (const auto& item : into->items) placed.push_back(&item);
-        const auto [width, height] = d2d::rules::item_size(tables(), found->code);
+        for (const auto& kept : into->items) placed.push_back(&kept);
+        const auto [width, height] = d2d::rules::item_size(tables(), item.code);
         const auto [column, row] = d2d::rules::free_spot(tables(), placed, grid().cols, grid().rows, width, height, true);
-        if (column < 0) { refuse(); return; }
-        cue(item_sound(*world.game_data, *found, false));
-        world.tome_remove(*found);
-        auto& moved = into->items.emplace_back(std::move(*found));
-        items.erase(found);
+        if (column < 0) return false;
+        auto& moved = into->items.emplace_back(std::move(item));
         moved.panel = panel::kStash;
         moved.column = column;
         moved.row = row;
+        return true;
     }
 
     void stack(const cmd::StashStack& onto) const {
@@ -207,6 +251,7 @@ auto World::open_stash() -> std::string {
         for (auto& tab : loaded->tabs) number(tab.items);
         for (auto& [code, pile] : loaded->materials) number(pile);
         number(loaded->grail);
+        grail_slots = d2d::rules::grail_of(game_data->rules, kind.expansion);
         shared_stash = std::move(*loaded);
         stash_lock = std::move(*lock);
         return {};
@@ -229,6 +274,16 @@ auto World::stash_view() const -> StashView {
         if (view.page == StashPage::kShared) {
             view.index = std::clamp(view.index, 0, int(shared_stash->tabs.size()) - 1);
             view.items = shared_stash->tabs[std::size_t(view.index)].items;
+        } else if (view.page == StashPage::kMaterials) {
+            for (const auto& [code, pile] : shared_stash->materials) if (!pile.empty()) view.materials.emplace_back(code, std::uint32_t(pile.size()));
+        } else if (view.page == StashPage::kGrail) {
+            view.grail_total = int(grail_slots.slots.size());
+            const auto [first, last] = grail_slots.page_slots(view.index / kGrailCategory, view.index % kGrailCategory);
+            for (const auto& item : shared_stash->grail) {
+                const int slot = d2d::rules::grail_slot(grail_slots, item);
+                view.grail_found += slot >= 0;
+                if (slot >= first && slot < last) view.items.push_back(item);
+            }
         }
         return view;
     }

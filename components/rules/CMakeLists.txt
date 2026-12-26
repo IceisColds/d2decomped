@@ -30,6 +30,7 @@ add_library(rules STATIC
     items/cube.cpp
     items/drops.cpp
     items/durability_alert.cpp
+    items/grail.cpp
     items/ground_expiry.cpp
     items/hand_pick.cpp
     items/item_events.cpp

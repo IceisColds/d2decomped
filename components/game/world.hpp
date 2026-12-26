@@ -23,6 +23,7 @@
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <drops.hpp>
+#include <grail.hpp>
 #include <hire.hpp>
 #include <hostile_toggle.hpp>
 #include <level_ids.hpp>
@@ -626,6 +627,7 @@ struct World {
     // The shared stash (a d2d addition; world/stash.cpp), none when it's off or couldn't be opened.
     std::optional<SharedStash> shared_stash;
     std::optional<StashLock> stash_lock;
+    d2d::rules::Grail grail_slots;                // the open stash's
     // The first player's kind of stash, from the characters' folder: "" when it's open, else why not.
     std::string open_stash();
     void close_stash();
