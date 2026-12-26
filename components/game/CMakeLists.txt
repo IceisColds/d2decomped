@@ -17,6 +17,7 @@ add_library(game STATIC
     ai/search.cpp
     character/character.cpp
     character/character_store.cpp
+    character/shared_stash.cpp
     client_ask.cpp
     effect_policy.cpp
     fight/deaths.cpp
