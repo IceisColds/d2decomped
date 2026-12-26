@@ -34,7 +34,9 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         // Fire Bolt till Fire Ball may be learned: a point in it costs no more mana, and adds to Fire Ball. She had 3 at
         // level 12, and five in Static Field, which was next in the plan. That waits for level 24's: with less than
         // five it reaches no further than a boss's arms.
-        { "Fire Bolt", 4 }, { "Warmth", 2 }, { "Fire Ball", 20 }, { "Fire Bolt", 12 }, { "Frozen Armor", 1 }, { "Static Field", 1 },
+        // Ice Blast for the Grand Vizier of Chaos, whom fire can't hurt: he heals 1.2% of his life a second, and Static
+        // Field, a tenth of what he has left past his resistance, held him at a fifth for forty minutes.
+        { "Fire Bolt", 4 }, { "Warmth", 2 }, { "Ice Blast", 3, 22 }, { "Fire Ball", 20 }, { "Fire Bolt", 12 }, { "Frozen Armor", 1 }, { "Static Field", 1 },
         { "Teleport", 1 }, { "Static Field", 5 },
     };
     static const std::vector<SkillPlan> kNecromancer{
@@ -270,7 +272,7 @@ const std::vector<Attack>& attacks_of(int character_class) {
     };
     static const std::vector<Attack> kSorceress{
         { "Frozen Orb", AttackStyle::missile, 7.f, 4 }, { "Fire Ball", AttackStyle::missile, 8.f, 2 }, { "Fire Bolt", AttackStyle::missile, 8.f, 2 },
-        { "Charged Bolt", AttackStyle::missile, 5.f, 3 }, { "Ice Bolt", AttackStyle::missile, 8.f, 4 },
+        { "Ice Blast", AttackStyle::missile, 8.f, 4 }, { "Charged Bolt", AttackStyle::missile, 5.f, 3 }, { "Ice Bolt", AttackStyle::missile, 8.f, 4 },
     };
     // The spear first: it goes through a whole pack, and at 20 points does over three times what a new Bone Spirit does.
     static const std::vector<Attack> kNecromancer{

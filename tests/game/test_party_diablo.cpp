@@ -149,8 +149,11 @@ int main() try {
     const int burns = cast(20, 1.5f);
     diablo.boss_res[2] = 75;                 // Fire Enchanted
     const int proof = cast(20, 1.5f), nearly = cast(2, 1.5f);
-    std::printf("a guardian at 20%%: %d, proof against fire %d, at 2%%: %d\n", burns, proof, nearly);
-    assert(burns == ball && proof == field && nearly != field);
+    const int blast = learn(lead.character, "Ice Blast", 3);
+    const int frozen = cast(20, 1.5f), whole = cast(100, 1.5f);
+    learn(lead.character, "Ice Blast", 0);
+    std::printf("a guardian at 20%%: %d, proof against fire %d, at 2%%: %d, with Ice Blast %d (%d), whole %d\n", burns, proof, nearly, frozen, blast, whole);
+    assert(burns == ball && proof == field && nearly != field && frozen == blast && whole == field);
     diablo.type = diablo_type;
     diablo.boss = d2d::rules::Boss::none;
     diablo.boss_res = diablo_res;
