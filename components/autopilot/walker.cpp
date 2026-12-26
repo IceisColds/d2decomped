@@ -179,7 +179,9 @@ bool Walker::step_aside(World& world, std::vector<Command>& commands) {
     const auto turn = std::size_t(replans_ * 4 + (no_headway_ - kHeldTicks) / kAsideTicks);
     const auto& [aside_x, aside_y] = kAside[turn % kAside.size()];
     const float to_x = float(player.x) + aside_x, to_y = float(player.y) + aside_y;
-    if (clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask))
+    // Not off the level: a Barbarian who had shouted twice at Kurast's gate stepped back into town, 250 times over.
+    const bool on_level = to_x >= 0 && to_y >= 0 && to_x < float(world.level->ds1.width()) && to_y < float(world.level->ds1.height());
+    if (on_level && clear_line(*world.level, float(player.x), float(player.y), to_x, to_y, kWalkMask))
         commands.emplace_back(cmd::Move{ to_x, to_y, !on_any_warp(world, to_x, to_y) });
     sent_x_ = -1;
     return true;
@@ -220,7 +222,7 @@ Walker::State Walker::follow(World& world, std::vector<Command>& commands, int k
         if (const float off = off_player(world, path_.points[step].first, path_.points[step].second); off < nearest) { nearest = off; next_ = step; }
     if (next_ + 1 >= path_.points.size() && nearest < 0.5f) return State::arrived;
     if (next_ > best_) { best_ = next_; no_headway_ = 0; }
-    else ++no_headway_;
+    else if (world.actor->pmode < 0 || world.actor->ghost) ++no_headway_;            // casting, he isn't held up
     if (nearest > 3.f || no_headway_ > kNoHeadwayTicks) {
         if (no_headway_ > kNoHeadwayTicks) {
             if (++replans_ > kReplans) return State::stuck;
