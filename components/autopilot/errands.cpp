@@ -359,9 +359,9 @@ private:
             talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
         }
         const bool nihlathak_dead = world_.betrayal.state >= 4 || bit(betrayal, 1) || bit(betrayal, 13) || done(betrayal);
-        // The altar answers with him alive too (RiteQuest::altar). Alone from Nightmare on he's passed by: a Paladin spent
-        // 50 to 100 minutes and all his gold on him in each of three games.
-        const bool passed_by = difficulty_ > 0 && world_.players.size() < 2;
+        // The altar answers with him alive too (RiteQuest::altar). From Nightmare on he's passed by: a Paladin alone spent
+        // 50 to 100 minutes and all his gold on him in each of three games, and a party five minutes or more.
+        const bool passed_by = difficulty_ > 0;
         if ((bit(prison, 0) || bit(prison, 1)) && !nihlathak_dead && !passed_by) {
             const int here = world_.level ? world_.level->id : 0;
             const bool in_halls = here >= ids::kNihlathaksTemple && here <= ids::kHallsOfVaught;

@@ -285,7 +285,7 @@ int main() try {
     }
     world.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "autopilot test");
 
-    // Anya home in Nightmare: alone the Ancients next, Nihlathak alive or not; he's still a party's, and Normal's.
+    // Anya home in Nightmare: the Ancients next, Nihlathak alive or not, alone and in a party; in Normal he's next.
     {
         using Kind = d2d::autopilot::Errand::Kind;
         auto& header = world.lead().character.header;
@@ -305,7 +305,7 @@ int main() try {
         assert(next().kind == Kind::operate && next().quest == d2d::rules::RiteQuest::kQuest);
         world.join(world.lead().character).offline_follower = true;
         world.act_as(world.lead());
-        assert(next().quest == d2d::rules::BetrayalQuest::kQuest);
+        assert(next().quest == d2d::rules::RiteQuest::kQuest);
         static_cast<void>(world.leave(world.players.back()->id));      // with no store to save it in
         world.act_as(world.lead());
         header.difficulty = { 0x84, 0, 0 };
