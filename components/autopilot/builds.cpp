@@ -31,8 +31,11 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         { "Dodge", 2 }, { "Avoid", 2 }, { "Valkyrie", 1 },
     };
     static const std::vector<SkillPlan> kSorceress{
-        { "Fire Bolt", 3 }, { "Warmth", 2 }, { "Frozen Armor", 1 }, { "Static Field", 1 }, { "Fire Ball", 20 },
-        { "Teleport", 1 }, { "Static Field", 5 }, { "Fire Bolt", 12 },
+        // Fire Bolt till Fire Ball may be learned: a point in it costs no more mana, and adds to Fire Ball. She had 3 at
+        // level 12, and five in Static Field, which was next in the plan. That waits for level 24's: with less than
+        // five it reaches no further than a boss's arms.
+        { "Fire Bolt", 4 }, { "Warmth", 2 }, { "Fire Ball", 20 }, { "Fire Bolt", 12 }, { "Frozen Armor", 1 }, { "Static Field", 1 },
+        { "Teleport", 1 }, { "Static Field", 5 },
     };
     static const std::vector<SkillPlan> kNecromancer{
         // A solo summoner's guide of Alex's. A point in Skeleton Mastery gives each skeleton 2 damage and 8 life (Skills.txt),

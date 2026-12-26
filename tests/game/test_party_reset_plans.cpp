@@ -78,6 +78,15 @@ int main() try {
         }
         assert(resets == (character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kAssassin ? 2 : 0));
     }
+    // A Sorceress's go in the bolt she throws till Fire Ball at 12, then in that.
+    auto sorceress = hero(d2d::d2s::kSorceress, 1);
+    sorceress.skills[std::size_t(class_skill_index(sorceress, "Fire Bolt"))] = 1;            // her staff's
+    for (sorceress.level = 2; sorceress.level <= 14; ++sorceress.level) {
+        ++sorceress.skill_points;
+        spend(sorceress, false);
+        assert(sorceress.level != 11 || points(sorceress, "Fire Bolt") >= 9);
+    }
+    assert(points(sorceress, "Fire Ball") == 3 && points(sorceress, "Static Field") == 0);
     // One who leveled before the plan had Lightning Fury does.
     auto amazon = hero(d2d::d2s::kAmazon, 60);
     for (const auto& [name, count] : { std::pair{ "Jab", 1 }, std::pair{ "Power Strike", 18 }, std::pair{ "Charged Strike", 20 }, std::pair{ "Lightning Strike", 20 } })
