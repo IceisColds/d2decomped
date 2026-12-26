@@ -388,7 +388,7 @@ void hand_down(World& world) {
 }  // namespace
 
 bool polearm_part(const World& world, const Item& item) {
-    // Alone the Cube isn't used (use_cube): a staff, a belt, a kris and a gem took up a third of the bags all game long.
+    // Alone the Cube makes runes only (use_cube): a staff, a belt, a kris and a gem took up a third of the bags all game long.
     if (world.players.size() < 2 || item.quality > 3 || item.runeword || item.socketed) return false;
     const auto* recipe = polearm_row(world);
     if (!recipe || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
@@ -401,7 +401,7 @@ bool polearm_part(const World& world, const Item& item) {
 
 bool sol_gem(const World& world, const Item& item) {
     // Amn's topaz and Sol's amethyst (cubemain.txt), one of each.
-    if (world.players.size() < 2 || (item.code != "gcy" && item.code != "gcv") || !sol_sought(world) || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
+    if ((item.code != "gcy" && item.code != "gcv") || !sol_sought(world) || !std::ranges::contains(world.lead().character.items, "box", &Item::code)) return false;
     for (const auto& hero : world.players) {
         if (!hero->autopiloted && !hero->offline_follower) continue;
         const auto held = std::ranges::find_if(hero->character.items, [&](const Item& other) { return other.code == item.code && other.location == place::kStored; });
@@ -417,13 +417,17 @@ bool cube_polearm(const World& world, const Item& item) {
 
 std::vector<d2d::game::Command> use_cube(World& world) {
     auto& lead = world.lead();
-    if (world.actor != &lead || !lead.autopiloted || lead.held || !d2d::game::in_town(world.level) || world.players.size() < 2) return {};
+    if (world.actor != &lead || !lead.autopiloted || lead.held || !d2d::game::in_town(world.level)) return {};
+    const bool party = world.players.size() > 1;
     const auto& items = lead.character.items;
     if (!std::ranges::contains(items, "box", &Item::code)) return {};
-    if (auto orders = hand_polearm(world); !orders.empty()) return orders;
-    hand_down(world);
+    if (party) {
+        if (auto orders = hand_polearm(world); !orders.empty()) return orders;
+        hand_down(world);
+    }
     // Whatever lies in it, a quest's part or a person's things, isn't the party's to use up.
     if (std::ranges::any_of(items, in_cube)) return {};
+    if (!party) return climb(world);
     for (auto* make : { &climb, &make_polearm, &craft })
         if (auto orders = make(world); !orders.empty()) return orders;
     return {};

@@ -4,6 +4,7 @@
 // bags are full, and with no gold to have his guard back he holds it himself.
 
 #include <autopilot.hpp>
+#include <crafting.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
@@ -92,9 +93,7 @@ int main() try {
     namespace grid = d2d::d2s::item_panel;
     std::erase_if(items, [](const auto& item) { return item.location == d2d::d2s::item_location::kStored; });
     const int scythe = give("scy", grid::kInventory, 4);
-    give("r08", grid::kInventory), give("r07", grid::kInventory), give("r12", grid::kInventory);
-    const int tir = give("r03", grid::kStash);
-    while (give("gpr", grid::kInventory) >= 0) {}
+    give("r08", grid::kInventory), give("r07", grid::kInventory);
     std::uint32_t now = 1000;
     const auto carry_out = [&](std::vector<Command> commands) {
         std::vector<Order> orders;
@@ -102,6 +101,17 @@ int main() try {
         for (int tick = 0; tick < 25; ++tick, now += kTickMs) world.tick(tick == 0 ? orders : std::vector<Order>{}, now + kTickMs, now);
         world.act_as(galen);
     };
+    // The Sol from three Amn and a chipped amethyst, alone too.
+    give("box", grid::kStash);
+    for (int rune = 0; rune < 3; ++rune) give("r11", grid::kStash);
+    assert(d2d::autopilot::use_cube(world).empty());                       // no gem
+    const int gem = give("gcv", grid::kInventory);
+    assert(d2d::autopilot::fate_of(world, *find(gem)) == d2d::autopilot::ItemFate::keep);
+    carry_out(d2d::autopilot::use_cube(world));
+    assert(std::ranges::count(items, "r12", &d2d::d2s::Item::code) == 1 && std::ranges::count(items, "r11", &d2d::d2s::Item::code) == 0 && find(gem) == items.end());
+    std::puts("OK: a Sol from the Cube");
+    const int tir = give("r03", grid::kStash);
+    while (give("gpr", grid::kInventory) >= 0) {}
     assert(tir >= 0 && d2d::autopilot::free_cells(world) == 0);
     const auto held = items.size();
     carry_out(d2d::autopilot::make_word(world));
