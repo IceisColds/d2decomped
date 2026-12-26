@@ -200,6 +200,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     const int heal_below = farming ? 85 : snap.level >= kEndgameLevel ? 70 : 65;
     if (life <= heal_below && ticks_ - heal_at_ >= (hurry ? kPotionTicks / 3 : kPotionTicks)
         && drink(snap, decision, true, false, false)) heal_at_ = ticks_;
+    else if (ticks_ - guard_heal_at_ >= kPotionTicks && heal_guard(snap, decision)) guard_heal_at_ = ticks_;
     if (mana <= 25 && ticks_ - mana_at_ >= kPotionTicks && drink(snap, decision, false, true, false)) mana_at_ = ticks_;
 }
 

@@ -104,6 +104,19 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
     return false;
 }
 
+// As a player gives one, with shift and the belt's key. It heals him twice what it says (Fight::merc_drinks). He never
+// had one: in Act 4 heroes alone went without him for half the time, and quit or died three times as often then.
+bool heal_guard(const Snapshot& snap, Decision& decision) {
+    constexpr int kHeroKeeps = 2;
+    if (!snap.world || snap.world->actor->companion.hired || !snap.world->actor->merc || potion_count(snap, true) <= kHeroKeeps) return false;
+    const auto& guard = *snap.world->actor->merc;
+    if (guard.hit_points <= 0 || guard.hit_points * 2 > snap.world->fight.merc_max_life()) return false;
+    const int slot = belt_slot_for(snap, true, false, false);
+    if (slot < 0) return false;
+    decision.commands.emplace_back(d2d::game::cmd::UseBelt{ slot, true });
+    return true;
+}
+
 int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv) {
     for (const auto& item : snap.items) {
         // The front row: a key drinks the bottom box of its column.

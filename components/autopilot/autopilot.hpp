@@ -46,7 +46,7 @@ struct SkillPlan {
 inline constexpr int kEndgameLevel = 24;
 // The level a class goes over to its endgame plan at: that one, a Druid later.
 [[nodiscard]] int endgame_level(int character_class);
-[[nodiscard]] int endgame_level(const Snapshot& snap);        // later for a Barbarian alone
+[[nodiscard]] int endgame_level(const Snapshot& snap);        // later for some classes alone
 // An offline follower walks onto gold this close; the leader leaves it to a poorer one.
 inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] std::vector<SkillPlan> skill_plan(int character_class, bool endgame);
@@ -70,6 +70,8 @@ inline constexpr int kMisspent = 8;   // this many are worth a reset
 [[nodiscard]] bool is_rejuv(std::string_view code);
 [[nodiscard]] int potion_count(const Snapshot& snap, bool healing);
 [[nodiscard]] int belt_slot_for(const Snapshot& snap, bool healing, bool mana, bool rejuv);
+// A healing potion from the belt for the hero's own mercenary at half its life or less, while the hero keeps two.
+bool heal_guard(const Snapshot& snap, Decision& decision);
 
 // Drinks a potion of a kind asked for, the belt's first, else the bags'. Whether there was one.
 bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bool rejuv);
@@ -230,7 +232,7 @@ private:
     int behind_ticks_ = 0;                         // a follower's time without a cell's headway (assist)
     float behind_x_ = 0, behind_y_ = 0;
     int ticks_ = 0, errand_ticks_ = 0, stage_ = 0, tries_ = 0, wait_ = 0;
-    int heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
+    int heal_at_ = -1000, guard_heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
     int futile_trips_ = 0;                         // to town and back, the need for it still there
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
     std::int64_t progress_ = -1, town_exp_ = 0;     // experience as it last came to town
