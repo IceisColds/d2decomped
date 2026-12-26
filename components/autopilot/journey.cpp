@@ -561,7 +561,9 @@ void Brain::cube(const Snapshot& snap, Decision& decision, const Errand& errand)
 }
 
 // Khalim's Will on the Compelling Orb, Hephasto's hammer on the soulstone:
-// the quest weapon in hand, then the object till the quest has moved on.
+// the quest weapon in hand, then the object till the quest has moved on. Room in the bags for the hero's own first:
+// with none it was laid down and left there, a spear in five of six games of an Amazon alone (2026-12-26). She went on
+// to Diablo with an axe or a wand, which none of her skills work with.
 void Brain::wield_and_strike(const Snapshot& snap, Decision& decision, const Errand& errand) {
     auto& world = *snap.world;
     const auto& lead = world.lead();
@@ -577,6 +579,13 @@ void Brain::wield_and_strike(const Snapshot& snap, Decision& decision, const Err
     const auto spot = placed_object(*world.level, errand.object);
     const bool wielded = weapon->location == place::kEquipped && !lead.held;
     if (wielded || (spot && off_reach(snap, spot->first, spot->second, 3.f))) { operate(snap, decision, at_object); return; }
+    const auto& items = lead.character.items;
+    const auto own = std::ranges::find_if(items, [&](const auto& item) {
+        return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm && item.code != errand.code; });
+    if (!lead.held && own != items.end() && room_in(world, panel::kInventory, *own).first < 0 && make_way(world, *own, decision.commands)) {
+        if (++wait_ > 400) failed(errand, decision);
+        return;
+    }
     if (lead.held && lead.held->code == errand.code) decision.commands.emplace_back(cmd::ToBody{ d2d::d2s::body_location::kRightArm });
     else if (lead.held) static_cast<void>(tidy_bags(snap, decision));
     else decision.commands.emplace_back(cmd::ToCursor{ weapon->id });
