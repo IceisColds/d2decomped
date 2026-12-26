@@ -75,7 +75,8 @@ bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y,
 // gold alone, the errand's own level too if it has no waypoint: leaving the Flayer Dungeon's last level cost 8,600 to
 // 22,600 ticks to get back to it, a leader raised there about 250. Not for a hardcore hero. Alone, from the boss while
 // there's something left to drink: a death there costs little more than the new game, and an Assassin who had Baal
-// down to 48, 32 and 31 in a hundred left him each time.
+// down to 48, 32 and 31 in a hundred left him each time. From Baal himself however whole he is: his five waves would
+// be back too.
 bool worth_staying(const d2d::game::World& world, const Errand& errand) {
     const auto& lead = world.lead();
     if (lead.character.header.hardcore()) return false;
@@ -88,7 +89,7 @@ bool worth_staying(const d2d::game::World& world, const Errand& errand) {
     return (raised || drinks) && ((raised && lead.character.header.active_difficulty() == 0 && world.level->id == errand.level && !waypoint_lit(world, errand.level))
            || std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
         return monster.alive() && world.game_data->monsters.types[std::size_t(monster.type)].boss_column && close_by(monster.unit)
-            && std::int64_t(monster.hit_points) * 2 < std::int64_t(monster.stats.hit_points);
+            && ((drinks && monster.type == d2d::rules::EveQuest::kBaal) || std::int64_t(monster.hit_points) * 2 < std::int64_t(monster.stats.hit_points));
     }));
 }
 

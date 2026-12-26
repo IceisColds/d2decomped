@@ -187,6 +187,11 @@ int main() try {
     potion.identified = true;
     potion.location = d2d::d2s::item_location::kBelt;
     assert(leaves(80) && !leaves(30));
+    // Baal, whole or not; not with nothing left to drink.
+    diablo.type = d2d::rules::EveQuest::kBaal;
+    assert(!leaves(80));
+    lead.character.items.pop_back();
+    assert(leaves(80) && leaves(30));
     std::puts("OK: alone too, with a potion left");
     return 0;
 } catch (const std::exception& error) {
