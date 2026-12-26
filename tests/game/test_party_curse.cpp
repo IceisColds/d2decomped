@@ -77,6 +77,31 @@ int main() try {
     set_map_seed(*data, seed, 0);
     World world(&*data, -1, -1);
     world.enter(make(d2d::d2s::kNecromancer, "Hero"));
+    // Alone in Nightmare his points go to Bone Spear and none waits for skeletons; in Normal, or with company, to those.
+    const auto spent = [&](int difficulty) {
+        auto snap = d2d::autopilot::snapshot_from(world);
+        snap.level = 50;
+        snap.difficulty = difficulty;
+        snap.skill_points = 55;
+        snap.skills.fill(0);
+        for (int next = d2d::autopilot::next_skill_index(snap, true); next >= 0; next = d2d::autopilot::next_skill_index(snap, true)) {
+            ++snap.skills[std::size_t(next)];
+            --snap.skill_points;
+        }
+        const auto points = [&](const char* name) { return int(snap.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())]); };
+        assert(d2d::autopilot::misspent_points(snap) == 0 && !d2d::autopilot::behind_plan(snap));
+        return std::pair{ points("Bone Spear"), points("Raise Skeleton") };
+    };
+    assert(spent(1).first == 20 && spent(1).second <= 1 && spent(0).second == 20);
+    {
+        auto snap = d2d::autopilot::snapshot_from(world);
+        snap.difficulty = 1;
+        const auto raise = std::size_t(std::ranges::find(ids, data->skills.by_name.at("Raise Skeleton")) - ids.begin());
+        snap.skills[raise] = 20;
+        assert(d2d::autopilot::misspent_points(snap) >= 8);              // a reset is worth it
+        snap.difficulty = 0;
+        assert(d2d::autopilot::misspent_points(snap) == 0);
+    }
     Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
     std::ranges::fill(open.walk, std::uint16_t(0));
     world.level = &open;

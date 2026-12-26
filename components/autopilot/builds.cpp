@@ -127,6 +127,18 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     }
 }
 
+// A Necromancer alone in Nightmare turns to bone: a Bone Spear goes through a pack and needs no corpse first. With
+// skeletons four of them were at the High Council or Mephisto for up to eight hours, often without one to raise; on the
+// same saves with this three were past Mephisto within the hour.
+const std::vector<SkillPlan>& endgame_plan(const Snapshot& snap) {
+    static const std::vector<SkillPlan> kBone{
+        { "Amplify Damage", 1 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Decrepify", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Prison", 20 },
+        { "Bone Wall", 20 },
+    };
+    const bool alone = snap.world && snap.world->players.size() < 2;
+    return snap.character_class == d2d::d2s::kNecromancer && alone && snap.difficulty > 0 ? kBone : endgame_plan(snap.character_class);
+}
+
 int saved_points(const Snapshot& snap, int index) {
     return index < 0 || index >= 30 ? 0 : int(snap.skills[std::size_t(index)]);
 }
@@ -183,7 +195,7 @@ int class_skill_index(const Snapshot& snap, std::string_view name) {
 
 int next_skill_index(const Snapshot& snap, bool endgame) {
     if (snap.skill_points <= 0 || !snap.game_data) return -1;
-    for (const auto& step : endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class)) {
+    for (const auto& step : endgame ? endgame_plan(snap) : leveling_plan(snap.character_class)) {
         const int index = class_skill_index(snap, step.name);
         if (index < 0 || snap.level < step.from || saved_points(snap, index) >= step.want) continue;
         if (step.alone && snap.world && snap.world->players.size() > 1) continue;
@@ -199,7 +211,7 @@ int misspent_points(const Snapshot& snap) {
     for (std::size_t index = 0; index < snap.skills.size(); ++index) {
         if (snap.skills[index] == 0) continue;
         int want = 1;                                        // a prerequisite
-        for (const auto& step : endgame_plan(snap.character_class))
+        for (const auto& step : endgame_plan(snap))
             if (class_skill_index(snap, step.name) == int(index)) want = std::max(want, step.want);
         spent -= std::min(int(snap.skills[index]), want);
     }
@@ -219,6 +231,8 @@ bool behind_plan(const Snapshot& snap) {
     fresh.game_data = snap.game_data;
     fresh.character_class = snap.character_class;
     fresh.level = snap.level;
+    fresh.difficulty = snap.difficulty;
+    fresh.world = snap.world;
     fresh.strength = snap.strength;
     fresh.energy = snap.energy;
     fresh.dexterity = snap.dexterity;
