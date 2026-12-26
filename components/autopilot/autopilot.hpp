@@ -119,6 +119,7 @@ struct TownMemory {
     bool opened = false;            // its window was asked for
     bool bought_gear = false, repaired = false, gambling = false;
     int pieces = 0;                 // of gear bought from this one
+    int mended = 0;                 // one by one, short of the price for all
     int wait_ticks = 0, heal_ticks = 0;
     int held_ticks = 0;             // this window kept open for the followers
     int last_item_count = -1;

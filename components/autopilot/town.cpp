@@ -288,6 +288,16 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
         }
         if (const auto* want = shop_want(snap); want && may_buy) { commands.emplace_back(cmd::Buy{ want->id, true }); return; }
         if (shop.smith && !town.repaired) {
+            // Short of the price for all of it a smith mends nothing: an Amazon with 2,481 gold and a broken spear went
+            // from town to town with neither spear nor potions. The weapon alone then, and the rest for half of what's left.
+            constexpr int kMostMended = 12;
+            if (snap.world && town.mended < kMostMended && d2d::rules::repair_all_cost(snap.game_data->rules, snap.world->actor->store, snap.world->actor->character.items) > wealth(snap))
+                if (const int worn = mend_want(*snap.world, snap.world->actor->store, weapon_failing(*snap.world) ? wealth(snap) : wealth(snap) / 2); worn >= 0) {
+                    ++town.mended;
+                    town.last_item_count = -1;
+                    commands.emplace_back(cmd::Repair{ worn });
+                    return;
+                }
             town.repaired = true;
             town.last_item_count = -1;
             commands.emplace_back(cmd::Repair{ -1 });

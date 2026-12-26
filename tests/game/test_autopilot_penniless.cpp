@@ -10,6 +10,7 @@
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>
+#include <item_price.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <runewords.hpp>
@@ -187,6 +188,49 @@ int main() try {
         std::fflush(stdout);
         assert(!unarmed(world));
         std::puts("OK: the last gold goes on a weapon before potions");
+    }
+    {
+        // A weapon nearly broken, better than any in the shops, broken armour, and gold for the weapon alone: the smith mends that. All of it was too dear, so he
+        // mended nothing, trip after trip.
+        World world(&*data, -1, -1);
+        world.enter(make(d2d::d2s::kBarbarian, "Battered"));
+        world.lead().autopiloted = true;
+        auto& items = world.lead().character.items;
+        items.clear();
+        const auto battered = [&](const char* code, int slot, int most) -> d2d::d2s::Item& {
+            auto& worn = items.emplace_back(thing(code));
+            worn.id = 9200 + slot;
+            worn.location = place::kEquipped;
+            worn.slot = slot;
+            worn.max_durability = most;
+            worn.durability = 0;
+            return worn;
+        };
+        auto& blade_worn = battered("gis", d2d::d2s::body_location::kRightArm, 24);
+        blade_worn.durability = 1;
+        blade_worn.props = { { d2d::d2s::kMaxDamagePercent, 0, 300 }, { d2d::d2s::kMinDamagePercent, 0, 300 } };
+        battered("ful", d2d::d2s::body_location::kTorso, 70).defense = 160;
+        const auto& header = world.lead().character.header;
+        const int blade = d2d::rules::repair_cost(data->rules, items[0], "charsi", header), plate = d2d::rules::repair_cost(data->rules, items[1], "charsi", header);
+        purse(world, 32, blade + plate / 2);                                       // under 100 gold a level
+        std::printf("a weapon mends for %d, its armour for %d\n", blade, plate);
+        std::fflush(stdout);
+        assert(blade > 0 && plate > blade * 2);
+        d2d::autopilot::Brain runner;
+        runner.set_enabled(true);
+        std::uint32_t now = 60 * kTickMs;
+        bool mended = false;
+        for (int tick = 0; tick < 4000 && in_town(world.level) && !mended; ++tick, now += kTickMs) {
+            std::vector<Order> orders;
+            auto decision = runner.tick_party(world);
+            for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+            world.tick(orders, now + kTickMs, now);
+            mended = std::ranges::any_of(items, [](const d2d::d2s::Item& item) { return item.code == "gis" && item.durability > 1; });
+        }
+        std::printf("short of the price for all: weapon mended %d\n", int(mended));
+        std::fflush(stdout);
+        assert(mended);
+        std::puts("OK: short of the price for all, the weapon alone is mended");
     }
     {
         // No weapon at all, the rest whole, and bags full of magic things nobody can read: two hours with her fists, 1,277
