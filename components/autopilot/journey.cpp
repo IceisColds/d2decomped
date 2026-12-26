@@ -93,7 +93,8 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item) {
     if ((base != world.game_data->rules.item_base.end() && base->second.quest > 0) || item.code == "box" || item.code == "tbk" || item.code == "ibk") return true;
     if (const auto* info = d2d::rules::info_of(world.game_data->rules, item); info && d2d::rules::type_is(world.game_data->rules, info->type, "rune"))
         return rune_kept(world, item.code) || fate_of(world, item) != ItemFate::sell;
-    if (is_rejuv(item.code)) return true;
+    constexpr int kRejuvsHeld = 4;                             // the others for a quest item's place
+    if (is_rejuv(item.code)) return std::ranges::count_if(world.lead().character.items, [](const auto& had) { return had.panel != panel::kStash && is_rejuv(had.code); }) <= kRejuvsHeld;
     if (!is_healing(item.code) && !is_mana(item.code)) return false;
     const bool healing = is_healing(item.code);
     return std::ranges::count_if(world.lead().character.items, [&](const auto& had) {

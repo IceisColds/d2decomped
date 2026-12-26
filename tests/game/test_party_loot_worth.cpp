@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <tuple>
 #include <utility>
 
 using namespace d2d::game;
@@ -110,6 +111,28 @@ int main() try {
     world.act_as(world.lead());
     assert(worth_picking(world, plate));
     std::puts("OK: alone more is worth its price");
+
+    // With no room in the stash a spare low rune or a gem is sold; one her runewords want, a high one or a unique stays.
+    auto& owned = world.lead().character.items;
+    const auto before = owned;
+    const auto spare = thing("r06", 2), wanted = thing("r07", 2);
+    hero(60, 300000);
+    assert(fate_of(world, spare) == ItemFate::stash && fate_of(world, perfect) == ItemFate::stash);
+    int filler = 9100;
+    for (auto [column, row] = d2d::autopilot::room_in(world, d2d::d2s::item_panel::kStash, spare); column >= 0;
+         std::tie(column, row) = d2d::autopilot::room_in(world, d2d::d2s::item_panel::kStash, spare)) {
+        auto gem = thing("gpr", 2);
+        gem.id = ++filler;
+        gem.panel = d2d::d2s::item_panel::kStash;
+        gem.column = column;
+        gem.row = row;
+        owned.push_back(std::move(gem));
+    }
+    assert(fate_of(world, spare) == ItemFate::sell && fate_of(world, perfect) == ItemFate::sell);
+    assert(fate_of(world, wanted) == ItemFate::stash && fate_of(world, high_rune) == ItemFate::stash && fate_of(world, unique) == ItemFate::stash);
+    assert(fate_of(world, owned.back()) == ItemFate::stash);           // what's in there stays
+    owned = before;
+    std::puts("OK: a full stash sells what's spare");
 
     // A potion or a loose scroll the bags have room for, not one they haven't: she stood over it for ever.
     const auto potion = thing("mp5", 2), healing = thing("hp5", 2), scroll = thing("tsc", 2);

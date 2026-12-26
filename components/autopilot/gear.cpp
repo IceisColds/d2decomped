@@ -865,6 +865,11 @@ ItemFate fate_of(const World& world, const Item& item) {
         if (short_of_gold(world) && (is_type(world, item, "gem") || (is_type(world, item, "rune") && item.code < "r15" && !rune_kept(world, item.code)))) return ItemFate::sell;
     }
     if (fate == ItemFate::stash && item.identified && item.quality == 4 && !is_type(world, item, "rune")) return ItemFate::sell;
+    // No room for it in there: 13 runes stayed in an Assassin's bags, so nothing came out of her stash to be sold either,
+    // Khalim's Flail had no place, and she began the game again and beat the Council thirty times over.
+    const bool dear = item.quality == 5 || item.quality >= 7 || (is_type(world, item, "rune") && (item.code >= "r15" || rune_kept(world, item.code)));
+    if (fate == ItemFate::stash && !dear && world.actor == &world.lead() && item.location == place::kStored && item.panel == panel::kInventory
+        && room_in(world, panel::kStash, item).first < 0) return ItemFate::sell;
     return fate;
 }
 

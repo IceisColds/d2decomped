@@ -169,6 +169,15 @@ int main() try {
     play(300, [&] { return count(false) > drinks; });
     assert(count(false) == drinks + 1 && std::ranges::count_if(items, bagged) == packed);
     std::puts("OK: a potion for the belt costs nothing in the bags");
+
+    // Nothing but what she needs and rejuvenation potions: four of those stay.
+    std::erase_if(items, bagged);
+    pack("box", 0, 0), pack("qey", 0, 2), pack("qbr", 1, 2), pack("qhr", 0, 3), pack("tbk", 2, 0), pack("ibk", 2, 2);
+    for (auto [column, row] = spare(); column >= 0; std::tie(column, row) = spare()) pack("rvs", column, row);
+    world.loot.put({ .code = "qf1", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
+    play(1500, [&] { return world.carries("qf1"); });
+    assert(!restarted && world.carries("qf1") && std::ranges::count(items, "rvs", &d2d::d2s::Item::code) >= 4);
+    std::puts("OK: rejuvenation potions make way too");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_make_way: %s\n", error.what());
