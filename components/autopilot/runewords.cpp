@@ -29,6 +29,7 @@ namespace body = d2d::d2s::body_location;
 namespace place = d2d::d2s::item_location;
 namespace panel = d2d::d2s::item_panel;
 
+constexpr int kElsewhere = -2;                  // no item of the hero's has it
 constexpr int kDesertGuard = 338;               // Hireling.txt Class: Act 2's, a spear or polearm in hand
 
 enum class Role { anyone, shield, melee_shield, caster, mercenary, both_hands };
@@ -326,8 +327,9 @@ bool guard_weapon(const World& world, const Item& item) {
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
 bool fits(const World& world, const Item& item, const Word& word) {
     if (!plain_base(item)) return false;
-    const auto made = made_of(world, item, word);
+    auto made = made_of(world, item, word);
     if (!made.runeword) return false;
+    if (item.location == place::kStored && item.panel == panel::kStash) made.id = kElsewhere;       // only the bags' go on: as a shop's
     const auto& hero = *world.actor;
     if (word.role != Role::mercenary) {
         const bool paladin = hero.character.character_class == d2d::d2s::kPaladin;

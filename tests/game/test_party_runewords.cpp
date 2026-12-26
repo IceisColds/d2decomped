@@ -221,6 +221,36 @@ int main() try {
         assert(story_at(9) != "Countess" && story_at(10) == "Countess");
         d2d::rules::quest::set(header.quests[0], d2d::rules::TowerQuest::kQuest, 0);
         assert(story_at(10) != "Countess");
+        hero.character.stats.values[d2d::d2s::kLevel] = 17;
+        // The base waits for its runes in the stash as well as in the bags.
+        const auto put = [&](const char* code, int sockets, int grid) {
+            auto& item = hero.character.items.emplace_back();
+            item.id = ++next_id;
+            item.code = code;
+            item.quality = 2;
+            item.identified = true;
+            item.sockets = sockets;
+            item.socketed = sockets > 0;
+            if (sockets > 0) item.durability = item.max_durability = 20;
+            item.location = d2d::d2s::item_location::kEquipped;          // out of the grids while its spot is found
+            const auto [column, row] = d2d::autopilot::room_in(alone, grid, item);
+            assert(column >= 0);
+            item.location = d2d::d2s::item_location::kStored;
+            item.panel = grid;
+            item.column = column;
+            item.row = row;
+            return item.id;
+        };
+        std::erase_if(hero.character.items, [](const auto& item) { return item.location == d2d::d2s::item_location::kStored; });
+        const int quilted = put("qui", 2, d2d::d2s::item_panel::kStash);
+        put("r07", 0, d2d::d2s::item_panel::kStash);
+        put("r05", 0, d2d::d2s::item_panel::kStash);
+        std::vector<Order> orders;
+        for (const auto& command : d2d::autopilot::make_word(alone)) orders.push_back({ hero.id, command });
+        alone.tick(orders, now + kTickMs, now);
+        now += kTickMs;
+        assert(std::ranges::find(hero.character.items, quilted, &d2d::d2s::Item::id)->runeword);
+        std::puts("OK: Stealth from a base in the stash");
     }
 
     // Steel for each hand of a Barbarian with two weapons, and no third; its runes are kept for it when gold is short.
