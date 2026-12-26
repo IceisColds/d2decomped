@@ -13,6 +13,8 @@ trust. `git grep -n "unverified (source"` lists them.
 
 | What | Where in d2d | Source | Evidence so far | Trace in game.exe |
 |---|---|---|---|---|
+| Misc.txt has every item code the shared stash's materials page names (gems, skulls, runes, keys, organs, essences, token) | components/rules/items/materials.cpp `kSlots` | memory, and the codes d2d already names (item_text.cpp `kOrangeCodes`, quests.hpp, quests_act4.hpp) | none yet: `test_stash_real_tables` asks the player's own tables, and hasn't run on any | Misc.txt's `code` column (a table, no function) |
+| ItemTypes.txt has every type code the grail's categories name | components/rules/items/grail.cpp `kCategories` | memory; d2d's own code names most of them | none yet: a code that isn't there sends its items to an "Other" category | ItemTypes.txt's `Code` column (a table, no function) |
 
 ## Traced
 
