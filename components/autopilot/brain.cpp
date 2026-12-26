@@ -364,7 +364,8 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
 
 // Duriel's lair has no dead to raise. His skeletons gone, a Necromancer alone threw Teeth of one point at him, came
 // back from town as he was and threw more, for half an hour and longer on every other map. So he leaves with the last of
-// them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. Diablo's the same, once
+// them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. Baal's chamber has none
+// either: six skeletons fell in its first minute and he stayed till he fled the game. Diablo's the same, once
 // all in his Sanctuary are dead and their corpses used, but with nothing else to bring him down he's left however
 // little life he has. Baal's throne has dead enough till the last wave, whose five leave none: there he goes once the
 // skeletons and the corpses in reach are spent and something still stands. Two lone Necromancers stood before one Minion of
@@ -376,7 +377,7 @@ Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     constexpr float kThroneReach = 20.f, kRaiseReach = 8.f;       // cells: the wave that's out, wherever he stands, and as far as he raises (Fighter::raise)
     const auto& world = *snap.world;
     const auto army = world.players.size() < 2 ? army_of(world) : Army{};
-    const bool no_dead = story.level == d2d::rules::level_ids::kDurielsLair
+    const bool no_dead = story.level == d2d::rules::level_ids::kDurielsLair || story.level == d2d::rules::level_ids::kWorldstoneChamber
         || (story.level == d2d::rules::level_ids::kChaosSanctuary && story.monster == d2d::rules::TerrorQuest::kDiablo);
     const bool throne = story.level == d2d::rules::level_ids::kThroneOfDestruction;
     if (army.alive >= army.most || story.kind != Kind::kill || (!no_dead && !throne)) { mustering_ = false; return story; }

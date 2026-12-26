@@ -260,6 +260,32 @@ int main() try {
     std::fflush(stdout);
     assert(above && world.level != throne && objective == "New skeletons");
     std::puts("OK: not back to the throne by his own portal");
+
+    // Baal himself: no dead lie in his chamber.
+    const Level* chamber = data->level(Eve::kChamber);
+    assert(chamber);
+    const auto leaves_baal = [&](int army) {
+        brain = {};
+        brain.set_enabled(true);
+        world.portal[0] = world.portal[1] = {};
+        const auto stand = d2d::autopilot::placed_monster(*data, *chamber, Eve::kBaal).value_or(chamber->start);
+        world.arrive(chamber, stand.first, stand.second + 6.f, "the test");
+        world.fight.monsters.clear();
+        nox.pets.clear();
+        nox.character.items = supplies;
+        world.fight.add_monster(make_monster(*data, Eve::kBaal, stand.first, stand.second, rng, 0), chamber);
+        for (int skeleton = 0; skeleton < army; ++skeleton)
+            world.fight.summon_one(row, data->monsters.row(row.summon), 20, world.fight.calc_env(), stand.first + 0.3f * float(skeleton), stand.second + 5.f, now);
+        assert(std::ssize(nox.pets) == army);
+        objective.clear();
+        const bool left = run(5, [&] { return objective == "Back to town"; });
+        std::printf("Baal, %d skeletons: %s\n", army, objective.c_str());
+        std::fflush(stdout);
+        return left;
+    };
+    assert(!leaves_baal(5) && objective == "Baal");
+    assert(leaves_baal(0));
+    std::puts("OK: his skeletons gone, he leaves Baal");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());
