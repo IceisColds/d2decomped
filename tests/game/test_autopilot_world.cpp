@@ -285,6 +285,37 @@ int main() try {
     }
     world.arrive(moor, float(moor->ds1.width()) / 2, float(moor->ds1.height()) / 2, "autopilot test");
 
+    // Anya home in Nightmare: alone the Ancients next, Nihlathak alive or not; he's still a party's, and Normal's.
+    {
+        using Kind = d2d::autopilot::Errand::Kind;
+        auto& header = world.lead().character.header;
+        const auto difficulty = header.difficulty;
+        const auto quests = header.quests;
+        const auto waypoints = header.waypoints;
+        auto& level = world.lead().character.stats.values[d2d::d2s::kLevel];
+        const int before = int(level);
+        level = 62;
+        for (const std::size_t mode : { std::size_t{ 0 }, std::size_t{ 1 } })
+            for (int done = 1; done <= d2d::rules::PrisonQuest::kQuest; ++done) d2d::rules::quest::set(header.quests[mode], done, 0);
+        header.difficulty = { 0x84, 0, 0 };
+        world.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kHarrogath));
+        header.difficulty = { 0, 0x84, 0 };
+        world.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kHarrogath));
+        const auto next = [&] { return d2d::autopilot::next_errand(world, [](const auto&) { return false; }); };
+        assert(next().kind == Kind::operate && next().quest == d2d::rules::RiteQuest::kQuest);
+        world.join(world.lead().character).offline_follower = true;
+        world.act_as(world.lead());
+        assert(next().quest == d2d::rules::BetrayalQuest::kQuest);
+        static_cast<void>(world.leave(world.players.back()->id));      // with no store to save it in
+        world.act_as(world.lead());
+        header.difficulty = { 0x84, 0, 0 };
+        assert(next().quest == d2d::rules::BetrayalQuest::kQuest);
+        header.difficulty = difficulty;
+        header.quests = quests;
+        header.waypoints = waypoints;
+        level = before;
+    }
+
     // The staff placed in an earlier game, Duriel still to kill and the Canyon's waypoint unlit: through
     // the Arcane Sanctuary again, not a wait in town for a way down that only opens in the tomb.
     {

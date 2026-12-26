@@ -359,7 +359,10 @@ private:
             talk(bit(prison, 8) ? "Anya" : "Anya: Malah", prison, town, bit(prison, 8) ? rules::PrisonQuest::kAnya : rules::PrisonQuest::kMalah, true);
         }
         const bool nihlathak_dead = world_.betrayal.state >= 4 || bit(betrayal, 1) || bit(betrayal, 13) || done(betrayal);
-        if ((bit(prison, 0) || bit(prison, 1)) && !nihlathak_dead) {
+        // The altar answers with him alive too (RiteQuest::altar). Alone from Nightmare on he's passed by: a Paladin spent
+        // 50 to 100 minutes and all his gold on him in each of three games.
+        const bool passed_by = difficulty_ > 0 && world_.players.size() < 2;
+        if ((bit(prison, 0) || bit(prison, 1)) && !nihlathak_dead && !passed_by) {
             const int here = world_.level ? world_.level->id : 0;
             const bool in_halls = here >= ids::kNihlathaksTemple && here <= ids::kHallsOfVaught;
             if (!in_halls && !world_.portal[World::kTemplePortal].level)
@@ -372,10 +375,10 @@ private:
         const bool baal_dead = done(eve);
         if (!baal_dead) {
             if (!done(rite)) {
-                if (world_.rite.state >= 1 || nihlathak_dead) {
+                if (world_.rite.state >= 1 || nihlathak_dead || passed_by) {
                     static constexpr std::array<int, 3> kRiteLevel{ 20, 40, 60 };   // quests_act5.hpp RiteQuest
                     if (!due(kRiteLevel[std::size_t(difficulty_)])) add({ .kind = Kind::level_up, .label = "Level up", .count = kRiteLevel[std::size_t(difficulty_)] });
-                    if (!bit(rite, 2) && !bit(rite, 3) && world_.rite.state < 2) talk("Rite of Passage: Qual-Kehk", rite, town, rules::RiteQuest::kQualKehk);
+                    if (!bit(rite, 2) && !bit(rite, 3) && world_.rite.state < 2 && (nihlathak_dead || world_.rite.state == 1)) talk("Rite of Passage: Qual-Kehk", rite, town, rules::RiteQuest::kQualKehk);
                     if (world_.rite.altar_mode == 0 && !world_.rite.fighting)
                         add({ .kind = Kind::operate, .label = "The Ancients' altar", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar });
                     add({ .kind = Kind::kill, .label = "The Ancients", .quest = rite, .level = ids::kArreatSummit, .object = rules::RiteQuest::kAltar, .operate = operate_fn::kAncientsAltar, .monster = rules::RiteQuest::kAncients[0] });
