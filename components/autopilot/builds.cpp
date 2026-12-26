@@ -310,7 +310,8 @@ const std::vector<Attack>& attacks_of(int character_class) {
 }
 
 const std::vector<Buff>& buffs_of(int character_class) {
-    static const std::vector<Buff> kAmazon{ { "Valkyrie", 120 } };
+    // She stays till she falls. For a third of the mana, and hers is 62 at level 30, she was learned and never called.
+    static const std::vector<Buff> kAmazon{ { "Valkyrie", 6, true } };
     static const std::vector<Buff> kSorceress{ { "Frozen Armor", 110 } };
     static const std::vector<Buff> kNecromancer{ { "Bone Armor", 45 }, { "Clay Golem", 120 } };
     static const std::vector<Buff> kPaladin{ { "Holy Shield", 25 } };
