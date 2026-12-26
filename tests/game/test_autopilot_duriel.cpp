@@ -210,12 +210,48 @@ int main() try {
     assert(out && !began_again && brain.status().deaths == 0);
     std::puts("OK: a new portal where he stands");
 
+    // Baal's throne: with a corpse left to raise from he stays, with neither skeleton nor corpse he goes for new ones.
     using Rite = d2d::rules::RiteQuest;
+    using Eve = d2d::rules::EveQuest;
     assert(d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel1) && d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel3));
     assert(!d2d::autopilot::keep_shut(world, ids::kFrozenTundra));
     for (int quest = 0; quest <= Rite::kQuest; ++quest) d2d::rules::quest::set(nox.character.header.quests[0], quest, 0);
     assert(!d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel1));
     std::puts("OK: the Keep opens with the Ancients beaten");
+    nox.character.stats.values[d2d::d2s::kLevel] = 33;
+    nox.character.stats.values[d2d::d2s::kGold] = 100000;
+    const Level* throne = data->level(ids::kThroneOfDestruction);
+    assert(throne);
+    const auto seat = d2d::autopilot::placed_monster(*data, *throne, Eve::kBaalThrone);
+    assert(seat);
+    const auto leaves_throne = [&](int army, bool corpse) {
+        brain = {};
+        brain.set_enabled(true);
+        world.portal[0] = world.portal[1] = {};
+        world.arrive(throne, seat->first, seat->second + 8.f, "the test");
+        world.fight.monsters.clear();
+        nox.pets.clear();
+        nox.character.items = supplies;
+        world.fight.add_monster(make_monster(*data, d2d::rules::monster_ids::kDuriel, seat->first, seat->second + 3.f, rng, 0), throne);
+        if (corpse) {
+            auto dead = make_monster(*data, 0, seat->first, seat->second + 1.f, rng, 0);
+            dead.hit_points = 0;
+            dead.mode = "DD";
+            world.fight.add_monster(std::move(dead), throne);
+        }
+        for (int skeleton = 0; skeleton < army; ++skeleton)
+            world.fight.summon_one(row, data->monsters.row(row.summon), 20, world.fight.calc_env(), seat->first + 0.3f * float(skeleton), seat->second + 7.f, now);
+        assert(std::ssize(nox.pets) == army);
+        objective.clear();
+        const bool left = run(5, [&] { return objective == "Back to town"; });
+        std::printf("throne, %d skeletons, corpse %d: %s\n", army, int(corpse), objective.c_str());
+        std::fflush(stdout);
+        return left;
+    };
+    assert(!leaves_throne(5, false) && objective == "The Throne of Destruction");
+    assert(!leaves_throne(0, true));
+    assert(leaves_throne(0, false));
+    std::puts("OK: his skeletons gone and no dead to raise, he leaves the throne");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());
