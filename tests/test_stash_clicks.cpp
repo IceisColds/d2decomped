@@ -7,13 +7,14 @@
 // under them in the character's own stash is touched.
 
 #include "items/cursor.hpp"
-#include "panels/panels.hpp"
 #include "panels/shared_stash.hpp"
 #include "scene.hpp"
 
 #include <d2s_items.hpp>
+#include <dc6.hpp>
 #include <grail.hpp>
 #include <materials.hpp>
+#include <protocol.hpp>
 #include <rules.hpp>
 #include <world.hpp>
 
@@ -23,7 +24,7 @@
 #include <exception>
 #include <optional>
 #include <string>
-#include <utility>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -94,7 +95,7 @@ struct Window {
     [[nodiscard]] CursorClick click(StashHit hit, int index = -1) const {
         for (const auto& box : stash_boxes(view, 0))
             if (box.click.hit == hit && box.click.index == index) return click(box.rect[0] + box.rect[2] / 2, box.rect[1] + box.rect[3] / 2);
-        assert(!"no such box");
+        assert(false && "no such box");
         return {};
     }
 };

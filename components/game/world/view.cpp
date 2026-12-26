@@ -14,6 +14,7 @@
 #include "level.hpp"
 #include "log.hpp"
 #include "protocol.hpp"
+#include "save_journal.hpp"
 
 #include <combat.hpp>
 #include <compcode.hpp>

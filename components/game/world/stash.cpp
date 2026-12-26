@@ -5,8 +5,8 @@
 // a player's things or in a hand, never in two of them.
 #include "world.hpp"
 
+#include "character.hpp"
 #include "gamedata.hpp"
-#include "inventory.hpp"
 #include "item_text.hpp"
 #include "level.hpp"
 #include "protocol.hpp"

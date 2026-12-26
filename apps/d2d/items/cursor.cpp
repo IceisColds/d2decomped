@@ -12,6 +12,7 @@
 #include <grail.hpp>
 #include <item_gen.hpp>
 #include <materials.hpp>
+#include <rules.hpp>
 #include <wear.hpp>
 #include <world.hpp>
 

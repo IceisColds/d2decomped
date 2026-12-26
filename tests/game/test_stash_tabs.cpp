@@ -6,6 +6,7 @@
 
 #include <character_store.hpp>
 #include <d2s_items.hpp>
+#include <gamedata.hpp>
 #include <level.hpp>
 #include <protocol.hpp>
 #include <shared_stash.hpp>

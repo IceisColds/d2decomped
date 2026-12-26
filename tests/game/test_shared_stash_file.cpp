@@ -186,11 +186,13 @@ void load(const fs::path& dir, const d2d::d2s::ItemTables& tables) {
 }
 
 void lock(const fs::path& dir) {
-    auto first = StashLock::take(dir);
-    assert(first);
-    assert(!StashLock::take(dir));
-    std::optional<StashLock> moved = std::move(first);
-    first.reset();
+    std::optional<StashLock> moved;
+    {
+        auto first = StashLock::take(dir);
+        assert(first);
+        assert(!StashLock::take(dir));
+        moved = std::move(first);
+    }
     assert(!StashLock::take(dir));               // the lock went with the move
     moved.reset();
     assert(StashLock::take(dir));

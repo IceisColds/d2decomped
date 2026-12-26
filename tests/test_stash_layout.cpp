@@ -18,6 +18,7 @@
 #include <grail.hpp>
 #include <materials.hpp>
 #include <palette.hpp>
+#include <protocol.hpp>
 #include <world.hpp>
 
 #include <array>
@@ -28,7 +29,6 @@
 #include <exception>
 #include <set>
 #include <string>
-#include <utility>
 #include <vector>
 
 using namespace d2d::client;
@@ -69,7 +69,7 @@ int red_at(const std::vector<std::uint8_t>& framebuffer, int x, int y) {
 
 const StashBox& box_of(const std::vector<StashBox>& boxes, StashHit hit, int index = -1) {
     for (const auto& box : boxes) if (box.click.hit == hit && box.click.index == index) return box;
-    assert(!"no such box");
+    assert(false && "no such box");
     return boxes.front();
 }
 

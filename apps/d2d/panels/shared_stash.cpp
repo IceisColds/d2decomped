@@ -5,15 +5,24 @@
 #include "common.hpp"
 #include "items/items.hpp"
 #include "panels/panels.hpp"
+#include "scene.hpp"
 
+#include <d2s_items.hpp>
 #include <font.hpp>
+#include <grail.hpp>
 #include <materials.hpp>
 #include <text_units.hpp>
+#include <wear.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace d2d::client {
 

@@ -8,7 +8,6 @@
 
 #include <d2s_items.hpp>
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdio>

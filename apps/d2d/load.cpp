@@ -31,6 +31,7 @@
 #include <mpq.hpp>
 #include <palette.hpp>
 #include <rules.hpp>
+#include <save_journal.hpp>
 #include <shared_stash.hpp>
 #include <txt.hpp>
 
