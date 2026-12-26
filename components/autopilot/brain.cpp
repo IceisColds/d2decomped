@@ -189,9 +189,10 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
         phase_ = Phase::chicken;
         return;
     }
-    // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game.
+    // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game. Already on the way
+    // home, for potions say, too: that waits till no one's near.
     const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
-    if (life <= leave_at + 18 && !going_home_ && snap.world && !no_way_home(*snap.world)
+    if (life <= leave_at + 18 && !fleeing_ && snap.world && !no_way_home(*snap.world)
         && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
         && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
