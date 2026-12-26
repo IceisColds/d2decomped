@@ -235,9 +235,13 @@ int next_stat(const Snapshot& snap) {
     if (snap.stat_points <= 0) return -1;
     // Strength and dexterity enough for the gear of the level, some energy
     // for a caster's first levels, then life.
-    const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer;
-    // A caster wears light things. With a fighter's strength a Necromancer of level 9 had 57 life, an Amazon of 8 had 128.
-    const int want_strength = caster ? std::min(12 + snap.level * 5 / 4, 75) : std::min(25 + snap.level * 5 / 4, 110);
+    // An Assassin's traps are spells: with a fighter's points she went home for mana 20 times in 110 minutes, and with
+    // these earned a fifth more experience on each of four maps.
+    const bool caster = snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kNecromancer || snap.character_class == d2d::d2s::kAssassin;
+    // A caster wears light things. With a fighter's strength a Necromancer of level 9 had 57 life, an Amazon of 8 had 128,
+    // and a Druid of 5 65. He has little use for Energy before Fissure: he swings.
+    const bool light = caster || snap.character_class == d2d::d2s::kDruid;
+    const int want_strength = light ? std::min(12 + snap.level * 5 / 4, 75) : std::min(25 + snap.level * 5 / 4, 110);
     // Fara has a plain flail from level 14 on: two do 71 damage a second at 18, the two scepters he held for want of
     // seven points 45.
     constexpr int kFlailLevel = 12, kFlailDexterity = 35;
@@ -247,7 +251,7 @@ int next_stat(const Snapshot& snap) {
     // Keep Fire Bolt available through the early packs before investing in armor requirements.
     if (snap.character_class == d2d::d2s::kSorceress && snap.level < kEndgameLevel && snap.energy < 60) return 1;
     if (snap.strength < want_strength) return 0;
-    if (!caster && snap.dexterity < want_dexterity) return 2;
+    if (!light && snap.dexterity < want_dexterity) return 2;
     if (caster && snap.energy < std::min(35 + snap.level, 100)) return 1;
     // Blessed Hammers on a Paladin's mana: a handful, then swings that don't hurt anything.
     if (snap.character_class == d2d::d2s::kPaladin && snap.level >= kEndgameLevel && snap.energy < std::min(snap.level, 60)) return 1;

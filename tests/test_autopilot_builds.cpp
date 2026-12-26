@@ -41,6 +41,15 @@ int main() try {
     snap.energy = 44;
     snap.vitality = 15;
     assert(next_stat(snap) == 3);
+    // A Druid's points go to life too, an Assassin's to mana for her traps first.
+    snap.character_class = d2d::d2s::kDruid;
+    snap.dexterity = 20;
+    snap.energy = 20;
+    assert(next_stat(snap) == 3);
+    snap.character_class = d2d::d2s::kAssassin;
+    assert(next_stat(snap) == 1);
+    snap.energy = 44;
+    assert(next_stat(snap) == 3);
     for (int cls = 0; cls < 7; ++cls) {
         assert(!skill_plan(cls, false).empty());
         assert(!skill_plan(cls, true).empty());
