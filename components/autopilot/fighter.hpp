@@ -86,6 +86,8 @@ private:
     bool step_from(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster, float step);
     // Away from a boss whose death blast would kill the hero. Whether it went.
     bool leave_blast(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // Out of a monster's fire or gas that lies where the hero stands. Whether it went.
+    bool leave_fire(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // A Necromancer's Amplify Damage on a pack or a boss.
     bool curse(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // A Necromancer's Corpse Explosion, where it does more than the attack would to the monster.

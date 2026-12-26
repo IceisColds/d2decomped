@@ -464,7 +464,7 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
 
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
-    if (leave_blast(world, commands)) return true;
+    if (leave_blast(world, commands) || leave_fire(world, commands)) return true;
     int index = -1;
     if (commit_till_ > now_) {
         const auto kept = std::ranges::find(world.fight.monsters, target_, &Monster::id);
@@ -885,6 +885,41 @@ bool Fighter::leave_blast(const World& world, std::vector<Command>& commands) {
             approach_.reset();
             return true;
         }
+    }
+    return false;
+}
+
+// What burns every frame on the spot it lies on: fire walls, a meteor's fire, gas. The nearest ground clear of it, and of
+// those the one with the fewest monsters about.
+bool Fighter::leave_fire(const World& world, std::vector<Command>& commands) {
+    constexpr float kBurns = 0.6f, kClear = 1.f;                  // cells from the middle of a flame
+    const auto& lead = *world.actor;
+    const auto& player = lead.player;
+    if (lead.pmode >= 0 || (retreat_ > 0 && player.walking)) return false;
+    const auto burning = [&](float spot_x, float spot_y, float reach) {
+        return std::ranges::any_of(world.fight.missiles, [&](const auto& flame) {
+            return !flame.friendly && flame.info && flame.info->size > 0 && (flame.info->emax > 0 || !flame.info->skill.empty())
+                && std::hypot(flame.velocity_x, flame.velocity_y) < 0.1f && std::hypot(flame.x - spot_x, flame.y - spot_y) < reach; });
+    };
+    const auto here_x = float(player.x), here_y = float(player.y);
+    if (!burning(here_x, here_y, kBurns)) return false;
+    for (const float step : { 1.5f, 2.5f, 3.5f }) {
+        float best_x = 0, best_y = 0;
+        std::ptrdiff_t fewest = -1;
+        for (int turn = 0; turn < 8; ++turn) {
+            const float angle = float(turn) * 0.7854f;
+            const float to_x = here_x + std::cos(angle) * step, to_y = here_y + std::sin(angle) * step;
+            if (burning(to_x, to_y, kClear) || !clear_line(*world.level, here_x, here_y, to_x, to_y, kWalkMask)) continue;
+            if (std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, to_x, to_y); })) continue;
+            const auto about = std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
+                return hostile(world, monster) && std::hypot(float(monster.unit.x) - to_x, float(monster.unit.y) - to_y) <= kPressed; });
+            if (fewest < 0 || about < fewest) { fewest = about; best_x = to_x; best_y = to_y; }
+        }
+        if (fewest < 0) continue;
+        retreat_ = 22;
+        approach_.reset();
+        commands.emplace_back(cmd::Move{ best_x, best_y, true });
+        return true;
     }
     return false;
 }

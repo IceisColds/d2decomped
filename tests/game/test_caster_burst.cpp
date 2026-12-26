@@ -129,6 +129,30 @@ int main() try {
     std::printf("losing 20 a tick: moved to %.1f %.1f\n", double(went_x), double(went_y));
     assert(went_x > 0);
     for (const auto& foe : world.fight.monsters) assert(std::hypot(foe.unit.x - went_x, foe.unit.y - went_y) >= 3.f);
+
+    // A monster's fire wall under him: out of it, to where none burns. One that's his own side's, or beside him, he leaves.
+    const auto wall = data->missiles.find("vampirefirewall");
+    assert(wall != data->missiles.end());
+    const auto burn = [&](float wall_x, bool friendly) {
+        world.fight.missiles.clear();
+        for (const float off : { -0.8f, -0.4f, 0.f, 0.4f, 0.8f }) {
+            auto& flame = world.fight.missiles.emplace_back();
+            flame.info = &wall->second;
+            flame.x = wall_x;
+            flame.y = 40.f + off;
+            flame.friendly = friendly;
+        }
+    };
+    burn(40.f, true);
+    press(0, cast, went_x, went_y);
+    assert(cast && went_x == 0);
+    burn(43.f, false);
+    press(0, cast, went_x, went_y);
+    assert(cast && went_x == 0);
+    burn(40.f, false);
+    press(0, cast, went_x, went_y);
+    std::printf("in a fire: moved to %.1f %.1f\n", double(went_x), double(went_y));
+    assert(went_x > 0 && std::abs(went_x - 40.f) > 1.f);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_caster_burst: %s\n", error.what());
