@@ -124,6 +124,15 @@ int main() try {
     assert(d2d::autopilot::fate_of(world, *find(voulge)) == ItemFate::keep && d2d::autopilot::fate_of(world, *find(low)) != ItemFate::keep);
     quest::set(siege, Siege::kQuest, 1, false);
     assert(!d2d::autopilot::sockets_waiting(world, 0) && d2d::autopilot::base_wanted(world, *find(voulge)));     // Shenk's still to come
+    auto away = std::move(world.players.back());
+    world.players.pop_back();
+    world.act_as(lead);
+    assert(!d2d::autopilot::base_wanted(world, *find(voulge)));          // alone her bag's for potions till he owes it
+    quest::set(siege, Siege::kQuest, 1);
+    assert(d2d::autopilot::base_wanted(world, *find(voulge)));
+    quest::set(siege, Siege::kQuest, 1, false);
+    world.players.push_back(std::move(away));
+    world.act_as(lead);
     quest::set(siege, Siege::kQuest, 0);
     assert(!d2d::autopilot::base_wanted(world, *find(voulge)) && d2d::autopilot::fate_of(world, *find(voulge)) != ItemFate::keep);
     quest::set(siege, Siege::kQuest, 0, false);

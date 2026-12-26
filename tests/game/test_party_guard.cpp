@@ -12,6 +12,7 @@
 #include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <runewords.hpp>
@@ -193,6 +194,55 @@ int main() try {
     assert(gained(6, true) == 0);
     assert(gained(13, false, true) >= -1);
     assert(gained(13, false, true, true) >= -1);                         // a guard who fell: armed the visit it's back
+    // Whether a hero alone keeps a poleaxe for the guard who fell, with a voulge in its hand or nothing.
+    const auto keeps = [&](bool armed) {
+        d2d::rules::Rng rng(seed);
+        auto fresh = new_character(*data, d2d::d2s::kSorceress, "Leader", false, true, rng);
+        Character character;
+        character.name = "Leader";
+        character.character_class = d2d::d2s::kSorceress;
+        character.header = std::move(fresh.header);
+        character.header.merc_seed = 77;
+        character.header.merc_dead = true;
+        character.header.merc_type = 6;
+        character.header.merc_exp = 26 * 110 * 25 * 25;
+        character.stats = fresh.stats;
+        character.stats.values[d2d::d2s::kLevel] = 26;
+        const auto polearm = [&](std::vector<d2d::d2s::Item>& into, const char* code, int number) -> d2d::d2s::Item& {
+            auto& item = into.emplace_back();
+            item.id = number;
+            item.code = code;
+            item.quality = 2;
+            item.ilvl = 20;
+            item.identified = true;
+            item.durability = item.max_durability = 50;
+            item.location = d2d::d2s::item_location::kStored;
+            item.panel = d2d::d2s::item_panel::kInventory;
+            return item;
+        };
+        polearm(character.items, "pax", 701);
+        if (armed) {
+            auto& worn = polearm(character.merc_items, "vou", 702);
+            worn.location = d2d::d2s::item_location::kEquipped;
+            worn.slot = d2d::d2s::body_location::kRightArm;
+        }
+        character.panel = panel_stats(*data, character.header, character.items, character.stats);
+        character.fresh = true;
+        character.expansion = true;
+        World world(&*data, -1, -1);
+        world.enter(std::move(character));
+        world.arrive(town, town->start.first, town->start.second, "Lut Gholein");
+        world.lead().autopiloted = true;
+        world.act_as(world.lead());
+        const auto axe = std::ranges::find(world.lead().character.items, "pax", &d2d::d2s::Item::code);
+        assert(axe != world.lead().character.items.end());
+        const bool kept = d2d::autopilot::fate_of(world, *axe) == d2d::autopilot::ItemFate::keep;
+        std::printf("a fallen guard armed %d: the poleaxe kept %d\n", int(armed), int(kept));
+        std::fflush(stdout);
+        return kept;
+    };
+    assert(keeps(false));
+    assert(!keeps(true));
     assert(visit(false));
     assert(!visit(true));
     data->rules.ladder_runewords = true;

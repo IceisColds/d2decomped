@@ -318,7 +318,7 @@ bool guard_weapon(const World& world, const Item& item) {
     const bool fallen = leads && guard_fallen(world, hero);
     if (!fallen && (!hero.merc || !guard_with(world, int(hero.character.header.merc_type), hero.merc_st.level, {}))) return !leads && !armed && awaits_guard(world, item);
     if (fallen ? !guard_holds(world, int(hero.character.header.merc_type), hero.character.header.merc_exp, item) : merc_slot_for(world, hero, item) != body::kRightArm) return false;
-    if (armed && (kept(*worn) || cube_polearm(world, *worn))) return false;
+    if (armed && (kept(*worn) || cube_polearm(world, *worn) || (fallen && world.players.size() < 2))) return false;      // nor a second for the dead
     if (cube_polearm(world, item) && (!armed || worn->quality < 4)) return true;      // made for it
     if (improves(world, item) || base_wanted(world, item)) return false;
     return strength_of(world, item) > (armed ? strength_of(world, *worn) : 0);
@@ -370,12 +370,14 @@ bool four_sockets(const World& world) {
 }
 
 // Whether the leader looks for a polearm to take to Larzuk: he owes it sockets, here or a difficulty down, or will soon.
+// Alone not before he does: a poleaxe for him and one for a dead guard filled 24 of a Sorceress's 40 cells all through
+// Act 4, and she left town with five mana potions, not 21.
 bool polearm_sought(const World& world) {
     const auto& lead = world.lead();
     const int difficulty = lead.character.header.active_difficulty();
     constexpr int kFromAct = 3;                     // the fourth: item levels are high enough
     const auto& siege = lead.character.header.quests[std::size_t(std::clamp(difficulty, 0, 2))];
-    const bool soon = world.act() >= kFromAct && !d2d::rules::quest::bit(siege, d2d::rules::SiegeQuest::kQuest, 0);
+    const bool soon = world.players.size() > 1 && world.act() >= kFromAct && !d2d::rules::quest::bit(siege, d2d::rules::SiegeQuest::kQuest, 0);
     return sockets_waiting(world, difficulty) || sockets_waiting(world, difficulty - 1) || (soon && lead.autopiloted && due(world, lead, kInsight) && !four_sockets(world));
 }
 
