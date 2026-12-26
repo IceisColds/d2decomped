@@ -863,8 +863,13 @@ ItemFate fate_of(const World& world, const Item& item) {
     }
     const auto fate = item_fate(view, level);
     const auto* info = info_of(world, item);
+    const bool no_place = fate == ItemFate::stash && world.actor == &world.lead() && item.location == place::kStored && item.panel == panel::kInventory
+        && room_in(world, panel::kStash, item).first < 0;
     if (fate == ItemFate::stash && info && info->kind != 0 && item.quality <= 3) {
         // A socketed base: worth its place only if a few runes could finish it.
+        // Alone with the stash full it's sold: a Sorceress with 146,000 gold carried two staves, a scepter and a hammer
+        // about, had room for one mana potion, and went home every minute for the next.
+        if (no_place && world.players.size() < 2) return ItemFate::sell;
         if (item.runeword) return world.actor->offline_follower ? ItemFate::sell : ItemFate::stash;      // a follower has no stash
         // In a party those it can use are wanted (base_wanted) and each hero finds its own: the rest filled the stash.
         return item.sockets <= 4 && suits_class(world, item) && !leads_party(world) ? ItemFate::stash : ItemFate::sell;
@@ -880,9 +885,10 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (fate == ItemFate::stash && item.identified && item.quality == 4 && !is_type(world, item, "rune")) return ItemFate::sell;
     // No room for it in there: 13 runes stayed in an Assassin's bags, so nothing came out of her stash to be sold either,
     // Khalim's Flail had no place, and she began the game again and beat the Council thirty times over.
-    const bool dear = item.quality == 5 || item.quality >= 7 || (is_type(world, item, "rune") && (item.code >= "r15" || rune_kept(world, item.code)));
-    if (fate == ItemFate::stash && !dear && world.actor == &world.lead() && item.location == place::kStored && item.panel == panel::kInventory
-        && room_in(world, panel::kStash, item).first < 0) return ItemFate::sell;
+    // Alone and short of gold the middling ones go too, for up to 25,000 each.
+    const bool needy = world.players.size() < 2 && level >= kLootForGoldLevel && world.actor->character.stats.get(d2d::d2s::kGold) + world.actor->character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(level) * kAlonePurse;
+    const bool dear = item.quality == 5 || item.quality >= 7 || (is_type(world, item, "rune") && (item.code >= (needy ? "r21" : "r15") || rune_kept(world, item.code)));
+    if (no_place && !dear) return ItemFate::sell;
     return fate;
 }
 

@@ -117,6 +117,10 @@ int main() try {
     const auto before = owned;
     const auto spare = thing("r06", 2), wanted = thing("r07", 2);
     hero(60, 300000);
+    auto staff = thing("6ws", 2);
+    staff.socketed = true;
+    staff.sockets = 2;
+    assert(fate_of(world, staff) == ItemFate::stash);
     assert(fate_of(world, spare) == ItemFate::stash && fate_of(world, perfect) == ItemFate::stash);
     int filler = 9100;
     for (auto [column, row] = d2d::autopilot::room_in(world, d2d::d2s::item_panel::kStash, spare); column >= 0;
@@ -131,6 +135,11 @@ int main() try {
     assert(fate_of(world, spare) == ItemFate::sell && fate_of(world, perfect) == ItemFate::sell);
     assert(fate_of(world, wanted) == ItemFate::stash && fate_of(world, high_rune) == ItemFate::stash && fate_of(world, unique) == ItemFate::stash);
     assert(fate_of(world, owned.back()) == ItemFate::stash);           // what's in there stays
+    // Sold too: a socketed staff she's too young for, which is only for the stash; and, short of gold, a rune up to Um.
+    assert(fate_of(world, staff) == ItemFate::sell);
+    hero(60, 20000);
+    assert(fate_of(world, high_rune) == ItemFate::sell && fate_of(world, thing("r21", 2)) == ItemFate::stash && fate_of(world, wanted) == ItemFate::stash);
+    hero(60, 300000);
     owned = before;
     std::puts("OK: a full stash sells what's spare");
 
