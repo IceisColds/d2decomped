@@ -898,6 +898,12 @@ bool worth_picking(const World& world, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
     // Short of gold, whatever sells well, for whichever class: they walked past what sold for 13000.
+    // Alone sooner and for less: a Paladin spent 52000 gold on 361 potions in Nightmare's first act, sold ten things, and
+    // was still earning gold in the moor an hour later. Picking up more he was in the second act by then.
+    constexpr int kAloneFrom = 24, kAlonePurse = 1200, kAloneRoom = 9;
+    if (world.players.size() < 2 && info->kind != 0 && level >= kAloneFrom && free_cells(world) >= kAloneRoom
+        && character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(level) * kAlonePurse
+        && sale_price(world, item) >= level * (penniless(world) ? 6 : 12)) return true;
     if (level >= kLootForGoldLevel && short_of_gold(world) && free_cells(world) >= 12 && sale_price(world, item) >= level * 20) return true;
     if (level < kLootForGoldLevel && info->kind != 0 && penniless(world) && sale_price(world, item) >= std::max(level * 8, 40)) return true;
     if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;

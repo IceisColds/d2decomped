@@ -97,6 +97,20 @@ int main() try {
     assert(worth_picking(world, plate) && !worth_picking(world, chipped) && fate_of(world, perfect) == ItemFate::stash);
     std::puts("OK: loot valued by what it sells for");
 
+    // Alone she pays for every potion herself: from level 24, and with more gold than a party counts as enough.
+    hero(26, 25000);
+    assert(worth_picking(world, plate) && !worth_picking(world, chipped) && !worth_picking(world, quiver));
+    hero(40, 40000);
+    assert(worth_picking(world, plate));
+    auto& other = world.join(world.lead().character);
+    other.offline_follower = true;
+    world.act_as(world.lead());
+    assert(!worth_picking(world, plate));
+    world.players.pop_back();
+    world.act_as(world.lead());
+    assert(worth_picking(world, plate));
+    std::puts("OK: alone more is worth its price");
+
     // A potion or a loose scroll the bags have room for, not one they haven't: she stood over it for ever.
     const auto potion = thing("mp5", 2), healing = thing("hp5", 2), scroll = thing("tsc", 2);
     world.lead().character.items.clear();
