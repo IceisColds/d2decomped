@@ -7,6 +7,7 @@
 #include "runewords.hpp"
 
 #include <inventory.hpp>
+#include <item_events.hpp>
 #include <item_price.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
@@ -66,6 +67,13 @@ bool has_point(const World& world, const World::Player& hero, int character_clas
     return index != ids.end() && hero.character.stats.skills[std::size_t(index - ids.begin())] > 0;
 }
 
+constexpr int kMeditation = 120;                 // Skills.txt's row
+
+// Insight's mana.
+bool meditates(const Item& item) {
+    return item.runeword && std::ranges::any_of(item.props, [](const auto& prop) { return prop.stat == d2d::rules::kStatItemAura && prop.param == kMeditation; });
+}
+
 bool suits_class(const World& world, const Item& item) {
     const auto* info = info_of(world, item);
     if (!info || info->kind != 2) return true;
@@ -76,7 +84,7 @@ bool suits_class(const World& world, const Item& item) {
     if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea") || (unarmed(world) && !is_type(world, item, "thro"));
     if (is_type(world, item, "thro") && !is_type(world, item, "mele")) return false;
     if (swings_both(world, *world.actor) && info->two_handed) return false;
-    if (cls == d2d::d2s::kPaladin && info->two_handed) return false;                              // the shield hand stays for Holy Shield
+    if (cls == d2d::d2s::kPaladin && info->two_handed && !meditates(item)) return false;          // the shield hand stays for Holy Shield
     return true;
 }
 
@@ -127,6 +135,7 @@ float prop_score(const World& world, const World::Player& hero, const d2d::d2s::
     case stat::kSingleSkill: return may_learn(world, cls, prop.param) ? value * 5.f : 0.f;
     case stat::kCrushingBlow: return caster ? 0.f : value * 1.2f;
     case stat::kDeadlyStrike: return caster ? 0.f : value;
+    case d2d::rules::kStatItemAura: return caster && prop.param == kMeditation ? 75.f + value * 6.f : 0.f;       // 300% mana recovery and 25 a level
     case stat::kCannotBeFrozen: return caster ? 12.f : 50.f;                  // chilled among them it strikes at half speed
     default: return 0.f;
     }
@@ -164,6 +173,7 @@ float gain_of(const World& world, const Item& item) {
     if (!info || !item.identified || is_quest_item(world, item) || !suits_class(world, item)) return 0.f;
     int slot = slot_for(world, item);
     if (slot == 0) return 0.f;
+    if (item.runeword && for_mercenary(world, item)) return 0.f;
     const float score = gear_score(world, item);
     const auto score_at = [&](int worn_slot) {
         const auto* worn = worn_at(world, worn_slot);
@@ -833,6 +843,8 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
     if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
+    // Insight, for his own hands once there's room for what's in them.
+    if (world.actor == &world.lead() && meditates(item)) return ItemFate::keep;
     if (!item.identified && item.quality == 4 && unread_for_good(world)) return ItemFate::sell;
     ItemView view;
     view.code = item.code;

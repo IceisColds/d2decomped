@@ -567,7 +567,19 @@ std::vector<d2d::game::Command> make_word(World& world) {
             const int rune_id = found->id;
             if (from != &hero.character.items || found->panel != panel::kInventory) {
                 const auto [column, row] = room_in(world, panel::kInventory, *found);
-                if (column < 0) return {};
+                if (column < 0) {
+                    // Full bags kept a Paladin's Tir in his stash, and the word it was the last rune of unmade: another
+                    // thing of its size there instead.
+                    const auto other = from != &hero.character.items ? hero.character.items.end() : std::ranges::find_if(hero.character.items, [&](const Item& item) {
+                        return item.location == place::kStored && item.panel == panel::kInventory && d2d::rules::item_size(world.game_data->rules, item.code) == std::pair{ 1, 1 }
+                            && fate_of(world, item) == ItemFate::stash && std::ranges::none_of(word.runes, [&](std::string_view code) { return item.code == code; }); });
+                    if (other == hero.character.items.end()) return {};
+                    std::swap(other->panel, found->panel);
+                    std::swap(other->column, found->column);
+                    std::swap(other->row, found->row);
+                    set.push_back(rune_id);
+                    continue;
+                }
                 auto gift = std::move(*found);
                 std::erase_if(*from, [&](const Item& item) { return &item == found; });
                 gift.panel = panel::kInventory;
@@ -588,10 +600,23 @@ std::vector<d2d::game::Command> make_word(World& world) {
     return {};
 }
 
+namespace {
+
+// A caster alone whose guard is dead, and past paying for: Insight's mana is worth more than a shield to him. A Paladin
+// of 46 with 250 gold carried it for a guard who cost 10,830, and drank what he earned, 319 potions in three hours.
+bool holds_own_insight(const World& world) {
+    const auto& lead = world.lead();
+    const auto& stats = lead.character.stats;
+    return world.players.size() < 2 && casts_spells(world, lead) && guard_fallen(world, lead)
+        && stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) < d2d::rules::merc_resurrect_cost(merc_level(world, lead));
+}
+
+}  // namespace
+
 bool for_mercenary(const World& world, const Item& item) {
     if (item.runeword) {
         const auto& lead = world.lead();
-        if (lead.companion.hired || !lead.autopiloted) return false;
+        if (lead.companion.hired || !lead.autopiloted || holds_own_insight(world)) return false;
         const auto made = sample_of(world, kInsight, kInsight.sample);
         return &lead == world.actor && made.runeword && item.runeword_id == made.runeword_id
             && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.slot == body::kRightArm && kept(worn); });
