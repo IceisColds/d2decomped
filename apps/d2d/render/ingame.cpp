@@ -8,6 +8,7 @@
 #include "input/touch/input.hpp"
 #include "items/items.hpp"
 #include "panels/panels.hpp"
+#include "panels/shared_stash.hpp"
 #include "panels/store.hpp"
 #include "render/overhead.hpp"
 #include "render/tile_blit.hpp"
@@ -632,11 +633,20 @@ void render_ingame(std::vector<std::uint8_t>& framebuffer,
                     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
                     blit_additive(framebuffer, scene.transmute_flash.frame(0, std::uint32_t(flash)), pal, nullptr, fb_width(framebuffer) / 2, int(kScreenHeight) / 2 - 1);
                 }
-            } else
-            {
-                draw_storage(framebuffer, scene, *stash, scene.stash_panel[std::size_t(expansion_index)], scene.stash_layout[std::size_t(expansion_index)], d2d::d2s::item_panel::kStash,
+            } else {
+                // The shared stash's page takes the grid's place; on the materials and the grail only its art is under them.
+                static const std::vector<d2d::d2s::Item> kNoItems;
+                const auto* shared = hud.shared_stash;
+                const auto page = shared ? shared->view->page : d2d::game::StashPage::kPersonal;
+                const auto& shown = page == d2d::game::StashPage::kPersonal ? *stash : page == d2d::game::StashPage::kShared ? shared->view->items : kNoItems;
+                draw_storage(framebuffer, scene, shown, scene.stash_panel[std::size_t(expansion_index)], scene.stash_layout[std::size_t(expansion_index)], d2d::d2s::item_panel::kStash,
                              grid_mouse_x, grid_mouse_y, hover_wearer, false, hud.item_tip, storage_place, &hud);
-                if (hud_stats) draw_stash_gold(framebuffer, scene, *hud_stats, mouse_x, mouse_y, stash_expansion);
+                if (page == d2d::game::StashPage::kMaterials)
+                    draw_materials(framebuffer, scene, *shared->view, stash_expansion, grid_mouse_x, grid_mouse_y, hover_wearer, hud.item_tip, storage_place);
+                if (page == d2d::game::StashPage::kGrail)
+                    draw_grail(framebuffer, scene, *shared->view, *shared->grail, grid_mouse_x, grid_mouse_y, hover_wearer, hud.item_tip, storage_place);
+                if (hud_stats && page == d2d::game::StashPage::kPersonal) draw_stash_gold(framebuffer, scene, *hud_stats, mouse_x, mouse_y, stash_expansion);
+                if (shared) draw_stash_tabs(framebuffer, scene, *shared->view, *shared->tabs, grid_mouse_x, grid_mouse_y, hud.item_tip);
             }
         }
         // FUN_00456ee0 draws the skill tree (FUN_004ac690, 0x457044) before the

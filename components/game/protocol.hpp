@@ -25,6 +25,7 @@ inline constexpr int kResurrectSkill = 0x7ffe;
 
 // The stash's pages: the character's own, and the shared stash's.
 enum class StashPage : std::uint8_t { kPersonal, kShared, kMaterials, kGrail };
+inline constexpr int kGrailCategory = 100;   // cmd::StashShow::index on the grail: a category * this + its page
 
 namespace cmd {
 // 0x01 / 0x03: walk or run to (x, y) cells. `fresh`: a new click, not a
@@ -160,7 +161,7 @@ struct Say { std::string text; };
 // invite, 7 cancel, 8 accept, 9 leave). `player` is the row's unit id.
 struct PartyScreen { int action = 0; int player = -1; std::uint32_t bits = 0; };
 // d2d only (opcode 0x66): the shared stash (world/stash.cpp). The page a player has open;
-// `index` is the tab, or the grail's category * 100 + its page.
+// `index` is the tab, or on the grail kGrailCategory's.
 struct StashShow { StashPage page = StashPage::kPersonal; int index = 0; };
 struct StashPut { StashPage page = StashPage::kShared; int index = 0, col = 0, row = 0; };                 // the item in hand onto it
 struct StashTake { StashPage page = StashPage::kShared; int item = -1; std::string code; bool to_bag = false; };   // `code`: a material's

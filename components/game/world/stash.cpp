@@ -37,7 +37,6 @@ namespace {
 
 namespace place = d2d::d2s::item_location;
 namespace panel = d2d::d2s::item_panel;
-constexpr int kGrailCategory = 100;   // cmd::StashShow::index: a category's pages
 
 StashKind kind_of(const Character& character) { return { .hardcore = character.header.hardcore(), .expansion = character.expansion }; }
 

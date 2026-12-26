@@ -29,6 +29,7 @@
 #include "panels/panels.hpp"
 #include "panels/party.hpp"
 #include "panels/scroll.hpp"
+#include "panels/shared_stash.hpp"
 #include "panels/store.hpp"
 #include "panels/store_selection.hpp"
 #include "platform.hpp"
@@ -750,6 +751,7 @@ struct ClientSession {
     std::uint32_t level_ms = 0;            // when the player entered `level`
     bool have_world = false;
     bool  stash_open = false;
+    StashTabs stash_tabs;                 // the shared stash's strip: where it's scrolled to, a tab being renamed
     std::optional<d2d::d2s::Item> held;   // the item on the cursor (the View's)
     int identify_with = -1;               // a right-clicked Scroll / Tome of Identify's id: the next click picks the item
     std::vector<d2d::rules::UseMark> use_marks;   // items just asked to be used: refused and red for 12 frames (use_marks.hpp)

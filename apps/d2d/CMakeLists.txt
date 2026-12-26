@@ -326,6 +326,7 @@ target_sources(d2d PRIVATE
     panels/panels.cpp
     panels/party.cpp
     panels/scroll.cpp
+    panels/shared_stash.cpp
     panels/store.cpp
     panels/store_selection.cpp
     render/ingame.cpp

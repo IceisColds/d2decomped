@@ -35,6 +35,8 @@
 
 namespace d2d::client {
 
+struct SharedStashShown;
+
 // An item's hover text kept for the frame's late draw, over every panel
 // (FUN_00502280's one buffer: the last kept wins). No lines: none kept.
 struct KeptHover { std::vector<TextLine> lines; int left = 0, right = 0, top = 0, bottom = 0; };
@@ -213,7 +215,8 @@ struct Hud { bool poisoned = false, running = false, run_down = false, weapon_se
              std::vector<GlobeText>* globe_texts = nullptr;                                // set: the globes' texts go here, drawn after the level buttons (draw_globe_texts); null: at once
              bool gold_box = false;                                                        // the gold box is up: no item under the cursor in the grids (no tip, no green)
              int transmute_flash_frame = -1;                                               // rules::TransmuteFlash::frame_at this draw, -1 none
-             bool transmute_flash_held = false; };                                         // rules::TransmuteFlash::holds_tint: the Cube's grid untinted
+             bool transmute_flash_held = false;                                            // rules::TransmuteFlash::holds_tint: the Cube's grid untinted
+             const SharedStashShown* shared_stash = nullptr; };                            // the shared stash's strip and page (shared_stash.hpp), null none
 void draw_hud_hovers(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const std::vector<HudHover>& hovers);
 // The globes' texts, plain in Font16 with their bottom H-95 (FUN_00498120).
 void draw_globe_texts(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const std::vector<GlobeText>& texts);
