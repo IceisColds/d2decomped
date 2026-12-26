@@ -31,6 +31,7 @@ constexpr int kDrops = 4;
 constexpr int kTurns = 20, kTurnTicks = 5;  // so many changes of target or way, no more than these apart, and it's going back and forth
 constexpr int kCommitTicks = 100;
 constexpr int kLongFightTicks = 500;        // an ordinary one that kept three quarters of its life through these (a barricade's tower) isn't worth it
+constexpr int kLongBossTicks = 1500;        // nor a champion or a unique through these
 constexpr float kPartyRange = 6.f;          // cells: a party's leader shoots from no further
 constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead is gone for from this near
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
@@ -540,8 +541,10 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         casts_ = 0;
         since_ = now_;
         since_life_ = monster.hit_points;
-    } else if (index != wanted && monster.boss == d2d::rules::Boss::none && now_ - since_ > kLongFightTicks) {
-        if (std::int64_t(monster.hit_points) * 4 > std::int64_t(since_life_) * 3) leave(monster.id, 8 * kIgnoreTicks);
+    } else if (index != wanted && now_ - since_ > (monster.boss == d2d::rules::Boss::none ? kLongFightTicks : kLongBossTicks)) {
+        // Across lava or the void it's no danger from there, and has to fall twice as fast to be worth the time.
+        const bool apart = !clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kWalkMask);
+        if (std::int64_t(monster.hit_points) * 4 > std::int64_t(since_life_) * (apart ? 2 : 3)) leave(monster.id, 8 * kIgnoreTicks);
         since_ = now_;
         since_life_ = monster.hit_points;
         return true;
