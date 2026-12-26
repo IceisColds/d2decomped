@@ -3,11 +3,12 @@
 // A hero alone at Duriel (d2d's own: game.exe has no autopilot). His lair has no dead to raise, so a Necromancer whose
 // skeletons are gone leaves for new ones, unless Duriel's all but dead, and comes back once he has them all. With
 // Duriel dead he waits for Tyrael's door, which takes a second to open, and hears him in the same game. Diablo's the
-// same, once he's out and all else in the Chaos Sanctuary is dead.
+// same, once he's out and all else in the Chaos Sanctuary is dead; so's Baal's throne once no corpse is left.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
 #include <d2s.hpp>
+#include <errands.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
@@ -76,6 +77,7 @@ int main() try {
     world.set_waypoint(waypoint_index(*data, ids::kLutGholein));
     world.set_waypoint(waypoint_index(*data, ids::kCanyonOfTheMagi));
     auto& nox = world.lead();
+    const auto supplies = nox.character.items;
     const Level* lair = data->level(Tombs::kLair);
     assert(lair && world.tombs.true_tomb > 0);
     world.portal[6] = { data->level(world.tombs.true_tomb), 20.f, 20.f, 0 };       // the way down, open since he went in
@@ -207,6 +209,13 @@ int main() try {
     std::fflush(stdout);
     assert(out && !began_again && brain.status().deaths == 0);
     std::puts("OK: a new portal where he stands");
+
+    using Rite = d2d::rules::RiteQuest;
+    assert(d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel1) && d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel3));
+    assert(!d2d::autopilot::keep_shut(world, ids::kFrozenTundra));
+    for (int quest = 0; quest <= Rite::kQuest; ++quest) d2d::rules::quest::set(nox.character.header.quests[0], quest, 0);
+    assert(!d2d::autopilot::keep_shut(world, ids::kWorldstoneKeepLevel1));
+    std::puts("OK: the Keep opens with the Ancients beaten");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());

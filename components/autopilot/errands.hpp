@@ -58,6 +58,8 @@ struct Errand {
 
 // Whether nobody can go home: from the Ancients' altar till the party's off the Summit.
 [[nodiscard]] bool no_way_home(const d2d::game::World& world);
+// Whether `level` is in the Worldstone Keep and its door still shut to the party's lead.
+[[nodiscard]] bool keep_shut(const d2d::game::World& world, int level);
 
 [[nodiscard]] bool carries(const d2d::game::World& world, std::string_view code);
 

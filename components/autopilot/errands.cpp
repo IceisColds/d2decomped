@@ -462,6 +462,14 @@ bool no_way_home(const World& world) {
     return world.rite.fighting && (!world.rite.done || (world.level && world.level->id == ids::kArreatSummit));
 }
 
+// The door opens once the Ancients are beaten. A Paladin sent into the Keep to train for them went to the Summit's
+// shut door for the better part of an hour, one new game after another.
+bool keep_shut(const World& world, int level) {
+    if (level < ids::kWorldstoneKeepLevel1 || level > ids::kWorldstoneKeepLevel3 || world.rite.done) return false;
+    const auto& header = world.lead().character.header;
+    return !rules::quest::bit(header.quests[std::size_t(header.active_difficulty())], rules::RiteQuest::kQuest, 0);
+}
+
 int readiness_level(int difficulty, int act) {
     // The level each act's boss waits for: about the level of its monsters. Nightmare's Mephisto waited for 50:
     // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than
