@@ -323,6 +323,7 @@ auto World::view() const -> View {
         view.has_character = true;
         view.header = actor->character.header; view.stats = actor->character.stats; view.items = actor->character.items; view.held = actor->held;
         view.hire_offers = hire_offers(act());
+        view.stash = stash_view();
         return view;
     }
 
@@ -373,11 +374,44 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
 // items. "" when it's written, else why not.
 auto World::save() -> std::string {
         if (!characters) return "no character store";
+        if (shared_stash) return save_together();
         const auto header = save_header();
         const auto err = characters->save(header, fight.own_stats(), actor->character.items, saved_corpse(), &actor->character.merc_items);
         if (err.empty()) actor->character.header.last_played = header.last_played;
         d2d::log::info("save {}: {}", header.name, err.empty() ? "written" : err);
         return err;
+    }
+
+// An item moved between two of these files is in one of them only when all
+// are written together, so with the shared stash open any save is everyone's.
+auto World::save_together() -> std::string {
+        Player& saver = *actor;
+        std::vector<PendingFile> files;
+        std::vector<std::pair<Player*, std::uint32_t>> played;
+        std::string why;
+        const auto prepare = [&](Player& player) {
+            if (!why.empty() || player.own_screen) return;   // a LAN joiner's character is on their machine
+            act_as(player);
+            // The saver's hand is put away, as World::save does; a partner plays on with theirs.
+            auto items = player.character.items;
+            auto held = player.held;
+            const auto header = save_header();
+            auto file = characters->prepare(header, fight.own_stats(), player.character.items, saved_corpse(), &player.character.merc_items);
+            if (&player != &saver) {
+                player.character.items = std::move(items);
+                player.held = std::move(held);
+            }
+            if (!file) { why = header.name + ": " + file.error(); return; }
+            files.push_back(std::move(*file));
+            played.emplace_back(&player, header.last_played);
+        };
+        for (const auto& player : players) prepare(*player);
+        for (Player* const player : elsewhere) prepare(*player);
+        act_as(saver);
+        if (why.empty()) why = characters->save_with_stash(std::move(files), *shared_stash);
+        if (why.empty()) for (const auto& [player, at] : played) player->character.header.last_played = at;
+        d2d::log::info("save, {} characters and the shared stash: {}", played.size(), why.empty() ? "written" : why);
+        return why;
     }
 
 }  // namespace d2d::game

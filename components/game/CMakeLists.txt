@@ -57,6 +57,7 @@ add_library(game STATIC
     world/quests/act5.cpp
     world/quests/shared.cpp
     world/setup.cpp
+    world/stash.cpp
     world/tick.cpp
     world/tomes.cpp
     world/travel.cpp

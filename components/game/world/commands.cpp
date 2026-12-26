@@ -870,6 +870,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             if (use_belt->slot >= 0 && use_belt->slot < 4 && !fight.dead()) { if (use_belt->merc) fight.feed_merc(use_belt->slot, now_ms); else fight.drink(use_belt->slot, now_ms); }
             return;
         }
+        if (stash_command(command, now_ms)) return;
         // The cursor (cursor.hpp works out which from a click).
         const auto& tables = game_data->rules;
         const int cls = actor->character.header.cls;

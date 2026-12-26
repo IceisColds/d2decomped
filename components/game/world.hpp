@@ -17,6 +17,7 @@
 #include "inventory.hpp"
 #include "loot.hpp"
 #include "protocol.hpp"
+#include "shared_stash.hpp"
 
 #include <click_spot.hpp>
 #include <d2s.hpp>
@@ -367,6 +368,8 @@ struct World {
         std::optional<std::uint32_t> tower_line_held;
         std::vector<Event> events;             // for the client, since it last looked
         Store store;                           // the NPC window open (npc < 0: none): its stock
+        StashPage stash_page = StashPage::kPersonal;   // the stash's page they have open, and cmd::StashShow's index
+        int stash_index = 0;
         bool had_gidbinn = false;
         std::int64_t gold_lost = 0;            // goldlost (175), as the last death set it
         std::size_t portal_pair = 0;           // their town portal in World::portal: [pair] where it was cast, [pair + 1] in town
@@ -620,6 +623,14 @@ struct World {
     std::vector<Portal> portal = std::vector<Portal>(kGamePortals);
     std::uint32_t now = 0;                 // the tick's time
     const CharacterStore* characters = nullptr;   // where the character is saved
+    // The shared stash (a d2d addition; world/stash.cpp), none when it's off or couldn't be opened.
+    std::optional<SharedStash> shared_stash;
+    std::optional<StashLock> stash_lock;
+    // The first player's kind of stash, from the characters' folder: "" when it's open, else why not.
+    std::string open_stash();
+    void close_stash();
+    [[nodiscard]] StashView stash_view() const;                       // the actor's
+    bool stash_command(const Command& command, std::uint32_t now_ms);   // false: not one of the stash's
     // A vendor's stock (the NPC's own inventory, server side): bought items
     // gone, sold ones there to buy back, until the party leaves its town
     // (leave_town). By level id and NPC index: with split levels two towns
@@ -847,6 +858,7 @@ struct World {
     // what save() would write: a LAN joiner's, sent back to its own machine (lan-host.md).
     std::expected<std::vector<std::byte>, std::string> save_bytes(std::span<const std::byte> raw);
     // save()'s header: the level, when last played, the map seed, the look; held items stowed.
+    std::string save_together();   // the stash and every local character, all or none
     d2d::d2s::Header save_header();
     const std::vector<d2d::d2s::Item>* saved_corpse();   // the corpse's items a save keeps
     void set_act(int act);

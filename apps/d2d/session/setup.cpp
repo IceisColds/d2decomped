@@ -268,6 +268,7 @@ auto ClientSession::save() -> std::string {
         if (scene && level) save_automap(automap, automap_dir(world), character.name, scene->map_seed, level->layer);
         if (lan_client) { lan_leave(); return ""; }      // a joined game: the host's Save is ours
         for (auto& lan_player : lan_players) lan_send_save(lan_player);
+        if (world.shared_stash) { world.act_as(hero); return world.save(); }   // everyone's at once (World::save_together)
         for (const auto& other : world.players) {         // the other co-op players' characters too, whatever level they're on
             if (other.get() == &hero || other->own_screen) continue;   // a LAN joiner's is on their machine
             world.act_as(*other);
