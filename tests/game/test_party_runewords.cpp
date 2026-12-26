@@ -203,6 +203,26 @@ int main() try {
     assert(d2d::autopilot::stealth_runes_short(world) == 0 && !objective());
     std::puts("OK: runes to the base, a caster's first, and the mercenary armed");
 
+    // A hero alone kills the Countess once for the story, at level 10.
+    {
+        World alone(&*data, -1, -1);
+        alone.enter(make(d2d::d2s::kSorceress, "Alone"));
+        auto& hero = alone.lead();
+        hero.autopiloted = true;
+        alone.arrive(camp, camp->start.first, camp->start.second, "Rogue Encampment");
+        alone.act_as(hero);
+        auto& header = hero.character.header;
+        const auto past = [](const d2d::autopilot::Errand& errand) { return errand.label != "Countess" && errand.label != "Andariel" && errand.label != "Level up"; };
+        const auto story_at = [&](int level) {
+            hero.character.stats.values[d2d::d2s::kLevel] = level;
+            return std::string(d2d::autopilot::next_errand(alone, past).label);
+        };
+        for (const int quest : { d2d::rules::DenQuest::kQuest, d2d::rules::BurialQuest::kQuest, d2d::rules::CainQuest::kQuest }) d2d::rules::quest::set(header.quests[0], quest, 0);
+        assert(story_at(9) != "Countess" && story_at(10) == "Countess");
+        d2d::rules::quest::set(header.quests[0], d2d::rules::TowerQuest::kQuest, 0);
+        assert(story_at(10) != "Countess");
+    }
+
     // Steel for each hand of a Barbarian with two weapons, and no third; its runes are kept for it when gold is short.
     {
         World alone(&*data, -1, -1);

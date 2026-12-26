@@ -106,6 +106,14 @@ private:
             else add({ .kind = Kind::kill, .label = "Blood Raven", .quest = rules::BurialQuest::kQuest, .level = ids::kBurialGrounds, .monster = who::kBloodRaven, .optional = true });
         }
         cain();
+        // Alone: runes for a Stealth or a Steel, and levels he'd need for Andariel anyway. A party fetches them later (Brain::rune_run).
+        constexpr int kCountessLevel = 10;
+        if (world_.players.size() < 2 && !done(rules::TowerQuest::kQuest) && due(kCountessLevel)) {
+            auto countess = farm_errand(world_, "countess", {}, {});
+            countess.quest = rules::TowerQuest::kQuest;
+            countess.optional = true;
+            if (countess.kind == Kind::kill) add(countess);
+        }
         if (!done(rules::AndyQuest::kQuest) && !bit(rules::AndyQuest::kQuest, 1)) {
             ready(0);
             add({ .kind = Kind::kill, .label = "Andariel", .quest = rules::AndyQuest::kQuest, .level = ids::kCatacombsLevel4, .monster = who::kAndariel });
