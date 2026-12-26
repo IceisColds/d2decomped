@@ -131,6 +131,21 @@ void test_name_typed() {
     assert(tabs.name == "123456789012345" && int(tabs.name.size()) == kStashNameUnits);
 }
 
+// Where a name is typed, for the system's keyboard: the tab's own box, the whole strip once it's scrolled away.
+void test_name_box() {
+    const auto view = view_of(StashPage::kShared, 9);
+    assert(!stash_name_box(view, { .first = 2, .naming = -1 }));
+    const auto box = stash_name_box(view, { .first = 2, .naming = 3 });
+    assert(box && (stash_hit(view, 2, (*box)[0] + 1, (*box)[1] + 1).hit == StashHit::kTab) && stash_hit(view, 2, (*box)[0] + 1, (*box)[1] + 1).index == 3);
+    const auto away = stash_name_box(view, { .first = 5, .naming = 0 });
+    assert(away && (*away)[2] == 320);
+}
+
+// No gap between the strip and the stash's panel (y 60): an item in hand clicked there would fall on the ground.
+void test_no_gap() {
+    for (int mouse_y = 40; mouse_y < 60; ++mouse_y) assert(over_stash_strip(200, mouse_y));
+}
+
 void test_pages() {
     const auto count = [](StashPage page, StashHit hit) {
         int found = 0;
@@ -223,6 +238,8 @@ int main() try {
     test_tabs_shown();
     test_scroll();
     test_name_typed();
+    test_name_box();
+    test_no_gap();
     test_pages();
     test_drawn_strength();
     std::printf("stash layout: ok\n");

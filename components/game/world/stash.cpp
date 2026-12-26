@@ -241,9 +241,11 @@ auto World::open_stash() -> std::string {
         if (!characters) return "characters aren't saved here";
         if (!game_data->item_tables) return "no item tables";
         const auto kind = kind_of(lead().character);
-        auto lock = StashLock::take(characters->dir, kind);
+        auto lock = StashLock::take(characters->dir);
         if (!lock) return "another d2d has the shared stash open";
-        if (finish_journal(characters->dir) == JournalResult::kPending) return "the last save isn't whole yet";
+        const auto finished = finish_journal(characters->dir);
+        if (finished == JournalResult::kPending) return "the last save isn't whole yet";
+        if (finished == JournalResult::kFinished) return "the last save was finished just now: leave the game and enter it again";   // whoever's in the World was read before it
         auto loaded = load_stash(characters->dir, kind, *game_data->item_tables);
         if (!loaded) return loaded.error();
         const auto number = [&](std::vector<d2d::d2s::Item>& items) { for (auto& item : items) item.id = loot.next_id++; };
@@ -259,6 +261,7 @@ auto World::open_stash() -> std::string {
 auto World::close_stash() -> void {
         shared_stash.reset();
         stash_lock.reset();
+        leavers.clear();
         for (auto& player : players) { player->stash_page = StashPage::kPersonal; player->stash_index = 0; }
     }
 

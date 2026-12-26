@@ -442,6 +442,7 @@ auto World::leave(int id) -> std::string {
         Player* const was = actor;
         act_as(**found);
         const auto why = save();
+        if (!why.empty() && shared_stash && !actor->own_screen) keep_leaver();
         d2d::log::info("{} leaves the game (player {})", actor->character.name, id);
         close_portal_pair((*found)->portal_pair);   // their town portal closes
         // FUN_00555600 -> FUN_005407a0: out of their party; FUN_005349d0 -> FUN_0055b790: every

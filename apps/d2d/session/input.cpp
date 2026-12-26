@@ -662,14 +662,25 @@ auto ClientSession::coop_pad(int seat, const pad::Sample& sample, float seconds)
 auto ClientSession::coop_choose(int seat, const RosterChoice& choice) -> bool {
         if (!scene) return false;
         const auto& lead = world.lead().character.header;
+        // Left while a save failed: not from their old file, which still has what they put in the shared stash.
+        const auto waits = [&](const std::string& name) {
+            if (!world.save_waits(name)) return false;
+            const auto why = save();
+            if (why.empty()) return false;
+            d2d::log::warn("{} can't come back until the last save is written: {}", name, why);
+            add_chat(name + " can't come back yet: the last save wasn't written", 1);
+            return true;
+        };
         if (choice.save >= 0) {
-            coop_join(seat, character_of_save(*scene, std::size_t(choice.save)));
+            const auto& name = scene->saves[std::size_t(choice.save)].name;
+            if (waits(name)) return false;
+            coop_join(seat, character_now(*scene, world.characters, std::size_t(choice.save)));
             return true;
         }
         const auto lower = [](char letter) { return std::tolower(static_cast<unsigned char>(letter)); };
         const auto same = [&](const std::string& name) { return std::ranges::equal(name, choice.name, {}, lower, lower); };
         if (std::ranges::any_of(world.players, [&](const auto& each) { return same(each->character.name); })
-            || (world.characters && std::filesystem::exists(world.characters->path(choice.name)))) return false;
+            || (world.characters && std::filesystem::exists(world.characters->path(choice.name))) || waits(choice.name)) return false;
         coop_join(seat, made_character(*scene, choice.cls, choice.name, lead.hardcore(), lead.expansion(), rng));
         auto& made = *world.players.back();
         world.each_player([&](World::Player& each) {

@@ -4,6 +4,8 @@
 // beside the characters' saves. A .d2s never holds any of it.
 #pragma once
 
+#include "save_journal.hpp"
+
 #include <d2s_items.hpp>
 
 #include <compare>
@@ -42,11 +44,12 @@ std::expected<SharedStash, std::string> decode_stash(std::span<const std::byte> 
 // The file in `dir`; an empty stash when there's none.
 std::expected<SharedStash, std::string> load_stash(const std::filesystem::path& dir, StashKind kind, const d2d::d2s::ItemTables& tables);
 
-// Held while a game has the stash open, so a second d2d can't write it too.
+// Held while a game has the stash open, so a second d2d can't write it too: one for every
+// kind of stash, as they share one journal.
 class StashLock {
 public:
     // Empty when another holds it.
-    static std::optional<StashLock> take(const std::filesystem::path& dir, StashKind kind);
+    static std::optional<StashLock> take(const std::filesystem::path& dir);
     StashLock(StashLock&& other) noexcept;
     StashLock& operator=(StashLock&& other) noexcept;
     StashLock(const StashLock&) = delete;
@@ -62,5 +65,8 @@ private:
     explicit StashLock(std::optional<Handle> handle) : held(handle) {}
     std::optional<Handle> held;   // empty: moved from, or a platform with one d2d at a time
 };
+
+// finish_journal, unless a game has the stash open (kPending): that journal is its save under way.
+JournalResult finish_saves(const std::filesystem::path& dir);
 
 }  // namespace d2d::game

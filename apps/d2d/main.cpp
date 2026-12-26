@@ -58,6 +58,7 @@
 #include <mpq.hpp>
 #include <palette.hpp>
 #include <screenshot.hpp>
+#include <shared_stash.hpp>
 #ifdef D2D_WITH_SENTRY
 #include <sentry.h>
 #endif
@@ -948,15 +949,17 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         const std::uint32_t frame_start_ms = std::uint32_t(frame_start_ns / 1'000'000);
         // Toggled inside the `input` timing window, so any IME cost of the
         // switch itself shows up there.
-        if (const bool want = screen == Screen::CharCreate || (screen == Screen::InGame && (session.chat_typing || session.coop_typing() || session.gold_box))
+        if (const bool want = screen == Screen::CharCreate || (screen == Screen::InGame && (session.chat_typing || session.coop_typing() || session.gold_box || session.stash_name_field()))
                                || (screen == Screen::CharSelect && lobby.typing())
                            || (screen == Screen::TcpIp && tcpip.box_open); want != text_active) {
             if (want) {
                 // The field being typed in, so Steam's keyboard opens clear of it.
                 const int side = screen == Screen::InGame ? (win.view_w - int(kScreenWidth)) / 2 : 0;
+                const auto tab_name = session.stash_name_field();
                 const SDL_Rect field = screen == Screen::CharCreate ? SDL_Rect{ 319, rec_top(519, 26), 169, 26 }
                                      : screen == Screen::TcpIp      ? SDL_Rect{ 300, rec_top(268, 20), 200, 20 }
                                      : session.gold_box                 ? SDL_Rect{ 258 + side, 212, 100, 16 }        // the gold box's amount
+                                     : tab_name                         ? SDL_Rect{ (*tab_name)[0] + side, (*tab_name)[1], (*tab_name)[2], (*tab_name)[3] }   // a stash tab's name
                                      : SDL_Rect{ 0x7f + side, int(kScreenHeight) - 0x67, int(kScreenWidth) - 0xff, 0x2f };   // the chat line
                 float left = 0, top = 0, right = 0, bottom = 0;
                 SDL_RenderCoordinatesToWindow(win.renderer, float(field.x), float(field.y), &left, &top);
@@ -1764,7 +1767,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                 if (screen == Screen::InGame) {
                     // Load the picked save into the in-game character.
                     const auto& header = scene->saves[std::size_t(csu.selected)];
-                    static_cast<Character&>(character) = character_of_save(*scene, std::size_t(csu.selected));
+                    if (!g_no_save) (void)d2d::game::finish_saves(save_dir);   // a save of the shared stash cut off, its files first
+                    static_cast<Character&>(character) = character_now(*scene, &characters, std::size_t(csu.selected));
                     character.selected   = kSaveClassToUi[header.cls];
                     character.hardcore   = header.hardcore();
                     if (chosen_difficulty >= 0)   // the pick is now the save's current difficulty, its act kept

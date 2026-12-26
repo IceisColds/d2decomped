@@ -2,6 +2,7 @@
 // Definitions for character_store.hpp.
 #include "character_store.hpp"
 
+#include "character.hpp"
 #include "gamedata.hpp"
 #include "inventory.hpp"
 #include "save_journal.hpp"
@@ -41,6 +42,32 @@ std::vector<std::byte> CharacterStore::file_bytes(const std::filesystem::path& f
     if (std::ifstream stream(file, std::ios::binary); stream) raw.assign(std::istreambuf_iterator<char>(stream), {});
     const auto bytes = std::as_bytes(std::span(raw));
     return { bytes.begin(), bytes.end() };
+}
+
+Character character_of(const GameData& game_data, std::span<const std::byte> bytes) {
+    Character character;
+    character.header = d2d::d2s::parse_header(bytes);
+    const auto& item_tables = game_data.item_tables.value();
+    character.items = d2d::d2s::parse_items(bytes, item_tables);
+    character.stats = d2d::d2s::parse_stats(bytes, item_tables);
+    character.corpse = d2d::d2s::parse_corpse(bytes, item_tables).items;
+    character.merc_items = d2d::d2s::parse_merc_items(bytes, item_tables);
+    character.character_class = character.header.cls;
+    character.name = character.header.name;
+    character.appearance = character.header.look();
+    character.panel = panel_stats(game_data, character.header, character.items, character.stats);
+    character.expansion = character.header.expansion();
+    return character;
+}
+
+std::expected<Character, std::string> CharacterStore::load(const std::string& name, const GameData& game_data) const {
+    const auto bytes = file_bytes(path(name));
+    if (bytes.empty()) return std::unexpected(name + "'s save can't be read");
+    try {
+        return character_of(game_data, bytes);
+    } catch (const std::exception& error) {
+        return std::unexpected(name + "'s save: " + error.what());
+    }
 }
 
 std::expected<PendingFile, std::string> CharacterStore::prepare(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats,

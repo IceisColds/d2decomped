@@ -8,6 +8,8 @@
 // list; the grail's item list.
 #include "shared_stash.hpp"
 
+#include "save_journal.hpp"
+
 #include <d2s_items.hpp>
 #include <d2s_write.hpp>
 #include <item_list.hpp>
@@ -47,6 +49,7 @@ namespace d2d::game {
 namespace {
 
 constexpr std::string_view kMagic = "D2ST";
+[[maybe_unused]] constexpr const char* kLockName = "shared-stash.lock";   // none on a console
 constexpr std::uint32_t kVersion = 1;
 constexpr std::size_t kSizeAt = 8, kChecksumAt = 12, kHeaderSize = 16;
 constexpr std::size_t kCodeSize = 4;
@@ -176,24 +179,24 @@ std::expected<SharedStash, std::string> load_stash(const std::filesystem::path& 
 }
 
 #if defined(_WIN32)
-std::optional<StashLock> StashLock::take(const std::filesystem::path& dir, StashKind kind) {
+std::optional<StashLock> StashLock::take(const std::filesystem::path& dir) {
     std::error_code error;
     std::filesystem::create_directories(dir, error);
     // Shared with nobody while it's open.
-    HANDLE file = ::CreateFileW((dir / (stash_file_name(kind) + ".lock")).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+    HANDLE file = ::CreateFileW((dir / kLockName).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
                                 FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return std::nullopt;
     return StashLock(file);
 }
 StashLock::~StashLock() { if (held) ::CloseHandle(*held); }
 #elif defined(__vita__) || defined(__SWITCH__)
-std::optional<StashLock> StashLock::take(const std::filesystem::path&, StashKind) { return StashLock(std::nullopt); }   // one d2d at a time
+std::optional<StashLock> StashLock::take(const std::filesystem::path&) { return StashLock(std::nullopt); }   // one d2d at a time
 StashLock::~StashLock() = default;
 #else
-std::optional<StashLock> StashLock::take(const std::filesystem::path& dir, StashKind kind) {
+std::optional<StashLock> StashLock::take(const std::filesystem::path& dir) {
     std::error_code error;
     std::filesystem::create_directories(dir, error);
-    const int file = ::open((dir / (stash_file_name(kind) + ".lock")).c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    const int file = ::open((dir / kLockName).c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (file < 0) return std::nullopt;
     if (::flock(file, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) {   // another error: a filesystem with no locks
         ::close(file);
@@ -208,6 +211,11 @@ StashLock::StashLock(StashLock&& other) noexcept : held(std::exchange(other.held
 StashLock& StashLock::operator=(StashLock&& other) noexcept {
     std::swap(held, other.held);
     return *this;
+}
+
+JournalResult finish_saves(const std::filesystem::path& dir) {
+    const auto lock = StashLock::take(dir);
+    return lock ? finish_journal(dir) : JournalResult::kPending;
 }
 
 }  // namespace d2d::game

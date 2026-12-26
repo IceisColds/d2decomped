@@ -762,6 +762,7 @@ struct ClientSession {
     // The shared stash's clicks, keys and wheel (session/stash_tabs.cpp).
     void open_shared_stash();
     void drive_stash_tabs(Mouse& mouse, std::vector<SDL_Keycode>& keys);
+    [[nodiscard]] std::optional<std::array<int, 4>> stash_name_field() const;   // where a tab's name is being typed
     [[nodiscard]] SharedStashShown stash_shown() const;
     [[nodiscard]] d2d::game::StashPage stash_page() const;   // the open one; kPersonal with no shared stash
     // stash_window_command on this player's items, at (mouse_x, mouse_y).

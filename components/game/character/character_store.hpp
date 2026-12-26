@@ -36,6 +36,8 @@
 
 namespace d2d::game {
 
+struct Character;
+struct GameData;
 struct SharedStash;
 
 struct CharacterStore {
@@ -43,6 +45,9 @@ struct CharacterStore {
     const d2d::d2s::ItemTables* tables = nullptr;
 
     [[nodiscard]] std::filesystem::path path(const std::string& name) const { return dir / (name + ".d2s"); }
+
+    // The character as its file is now, or why not.
+    [[nodiscard]] std::expected<Character, std::string> load(const std::string& name, const GameData& game_data) const;
 
     // Writes the character; "" when it's done, else why not (nothing written).
     // `merc`: what the merc wears (write_save's), nullptr to keep the file's.
@@ -86,6 +91,9 @@ private:
     [[nodiscard]] std::string replace(const PendingFile& pending) const;
     static void keep_original(const PendingFile& pending);   // that first .bak
 };
+
+// A whole .d2s's bytes as the in-game character; throws when they aren't one.
+Character character_of(const GameData& game_data, std::span<const std::byte> bytes);
 
 // A character made in d2d (the char-create screen): CharStats.txt's start
 // (stats, life = vit + hpadd, mana = int, stamina; the start skill at 1;

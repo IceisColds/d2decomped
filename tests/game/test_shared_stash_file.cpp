@@ -186,15 +186,14 @@ void load(const fs::path& dir, const d2d::d2s::ItemTables& tables) {
 }
 
 void lock(const fs::path& dir) {
-    auto first = StashLock::take(dir, kSoftcore);
+    auto first = StashLock::take(dir);
     assert(first);
-    assert(!StashLock::take(dir, kSoftcore));
-    assert(StashLock::take(dir, { .hardcore = true, .expansion = true }));
+    assert(!StashLock::take(dir));
     std::optional<StashLock> moved = std::move(first);
     first.reset();
-    assert(!StashLock::take(dir, kSoftcore));               // the lock went with the move
+    assert(!StashLock::take(dir));               // the lock went with the move
     moved.reset();
-    assert(StashLock::take(dir, kSoftcore));
+    assert(StashLock::take(dir));
 }
 
 }  // namespace

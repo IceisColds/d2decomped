@@ -17,6 +17,7 @@
 #include "inventory.hpp"
 #include "loot.hpp"
 #include "protocol.hpp"
+#include "save_journal.hpp"
 #include "shared_stash.hpp"
 
 #include <click_spot.hpp>
@@ -628,6 +629,9 @@ struct World {
     std::optional<SharedStash> shared_stash;
     std::optional<StashLock> stash_lock;
     d2d::rules::Grail grail_slots;                // the open stash's
+    std::vector<PendingFile> leavers;             // with it open: characters who left as a save failed, for the next one
+    // A leaver of this name still to be written: their file is the old one, so they can't come back yet.
+    [[nodiscard]] bool save_waits(const std::string& name) const;
     // The first player's kind of stash, from the characters' folder: "" when it's open, else why not.
     std::string open_stash();
     void close_stash();
@@ -964,6 +968,7 @@ struct World {
     void join_more();
     // A player leaves: their character saved (save's message, "" written), gone from the game.
     std::string leave(int id);
+    void keep_leaver();
     // The entering character, refilled (enter / join).
     void take_character(const Character& entering);
     // The save's corpse (its corpse list, FUN_00533850; its x / y unread),

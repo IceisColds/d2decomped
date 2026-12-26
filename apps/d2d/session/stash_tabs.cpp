@@ -12,6 +12,8 @@
 #include <log.hpp>
 
 #include <algorithm>
+#include <array>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,8 @@ auto ClientSession::open_shared_stash() -> void {
 auto ClientSession::stash_shown() const -> SharedStashShown { return { &view.stash, &stash_tabs, &world.grail_slots }; }
 
 auto ClientSession::stash_page() const -> d2d::game::StashPage { return view.stash.available ? view.stash.page : d2d::game::StashPage::kPersonal; }
+
+auto ClientSession::stash_name_field() const -> std::optional<std::array<int, 4>> { return stash_name_box(view.stash, stash_tabs); }
 
 auto ClientSession::cursor_click(const OpenPanels& open, int mouse_x, int mouse_y) const -> CursorClick {
     return stash_window_command(*scene, stash_shown(), stash_tabs.first, character.items, held, std::max(character.character_class, 0), open, mouse_x, mouse_y);

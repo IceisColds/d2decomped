@@ -5,6 +5,7 @@
 #include "common.hpp"
 #include "scene.hpp"
 
+#include <character_store.hpp>
 #include <compcode.hpp>
 #include <d2s.hpp>
 #include <mpq.hpp>
@@ -44,6 +45,8 @@ void load_saves(Scene& scene, const fs::path& dir);
 // Save `index` (Scene::saves' order) as the in-game character: its header,
 // items, stats, corpse, its merc's items, the char panel's numbers.
 [[nodiscard]] Character character_of_save(const Scene& scene, std::size_t index);
+// The same from its file in `store` as that is now, for a character about to play; the roster's when it can't be read.
+[[nodiscard]] Character character_now(const Scene& scene, const d2d::game::CharacterStore* store, std::size_t index);
 // A whole .d2s's bytes as the in-game character, as character_of_save reads a save
 // (a LAN joiner's, docs/design/lan-host.md). Empty when the bytes don't parse.
 [[nodiscard]] std::optional<Character> character_of_bytes(const Scene& scene, std::span<const std::byte> bytes);

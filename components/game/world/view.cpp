@@ -386,7 +386,7 @@ auto World::save() -> std::string {
 // are written together, so with the shared stash open any save is everyone's.
 auto World::save_together() -> std::string {
         Player& saver = *actor;
-        std::vector<PendingFile> files;
+        std::vector<PendingFile> files = leavers;
         std::vector<std::pair<Player*, std::uint32_t>> played;
         std::string why;
         const auto prepare = [&](Player& player) {
@@ -409,9 +409,24 @@ auto World::save_together() -> std::string {
         for (Player* const player : elsewhere) prepare(*player);
         act_as(saver);
         if (why.empty()) why = characters->save_with_stash(std::move(files), *shared_stash);
-        if (why.empty()) for (const auto& [player, at] : played) player->character.header.last_played = at;
+        if (why.empty()) {
+            for (const auto& [player, at] : played) player->character.header.last_played = at;
+            leavers.clear();
+        }
         d2d::log::info("save, {} characters and the shared stash: {}", played.size(), why.empty() ? "written" : why);
         return why;
+    }
+
+// The actor leaves, and save_together has just failed: the stash here has
+// what they moved, so their file goes with the next save that's written.
+void World::keep_leaver() {
+        auto file = characters->prepare(save_header(), fight.own_stats(), actor->character.items, saved_corpse(), &actor->character.merc_items);
+        if (file) leavers.push_back(std::move(*file));
+        else d2d::log::error("{} leaves unsaved: {}", actor->character.name, file.error());
+    }
+
+bool World::save_waits(const std::string& name) const {
+        return characters && std::ranges::contains(leavers, characters->path(name), &PendingFile::path);
     }
 
 }  // namespace d2d::game

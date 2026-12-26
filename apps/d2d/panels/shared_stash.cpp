@@ -27,6 +27,8 @@ constexpr int kStripTop = 36, kStripHeight = 22, kCell = 29;
 constexpr int kMaterialsLeft = 96, kMaterialsTop = 123;
 // The grail's three rows end over the panel's close button (stash_close), so they start right under the header.
 constexpr int kGrailLeft = 95, kGrailTop = 88, kGrailWidth = 58, kGrailHeight = 116, kHeaderTop = 66, kHeaderHeight = 18;
+constexpr Rect kStrip{ 80, kStripTop, 320, kStripHeight };
+constexpr int kPanelTop = 60;   // the stash's own panel: no gap an item in hand falls through
 constexpr Rect kPageArea{ 90, 64, 300, 374 };
 constexpr Rect kCategoryName{ 108, kHeaderTop, 136, kHeaderHeight }, kFound{ 258, kHeaderTop, 72, kHeaderHeight }, kPageNumber{ 344, kHeaderTop, 28, kHeaderHeight };
 constexpr int kMissing = 64;                         // blit_sprite's shade: a quarter
@@ -127,7 +129,13 @@ StashClick stash_hit(const StashView& view, int first_tab, int mouse_x, int mous
     return {};
 }
 
-bool over_stash_strip(int mouse_x, int mouse_y) { return inside({ 80, kStripTop, 320, kStripHeight }, mouse_x, mouse_y); }
+bool over_stash_strip(int mouse_x, int mouse_y) { return mouse_x >= kStrip[0] && mouse_x < kStrip[0] + kStrip[2] && mouse_y >= kStrip[1] && mouse_y < kPanelTop; }
+
+std::optional<Rect> stash_name_box(const StashView& view, const StashTabs& tabs) {
+    if (tabs.naming < 0) return std::nullopt;
+    for (const auto& box : stash_boxes(view, tabs.first)) if (box.click.hit == StashHit::kTab && box.click.index == tabs.naming) return box.rect;
+    return kStrip;
+}
 
 bool over_stash_page(int mouse_x, int mouse_y) { return inside(kPageArea, mouse_x, mouse_y); }
 

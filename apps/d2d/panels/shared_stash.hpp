@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,8 @@ StashClick stash_hit(const d2d::game::StashView& view, int first_tab, int mouse_
 bool over_stash_page(int mouse_x, int mouse_y);
 // Over the strip of tabs.
 bool over_stash_strip(int mouse_x, int mouse_y);
+// The box of the tab being renamed (the whole strip once it's scrolled away), none when none is.
+std::optional<std::array<int, 4>> stash_name_box(const d2d::game::StashView& view, const StashTabs& tabs);
 // `first` moved as little as shows tab `index` (-1: any), kept to the tabs there are.
 int stash_first_tab(int first, int index, int tabs);
 
