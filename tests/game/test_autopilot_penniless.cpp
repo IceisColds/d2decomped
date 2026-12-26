@@ -11,6 +11,7 @@
 #include <gamedata_load.hpp>
 #include <gear.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <runewords.hpp>
 #include <world.hpp>
 
@@ -112,6 +113,56 @@ int main() try {
         std::printf("armed after %d ticks, %d gold left\n", ticks, int(world.lead().character.stats.get(d2d::d2s::kGold)));
         assert(!unarmed(world));
         std::puts("OK: she buys a weapon before she leaves town");
+    }
+    {
+        // Alone a caster of fire keeps to it till 30; in a party she goes over at 24.
+        for (const int cls : { d2d::d2s::kSorceress, d2d::d2s::kAssassin }) {
+            World world(&*data, -1, -1);
+            world.enter(make(cls, "Fiery"));
+            const auto turns = [&] { return d2d::autopilot::endgame_level(d2d::autopilot::snapshot_from(world)); };
+            assert(turns() == 30);
+            world.join(make(cls, "Other")).offline_follower = true;
+            world.act_as(world.lead());
+            assert(turns() == d2d::autopilot::kEndgameLevel);
+        }
+        std::puts("OK: alone, fire till 30");
+    }
+    {
+        // Alone with 10,000 gold: healing potions stronger than the weakest. With 1,000 the weakest do. With a million,
+        // none that heals more than he has.
+        const auto strong_ones = [&](int gold) {
+            World world(&*data, -1, -1);
+            world.enter(make(d2d::d2s::kBarbarian, "Thirsty"));
+            world.lead().autopiloted = true;
+            purse(world, 24, gold);
+            auto& stats = world.lead().character.stats.values;
+            stats[d2d::d2s::kLife] = stats[d2d::d2s::kMaxLife] = 270 << 8;
+            const auto* desert = data->level(d2d::rules::level_ids::kLutGholein);
+            assert(desert);
+            world.arrive(desert, desert->start.first, desert->start.second, "Lut Gholein");
+            d2d::autopilot::Brain runner;
+            runner.set_enabled(true);
+            std::uint32_t now = 60 * kTickMs;
+            const auto carried = [&](bool strong) {
+                return std::ranges::count_if(world.lead().character.items, [&](const d2d::d2s::Item& item) { return item.code.starts_with("hp") && (item.code != "hp1") == strong; });
+            };
+            for (int tick = 0; tick < 6000 && in_town(world.level) && carried(true) + carried(false) < 8; ++tick, now += kTickMs) {
+                std::vector<Order> orders;
+                auto decision = runner.tick_party(world);
+                for (auto& command : decision.commands) orders.push_back({ world.lead().id, std::move(command) });
+                world.tick(orders, now + kTickMs, now);
+            }
+            std::printf("%d gold alone: %d strong healing potions, %d weak\n", gold, int(carried(true)), int(carried(false)));
+            std::fflush(stdout);
+            assert(carried(true) + carried(false) >= 8);
+            const auto most = d2d::autopilot::snapshot_from(world).max_life;
+            assert(std::ranges::none_of(world.lead().character.items, [&](const d2d::d2s::Item& item) {
+                return item.code.starts_with("hp") && data->rules.potions.at(item.code).life > most; }));
+            return carried(true);
+        };
+        const auto rich = strong_ones(10000), poor = strong_ones(1000), richest = strong_ones(1000000);
+        assert(rich > 0 && poor == 0 && richest > 0);
+        std::puts("OK: alone, stronger potions as soon as the purse runs to them");
     }
     {
         // Broken in the hand and 137 gold: three healing potions first left her 34, trip after trip, for half an hour.

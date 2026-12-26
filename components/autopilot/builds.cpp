@@ -154,10 +154,13 @@ int endgame_level(int character_class) {
     return character_class == d2d::d2s::kDruid ? kWindLevel : kEndgameLevel;
 }
 
-// A Barbarian's endgame is shouts, for a party. Alone he goes on with Frenzy.
+// A Barbarian's endgame is shouts, for a party. Alone he goes on with Frenzy. A Sorceress and an Assassin alone wait
+// till 30: at 24 one point in Frozen Orb, or lightning traps too dear to lay, took the place of 20 in fire.
 int endgame_level(const Snapshot& snap) {
-    constexpr int kNever = 100;
-    if (snap.character_class == d2d::d2s::kBarbarian && snap.world && snap.world->players.size() < 2) return kNever;
+    constexpr int kNever = 100, kFireTill = 30;
+    if (!snap.world || snap.world->players.size() > 1) return endgame_level(snap.character_class);
+    if (snap.character_class == d2d::d2s::kBarbarian) return kNever;
+    if (snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kAssassin) return kFireTill;
     return endgame_level(snap.character_class);
 }
 
