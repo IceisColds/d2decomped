@@ -499,7 +499,7 @@ auto ClientSession::draw_view(std::vector<std::uint8_t>& framebuffer, std::vecto
         const auto* taken = warp_label.warp >= 0 && warp_taken_level == view.level && warp_label.warp == warp_taken ? &view.level->warps[std::size_t(warp_label.warp)] : nullptr;
         warp_label.kept = taken != nullptr;
         g_drawn.warp_glow = taken && taken->lit ? WarpGlow{ view.level, taken->room, taken->lvl_warp } : WarpGlow{};
-        const SharedStashShown shared_shown{ &view.stash, &stash_tabs, &world.grail_slots };
+        const auto shared_shown = stash_shown();
         render_ingame(framebuffer, *scene, *view.level, ui_cls,
                       view.gfx,
                       character.name, character.hardcore,

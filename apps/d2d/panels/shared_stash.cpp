@@ -127,9 +127,19 @@ StashClick stash_hit(const StashView& view, int first_tab, int mouse_x, int mous
     return {};
 }
 
+bool over_stash_strip(int mouse_x, int mouse_y) { return inside({ 80, kStripTop, 320, kStripHeight }, mouse_x, mouse_y); }
+
+bool over_stash_page(int mouse_x, int mouse_y) { return inside(kPageArea, mouse_x, mouse_y); }
+
 int stash_first_tab(int first, int index, int tabs) {
     if (index >= 0) first = std::clamp(first, index - kStashTabsShown + 1, index);
     return std::clamp(first, 0, std::max(0, tabs - kStashTabsShown));
+}
+
+void edit_tab_name(StashTabs& tabs, std::string_view typed, int backspaces) {
+    tabs.name.append(typed);
+    tabs.name.resize(d2d::tbl::first_units(tabs.name, std::size_t(kStashNameUnits)).size());
+    for (; backspaces > 0 && !tabs.name.empty(); --backspaces) d2d::tbl::pop_unit(tabs.name);
 }
 
 void draw_stash_tabs(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const StashView& view, const StashTabs& tabs,

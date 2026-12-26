@@ -119,6 +119,18 @@ void test_scroll() {
     assert(stash_first_tab(3, -1, 2) == 0);
 }
 
+void test_name_typed() {
+    StashTabs tabs{ .first = 0, .naming = 0, .name = "Ru" };
+    edit_tab_name(tabs, "nes", 0);
+    assert(tabs.name == "Runes");
+    edit_tab_name(tabs, "", 2);
+    assert(tabs.name == "Run");
+    edit_tab_name(tabs, "", 9);
+    assert(tabs.name.empty());
+    edit_tab_name(tabs, "1234567890123456789012345", 0);
+    assert(tabs.name == "123456789012345" && int(tabs.name.size()) == kStashNameUnits);
+}
+
 void test_pages() {
     const auto count = [](StashPage page, StashHit hit) {
         int found = 0;
@@ -210,6 +222,7 @@ int main() try {
     test_boxes();
     test_tabs_shown();
     test_scroll();
+    test_name_typed();
     test_pages();
     test_drawn_strength();
     std::printf("stash layout: ok\n");

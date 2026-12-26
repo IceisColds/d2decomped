@@ -286,6 +286,14 @@ void saved_items_only_once() {
     assert(copies(game.world.actor->character.items, kSeed) == 0);
 }
 
+// The stash shut goes back to the player's own page.
+void shut() {
+    Game game("shut");
+    assert(game.world.stash_view().page == StashPage::kShared);
+    game.world.apply(cmd::CloseStorage{ false }, kNow);
+    assert(game.world.stash_view().page == StashPage::kPersonal && game.world.stash_view().items.empty());
+}
+
 }  // namespace
 
 int main() try {
@@ -302,6 +310,7 @@ int main() try {
     one_a_player();
     who_may();
     tabs();
+    shut();
     saved_items_only_once();
     std::puts("test_stash_tabs: ok");
     return 0;

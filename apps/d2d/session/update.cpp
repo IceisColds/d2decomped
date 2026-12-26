@@ -162,6 +162,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         }
         // An NPC's item panel (UI 0xe) takes the clicks and Esc first (session/use_item.cpp).
         if (!gold_box && !game_menu.open) drive_use_item(mouse, keys_this_frame, audio);
+        drive_stash_tabs(mouse, keys_this_frame);
         // The Party screen's clicks (FUN_0049bb60 / FUN_0049bdd0).
         const auto in_party_window = [&] { return party.open && mouse.x >= 80 && mouse.x < 400 && mouse.y >= 60 && mouse.y < 492; };
         if (party.open && (net_game || lan_game() || coop_hud_hidden() || pad_playing) && !help.open && !controls.open && !game_menu.open) {
@@ -592,7 +593,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         }
         if (char_open && !held) close_button(char_close_down, char_open, kCharPanelX + 0x80, kCharPanelY + 420);
         const int tree_hit_right = kTreeR;
-        const bool over_panel =
+        const bool over_panel = (stash_open && !cube_open && view.stash.available && over_stash_strip(mouse.x, mouse.y)) ||
             (tree_open && mouse.x >= tree_hit_right - 320 && mouse.x < tree_hit_right && mouse.y >= 60 && mouse.y < 540) ||
             (inv_open && mouse.x >= lay.panel_x && mouse.x < lay.panel_x + 320
                       && mouse.y >= lay.panel_y && mouse.y < lay.panel_y + 432) ||
@@ -626,8 +627,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
                 item_click = true;
             } else {
             if (pad_playing) mouse.rpress_this_frame = false;
-            const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                { inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse.x, mouse.y);
+            const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse.x, mouse.y);
             const bool direct_ui = pad_playing || touch_enabled;
             if (const auto* to_cursor = click.cmd ? std::get_if<cmd::ToCursor>(&*click.cmd) : nullptr) {
                 const auto target = std::ranges::find(character.items, to_cursor->item, &d2d::d2s::Item::id);
@@ -649,10 +649,8 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
                 item_click = true;
             } else {
                 const auto mods = SDL_GetModState();
-                const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                    { inv_open, stash_open, cube_open, belt_up.shown, character.expansion, (mods & SDL_KMOD_SHIFT) != 0,
-                                                      (mods & SDL_KMOD_CTRL) != 0, store.npc >= 0 },
-                                                    mouse.x, mouse.y);
+                const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_up.shown, character.expansion, (mods & SDL_KMOD_SHIFT) != 0,
+                                                  (mods & SDL_KMOD_CTRL) != 0, store.npc >= 0 }, mouse.x, mouse.y);
                 if (click.cmd) {                              // a Ctrl sale through ClientSession::send, as above
                     if (std::holds_alternative<cmd::Sell>(*click.cmd)) send(*click.cmd);
                     else net.send(*click.cmd);
@@ -667,8 +665,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // right-click (FUN_004917c0) uses the item (FUN_00487740, C->S 0x20)
         // whatever panel is up.
         if (mouse.rpress_this_frame && !held && npc_menu.npc < 0 && speech.npc < 0) {
-            const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                { inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse.x, mouse.y);
+            const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse.x, mouse.y);
             const auto* to_cursor = click.cmd ? std::get_if<cmd::ToCursor>(&*click.cmd) : nullptr;
             const auto used = to_cursor ? std::ranges::find(character.items, to_cursor->item, &d2d::d2s::Item::id) : character.items.end();
             if (identify_with >= 0) {                                    // a right-click drops the pick, and casts nothing:
@@ -783,7 +780,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         if (mouse.rpress_this_frame)
             for (const auto& item : character.items) {
                 if (item.code != "box" || item.location != d2d::d2s::item_location::kStored) continue;
-                const bool in_inv = inv_open && item.panel == d2d::d2s::item_panel::kInventory, in_stash = stash_open && item.panel == d2d::d2s::item_panel::kStash;
+                const bool in_inv = inv_open && item.panel == d2d::d2s::item_panel::kInventory, in_stash = stash_open && stash_page() == d2d::game::StashPage::kPersonal && item.panel == d2d::d2s::item_panel::kStash;
                 if (!in_inv && !in_stash) continue;
                 const auto rect = grid_rect(*scene, in_inv ? lay : scene->stash_layout[character.expansion ? 1 : 0], item);
                 if (mouse.x >= rect[0] && mouse.x < rect[0] + rect[2] && mouse.y >= rect[1] && mouse.y < rect[1] + rect[3]
@@ -814,7 +811,7 @@ auto ClientSession::update(std::vector<std::uint8_t>& framebuffer, const Mouse& 
         // (4), the inventory's to deposit (3) with the stash open, else to drop (1).
         const bool trading = net_game && net_game->trade.state != 0;
         if (!gold_box && !trading && store.npc < 0 && mouse.press_this_frame
-            && ((stash_open && stash_coin_at(mouse.x, mouse.y, character.expansion)) || (inv_open && inventory_coin_at(mouse.x, mouse.y)))) {
+            && ((stash_open && stash_page() == d2d::game::StashPage::kPersonal && stash_coin_at(mouse.x, mouse.y, character.expansion)) || (inv_open && inventory_coin_at(mouse.x, mouse.y)))) {
             gold_box = GoldBox{ .mode = stash_open ? (stash_coin_at(mouse.x, mouse.y, character.expansion) ? 4 : 3) : 1 };
             // A deposit starts at all the gold carried (gold_box_starts_full): the amount box's slot +0x38
             // is FUN_004bbb40 -> the number setter FUN_004bb4d0 (ui-editbox.md).

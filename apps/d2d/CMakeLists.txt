@@ -348,6 +348,7 @@ target_sources(d2d PRIVATE
     session/setup.cpp
     session/skillpad.cpp
     session/staff_show.cpp
+    session/stash_tabs.cpp
     session/touch.cpp
     session/touch_combat.cpp
     session/touch_draw.cpp

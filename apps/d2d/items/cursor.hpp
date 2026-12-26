@@ -3,6 +3,7 @@
 // belt box picks up the item there, or puts the held one down.
 #pragma once
 
+#include "panels/shared_stash.hpp"
 #include "scene.hpp"
 
 #include <d2s_items.hpp>
@@ -28,6 +29,12 @@ struct OpenPanels { bool inv = false, stash = false, cube = false, belt_popup = 
 struct CursorClick { bool consumed = false; std::optional<Command> cmd; bool refused = false; };
 CursorClick item_cursor_command(const Scene& scene, const std::vector<d2d::d2s::Item>& items, const std::optional<d2d::d2s::Item>& held,
                                 int save_cls, const OpenPanels& open, int mouse_x, int mouse_y);
+
+// item_cursor_command, with the shared stash's strip and pages over the stash (panels/shared_stash.hpp):
+// a click on one of them is its own command, and never reaches the character's stash under it. The
+// strip's scroll arrows are taken without one (session/stash_tabs.cpp scrolls).
+CursorClick stash_window_command(const Scene& scene, const SharedStashShown& stash, int first_tab, const std::vector<d2d::d2s::Item>& items,
+                                 const std::optional<d2d::d2s::Item>& held, int save_cls, const OpenPanels& open, int mouse_x, int mouse_y);
 
 // The held item, centred on the cursor (D2 hides the hand while holding).
 void draw_held(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y);

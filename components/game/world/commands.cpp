@@ -760,6 +760,8 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         }
         if (std::holds_alternative<cmd::CloseStorage>(command)) {
             tome_rebuild();
+            actor->stash_page = StashPage::kPersonal;                      // d2d's shared stash opens on the player's own page
+            actor->stash_index = 0;
             return;
         }
         if (std::holds_alternative<cmd::Transmute>(command)) {
