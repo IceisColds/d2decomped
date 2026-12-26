@@ -104,6 +104,17 @@ inline constexpr int kPartyShopTicks = 40;         // and in this many goes at m
 inline constexpr float kPartyShopCall = 20.f;      // one this near who still has something to buy is waited for
 inline constexpr int kPartyShopWait = 125;         // this many ticks at most
 
+// The trips back to town, and what they can't mend.
+struct TownTrips {
+    enum : unsigned { kHealing = 1, kMana = 2, kSmith = 4, kBags = 8, kGuard = 16 };      // what for
+    static constexpr int kAgainTicks = 1500;         // the least from one to the next
+    int last = -100000;                              // the last one's end
+    unsigned unmet = 0;                              // what it left as it was: that waits twice as long each time
+    int futile = 0;                                  // how many in a row left something
+    [[nodiscard]] bool due(unsigned needs, int now) const;
+    void made(unsigned needs, int now);              // one's over, with these still there
+};
+
 // One stay in town: each chore runs once, and a vendor window stays
 // open until shopping is done so it cannot flash open and closed.
 struct TownMemory {
@@ -190,7 +201,7 @@ private:
     // Whether it still waits for what fell, before a new game.
     bool lingers(const Snapshot& snap);
     [[nodiscard]] bool wants_town(const Snapshot& snap) const;
-    [[nodiscard]] bool needs_town(const Snapshot& snap) const;
+    [[nodiscard]] unsigned needs_town(const Snapshot& snap) const;      // TownTrips' needs
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
@@ -234,8 +245,8 @@ private:
     int behind_ticks_ = 0;                         // a follower's time without a cell's headway (assist)
     float behind_x_ = 0, behind_y_ = 0;
     int ticks_ = 0, errand_ticks_ = 0, stage_ = 0, tries_ = 0, wait_ = 0;
-    int heal_at_ = -1000, guard_heal_at_ = -1000, mana_at_ = -1000, town_at_ = -100000;
-    int futile_trips_ = 0;                         // to town and back, the need for it still there
+    int heal_at_ = -1000, guard_heal_at_ = -1000, mana_at_ = -1000;
+    TownTrips trips_;
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
     std::int64_t progress_ = -1, town_exp_ = 0;     // experience as it last came to town
     std::map<int, int> worn_;                      // a boss about by its id -> its life when that last counted as progress

@@ -28,7 +28,6 @@ namespace place = d2d::d2s::item_location;
 constexpr float kLootRadius = 14.f;        // cells
 constexpr int kPotionTicks = 60;          // a healing or mana potion works this long before the next
 constexpr int kRejuvTicks = 8;
-constexpr int kTownAgainTicks = 1500;     // a trip that mended nothing isn't made again sooner
 constexpr int kGearUpTicks = 15 * 60 * 25;
 // Both run out, level or no level: somewhere easy a level can take hours, and the close calls there ask for another.
 constexpr int kDangerTicks = 20 * 60 * 25;
@@ -140,7 +139,7 @@ void Brain::new_game() {
     fighter_.forget();
     errand_ = {};
     errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
-    town_at_ = -100000;
+    trips_.last = -100000;
     going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = broke_ = mustering_ = false;
     loot_item_ = -1;
     left_items_.clear();
@@ -225,23 +224,34 @@ void Brain::spend_points(const Snapshot& snap, Decision& decision) {
 }
 
 bool Brain::wants_town(const Snapshot& snap) const {
-    // Twice as long after each trip that mended nothing.
-    return ticks_ - town_at_ >= kTownAgainTicks << std::min(futile_trips_, 4) && needs_town(snap);
+    return trips_.due(needs_town(snap), ticks_);
 }
 
-bool Brain::needs_town(const Snapshot& snap) const {
+bool TownTrips::due(unsigned needs, int now) const {
+    return now - last >= ((needs & ~unmet) != 0 ? kAgainTicks : kAgainTicks << std::min(futile, 4)) && needs != 0;
+}
+
+void TownTrips::made(unsigned needs, int now) {
+    last = now;
+    unmet = needs;
+    futile = needs != 0 ? futile + 1 : 0;
+}
+
+unsigned Brain::needs_town(const Snapshot& snap) const {
+    unsigned needs = 0;
     const auto& world = *snap.world;
     const auto& character = world.lead().character;
     const auto wealth = snap.gold + character.stats.get(d2d::d2s::kGoldBank);
-    if (potion_count(snap, true) < 2 && wealth > 150) return true;
-    if (casts_spells(world) && potion_count(snap, false) == 0 && percent(snap.mana, snap.max_mana) < 30 && wealth > 400) return true;
+    if (potion_count(snap, true) < 2 && wealth > 150) needs |= TownTrips::kHealing;
+    if (casts_spells(world) && potion_count(snap, false) == 0 && percent(snap.mana, snap.max_mana) < 30 && wealth > 400) needs |= TownTrips::kMana;
     for (const auto& item : character.items)
-        if (item.location == place::kEquipped && item.max_durability > 0 && item.durability * 5 < item.max_durability && wealth > 100) return true;
+        if (item.location == place::kEquipped && item.max_durability > 0 && item.durability * 5 < item.max_durability && wealth > 100) needs |= TownTrips::kSmith;
     if (free_cells(world) < 8)
         for (const auto& item : character.items)
             if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory)
-                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) return true;
-    return snap.merc_hired && snap.merc_dead && !polearm_lacks_guard(world) && affords_revival(snap, town_.short_lives);      // as hiring has it (town.cpp)
+                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) { needs |= TownTrips::kBags; break; }
+    if (snap.merc_hired && snap.merc_dead && !polearm_lacks_guard(world) && affords_revival(snap, town_.short_lives)) needs |= TownTrips::kGuard;      // as hiring has it (town.cpp)
+    return needs;
 }
 
 // What's on the floor and worth having, once no one's about.
@@ -478,7 +488,7 @@ Errand Brain::next(const Snapshot& snap) {
     } else {
         if (loot_worth_ < 0 || ticks_ % 25 == 0) loot_worth_ = loot_worth(world);
         const bool pays = (each * std::ssize(world.players) + loot_worth_) * 2 >= cost * 3;
-        if (pays && !snap.in_town && !going_home_ && !no_way_home(world) && (broke_ || ticks_ - town_at_ >= kTownAgainTicks)) { going_home_ = true; walker_.reset(); }
+        if (pays && !snap.in_town && !going_home_ && !no_way_home(world) && (broke_ || ticks_ - trips_.last >= TownTrips::kAgainTicks)) { going_home_ = true; walker_.reset(); }
         broke_ = !pays;
     }
     if (broke_ && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
@@ -513,8 +523,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
             share_supplies(world);
             if (!tick_town(town_, snap, status_, decision)) return;
             town_done_ = true;
-            town_at_ = ticks_;
-            futile_trips_ = needs_town(snap) ? futile_trips_ + 1 : 0;
+            trips_.made(needs_town(snap), ticks_);
             reset_town(town_);
             walker_.reset();
         }
