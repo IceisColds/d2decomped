@@ -153,12 +153,17 @@ int points_in(const World& world, std::string_view name) {
     return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
 }
 
-// Whether nothing the hero has more than a point or two in hurts it.
+// Whether the monster's proof against every spell the hero has more than a point or two in. One with none has nothing to be proof against.
 bool shrugs_off(const World& world, const Monster& monster) {
     constexpr int kSpare = 2;
     const auto resists = monster.target(*world.game_data).res;
-    return std::ranges::none_of(attacks_of(world.actor->character.character_class), [&](const Attack& attack) {
-        return points_in(world, attack.name) > kSpare && resists[std::size_t(attack.resist)] < 100; });
+    bool any = false;
+    for (const auto& attack : attacks_of(world.actor->character.character_class)) {
+        if (points_in(world, attack.name) <= kSpare) continue;
+        if (resists[std::size_t(attack.resist)] < 100) return false;
+        any = true;
+    }
+    return any;
 }
 
 // A summoner with Corpse Explosion and no spear yet: his Teeth, 2 to 4 a tooth at one point, took the mana for it.
