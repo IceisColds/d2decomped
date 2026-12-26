@@ -9,6 +9,7 @@
 #pragma once
 
 #include "gamedata.hpp"
+#include "save_journal.hpp"
 
 #include <d2s.hpp>
 #include <d2s_items.hpp>
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -34,6 +36,8 @@
 
 namespace d2d::game {
 
+struct SharedStash;
+
 struct CharacterStore {
     std::filesystem::path dir;
     const d2d::d2s::ItemTables* tables = nullptr;
@@ -44,24 +48,16 @@ struct CharacterStore {
     // `merc`: what the merc wears (write_save's), nullptr to keep the file's.
     std::string save(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats, const std::vector<d2d::d2s::Item>& items,
                      const std::vector<d2d::d2s::Item>* corpse = nullptr, const std::vector<d2d::d2s::Item>* merc = nullptr) const {
-        namespace fs = std::filesystem;
-        if (!tables) return "no item tables";
-        if (header.name.empty() || header.name.find_first_of("/\\.") != std::string::npos) return "bad name";
-        const auto file = path(header.name);
-        std::vector<char> raw;
-        if (std::ifstream file_in(file, std::ios::binary); file_in) raw.assign(std::istreambuf_iterator<char>(file_in), {});
-        std::vector<std::byte> out;
-        try {
-            out = d2d::d2s::write_save(std::as_bytes(std::span(raw)), header, stats, items, *tables, corpse, merc);
-            const auto back = d2d::d2s::parse_header(out);
-            const auto bst = d2d::d2s::parse_stats(out, *tables);
-            const auto bitems = d2d::d2s::parse_items(out, *tables);
-            if (back.name != header.name || bst.get(d2d::d2s::kLevel) != stats.get(d2d::d2s::kLevel) || bitems.size() != items.size())
-                return "the written save didn't read back";        } catch (const std::exception& error) {
-            return std::string("write failed: ") + error.what();
-        }
-        return replace(file, raw, out);
+        const auto pending = prepare(header, stats, items, corpse, merc);
+        return pending ? replace(*pending) : pending.error();
     }
+
+    // save()'s file, checked but not written: for a save of several at once (commit_files).
+    [[nodiscard]] std::expected<PendingFile, std::string> prepare(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats,
+        const std::vector<d2d::d2s::Item>& items, const std::vector<d2d::d2s::Item>* corpse = nullptr, const std::vector<d2d::d2s::Item>* merc = nullptr) const;
+    // Prepared characters and the shared stash, all or none: "" when they're written. The last
+    // stash stays as .d2stash.bak.
+    [[nodiscard]] std::string save_with_stash(std::vector<PendingFile> files, const SharedStash& stash) const;
 
     // A whole .d2s from elsewhere (a game.exe host's save-back, net-join.md
     // "Save-back"): written when it parses as a save of `name` with a
@@ -80,25 +76,15 @@ struct CharacterStore {
             return std::string("not a save: ") + error.what();
         }
         const auto file = path(name);
-        std::vector<char> raw;
-        if (std::ifstream file_in(file, std::ios::binary); file_in) raw.assign(std::istreambuf_iterator<char>(file_in), {});
-        return replace(file, raw, { bytes.begin(), bytes.end() });
+        return replace({ .path = file, .before = file_bytes(file), .after = { bytes.begin(), bytes.end() } });
     }
 
 private:
-    // `out` over `file` (whose bytes were `raw`): the first .bak, then
-    // save_file.hpp's checked temp file and rename, so a failed write (a
-    // full disk) leaves `file` as it was.
-    std::string replace(const std::filesystem::path& file, const std::vector<char>& raw, const std::vector<std::byte>& out) const {
-        namespace fs = std::filesystem;
-        std::error_code error;
-        fs::create_directories(dir, error);
-        fs::path bak = file;
-        bak.replace_extension(".d2s.bak");
-        if (!raw.empty() && !fs::exists(bak)) fs::copy_file(file, bak, error);
-        if (const auto why = d2d::d2s::write_file_atomic(file, out); !why.empty()) return "couldn't replace " + file.string() + ": " + why;
-        return {};
-    }
+    static std::vector<std::byte> file_bytes(const std::filesystem::path& file);
+    // One file: the first .bak, then save_file.hpp's checked temp file and
+    // rename, so a failed write (a full disk) leaves it as it was.
+    [[nodiscard]] std::string replace(const PendingFile& pending) const;
+    static void keep_original(const PendingFile& pending);   // that first .bak
 };
 
 // A character made in d2d (the char-create screen): CharStats.txt's start

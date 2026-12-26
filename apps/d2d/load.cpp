@@ -466,6 +466,8 @@ void load_saves(Scene& scene, const fs::path& dir) {
     };
     std::vector<Entry> out;
     std::error_code error;
+    // With the shared stash off too: a commit cut off with it on left these files half new.
+    if (d2d::game::finish_journal(dir) == d2d::game::JournalResult::kPending) d2d::log::warn("the last save of the shared stash isn't whole yet");
     for (const auto& entry : fs::directory_iterator(dir, error)) {
         if (!retail_save_filename(entry.path())) continue;
         const auto write_time = entry.last_write_time(error);

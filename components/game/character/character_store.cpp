@@ -4,13 +4,17 @@
 
 #include "gamedata.hpp"
 #include "inventory.hpp"
+#include "save_journal.hpp"
+#include "shared_stash.hpp"
 
 #include <compcode.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
+#include <d2s_write.hpp>
 #include <item_gen.hpp>
 #include <item_price.hpp>
 #include <rules.hpp>
+#include <save_file.hpp>
 #include <wear.hpp>
 
 #include <algorithm>
@@ -18,11 +22,86 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <exception>
+#include <expected>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <span>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 namespace d2d::game {
+
+std::vector<std::byte> CharacterStore::file_bytes(const std::filesystem::path& file) {
+    std::vector<char> raw;
+    if (std::ifstream stream(file, std::ios::binary); stream) raw.assign(std::istreambuf_iterator<char>(stream), {});
+    const auto bytes = std::as_bytes(std::span(raw));
+    return { bytes.begin(), bytes.end() };
+}
+
+std::expected<PendingFile, std::string> CharacterStore::prepare(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats,
+    const std::vector<d2d::d2s::Item>& items, const std::vector<d2d::d2s::Item>* corpse, const std::vector<d2d::d2s::Item>* merc) const {
+    if (!tables) return std::unexpected("no item tables");
+    if (header.name.empty() || header.name.find_first_of("/\\.") != std::string::npos) return std::unexpected("bad name");
+    PendingFile pending;
+    pending.path = path(header.name);
+    pending.before = file_bytes(pending.path);
+    try {
+        pending.after = d2d::d2s::write_save(pending.before, header, stats, items, *tables, corpse, merc);
+        const auto back = d2d::d2s::parse_header(pending.after);
+        const auto back_stats = d2d::d2s::parse_stats(pending.after, *tables);
+        const auto back_items = d2d::d2s::parse_items(pending.after, *tables);
+        if (back.name != header.name || back_stats.get(d2d::d2s::kLevel) != stats.get(d2d::d2s::kLevel) || back_items.size() != items.size())
+            return std::unexpected("the written save didn't read back");
+    } catch (const std::exception& error) {
+        return std::unexpected(std::string("write failed: ") + error.what());
+    }
+    return pending;
+}
+
+std::string CharacterStore::save_with_stash(std::vector<PendingFile> files, const SharedStash& stash) const {
+    namespace fs = std::filesystem;
+    if (!tables) return "no item tables";
+    PendingFile pending;
+    pending.path = dir / stash_file_name(stash.kind);
+    pending.before = file_bytes(pending.path);
+    try {
+        pending.after = encode_stash(stash, *tables);
+    } catch (const std::exception& error) {
+        return std::string("the shared stash: ") + error.what();
+    }
+    if (const auto back = decode_stash(pending.after, stash.kind, *tables); !back) return "the written shared stash didn't read back: " + back.error();
+    std::error_code error;
+    fs::create_directories(dir, error);
+    for (const auto& file : files) keep_original(file);
+    if (!pending.before.empty()) {
+        auto bak = pending.path;
+        bak += ".bak";
+        fs::copy_file(pending.path, bak, fs::copy_options::overwrite_existing, error);
+    }
+    files.push_back(std::move(pending));
+    return commit_files(dir, files);
+}
+
+void CharacterStore::keep_original(const PendingFile& pending) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    fs::path bak = pending.path;
+    bak.replace_extension(".d2s.bak");
+    if (!pending.before.empty() && !fs::exists(bak)) fs::copy_file(pending.path, bak, error);
+}
+
+std::string CharacterStore::replace(const PendingFile& pending) const {
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    keep_original(pending);
+    if (const auto why = d2d::d2s::write_file_atomic(pending.path, pending.after); !why.empty()) return "couldn't replace " + pending.path.string() + ": " + why;
+    return {};
+}
 
 namespace {
 
