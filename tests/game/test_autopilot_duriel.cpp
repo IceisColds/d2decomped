@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -187,6 +188,25 @@ int main() try {
     assert(!leaves_diablo(5) && objective == "Diablo");
     assert(leaves_diablo(0));
     std::puts("OK: his skeletons gone, he leaves Diablo too");
+    // Walls round him, as of a bone prison, and the portal he came by outside them.
+    const auto portal_on = [&](const Level* level) { return std::ranges::find(world.portal.begin(), world.portal.begin() + 2, level, &World::Portal::level); };
+    const bool cast = run(100, [&] { return portal_on(sanctuary) != world.portal.begin() + 2; });
+    assert(cast);
+    auto& shut = const_cast<Level&>(*sanctuary);                     // the data's own is no constant
+    const int columns = shut.ds1.width() * 5;
+    for (std::size_t cell = 0; cell < shut.walk.size(); ++cell) {
+        const double off = std::hypot(double(int(cell) % columns) / 5. - nox.player.x, double(int(cell) / columns) / 5. - nox.player.y);
+        if (off > 3. && off < 4.) shut.walk[cell] = 0xffff;
+    }
+    portal_on(sanctuary)->y -= 9.f;
+    const bool out = run(1000, [&] {
+        world.fight.monsters.clear();
+        world.fight.missiles.clear();                                // Diablo's fire
+        return world.level->id == ids::kPandemoniumFortress; });
+    std::printf("home from the prison %d, %s\n", int(out), objective.c_str());
+    std::fflush(stdout);
+    assert(out && !began_again && brain.status().deaths == 0);
+    std::puts("OK: a new portal where he stands");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());

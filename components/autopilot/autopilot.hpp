@@ -249,6 +249,8 @@ private:
     bool awaiting_sockets_ = false;        // this one's
     bool rune_run_ = false;                // one's on
     bool mustering_ = false;               // a summoner alone raises a new army before he goes on
+    float held_x_ = 0, held_y_ = 0;        // where the way home has kept him, and for how long
+    int held_ticks_ = 0;
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in

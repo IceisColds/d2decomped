@@ -332,6 +332,18 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     }
     case Hop::Kind::portal: {
         const auto& entry = world.portal[std::size_t(hop.index)];
+        // Diablo's bone prison between him and the portal he came by: another where he stands. A Necromancer who had
+        // brought Diablo down to 3% stood in one for two minutes, on his way home, till a new game made Diablo whole.
+        if (going_home_ && can_leave && hop.index < 2 && off_reach(snap, entry.x, entry.y, 2.5f)) {
+            constexpr int kHeldTicks = 50;
+            if (off_reach(snap, held_x_, held_y_, 1.f)) { held_x_ = snap.x; held_y_ = snap.y; held_ticks_ = 0; }
+            else if (++held_ticks_ > kHeldTicks && world.lead().pmode < 0 && ticks_ - portal_at_ > 75) {
+                held_ticks_ = 0;
+                portal_at_ = ticks_;
+                decision.commands.emplace_back(cmd::UseItem{ scroll->id });
+                return false;
+            }
+        }
         use(Spot{ entry.x, entry.y }, 2.5f, [&] { decision.commands.emplace_back(cmd::Interact{ -2000 - hop.index }); });
         break;
     }
