@@ -282,7 +282,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     if (back_out_ == 0 && light_waypoint(snap, decision, level)) return false;
     const auto* scroll = carried(world, "tbk");
     if (!scroll || scroll->quantity <= 0) scroll = carried(world, "tsc");
-    const bool can_leave = scroll && !snap.in_town && world.level->id != ids::kArreatSummit;
+    const bool can_leave = scroll && !snap.in_town && !no_way_home(world);
     const auto hop = next_hop_to(world, graph_, level, can_leave, mustering_ ? muster_from_ : 0);
     auto state = Walker::State::walking;
     // At the spot an object, a portal or a waypoint is used from: `ask` every so often.

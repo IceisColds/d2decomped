@@ -74,6 +74,9 @@ void LevelGraph::refresh(const d2d::game::GameData& game_data) {
     // The Summit's stairs are an object's; the Throne's way down is Baal's portal.
     for (const auto& passage : kPassages)
         if (auto& link = links_[std::size_t(passage.from)]; !std::ranges::contains(link, passage.to)) link.push_back(passage.to);
+    // Back down from the Summit is shut while its Ancients stand (FUN_0058d090), in every new game. Heroes done with the
+    // Keep went that way to earn gold, and stood on the stairs for two minutes of every fifteen.
+    std::erase(links_[std::size_t(level_ids::kArreatSummit)], level_ids::kAncientsWay);
 }
 
 void LevelGraph::portals(std::vector<std::pair<int, int>> standing) {
