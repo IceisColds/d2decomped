@@ -74,14 +74,19 @@ bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y,
 // d2d's own (game.exe has no offline party): an act's boss under half its life, with a follower standing to raise a
 // leader who falls. A new game would have him whole again, and Diablo's seals shut. In Normal, where a death costs
 // gold alone, the errand's own level too if it has no waypoint: leaving the Flayer Dungeon's last level cost 8,600 to
-// 22,600 ticks to get back to it, a leader raised there about 250. Not for a hardcore hero.
+// 22,600 ticks to get back to it, a leader raised there about 250. Not for a hardcore hero. Alone, from the boss while
+// there's something left to drink: a death there costs little more than the new game, and an Assassin who had Baal
+// down to 48, 32 and 31 in a hundred left him each time.
 bool worth_staying(const d2d::game::World& world, const Errand& errand) {
     const auto& lead = world.lead();
     if (lead.character.header.hardcore()) return false;
     const auto close_by = [&](const auto& unit) { return std::hypot(unit.x - lead.player.x, unit.y - lead.player.y) <= 12.f; };
-    return std::ranges::any_of(world.players, [&](const auto& member) {
+    const bool raised = std::ranges::any_of(world.players, [&](const auto& member) {
         return member->offline_follower && world.here(*member) && !member->ghost && !member->body && close_by(member->player);
-    }) && ((lead.character.header.active_difficulty() == 0 && world.level->id == errand.level && !waypoint_lit(world, errand.level))
+    });
+    const bool drinks = world.players.size() < 2 && std::ranges::any_of(lead.character.items, [](const auto& item) {
+        return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
+    return (raised || drinks) && ((raised && lead.character.header.active_difficulty() == 0 && world.level->id == errand.level && !waypoint_lit(world, errand.level))
            || std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
         return monster.alive() && world.game_data->monsters.types[std::size_t(monster.type)].boss_column && close_by(monster.unit)
             && std::int64_t(monster.hit_points) * 2 < std::int64_t(monster.stats.hit_points);

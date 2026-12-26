@@ -174,6 +174,20 @@ int main() try {
     lead.character.header.status |= 0x04;   // hardcore
     assert(leaves(30));
     std::puts("OK: she stays with Diablo half dead");
+    // Alone while there's a potion left.
+    lead.character.header.status &= ~0x04;
+    world.players.pop_back();
+    world.act_as(lead);
+    std::erase_if(lead.character.items, [](const auto& item) { return d2d::autopilot::is_potion(item.code); });
+    assert(world.players.size() == 1 && leaves(30));
+    auto& potion = lead.character.items.emplace_back();
+    potion.id = 9900;
+    potion.code = "hp3";
+    potion.quality = 2;
+    potion.identified = true;
+    potion.location = d2d::d2s::item_location::kBelt;
+    assert(leaves(80) && !leaves(30));
+    std::puts("OK: alone too, with a potion left");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_diablo: %s\n", error.what());
