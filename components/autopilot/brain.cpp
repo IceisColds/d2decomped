@@ -345,8 +345,16 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
     constexpr int kHellLevel = 70, kFullPurse = 300, kEmptyPurse = 50;        // gold a hero, a level
     using Kind = Errand::Kind;
     auto& world = *snap.world;
-    if (world.players.size() < 2) return story;
     const std::int64_t each = gold_each(world);
+    if (world.players.size() < 2) {
+        // Alone the levels don't matter so much, but the gold does: a Barbarian of 48 with 74 gold and everything he wore
+        // broken fled Nightmare's first act 60 times in three hours. An easier game's monsters he can beat with a stick.
+        constexpr int kOwnPurse = 200;
+        if (snap.difficulty > 0 && broke_ && snap.in_town && town_done_ && story.kind != Kind::talk && story.kind != Kind::use && story.kind != Kind::pick)
+            return { .kind = Kind::previous_difficulty, .label = "An easier game for gold" };
+        if (story.kind == Kind::next_difficulty && each < std::int64_t(snap.level) * kOwnPurse) return { .kind = Kind::level_up, .label = "Earning gold" };
+        return story;
+    }
     if (story.kind == Kind::next_difficulty && snap.difficulty == 1) {
         if (snap.level < kHellLevel) {
             const auto run = farm_errand(world, "baal", slain_, cleared_);

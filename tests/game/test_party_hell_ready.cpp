@@ -48,7 +48,7 @@ int main() try {
         stats[d2d::d2s::kLevel] = level;
         stats[d2d::d2s::kMaxLife] = stats[d2d::d2s::kLife] = 900 << 8;
         stats[d2d::d2s::kGoldBank] = gold;
-        if (difficulty == 1) d2d::rules::quest::set(character.header.quests[1], d2d::rules::EveQuest::kQuest, 0);
+        if (difficulty < 2) d2d::rules::quest::set(character.header.quests[std::size_t(difficulty)], d2d::rules::EveQuest::kQuest, 0);
         character.panel = panel_stats(*data, character.header, character.items, character.stats);
         character.fresh = true;
         character.expansion = true;
@@ -98,6 +98,12 @@ int main() try {
     assert(asks(1, 62, 200000, false) == ClientAction::next_difficulty);
     assert(asks(2, 71, 500, true) == ClientAction::previous_difficulty);
     assert(asks(2, 71, 200000, true) == ClientAction::none);
+    // Alone and broke he goes back too, and stays till he can pay his way.
+    assert(asks(1, 48, 70, false) == ClientAction::previous_difficulty);
+    assert(asks(2, 71, 70, false) == ClientAction::previous_difficulty);
+    assert(asks(0, 48, 5000, false) == ClientAction::none);
+    assert(objective == "Earning gold");
+    assert(asks(0, 48, 20000, false) == ClientAction::next_difficulty);
 
     // A guard of level 60 costs 27,000 to have back.
     set_map_seed(*data, seed, 2);
