@@ -344,6 +344,8 @@ struct Ward { std::string_view code, state; int quest, boss, level, waypoint, se
 constexpr std::array kWards{
     Ward{ "yps", "antidote", d2d::rules::AndyQuest::kQuest, d2d::rules::monster_ids::kAndariel, d2d::rules::level_ids::kCatacombsLevel4, d2d::rules::level_ids::kJailLevel1, d2d::rules::monster_ids::kAkara },
     Ward{ "wms", "thawing", d2d::rules::SevenTombsQuest::kQuest, d2d::rules::monster_ids::kDuriel, d2d::rules::level_ids::kDurielsLair, d2d::rules::level_ids::kArcaneSanctuary, d2d::rules::monster_ids::kLysander },
+    // His cold waves strike several times over at arm's length.
+    Ward{ "wms", "thawing", d2d::rules::EveQuest::kQuest, d2d::rules::EveQuest::kBaal, d2d::rules::EveQuest::kChamber, d2d::rules::level_ids::kWorldstoneKeepLevel2, d2d::rules::monster_ids::kMalah },
 };
 
 bool boss_dead(const World& world, const Ward& ward) {
@@ -388,6 +390,8 @@ void drink_ward(const Snapshot& snap, Decision& decision) {
                 })) continue;
             if (std::ranges::any_of(world.actor->potion_states, [&](const auto& state) { return state.state == ward.state && world.now < state.until; })) continue;
         }
+        // What's left over from him, unless another boss it's bought for is still to come.
+        if (dead && std::ranges::any_of(kWards, [&](const Ward& other) { return other.code == ward.code && waypoint_lit(world, other.waypoint) && !boss_dead(world, other); })) continue;
         const auto& items = world.actor->character.items;
         const auto drink = std::ranges::find_if(items, [&](const Item& item) { return item.code == ward.code && carried(item); });
         if (drink == items.end()) continue;

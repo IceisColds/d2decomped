@@ -2,7 +2,7 @@
 // test-links: autopilot
 // The offline party takes Antidotes to Andariel (ward_purchase, drink_ward:
 // d2d's own). Once the way to her is open the leader and a follower buy them
-// from Akara, not before; one is drunk by her side, no second while it works.
+// from Akara, not before; one is drunk by her side, no second while it works. So with Thawing Potions for Baal.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -109,7 +109,38 @@ int main() try {
         d2d::rules::quest::set(quests, d2d::rules::AndyQuest::kQuest, 0);
         assert(drinks().size() == 1);
     }
-    std::puts("OK: Antidotes bought for Andariel and drunk by her");
+
+    // Baal's Thawing Potion comes from Malah once the way to him is open, and Duriel dead long since doesn't use it up.
+    {
+        set_map_seed(*data, seed, 0);
+        World trip(&*data, -1, -1);
+        trip.enter(make(0, "Spear"));
+        auto& lead = trip.lead();
+        trip.act_as(lead);
+        d2d::rules::quest::set(lead.character.header.quests[0], d2d::rules::SevenTombsQuest::kQuest, 0);
+        assert(!d2d::autopilot::party_lacks_ward(trip, d2d::rules::monster_ids::kMalah));
+        trip.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kWorldstoneKeepLevel2));
+        assert(d2d::autopilot::party_lacks_ward(trip, d2d::rules::monster_ids::kMalah));
+        auto potion = std::ranges::find_if(lead.character.items, [](const d2d::d2s::Item& item) { return d2d::autopilot::is_healing(item.code); });
+        assert(potion != lead.character.items.end());
+        potion->code = "wms";
+        const auto drinks = [&] {
+            d2d::autopilot::Decision decision;
+            d2d::autopilot::drink_ward(d2d::autopilot::snapshot_from(trip), decision);
+            return decision.commands.size();
+        };
+        const auto* keep = data->level(d2d::rules::level_ids::kWorldstoneKeepLevel2);
+        const auto* chamber = data->level(d2d::rules::level_ids::kWorldstoneChamber);
+        assert(keep && chamber);
+        trip.arrive(keep, keep->start.first, keep->start.second, "the test");
+        assert(drinks() == 0);
+        trip.arrive(chamber, chamber->start.first, chamber->start.second, "the test");
+        trip.fight.monsters.clear();
+        assert(drinks() == 0);
+        trip.fight.monsters.push_back(make_monster(*data, d2d::rules::EveQuest::kBaal, lead.player.x + 3, lead.player.y, rng, 0));
+        assert(drinks() == 1);
+    }
+    std::puts("OK: Antidotes bought for Andariel and drunk by her, Thawing Potions for Baal");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_wards: %s\n", error.what());
