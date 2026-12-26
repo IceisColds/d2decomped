@@ -191,6 +191,7 @@ private:
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
+    [[nodiscard]] Errand muster(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);
     [[nodiscard]] bool light_waypoint(const Snapshot& snap, Decision& decision, int target = 0);
@@ -247,6 +248,7 @@ private:
     int socket_games_ = 0;                 // new games to take Larzuk a polearm, this character
     bool awaiting_sockets_ = false;        // this one's
     bool rune_run_ = false;                // one's on
+    bool mustering_ = false;               // a summoner alone raises a new army before he goes on
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick
     int farm_difficulty_ = -1;             // the one left for that, to go back to
     int difficulty_at_ = -1;               // what dangers_ were met in

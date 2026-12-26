@@ -36,6 +36,10 @@ struct Attack {
 struct Buff { std::string_view name; int seconds = 60; bool till_gone = false; };
 [[nodiscard]] const std::vector<Buff>& buffs_of(int character_class);
 
+// The skeletons of the hero whose turn it is, and the most he may have: 0 for one who's no summoner.
+struct Army { int alive = 0, most = 0; };
+[[nodiscard]] Army army_of(const d2d::game::World& world);
+
 class Fighter {
 public:
     // Fights the nearest hostile within `radius` cells, `wanted` (a monster's

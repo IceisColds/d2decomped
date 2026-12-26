@@ -136,7 +136,7 @@ void Brain::new_game() {
     errand_ = {};
     errand_ticks_ = stage_ = tries_ = wait_ = still_ = 0;
     town_at_ = -100000;
-    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = broke_ = false;
+    going_home_ = fleeing_ = town_done_ = was_dead_ = farm_locked_ = stocked_ = baal_stocked_ = broke_ = mustering_ = false;
     loot_item_ = -1;
     left_items_.clear();
     wayside_ = -1;
@@ -361,6 +361,28 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
     return story;
 }
 
+// Duriel's lair has no dead to raise. His skeletons gone, a Necromancer alone threw Teeth of one point at him, came
+// back from town as he was and threw more, for half an hour and longer on every other map. So he leaves with the last of
+// them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. `story` else.
+Errand Brain::muster(const Snapshot& snap, const Errand& story) {
+    using Kind = Errand::Kind;
+    constexpr int kSpent = 10;                                    // percent of his life: he's finished off as it is
+    const auto& world = *snap.world;
+    const auto army = world.players.size() < 2 ? army_of(world) : Army{};
+    if (army.alive >= army.most || story.kind != Kind::kill || story.level != d2d::rules::level_ids::kDurielsLair) { mustering_ = false; return story; }
+    if (world.level->id == story.level) {
+        const int boss = quarry(world, story.monster);
+        if (army.alive == 0 && !going_home_ && boss >= 0 && has_portal(world)
+            && percent(world.fight.monsters[std::size_t(boss)].hit_points, world.fight.monsters[std::size_t(boss)].stats.hit_points) > kSpent) {
+            mustering_ = going_home_ = fleeing_ = true;
+            walker_.reset();
+        }
+        return story;
+    }
+    if (army.alive * 5 < army.most * 4) mustering_ = true;
+    return mustering_ ? Errand{ .kind = Kind::level_up, .label = "New skeletons" } : story;
+}
+
 Errand Brain::next(const Snapshot& snap) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
@@ -399,6 +421,7 @@ Errand Brain::next(const Snapshot& snap) {
     if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
     if (errand.kind != Kind::none && errand.kind != Kind::previous_difficulty) errand = hell_run(snap, errand);
     if (errand.kind == Kind::none || errand.kind == Kind::previous_difficulty) return errand;
+    errand = muster(snap, errand);
     // Too many close calls on the way: a level first.
     if (grind_to_ <= snap.level || ticks_ > grind_till_) grind_to_ = 0;
     // Not a Nightmare party on its last two acts: a level took it 50,000 ticks and more back in Act 3.

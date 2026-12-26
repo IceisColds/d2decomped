@@ -98,11 +98,8 @@ bool skeletons_short(World& world) {
     const bool found = std::ranges::any_of(world.players, [&](const auto& member) {
         if (!world.here(*member) || member->ghost || member->body) return false;
         world.act_as(*member);
-        if (!summons(world)) return false;
-        const int skill = skill_named(world, "Raise Skeleton");
-        const auto& tables = world.game_data->skills;
-        return standing(world, skill) * 2 < d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].petmax, {}, skill,
-                                                              d2d::game::skill_level(*world.game_data, member->character, skill, {}));
+        const auto army = army_of(world);
+        return army.alive * 2 < army.most;
     });
     world.act_as(before);
     return found;
@@ -341,6 +338,14 @@ void Fighter::turn() {
     if (++turns_ < kTurns) return;
     turns_ = 0;
     commit_till_ = now_ + kCommitTicks;
+}
+
+Army army_of(const World& world) {
+    if (!summons(world)) return {};
+    const int skill = skill_named(world, "Raise Skeleton");
+    const auto& tables = world.game_data->skills;
+    return { standing(world, skill), d2d::rules::eval_calc(tables, tables.rows[std::size_t(skill)].petmax, {}, skill,
+                                                           d2d::game::skill_level(*world.game_data, world.actor->character, skill, {})) };
 }
 
 int Fighter::hostiles(const World& world, float radius) const {
@@ -817,8 +822,7 @@ bool Fighter::raise(World& world, std::vector<Command>& commands) {
     const auto& tables = world.game_data->skills;
     const int skill = skill_named(world, "Raise Skeleton");
     const auto& row = tables.rows[std::size_t(skill)];
-    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
-    const int most = d2d::rules::eval_calc(tables, row.petmax, {}, skill, level), have = standing(world, skill);
+    const auto [have, most] = army_of(world);
     if (have >= most || world.fight.skill_status(skill, world.now) != 0 || hostiles(world, kPressed) > 0) return false;
     const int blast = skill_named(world, "Corpse Explosion");
     const bool spares = have * 2 >= most && blast >= 0 && learned(world, blast);
