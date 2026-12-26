@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // A hero alone at Duriel (d2d's own: game.exe has no autopilot). His lair has no dead to raise, so a Necromancer whose
-// skeletons are gone leaves for new ones, unless Duriel's all but dead, and comes back once he has them all.
+// skeletons are gone leaves for new ones, unless Duriel's all but dead, and comes back once he has them all. With
+// Duriel dead he waits for Tyrael's door, which takes a second to open, and hears him in the same game.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -13,6 +14,7 @@
 #include <monster_ids.hpp>
 #include <protocol.hpp>
 #include <quests.hpp>
+#include <route.hpp>
 #include <world.hpp>
 
 #include <algorithm>
@@ -128,6 +130,33 @@ int main() try {
     nox.pets.clear();
     assert(!more(4) && more(1));
     std::puts("OK: with all he may have he goes back");
+
+    // As near Tyrael as it goes with the door shut: a way found from here ends here.
+    const auto tyrael = d2d::autopilot::placed_monster(*data, *lair, Tombs::kTyrael);
+    assert(tyrael);
+    float spot_x = 27.7f, spot_y = 38.7f;                          // where the way down comes out
+    for (int visit = 0; visit < 2; ++visit) {
+        world.arrive(lair, spot_x, spot_y, "the test");
+        world.fight.monsters.clear();
+        for (int tick = 0; tick < 25; ++tick, now += kTickMs) world.tick({}, now + kTickMs, now);
+        d2d::autopilot::PathFinder finder;
+        const auto way = finder.to_spot(*lair, spot_x, spot_y, tyrael->first, tyrael->second, 2.f);
+        std::printf("the way from %.1f %.1f: reached %d, %d spots\n", double(spot_x), double(spot_y), int(way.reached), int(way.points.size()));
+        std::fflush(stdout);
+        assert(!way.reached);
+        if (!way.points.empty()) { spot_x = way.points.back().first; spot_y = way.points.back().second; }
+    }
+    world.fight.monsters.clear();
+    world.act2_kill({ Tombs::kDuriel, 22, 41, lair->id }, now);
+    brain = {};
+    brain.set_enabled(true);
+    const auto heard = [&] { return d2d::rules::quest::bit(nox.character.header.quests[0], Tombs::kQuest, 3); };
+    assert(!heard());
+    const bool met = run(3000, [&] { return heard() || began_again; }) && !began_again;
+    std::printf("Tyrael heard %d, a new game %d, %s\n", int(heard()), int(began_again), objective.c_str());
+    std::fflush(stdout);
+    assert(met);
+    std::puts("OK: he waits for Tyrael's door");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());

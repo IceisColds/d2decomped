@@ -437,7 +437,11 @@ void Brain::talk(const Snapshot& snap, Decision& decision, const Errand& errand)
         auto spot = placed_monster(*world.game_data, *world.level, errand.npc);
         if (errand.npc == d2d::rules::PrisonQuest::kAnya) spot = placed_object(*world.level, d2d::rules::PrisonQuest::kAnyaMarker);
         if (spot && off_reach(snap, spot->first, spot->second, 3.f) && !to(snap, decision, spot->first, spot->second, 2.f) && tries_ < kTries) return;
-        if (++wait_ > 250) failed(errand, decision);
+        // The way there again once in a while: Tyrael's door takes half a second to open once Duriel's dead, and a hero
+        // stood where it had ended, before the door. One in nine left the game there, and had Duriel to kill again.
+        constexpr int kWaitTicks = 250, kAgainTicks = 50;
+        if (++wait_ > kWaitTicks) failed(errand, decision);
+        else if (wait_ % kAgainTicks == 0) walker_.reset();
         return;
     }
     if (stage_ == 0) {
