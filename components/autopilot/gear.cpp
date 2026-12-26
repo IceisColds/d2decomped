@@ -808,6 +808,7 @@ int free_cells(const World& world) {
 namespace {
 
 constexpr int kLootForGoldLevel = 30;           // below it magic is still picked up to wear
+constexpr int kAlonePurse = 1200;               // gold a level: with less a hero alone picks up what sells
 
 // Hell's potions and its fallen mercenary cost a party more than it earned.
 bool short_of_gold(const World& world) {
@@ -885,6 +886,17 @@ ItemFate fate_of(const World& world, const Item& item) {
     return fate;
 }
 
+int dear_loot(const World& world, const Item& item) {
+    constexpr int kAloneFrom = 24, kDear = 40;                 // gold a level
+    const auto* info = info_of(world, item);
+    const auto& stats = world.actor->character.stats;
+    const int level = int(stats.get(d2d::d2s::kLevel));
+    if (!info || info->kind == 0 || world.players.size() > 1 || level < kAloneFrom
+        || stats.get(d2d::d2s::kGold) + stats.get(d2d::d2s::kGoldBank) >= std::int64_t(level) * kAlonePurse) return 0;
+    const int price = sale_price(world, item);
+    return price >= level * kDear ? price : 0;
+}
+
 bool worth_picking(const World& world, const Item& item) {
     const auto& character = world.actor->character;
     const int level = int(character.stats.get(d2d::d2s::kLevel));
@@ -913,11 +925,19 @@ bool worth_picking(const World& world, const Item& item) {
         return book != character.items.end() ? book->quantity < 15 : carried([&](const Item& had) { return had.code == item.code; }) < 2 && fits();
     }
     const auto* info = info_of(world, item);
-    if (!info || room_in(world, panel::kInventory, item).first < 0) return false;
+    if (!info) return false;
+    // Four heroes in Nightmare's fourth and fifth acts left things worth up to 30,000 gold each lying for want of room,
+    // 25 cells of potions in their bags, and went back to Normal to earn the price of more.
+    const int dear = dear_loot(world, item);
+    if (room_in(world, panel::kInventory, item).first < 0) {
+        std::vector<d2d::game::Command> step;
+        return dear > 0 && make_way(world, item, step, dear);
+    }
+    if (dear > 0) return true;
     // Short of gold, whatever sells well, for whichever class: they walked past what sold for 13000.
     // Alone sooner and for less: a Paladin spent 52000 gold on 361 potions in Nightmare's first act, sold ten things, and
     // was still earning gold in the moor an hour later. Picking up more he was in the second act by then.
-    constexpr int kAloneFrom = 24, kAlonePurse = 1200, kAloneRoom = 9;
+    constexpr int kAloneFrom = 24, kAloneRoom = 9;
     if (world.players.size() < 2 && info->kind != 0 && level >= kAloneFrom && free_cells(world) >= kAloneRoom
         && character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(level) * kAlonePurse
         && sale_price(world, item) >= level * (penniless(world) ? 6 : 12)) return true;

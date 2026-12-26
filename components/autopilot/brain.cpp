@@ -293,7 +293,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
         else if (const auto found = std::ranges::find(world.loot.ground, item, &d2d::game::Loot::GroundItem::id); found != world.loot.ground.end()
                  && !is_potion(found->item.code) && found->item.code != "tsc" && found->item.code != "isc"      // the belt's, or a tome's
                  && room_in(world, d2d::d2s::item_panel::kInventory, found->item).first < 0) {
-            if (!make_way(world, found->item, decision.commands)) left_items_.insert(spot_of(item_x, item_y));
+            if (!make_way(world, found->item, decision.commands, dear_loot(world, found->item))) left_items_.insert(spot_of(item_x, item_y));
             return true;                                          // a thing at a time
         } else decision.commands.emplace_back(cmd::Pickup{ item, false });
         loot_ticks_ += 24;                                        // a dozen goes at the most

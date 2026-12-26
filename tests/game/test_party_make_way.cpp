@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // Khalim's Flail and full bags (d2d's own: game.exe has no autopilot): the leader clears the place of its size that
-// costs least, moves what it won't part with, and lays down no quest item, kept rune or potion it needs.
+// costs least, moves what it won't part with, and lays down no quest item, kept rune or potion it needs. For loot worth
+// more than they cost, spare potions go.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -178,6 +179,19 @@ int main() try {
     play(1500, [&] { return world.carries("qf1"); });
     assert(!restarted && world.carries("qf1") && std::ranges::count(items, "rvs", &d2d::d2s::Item::code) >= 4);
     std::puts("OK: rejuvenation potions make way too");
+
+    // Alone and short of gold, bags full of potions: a plate that sells for more than those in its place is taken, a cap isn't.
+    lead.character.stats.values[d2d::d2s::kGoldBank] = 20000;
+    std::erase_if(items, bagged);
+    pack("box", 0, 0), pack("tbk", 2, 0), pack("ibk", 2, 2);
+    for (auto [column, row] = spare(); column >= 0; std::tie(column, row) = spare()) pack(column % 2 == 0 ? "hp3" : "mp3", column, row);
+    const auto full = count(true) + count(false);
+    world.loot.put({ .code = "cap", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
+    world.loot.put({ .code = "ful", .quality = 2 }, float(lead.player.x), float(lead.player.y), 40, world.fight.spawning.game, 1000);
+    play(1500, [&] { return world.carries("ful"); });
+    assert(!restarted && world.carries("ful") && !world.carries("cap"));
+    assert(count(true) + count(false) >= full - 6 && std::ranges::contains(items, "box", &d2d::d2s::Item::code));
+    std::puts("OK: spare potions make way for what sells");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_make_way: %s\n", error.what());

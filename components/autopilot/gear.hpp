@@ -86,8 +86,11 @@ void drink_ward(const Snapshot& snap, Decision& decision);
 [[nodiscard]] bool improves(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How much, in points: 0 where it wouldn't.
 [[nodiscard]] float wear_gain(const d2d::game::World& world, const d2d::d2s::Item& item);
-// A step towards room in the leader's full bags for `wanted`, onto `commands`; false when nothing may go.
-bool make_way(const d2d::game::World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands);
+// A step towards room in the leader's full bags for `wanted`, onto `commands`; false when nothing may go. With what a
+// vendor gives for it, `sale`, spare potions go too, but nothing worth more than that.
+bool make_way(const d2d::game::World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands, int sale = 0);
+// What a vendor gives for something a hero alone lays spare potions down for; 0 when it isn't worth that.
+[[nodiscard]] int dear_loot(const d2d::game::World& world, const d2d::d2s::Item& item);
 // What to do with an item in the bags.
 // Whether the autopilot leads an offline party.
 [[nodiscard]] bool leads_party(const d2d::game::World& world);
