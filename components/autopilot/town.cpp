@@ -99,7 +99,19 @@ bool gear_worn_down(const Snapshot& snap) {
 }
 
 // The best potion of a kind the purse runs to: the dearest whose price is a small part of it.
+// Alone a larger one, and none that gives more than two thirds of what the hero can hold: heroes of 24 to 30 with
+// 10,000 gold went to Diablo with the weakest there are. A set is some 30 potions: at a thirtieth of the purse each a
+// Sorceress went from 58,000 gold to 700 in 50 minutes. A party's leader lends its gold.
 const StoreGood* potion_for(const Snapshot& snap, bool healing) {
+    constexpr std::int64_t kAlone = 80, kLeading = 150;
+    const bool alone = snap.world && snap.world->players.size() < 2;
+    const auto too_big = [&](const std::string& code) {
+        if (!alone || !snap.game_data) return false;
+        const auto drink = snap.game_data->rules.potions.find(code);
+        return drink != snap.game_data->rules.potions.end()
+            && (healing ? drink->second.life * 3 > snap.max_life * 2 : drink->second.mana * 3 > snap.max_mana * 2);
+    };
+    const std::int64_t share = alone ? kAlone : kLeading;
     const StoreGood* best = nullptr;
     int best_cost = -1;
     for (const auto& good : snap.store) {
@@ -107,7 +119,7 @@ const StoreGood* potion_for(const Snapshot& snap, bool healing) {
         int cost = 0;
         if (snap.game_data)
             if (const auto base = snap.game_data->rules.item_base.find(good.code); base != snap.game_data->rules.item_base.end()) cost = base->second.cost;
-        if (best && (cost <= best_cost || std::int64_t(cost) * 150 > wealth(snap))) continue;
+        if (best && (cost <= best_cost || cost * share > wealth(snap) || too_big(good.code))) continue;
         best = &good;
         best_cost = cost;
     }
