@@ -149,12 +149,15 @@ int main() try {
         assert(std::ssize(nox.pets) == count);
     };
 
-    // The point every Necromancer starts with raises nothing.
+    // The point every Necromancer starts with raises nothing but in his first levels.
     learn(raise, 1);
     learn(blast, 1);
     scene();
     put(1000, 42.f, 41.f, false);
     assert(between().empty());
+    nox.character.stats.values[d2d::d2s::kLevel] = 1;
+    assert(casts(between(), raise, 1000));
+    nox.character.stats.values[d2d::d2s::kLevel] = 70;
     learn(raise, 20);
     assert(casts(between(), raise, 1000));
 
@@ -253,6 +256,43 @@ int main() try {
         for (const auto& command : commands) if (const auto* walk = std::get_if<cmd::Move>(&command)) return walk->x;
         return std::nullopt;
     };
+    // Across the void, as over a teleport pad, they can't come to him: he waits for them two seconds, no more, and calls
+    // his golem where he is.
+    const auto cut_off = [&](bool divided, bool beyond = false) {
+        scene();
+        raised(4);
+        put(1000, 43.f, 41.f, true);
+        for (auto& pet : nox.pets) {
+            pet.monster.unit.x = 37.f;
+            pet.monster.unit.y = 41.f;
+            pet.monster.mode = "NU";
+        }
+        if (!divided) nox.pets.front().monster.unit.x = 42.f;
+        if (divided) for (int down = 0; down < open.ds1.height() * 5; ++down) open.walk[std::size_t(down * open.ds1.width() * 5 + 38 * 5)] = 0x0001;
+        if (beyond) for (int down = 0; down < open.ds1.height() * 5; ++down) open.walk[std::size_t(down * open.ds1.width() * 5 + 42 * 5)] = 0x0001;
+        learn(golem, 1);
+        const auto& row = *data->skills.get(golem);
+        world.act_as(nox);
+        world.fight.summon_one(row, data->monsters.row(row.summon), 1, world.fight.calc_env(), 37.f, 42.f, now);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        int threw = -1, called = -1;
+        for (int tick = 0; tick < 200; ++tick) {
+            std::vector<Command> commands;
+            fighter.tick();
+            if (fighter.buff(world, commands, true)) { if (casts(commands, golem) && called < 0) called = tick; continue; }
+            static_cast<void>(fighter.fight(world, walker, commands, 12.f));
+            if (threw < 0 && casts(commands, teeth)) threw = tick;
+        }
+        world.act_as(leader);
+        learn(golem, 0);
+        flat();
+        std::printf("divided %d: he throws at tick %d, calls a golem at %d\n", int(divided), threw, called);
+        return std::pair{ threw, called };
+    };
+    const auto alone = cut_off(true), together = cut_off(false);
+    assert(alone.first > 40 && alone.first < 100 && alone.second > 40 && together.first < 0 && together.second < 0);
+    assert(cut_off(true, true).first < 0);                                            // and what's across it from him he leaves
     const auto last = behind(39.5f, "NU");
     assert(last && std::abs(*last - 37.1f) < 0.05f);
     assert(!behind(41.2f, "NU") && !behind(39.5f, "A1"));

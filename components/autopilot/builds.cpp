@@ -39,8 +39,9 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
     };
     static const std::vector<SkillPlan> kNecromancer{
         // A solo summoner's guide of Alex's. A point in Skeleton Mastery gives each skeleton 2 damage and 8 life (Skills.txt),
-        // where one at Raise Skeleton 8 strikes for 2 and has 74.
-        { "Amplify Damage", 1 }, { "Skeleton Mastery", 1 }, { "Raise Skeleton", 3 }, { "Clay Golem", 1 }, { "Corpse Explosion", 1 }, { "Raise Skeleton", 8 }, { "Golem Mastery", 1 },
+        // where one at Raise Skeleton 8 strikes for 2 and has 74. Skeletons first: alone he was in the Den of Evil for
+        // 15 minutes with the curse first, half of that with two of them.
+        { "Raise Skeleton", 2 }, { "Skeleton Mastery", 1 }, { "Raise Skeleton", 3 }, { "Amplify Damage", 1 }, { "Clay Golem", 1 }, { "Corpse Explosion", 1 }, { "Raise Skeleton", 8 }, { "Golem Mastery", 1 },
         { "Raise Skeleton", 10 }, { "Skeleton Mastery", 5 }, { "Corpse Explosion", 3 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 8 }, { "Raise Skeleton", 20 }, { "Skeleton Mastery", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{

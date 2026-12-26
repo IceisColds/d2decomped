@@ -79,6 +79,7 @@ private:
     struct Seen { int tick = -1000; std::int64_t life = 0; };
     std::array<Seen, 25> lives_{};  // the hero's life over the last second, a tick a slot
     int casts_ = 0;
+    int unhelped_ = 0;             // ticks a summoner has waited by a monster none of his skeletons was at
     int shots_ = 0;                // a Druid's spells thrown: each a little beside the last
     int aura_ = -1, aura_at_ = -100;
     struct Left { int until = 0, times = 0, dropped = 0; };

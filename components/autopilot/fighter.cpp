@@ -41,11 +41,13 @@ constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
 constexpr int kCurseTicks = 25;             // between two curses
 constexpr int kRaiseTicks = 10;             // between two skeletons, each a cast
+constexpr int kCutOffTicks = 50;            // his skeletons at nothing for so long: they can't get there
 constexpr int kGolemTicks = 125;            // between two golems, the last one dead
 constexpr int kFieldTicks = 12;             // between two Static Fields
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
+constexpr int kFirstLevels = 6;             // below it even the skeleton of one point is worth its corpse
 constexpr int kManaAtHand = 4;              // mana potions a leader casts freely with
 constexpr int kThrowPack = 4;               // a pack worth a javelin
 constexpr int kPack = 3;                    // this many pressing is a pack
@@ -84,7 +86,8 @@ bool summons(const World& world) {
     if (world.actor->character.character_class != d2d::d2s::kNecromancer) return false;
     const auto& ids = world.game_data->skills.class_ids[d2d::d2s::kNecromancer];
     const auto found = std::ranges::find(ids, skill_named(world, "Raise Skeleton"));
-    return found != ids.end() && world.actor->character.stats.skills[std::size_t(found - ids.begin())] > 1;
+    const int points = found == ids.end() ? 0 : int(world.actor->character.stats.skills[std::size_t(found - ids.begin())]);
+    return points > 1 || (points == 1 && world.actor->character.stats.get(d2d::d2s::kLevel) < kFirstLevels);
 }
 
 // His own the skill made, still standing.
@@ -161,6 +164,14 @@ bool blocks_skeletons(const World& world, const Monster& monster, float distance
     return distance < kPressed && std::ranges::none_of(world.actor->pets, [&](const auto& pet) {
         return pet.monster.alive() && pet.where == world.level && (pet.monster.mode.starts_with('A')
             || std::hypot(float(pet.monster.unit.x - monster.unit.x), float(pet.monster.unit.y - monster.unit.y)) < distance); });
+}
+// Whether one of his skeletons strikes, or stands where it could strike the monster.
+bool helped(const World& world, const Monster& monster) {
+    return std::ranges::any_of(world.actor->pets, [&](const auto& pet) {
+        const float pet_x = float(pet.monster.unit.x), pet_y = float(pet.monster.unit.y);
+        return pet.monster.alive() && pet.where == world.level && (pet.monster.mode.starts_with('A')
+            || (std::hypot(pet_x - float(monster.unit.x), pet_y - float(monster.unit.y)) <= 1.5f
+                && clear_line(*world.level, pet_x, pet_y, float(monster.unit.x), float(monster.unit.y), kWalkMask))); });
 }
 bool holds_fire(const World& world) { return chains(world) && standing(world, skill_named(world, "Raise Skeleton")) >= 2; }
 
@@ -490,6 +501,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
         if (target_ >= 0) dropped(target_);
         target_ = -1;
+        unhelped_ = 0;
         return false;
     }
     const auto& monster = world.fight.monsters[std::size_t(index)];
@@ -567,10 +579,20 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Five skeletons with what they fight up to six steps from him did 220 damage a second, from seven none at all: he
     // stood at seven, where he'd throw Teeth from. Stepping back takes them along, so not while he's well.
-    const bool waits = attack->name == "Teeth" && holds_fire(world);
+    // Over a teleport pad of the Arcane Sanctuary they stand across the void from him till he's ten steps off, and he
+    // waited for them beside goatmen till he died. Then he fights for himself.
+    const bool holds = attack->name == "Teeth" && holds_fire(world);
+    if (!holds || helped(world, monster)) unhelped_ = 0;
+    else if (distance <= kSkeletonRange) ++unhelped_;
+    const bool waits = holds && unhelped_ <= kCutOffTicks;
     const bool crowded = !waits || life * 10 < lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7;
     const bool ranged = attack->style != AttackStyle::melee && attack->style != AttackStyle::around;
     const bool sight = distance <= 1.5f ? !walled_off(world, monster) : clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask);
+    // What stands across the void itself he leaves: they come to him ten steps on.
+    if (holds && !waits && index != wanted && sight && !clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kWalkMask)) {
+        leave(monster.id, kIgnoreTicks);
+        return true;
+    }
     const bool stormy = ranged && in_storm(world, monster);
     // A caster steps back from what has closed in, a few casts apart.
     // Baal and his double can land several nova missiles in one frame.
@@ -951,6 +973,7 @@ bool Fighter::step_behind(const World& world, std::vector<Command>& commands, co
     for (const auto& pet : world.actor->pets) {
         const float pet_x = float(pet.monster.unit.x), pet_y = float(pet.monster.unit.y);
         if (!pet.monster.alive() || pet.where != world.level || std::hypot(pet_x - float(player.x), pet_y - float(player.y)) > kBehindReach) continue;
+        if (!clear_line(*world.level, float(player.x), float(player.y), pet_x, pet_y, kWalkMask)) continue;
         const float off = std::hypot(pet_x - float(monster.unit.x), pet_y - float(monster.unit.y));
         if (off <= furthest || std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, pet_x, pet_y); })) continue;
         furthest = off;
@@ -1011,7 +1034,9 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
         if (skill < 0 || !learned(world, skill)) continue;
         // A summoner's golem stands with his skeletons: another as soon as it falls, not by the clock.
         const bool golem = name == "Clay Golem" && summons(world);
-        if (golem && standing(world, skill) > 0) continue;
+        // And one where he is, when they're cut off from him.
+        const bool alone = golem && fighting && unhelped_ > kCutOffTicks;
+        if (golem && standing(world, skill) > 0 && !alone) continue;
         if (till_gone && still_on(world, skill)) continue;
         if (name == "Hurricane" && hostiles(world, kStormStart) == 0) continue;
         if (const auto cast = buffed_.find(name); cast != buffed_.end() && now_ - cast->second < (golem ? kGolemTicks : seconds * 25)) continue;
