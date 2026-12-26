@@ -430,6 +430,7 @@ struct ClientSession {
     float prev_x = 0, prev_y = 0;          // the player a tick before: the camera slides between the two
     d2d::rules::ScreenShake shake;
     d2d::rules::Rng shake_rng{ 666 };  // d2d seed; random offsets are not oracle-checked
+    bool fixed_seed = false;           // --seed: a new game's monsters are the last one's too
     std::vector<d2d::rules::QuestQuake> quest_quakes;
     // The other units a tick before (monsters, other players, the merc, pets,
     // missiles), by slide key (unit_slide.hpp): drawn sliding between there

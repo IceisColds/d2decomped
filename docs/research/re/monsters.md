@@ -138,6 +138,13 @@ distinct Ids (bugs.md #13).
   (FUN_00546c60), sunitproxy (FUN_00536070), quests (FUN_00545d80). Nothing
   else steps it inline; after that only room population (FUN_0054ec90)
   rolls it.
+- **The game seed isn't the map's.** Without -seed, FUN_0052c280 seeds
+  game +0xd0 from QueryPerformanceCounter (0x52c2a0..0x52c2bf) and draws
+  the map seed +0x7c from it; the join then puts the save's map id in +0x7c
+  alone (0x56a217). So the same map has other monsters each new game. d2d:
+  `GameData::game_seed`, new in `ClientSession::enter`; the objects stay on
+  the map seed (a `ponytail:` note in `start_spawning`), and so does a
+  networked game.
 - **A room comes into play** when the player's room changes
   (FUN_0061a110 → FUN_0061b6f0 → FUN_0061b490 / FUN_0061b390): the new
   room's near list (room2 +8, count +0x2c) is walked three deep, depth

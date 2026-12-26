@@ -911,6 +911,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     const CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
     session.world.characters = g_no_save ? nullptr : &characters;
     session.shared_stash = g_shared_stash;
+    session.fixed_seed = g_seed_fixed;
     session.world.autoloot_gold = g_autoloot;
     session.world.cow_portal_again = g_cow_portal;
     session.world.direct_casts = g_direct_casts;

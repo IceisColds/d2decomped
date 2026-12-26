@@ -325,10 +325,14 @@ Spawning start_spawning(const GameData& game_data, int difficulty) {
     // FUN_00530930: the regions (FUN_00547d20), the object seed
     // (FUN_00546c60), sunitproxy (FUN_00536070) and quests (FUN_00545d80)
     // each take a step of the game seed, {map seed, 666} with -seed
-    // (FUN_0052c280); the regions are made on theirs, levels 1 up.
-    spawning.game = d2d::rules::Rng{ game_data.map_seed };
+    // (FUN_0052c280), else a new one each game (+0xd0) while the map is the
+    // save's (+0x7c, FUN_0056a090); the regions are made on theirs, levels 1 up.
+    // ponytail: the objects stay on the map seed, as set_map_seed lays them
+    // before the game starts; game.exe has them on the game seed too.
+    spawning.game = d2d::rules::Rng{ game_data.game_seed.value_or(game_data.map_seed) };
     d2d::rules::Rng region_seed{ spawning.game.next() };
-    spawning.objects = d2d::rules::Rng{ spawning.game.next() };   // object_seed()
+    static_cast<void>(spawning.game.next());
+    spawning.objects = object_seed(game_data.map_seed);
     spawning.proxy = d2d::rules::Rng{ spawning.game.next() };     // sunitproxy
     spawning.quests = d2d::rules::Rng{ spawning.game.next() };    // the quests' (FUN_00545d80 -> FUN_00650e40: list +0x18)
     spawning.regions.resize(game_data.level_mon.size());

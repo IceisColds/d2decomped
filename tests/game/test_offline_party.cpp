@@ -104,6 +104,7 @@ int main(int argc, char** argv) try {
             }
             world.act_as(world.lead());
             set_map_seed(*data, seed, difficulty);
+            data->game_seed = std::uint32_t(seed + restarts + 1);   // ClientSession::enter's, the same each run here
             world.enter(saved.front());
             brains.front().new_game();
             for (std::size_t slot = 1; slot < saved.size(); ++slot) {

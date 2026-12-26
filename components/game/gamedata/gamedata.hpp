@@ -382,6 +382,7 @@ struct GameData : ScreenLayouts {
     std::vector<std::uint8_t> obj_subclass;            // objects.txt SubClass by Id (+0x167: 552610's throttle, 0x40 a waypoint)
     std::vector<std::uint8_t> field;                   // expfield.d2: 256 x 256 directions (0-7, 8 the centre) toward (128, 128)
     std::uint32_t map_seed = 3;                        // act layout + levels (3: townE1)
+    std::optional<std::uint32_t> game_seed;            // the monsters', the drops' and the quests' (none: map_seed, as with --seed)
     int difficulty = 0;                                // the levels' (a maze's rooms: LvlMaze Rooms by difficulty)
     // The acts' layouts (level.hpp); layouts is them.
     std::unique_ptr<ActLayouts> act_layouts;

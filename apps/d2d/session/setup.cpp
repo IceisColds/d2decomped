@@ -43,6 +43,7 @@
 #include <fstream>
 #include <ios>
 #include <optional>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -247,6 +248,12 @@ auto ClientSession::enter() -> void {
         tree_close_down = false;
         chat_history = {};                              // 0x44e360
         panel_tohit_class = panel_behit_class = 0x13;   // FUN_00467a00: a new game's
+        // FUN_0052c280: a new game's own seed, whatever map the save has.
+        // ponytail: a networked game stays on its map seed, the only one its players are sent.
+        if (scene) {
+            scene->game_seed.reset();
+            if (!fixed_seed && !net_game && !lan_client && !lan_host) scene->game_seed = std::random_device{}();
+        }
         world.enter(character);
         lan_places.reset();
         const auto places = d2d::d2s::take_places(character.header);
