@@ -9,12 +9,21 @@
 #include "ui.hpp"
 
 #include <ansi.hpp>
+#include <log.hpp>
 
 #include <algorithm>
 #include <utility>
 #include <vector>
 
 namespace d2d::client {
+
+// Once the game's first player is in. Not in someone else's game: the stash is this machine's.
+auto ClientSession::open_shared_stash() -> void {
+    stash_shut.clear();
+    if (!shared_stash || net_game || lan_client || !world.characters) return;
+    stash_shut = world.open_stash();
+    if (!stash_shut.empty()) d2d::log::warn("shared stash: {}; only the character's own stash this game", stash_shut);
+}
 
 auto ClientSession::stash_shown() const -> SharedStashShown { return { &view.stash, &stash_tabs, &world.grail_slots }; }
 

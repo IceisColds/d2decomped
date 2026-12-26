@@ -151,9 +151,9 @@ void path_escape() {
     // Nor by a journal that was changed to name one, its sum put right.
     auto journal = encode_journal({ { .path = inner / "abcdef.d2s", .before = {}, .after = bytes_of("x") } });
     const std::string_view inside = "abcdef.d2s", escaped = "../def.d2s";
-    const auto at = std::ranges::search(journal, std::as_bytes(std::span(inside)));
-    assert(!at.empty());
-    std::ranges::copy(std::as_bytes(std::span(escaped)), at.begin());
+    const auto found = std::ranges::search(journal, std::as_bytes(std::span(inside)));
+    assert(!found.empty());
+    std::ranges::copy(std::as_bytes(std::span(escaped)), found.begin());
     const auto sum = d2d::d2s::save_checksum(journal);
     std::memcpy(journal.data() + 0x0C, &sum, sizeof sum);
     write(inner / kJournal, std::string_view(reinterpret_cast<const char*>(journal.data()), journal.size()));

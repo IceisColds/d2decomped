@@ -60,7 +60,7 @@ std::optional<int> parse_options(int argc, char** argv, Options& options) {
                    "Read the excel tables from their .txt, as game.exe's -txt; else from their .bin, as game.exe does");
     // d2d's own changes to game.exe (deviations.md), each on by default:
     // --toggle trans_roof=off,... Names in kToggles.
-    app.add_option("--toggle", options.toggles, "Turn d2d's deviations on/off: name=on|off[,...] (trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, direct_casts, dismiss_effects, touch_classic_hud); scalemode=pixelart|nearest|linear");
+    app.add_option("--toggle", options.toggles, "Turn d2d's deviations on/off: name=on|off[,...] (trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, light_grid, splash_centre, unit_slide, hwcursor, direct_casts, dismiss_effects, shared_stash, touch_classic_hud); scalemode=pixelart|nearest|linear");
     app.add_flag  ("--no-video", options.no_video, "Skip the startup cinematics");
     app.add_option("--fps-cap", options.fps_cap, "Frames a second at most, 0 = the display's refresh (also `fps_cap =` in d2d.cfg)")
         ->check(CLI::Range(0, 1000));

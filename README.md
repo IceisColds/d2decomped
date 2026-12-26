@@ -180,6 +180,11 @@ while preserving the familiar 800×600 HUD and panel layout in the centre.
 Menus and cinematics stay 800×600. The launcher has a Widescreen checkbox for
 this setting. `--view-width N` pins the width (for scripts).
 
+The shared stash is opt-in too (`shared_stash = 1` in `d2d.cfg`, or the
+launcher's Shared stash box): unlimited tabs shared by your characters, a
+materials tab and a grail tab beside the original stash
+([how it works](apps/d2d/README.md#shared-stash)).
+
 d2d looks for the game data in this order, and the first hit wins:
 1. `--data` (or `$D2_MPQ_DIR`).
 2. A `d2data.mpq` beside the binary or in the working directory.
@@ -192,8 +197,8 @@ into `d2d.cfg`. Without 1.14d's data d2d won't start, and the launcher won't
 launch it. That file lives in `~/Library/Preferences/d2d` on macOS,
 `~/.config/d2d` on Linux, and `Documents\My Games\d2d` on Windows.
 Your install is read in place and never changed. Its Fullscreen,
-Widescreen and Skip intro movies boxes set `fullscreen =`, `widescreen =` and
-`video =`. Launch saves the
+Widescreen, Shared stash and Skip intro movies boxes set `fullscreen =`,
+`widescreen =`, `shared_stash =` and `video =`. Launch saves the
 settings, starts d2d and closes the launcher.
 
 ## Collaborate

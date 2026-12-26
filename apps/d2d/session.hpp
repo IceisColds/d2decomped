@@ -752,12 +752,15 @@ struct ClientSession {
     std::uint32_t level_ms = 0;            // when the player entered `level`
     bool have_world = false;
     bool  stash_open = false;
+    bool shared_stash = false;            // the switch (main sets it): the shared stash opens with each game of our own
+    std::string stash_shut;               // why it couldn't, said as the stash window opens
     StashTabs stash_tabs;                 // the shared stash's strip: where it's scrolled to, a tab being renamed
     std::optional<d2d::d2s::Item> held;   // the item on the cursor (the View's)
     int identify_with = -1;               // a right-clicked Scroll / Tome of Identify's id: the next click picks the item
     std::vector<d2d::rules::UseMark> use_marks;   // items just asked to be used: refused and red for 12 frames (use_marks.hpp)
     use_item::Panel use_item;            // UI 0xe: Charsi's Imbue, Larzuk's sockets, Anya's personalize (use_item.hpp)
     // The shared stash's clicks, keys and wheel (session/stash_tabs.cpp).
+    void open_shared_stash();
     void drive_stash_tabs(Mouse& mouse, std::vector<SDL_Keycode>& keys);
     [[nodiscard]] SharedStashShown stash_shown() const;
     [[nodiscard]] d2d::game::StashPage stash_page() const;   // the open one; kPersonal with no shared stash

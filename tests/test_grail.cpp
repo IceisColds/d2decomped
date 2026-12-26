@@ -95,10 +95,10 @@ void slots() {
     for (const int row : { 0, 1, 6, 7, 8, 9, 10 }) assert(has(GrailKind::kUnique, row));
     for (const int row : { 2, 3, 4, 5 }) assert(!has(GrailKind::kUnique, row));
     assert(grail.slots.size() == 7 + 3 + 3);
-    const auto in = [&](GrailKind kind, int row) { return category(grail, grail.by_row.at({ kind, row })); };
-    assert(in(GrailKind::kUnique, 1) == "Helms" && in(GrailKind::kUnique, 8) == "Helms" && in(GrailKind::kUnique, 0) == "Swords");
-    assert(in(GrailKind::kUnique, 6) == "Rings and Amulets" && in(GrailKind::kUnique, 10) == "Other Weapons");
-    assert(in(GrailKind::kSet, 0) == "Sets" && in(GrailKind::kRune, 30) == "Runes");
+    const auto where = [&](GrailKind kind, int row) { return category(grail, grail.by_row.at({ kind, row })); };
+    assert(where(GrailKind::kUnique, 1) == "Helms" && where(GrailKind::kUnique, 8) == "Helms" && where(GrailKind::kUnique, 0) == "Swords");
+    assert(where(GrailKind::kUnique, 6) == "Rings and Amulets" && where(GrailKind::kUnique, 10) == "Other Weapons");
+    assert(where(GrailKind::kSet, 0) == "Sets" && where(GrailKind::kRune, 30) == "Runes");
     // A set's pieces together, in their own order.
     const int first = grail.by_row.at({ GrailKind::kSet, 2 });
     assert(grail.by_row.at({ GrailKind::kSet, 1 }) == first + 1 && grail.by_row.at({ GrailKind::kSet, 0 }) == first + 2);
@@ -106,8 +106,8 @@ void slots() {
     assert((grail.categories == std::vector<std::string_view>{ "Helms", "Swords", "Other Weapons", "Rings and Amulets", "Sets", "Runes" }));
     assert(grail.first.size() == grail.categories.size() + 1 && grail.first.back() == int(grail.slots.size()));
     for (std::size_t slot = 0; slot < grail.slots.size(); ++slot) {
-        const auto at = std::size_t(grail.slots[slot].category);
-        assert(int(slot) >= grail.first[at] && int(slot) < grail.first[at + 1]);
+        const auto group = std::size_t(grail.slots[slot].category);
+        assert(int(slot) >= grail.first[group] && int(slot) < grail.first[group + 1]);
     }
     const auto classic = grail_of(made.tables, false);
     assert(!classic.by_row.contains({ GrailKind::kUnique, 8 }) && !classic.by_row.contains({ GrailKind::kUnique, 9 }));

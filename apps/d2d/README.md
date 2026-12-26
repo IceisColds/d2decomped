@@ -29,6 +29,7 @@ Or use [the launcher](../launcher/README.md), which finds them for you.
 | Straight into a new character | `--start-screen charcreate --start-class 1 --start-name Test` (class 0..6: Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid, Assassin) |
 | Don't touch your saves | `--no-save` |
 | A txt mod unpacked into the game folder (`data\global\excel\*.txt`), read before the MPQs as game.exe's `-direct -txt` | `--direct --txt` (or `-direct -txt`); without `--txt` each table is read from its `.bin`, as game.exe does |
+| Unlimited shared stash tabs, a materials tab and a grail tab (off by default; also in the launcher) | `--toggle shared_stash=on` (or `shared_stash = 1` in `d2d.cfg`): [Shared stash](#shared-stash) |
 | Turn a d2d extra off | `--toggle autoloot=off,trans_roof=off,autoparty=off` |
 | Draw the hand into the frame, as game.exe (not the OS cursor) | `--toggle hwcursor=off` |
 | Attack or cast from a mouse's extra buttons | Configure Controls' first two rows, Attack / Use and Right-hand Skill (`--toggle click_keys=off` hides them) |
@@ -115,11 +116,36 @@ Settings live in `d2d.cfg`: `~/Library/Preferences/d2d` (macOS),
 `~/.config/d2d` (Linux), `Documents\My Games\d2d` (Windows). The log,
 `d2d.log`, is in the same folder.
 
+## Shared stash
+
+With `shared_stash = 1` in `d2d.cfg` (or the launcher's Shared stash box) the
+stash window gets a strip of tabs over it:
+
+- **Personal**: the original stash, saved in the character's `.d2s` as ever.
+- **1, 2, 3...**: tabs shared by all your characters of the same kind: softcore
+  or hardcore, classic or expansion. `+` adds one, `<` and `>` or the mouse
+  wheel scroll them, a right-click renames one (Enter keeps the name, Esc
+  drops it). An empty, unnamed last tab goes when the game is saved.
+- **Materials**: gems, runes, keys, essences, organs and tokens, a pile each
+  with its count.
+- **Grail**: a place for each unique, set item and rune. It keeps the item
+  until you take it out. Only identified items go in.
+
+Ctrl + click sends an item from the inventory to the open page, or from the
+page to the inventory. Quest items and the Horadric Cube stay out. It works in
+single player and local co-op, not in a joined game.
+
+The items are in `shared-softcore-expansion.d2stash` (and three more, one for each kind)
+beside your characters. The last one is kept as `.d2stash.bak`.
+**Back the whole save folder up together.** An older copy of one character put
+back beside a newer shared stash can double an item you moved since, or lose it.
+
 ## When it breaks
 
 | You see | Fix |
 |---|---|
 | Can't find the game data | Pass `--data`, or run the launcher once; it writes `data =` into `d2d.cfg` |
+| The stash shows "Shared stash not open" | Another d2d has it open, or its file can't be read (the reason is on the line and in `d2d.log`). d2d leaves the file as it is; your own stash works |
 | A wrong `--data` stops it with an error | It doesn't fall back: fix or drop the path |
 | Join fails: game.exe tables | `--join` needs your own 1.14d game.exe: `--game-exe`, or `D2_GAME_EXE` |
 | Join drops after ~20 s of silence | The host's PC slept or quit; d2d returns to character select on purpose |
