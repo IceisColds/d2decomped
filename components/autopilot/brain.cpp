@@ -76,7 +76,7 @@ bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y,
 // 22,600 ticks to get back to it, a leader raised there about 250. Not for a hardcore hero. Alone, from the boss while
 // there's something left to drink: a death there costs little more than the new game, and an Assassin who had Baal
 // down to 48, 32 and 31 in a hundred left him each time. From Baal himself however whole he is: his five waves would
-// be back too.
+// be back too. A party's leader as well: twelve fights with him won of twelve, not ten.
 bool worth_staying(const d2d::game::World& world, const Errand& errand) {
     const auto& lead = world.lead();
     if (lead.character.header.hardcore()) return false;
@@ -84,13 +84,14 @@ bool worth_staying(const d2d::game::World& world, const Errand& errand) {
     const bool raised = std::ranges::any_of(world.players, [&](const auto& member) {
         return member->offline_follower && world.here(*member) && !member->ghost && !member->body && close_by(member->player);
     });
-    const bool drinks = world.players.size() < 2 && std::ranges::any_of(lead.character.items, [](const auto& item) {
+    const bool alone = world.players.size() < 2, drinks = std::ranges::any_of(lead.character.items, [](const auto& item) {
         return item.panel != d2d::d2s::item_panel::kStash && (is_healing(item.code) || is_rejuv(item.code)); });
-    return (raised || drinks) && ((raised && lead.character.header.active_difficulty() == 0 && world.level->id == errand.level && !waypoint_lit(world, errand.level))
+    const auto beside = [&](const auto& monster) {
+        return monster.alive() && world.game_data->monsters.types[std::size_t(monster.type)].boss_column && close_by(monster.unit); };
+    if (drinks && std::ranges::any_of(world.fight.monsters, [&](const auto& monster) { return monster.type == d2d::rules::EveQuest::kBaal && beside(monster); })) return true;
+    return (raised || (alone && drinks)) && ((raised && lead.character.header.active_difficulty() == 0 && world.level->id == errand.level && !waypoint_lit(world, errand.level))
            || std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
-        return monster.alive() && world.game_data->monsters.types[std::size_t(monster.type)].boss_column && close_by(monster.unit)
-            && ((drinks && monster.type == d2d::rules::EveQuest::kBaal) || std::int64_t(monster.hit_points) * 2 < std::int64_t(monster.stats.hit_points));
-    }));
+        return beside(monster) && std::int64_t(monster.hit_points) * 2 < std::int64_t(monster.stats.hit_points); }));
 }
 
 }  // namespace

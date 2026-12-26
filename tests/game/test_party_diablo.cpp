@@ -174,6 +174,14 @@ int main() try {
     lead.character.header.status |= 0x04;   // hardcore
     assert(leaves(30));
     std::puts("OK: she stays with Diablo half dead");
+    // With Baal while she has a potion, whole or not, the Paladin up or not.
+    lead.character.header.status &= ~0x04;
+    const int seals_boss = std::exchange(diablo.type, d2d::rules::EveQuest::kBaal);
+    guard.ghost = true;
+    assert(!leaves(80));
+    guard.ghost = false;
+    diablo.type = seals_boss;
+    lead.character.header.status |= 0x04;
     // Alone while there's a potion left.
     lead.character.header.status &= ~0x04;
     world.players.pop_back();
