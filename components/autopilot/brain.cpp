@@ -363,13 +363,16 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
 
 // Duriel's lair has no dead to raise. His skeletons gone, a Necromancer alone threw Teeth of one point at him, came
 // back from town as he was and threw more, for half an hour and longer on every other map. So he leaves with the last of
-// them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. `story` else.
+// them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. Diablo's the same, once
+// all in his Sanctuary are dead and their corpses used. `story` else.
 Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
     constexpr int kSpent = 10;                                    // percent of his life: he's finished off as it is
     const auto& world = *snap.world;
     const auto army = world.players.size() < 2 ? army_of(world) : Army{};
-    if (army.alive >= army.most || story.kind != Kind::kill || story.level != d2d::rules::level_ids::kDurielsLair) { mustering_ = false; return story; }
+    const bool no_dead = story.level == d2d::rules::level_ids::kDurielsLair
+        || (story.level == d2d::rules::level_ids::kChaosSanctuary && story.monster == d2d::rules::TerrorQuest::kDiablo);
+    if (army.alive >= army.most || story.kind != Kind::kill || !no_dead) { mustering_ = false; return story; }
     if (world.level->id == story.level) {
         const int boss = quarry(world, story.monster);
         if (army.alive == 0 && !going_home_ && boss >= 0 && has_portal(world)

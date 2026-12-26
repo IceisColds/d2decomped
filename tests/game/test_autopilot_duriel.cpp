@@ -2,7 +2,8 @@
 // test-links: autopilot
 // A hero alone at Duriel (d2d's own: game.exe has no autopilot). His lair has no dead to raise, so a Necromancer whose
 // skeletons are gone leaves for new ones, unless Duriel's all but dead, and comes back once he has them all. With
-// Duriel dead he waits for Tyrael's door, which takes a second to open, and hears him in the same game.
+// Duriel dead he waits for Tyrael's door, which takes a second to open, and hears him in the same game. Diablo's the
+// same, once he's out and all else in the Chaos Sanctuary is dead.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -157,6 +158,35 @@ int main() try {
     std::fflush(stdout);
     assert(met);
     std::puts("OK: he waits for Tyrael's door");
+
+    // Diablo out, no skeletons left: the same way home.
+    using Terror = d2d::rules::TerrorQuest;
+    for (int quest = 0; quest < Terror::kQuest; ++quest) d2d::rules::quest::set(nox.character.header.quests[0], quest, 0);
+    d2d::rules::quest::set(nox.character.header.quests[0], d2d::rules::HellforgeQuest::kQuest, 0);
+    nox.character.stats.values[d2d::d2s::kLevel] = 30;               // no levels to gain first
+    const Level* sanctuary = data->level(ids::kChaosSanctuary);
+    assert(sanctuary);
+    const auto star = d2d::autopilot::placed_object(*sanctuary, Terror::kStartPoint);
+    assert(star);
+    const auto leaves_diablo = [&](int army) {
+        brain = {};
+        brain.set_enabled(true);
+        world.portal[0] = world.portal[1] = {};
+        world.arrive(sanctuary, star->first, star->second + 8.f, "the test");
+        world.terror.seals.fill(true);
+        world.terror.bosses_dead = 3;
+        world.terror.released = world.terror.diablo_made = true;
+        world.fight.monsters.clear();
+        nox.pets.clear();
+        world.fight.add_monster(make_monster(*data, Terror::kDiablo, star->first, star->second, rng, 0), sanctuary);
+        for (int skeleton = 0; skeleton < army; ++skeleton)
+            world.fight.summon_one(row, data->monsters.row(row.summon), 20, world.fight.calc_env(), star->first + 0.3f * float(skeleton), star->second + 7.f, now);
+        assert(std::ssize(nox.pets) == army);
+        return run(5, [&] { return objective == "Back to town"; });
+    };
+    assert(!leaves_diablo(5) && objective == "Diablo");
+    assert(leaves_diablo(0));
+    std::puts("OK: his skeletons gone, he leaves Diablo too");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());
