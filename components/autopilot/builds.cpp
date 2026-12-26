@@ -93,8 +93,8 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     };
     static const std::vector<SkillPlan> kPaladin{
         // Resist Fire for the Chaos Sanctuary, Resist Lightning for the council and Mephisto (aura_for): at one point
-        // they reach three cells, short of half the party.
-        { "Blessed Hammer", 6 }, { "Resist Fire", 3 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Holy Shield", 1 }, { "Resist Lightning", 3 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
+        // they reach three cells, short of half the party. Redemption is for a Paladin alone (Fighter::redeems).
+        { "Blessed Hammer", 6 }, { "Resist Fire", 3 }, { "Blessed Hammer", 20 }, { "Concentration", 5 }, { "Redemption", 3 }, { "Holy Shield", 1 }, { "Resist Lightning", 3 }, { "Vigor", 20 }, { "Concentration", 20 }, { "Blessed Aim", 20 },
         { "Holy Shield", 20 }, { "Meditation", 1 },
     };
     static const std::vector<SkillPlan> kBarbarian{
@@ -183,6 +183,7 @@ int next_skill_index(const Snapshot& snap, bool endgame) {
     for (const auto& step : endgame ? endgame_plan(snap.character_class) : leveling_plan(snap.character_class)) {
         const int index = class_skill_index(snap, step.name);
         if (index < 0 || snap.level < step.from || saved_points(snap, index) >= step.want) continue;
+        if (step.name == "Redemption" && snap.world && snap.world->players.size() > 1) continue;
         if (const int learn = learnable(snap, index); learn >= 0) return learn;
     }
     return -1;

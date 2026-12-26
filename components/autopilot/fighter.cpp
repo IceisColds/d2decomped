@@ -885,6 +885,24 @@ bool Fighter::raise(World& world, std::vector<Command>& commands) {
     return true;
 }
 
+// Redemption gives 25 life and as much mana for a corpse, one in four of those within its reach every two seconds (Skills.txt).
+// A Paladin alone has mana for a dozen hammers: 38 of 42 trips home from two levels of Act 5 were for it, and he had no
+// gold for potions. So he stands till he's whole or the corpses are gone. Not in a party, whose others want them.
+bool Fighter::redeems(const World& world) {
+    constexpr float kReach = 3.f, kCompany = 8.f;                  // cells: its 16 subtiles, and who'd come
+    const auto& lead = *world.actor;
+    const int skill = lead.character.character_class == d2d::d2s::kPaladin && world.players.size() < 2 ? skill_named(world, "Redemption") : -1;
+    const auto& stats = lead.character.stats;
+    const auto under = [&](int tenths) {
+        return stats.get(d2d::d2s::kLife) * 10 < stats.get(d2d::d2s::kMaxLife) * tenths || stats.get(d2d::d2s::kMana) * 10 < stats.get(d2d::d2s::kMaxMana) * tenths; };
+    redeeming_ = skill >= 0 && learned(world, skill) && !d2d::game::in_town(world.level) && under(redeeming_ ? 9 : 6) && hostiles(world, kCompany) == 0
+        && std::ranges::any_of(world.fight.monsters, [&](const Monster& corpse) {
+            if (!corpse.usable_corpse() || off_player(world, corpse) > kReach) return false;
+            const auto& type = world.game_data->monsters.types[std::size_t(corpse.type)];
+            return type.corpse_sel && !type.no_aura; });
+    return redeeming_;
+}
+
 // Static Field takes a quarter of what life is left (FUN_005c9800), so it's worth most on what has most: a unique
 // over two fifths of its life, or an act's boss down to a twelfth (Diablo has 41,000, and killed whole parties that
 // had him at a fifth), and over the difficulty's floor (StaticFieldMin). It reaches a few cells from her: she steps
@@ -1045,7 +1063,7 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
     const auto& lead = *world.actor;
     if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
     // The one that is on, not the one selected: a death ends it and leaves it selected, and a Paladin raised gave none.
-    if (const int aura = aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && lead.aura != aura) {
+    if (const int aura = redeeming_ ? skill_named(world, "Redemption") : aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && lead.aura != aura) {
         aura_at_ = now_;
         commands.emplace_back(cmd::SelectSkill{ aura, false });
     }

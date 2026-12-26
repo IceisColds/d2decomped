@@ -506,7 +506,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool own_hand = errand.kind == Kind::cube || errand.kind == Kind::orifice || errand.kind == Kind::orb || errand.kind == Kind::forge;
     const bool hunting = errand.kind == Kind::clear || errand.kind == Kind::kill || errand.kind == Kind::level_up || errand.kind == Kind::wait;
     const int wanted = errand.kind == Kind::kill && world.level->id == errand.level ? quarry(world, errand.monster) : -1;
-    if (!going_home_ && !no_way_home(world) && errand.kind != Kind::none && wants_town(snap)) { going_home_ = true; walker_.reset(); }
+    const bool redeems = fighter_.redeems(world);
+    if (!going_home_ && !redeems && !no_way_home(world) && errand.kind != Kind::none && wants_town(snap)) { going_home_ = true; walker_.reset(); }
     // Once the altar's touched there's no way home, and a party that came up dry lost there.
     if (!going_home_ && !stocked_ && !no_way_home(world) && errand.level == d2d::rules::level_ids::kArreatSummit && world.level->id == d2d::rules::level_ids::kAncientsWay && party_short_of_potions(world)) {
         stocked_ = going_home_ = true;
@@ -549,6 +550,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }
+    if (redeems && !leaving) { phase_ = Phase::combat; return; }
     // A pickup under way is finished, as a shrine or a chest is: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;
     if (!leaving && lead.pmode < 0 && (quiet || loot_item_ >= 0 || wayside_ >= 0)) {
