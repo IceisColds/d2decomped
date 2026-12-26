@@ -3,7 +3,7 @@
 // A hero goes for a monster that raises the dead before what stands nearer:
 // the party killed the same Fallen again and again with their Shaman looking
 // on, and one alone did in the Catacombs and the Den of Evil. Not for one far off, or one it can't see, nor in the
-// Throne, nor a Sorceress or an Assassin alone on an errand to clear a level.
+// Throne, nor alone on an errand to clear a level, but for a Barbarian and a Druid.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -99,10 +99,10 @@ int main() try {
         return (move ? move->x : use->x) < 40.f;
     };
     // Alone.
-    assert(goes_left("fallenshaman1", 5.f) && goes_left("fallenshaman1", 5.f, true));
-    for (const int keeps_off : { d2d::d2s::kSorceress, d2d::d2s::kAssassin }) {
-        world.lead().character.character_class = keeps_off;
-        assert(goes_left("fallenshaman1", 5.f) && !goes_left("fallenshaman1", 5.f, true));
+    for (int character_class = d2d::d2s::kAmazon; character_class <= d2d::d2s::kAssassin; ++character_class) {
+        const bool wades_in = character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kDruid;
+        world.lead().character.character_class = character_class;
+        assert(goes_left("fallenshaman1", 5.f) && goes_left("fallenshaman1", 5.f, true) == wades_in);
     }
     world.lead().character.character_class = d2d::d2s::kBarbarian;
     world.join(make(4, "Friend")).offline_follower = true;
