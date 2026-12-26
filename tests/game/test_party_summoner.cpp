@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -214,6 +215,8 @@ int main() try {
         raised(4);
         nox.character.stats.values[d2d::d2s::kLife] = life << 8;
         put(1000, 41.8f, 41.f, true);
+        nox.pets.front().monster.unit.x = 41.f;                                       // one of them is at it already
+        nox.pets.front().monster.unit.y = 41.f;
         d2d::autopilot::Fighter fighter;
         d2d::autopilot::Walker walker;
         std::vector<Command> commands;
@@ -226,6 +229,33 @@ int main() try {
         return std::ranges::any_of(commands, [](const Command& command) { return std::holds_alternative<cmd::Move>(command); });
     };
     assert(!backs(2000) && backs(1200));
+    // In a corridor they stand behind him and can't pass him, while he can pass them: he goes back to the last of them,
+    // unless one is ahead of him or strikes.
+    const auto behind = [&](float first_x, const char* mode) -> std::optional<float> {
+        scene();
+        raised(4);
+        put(1000, 41.8f, 41.f, true);
+        for (int number = 0; number < 4; ++number) {
+            auto& skeleton = nox.pets[std::size_t(number)].monster;
+            skeleton.unit.x = number == 0 ? first_x : 39.5f - 0.8f * float(number);
+            skeleton.unit.y = 41.f;
+            skeleton.mode = number == 0 ? mode : "NU";
+        }
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        std::vector<Command> commands;
+        world.act_as(nox);
+        for (int tick = 0; tick < 60; ++tick) {
+            fighter.tick();
+            static_cast<void>(fighter.fight(world, walker, commands, 12.f));
+        }
+        world.act_as(leader);
+        for (const auto& command : commands) if (const auto* walk = std::get_if<cmd::Move>(&command)) return walk->x;
+        return std::nullopt;
+    };
+    const auto last = behind(39.5f, "NU");
+    assert(last && std::abs(*last - 37.1f) < 0.05f);
+    assert(!behind(41.2f, "NU") && !behind(39.5f, "A1"));
     scene();
     raised(4);
     put(1000, 45.f, 41.f, true);

@@ -84,6 +84,8 @@ private:
     bool step_out(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // `step` cells away from the monster. Whether there was ground for it.
     bool step_from(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster, float step);
+    // Back to where the last of his skeletons near him stands, off `monster`: they can't pass him, he can pass them.
+    bool step_behind(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster);
     // Away from a boss whose death blast would kill the hero. Whether it went.
     bool leave_blast(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // Out of a monster's fire or gas that lies where the hero stands. Whether it went.

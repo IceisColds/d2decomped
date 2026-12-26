@@ -36,6 +36,7 @@ constexpr float kRaiserReach = 8.f;         // cells: one that raises the dead i
 constexpr float kPressed = 3.f;             // cells: what's this near presses on the hero
 constexpr float kCurseReach = 8.f;          // cells
 constexpr float kSkeletonRange = 4.5f;      // cells: his skeletons turn back to him about six off (rules::necropet_think)
+constexpr float kBehindReach = 5.f;         // cells: the skeletons he steps back behind
 constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
 constexpr int kCurseTicks = 25;             // between two curses
@@ -158,6 +159,12 @@ bool chains(const World& world) {
 }
 
 // Alex's way: he curses what his skeletons fight and leaves them the first kill, two of them at least.
+// Whether he stands between his skeletons and `monster`: near him it is, none of them is nearer, and none strikes.
+bool blocks_skeletons(const World& world, const Monster& monster, float distance) {
+    return distance < kPressed && std::ranges::none_of(world.actor->pets, [&](const auto& pet) {
+        return pet.monster.alive() && pet.where == world.level && (pet.monster.mode.starts_with('A')
+            || std::hypot(float(pet.monster.unit.x - monster.unit.x), float(pet.monster.unit.y - monster.unit.y)) < distance); });
+}
 bool holds_fire(const World& world) { return chains(world) && standing(world, skill_named(world, "Raise Skeleton")) >= 2; }
 
 // About what one trap does to the monster before it's spent: its shots, times what of each may land. A guess, not a
@@ -565,6 +572,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         casts_ = 0;
         if (step_from(world, commands, monster, nova ? kPartyRange - 0.5f - distance : 4.f)) return true;
     }
+    // In a corridor they queued behind him, whom they can't pass, while he can pass them: back through them he goes.
+    if (waits && casts_ >= 3 && blocks_skeletons(world, monster, distance)) {
+        casts_ = 0;
+        if (step_behind(world, commands, monster)) return true;
+    }
     // Leading a party it comes as near as its followers go with it (Brain::assist): from
     // further off it fought alone.
     const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
@@ -924,6 +936,25 @@ bool Fighter::leave_fire(const World& world, std::vector<Command>& commands) {
     return false;
 }
 
+bool Fighter::step_behind(const World& world, std::vector<Command>& commands, const Monster& monster) {
+    const auto& player = world.actor->player;
+    float furthest = off_player(world, monster) + 1.f, to_x = 0, to_y = 0;
+    bool found = false;
+    for (const auto& pet : world.actor->pets) {
+        const float pet_x = float(pet.monster.unit.x), pet_y = float(pet.monster.unit.y);
+        if (!pet.monster.alive() || pet.where != world.level || std::hypot(pet_x - float(player.x), pet_y - float(player.y)) > kBehindReach) continue;
+        const float off = std::hypot(pet_x - float(monster.unit.x), pet_y - float(monster.unit.y));
+        if (off <= furthest || std::ranges::any_of(world.level->warps, [&](const d2d::game::LevelWarp& warp) { return World::warp_clicked(warp, pet_x, pet_y); })) continue;
+        furthest = off;
+        to_x = pet_x;
+        to_y = pet_y;
+        found = true;
+    }
+    if (!found) return false;
+    retreat_ = 22;
+    commands.emplace_back(cmd::Move{ to_x, to_y, true });
+    return true;
+}
 bool Fighter::step_out(const World& world, std::vector<Command>& commands) {
     const auto& player = world.actor->player;
     float pack_x = 0, pack_y = 0;
