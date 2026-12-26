@@ -28,6 +28,7 @@ constexpr int kAttackTicks = 12;            // an attack under way is asked for 
 constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this long: leave it
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
+constexpr float kPackSpan = 4.f;            // cells: what's this near one that's dropped goes with it
 constexpr int kTurns = 20, kTurnTicks = 5;  // so many changes of target or way, no more than these apart, and it's going back and forth
 constexpr int kCommitTicks = 100;
 constexpr int kLongFightTicks = 500;        // an ordinary one that kept three quarters of its life through these (a barricade's tower) isn't worth it
@@ -349,10 +350,19 @@ void Fighter::leave(int monster, int ticks) {
     approach_.reset();
 }
 
-void Fighter::dropped(int monster) {
+void Fighter::dropped(const World& world, int monster, bool pack) {
     if (ignores(monster) || ++ignored_[monster].dropped < kDrops) return;
     ignored_[monster].dropped = 0;
     leave(monster, kIgnoreTicks);
+    if (!pack) return;
+    // One by one the first was back before the last was left, and a Sorceress walked to and fro by a wall
+    // of the Catacombs till a new game.
+    const auto& all = world.fight.monsters;
+    const auto lost = std::ranges::find(all, monster, &Monster::id);
+    if (lost == all.end()) return;
+    for (const auto& other : all)
+        if (other.boss != d2d::rules::Boss::superunique && !ignores(other.id) && hostile(world, other)
+            && std::hypot(other.unit.x - lost->unit.x, other.unit.y - lost->unit.y) <= kPackSpan) leave(other.id, kIgnoreTicks);
 }
 
 // What's nearest, and how near to go, turns on whether the line to it is clear: where a step changed that, a
@@ -517,7 +527,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     }
     if (index < 0) {
         // Gone for and dropped again and again, unhurt: the way on leads it out of range, the way to it back.
-        if (target_ >= 0) dropped(target_);
+        if (target_ >= 0) dropped(world, target_, true);
         target_ = -1;
         unhelped_ = 0;
         return false;
@@ -531,7 +541,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         // sight: the leader stood by a cemetery wall, a tick for Blood Raven, a tick for a zombie of hers, till a new game.
         if (const auto old = std::ranges::find(world.fight.monsters, target_, &Monster::id);
             old != world.fight.monsters.end() && old - world.fight.monsters.begin() != wanted && hostile(world, *old) && old->hit_points >= target_life_
-            && !clear_line(*world.level, float(player.x), float(player.y), float(old->unit.x), float(old->unit.y), kMissileMask)) dropped(old->id);
+            && !clear_line(*world.level, float(player.x), float(player.y), float(old->unit.x), float(old->unit.y), kMissileMask)) dropped(world, old->id, false);
         if (target_ >= 0) turn();
         target_ = monster.id;
         target_life_ = monster.hit_points;

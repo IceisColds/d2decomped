@@ -2,7 +2,8 @@
 // test-links: autopilot
 // A fight that goes nowhere is left: Lyra, out of mana, threw Fire Bolts at the Urdars across the lava of the River
 // of Flame for half an hour, and Nox his Teeth at a champion whose wounds closed as fast, till a new game. One that's
-// falling, if slowly, is fought on. Needs the game's MPQs (D2_MPQ_DIR) and the 1.14d patch (D2_PATCH_INSTALLER).
+// falling, if slowly, is fought on. A pack behind a wall, seen from one spot of the way and gone the next, is left whole:
+// one by one they were back before the last was left, and she walked to and fro there till a new game. Needs the game's MPQs (D2_MPQ_DIR) and the 1.14d patch (D2_PATCH_INSTALLER).
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -86,6 +87,28 @@ int main() try {
     assert(falling < 0 && tower > 0 && tower < 600);
     assert(shore > 0 && shore < 600 && dying < 0);
     assert(champion > 1000 && champion < 1700 && hurt < 0);
+
+    std::ranges::fill(open.walk, std::uint16_t(0));
+    world.fight.monsters.clear();
+    for (int member = 0; member < 6; ++member) {
+        auto& foe = world.fight.monsters.emplace_back(make_monster(*data, data->monsters.by_id.at("fallen1"), 46.f + float(member % 3) * 0.6f, 41.f + float(member / 3) * 0.6f, rng, 0));
+        foe.id = 2000 + member;
+    }
+    d2d::autopilot::Fighter fighter;
+    d2d::autopilot::Walker walker;
+    int seen = 0;
+    for (; seen < 100; ++seen) {
+        bool engaged = false;
+        for (const float spot : { 40.f, 20.f }) {
+            lyra.player.x = lyra.target_x = lyra.player.goal_x = spot;
+            std::vector<Command> commands;
+            fighter.tick();
+            engaged = fighter.fight(world, walker, commands, 7.5f) || engaged;
+        }
+        if (!engaged) break;
+    }
+    std::printf("the pack left after %d sights of it\n", seen);
+    assert(seen <= 6 && std::ranges::all_of(world.fight.monsters, [&](const auto& foe) { return fighter.ignores(foe.id); }));
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_long_fight: %s\n", error.what());
