@@ -2,8 +2,8 @@
 // test-links: autopilot
 // A hero goes for a monster that raises the dead before what stands nearer:
 // the party killed the same Fallen again and again with their Shaman looking
-// on, and one alone did in the Catacombs. Not for one far off, or one it can't see, nor in the Throne, nor alone
-// on an errand to clear a level.
+// on, and one alone did in the Catacombs and the Den of Evil. Not for one far off, or one it can't see, nor in the
+// Throne, nor a Sorceress or an Assassin alone on an errand to clear a level.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -98,7 +98,13 @@ int main() try {
         assert(move || use);
         return (move ? move->x : use->x) < 40.f;
     };
-    assert(goes_left("fallenshaman1", 5.f) && !goes_left("fallenshaman1", 5.f, true));  // alone
+    // Alone.
+    assert(goes_left("fallenshaman1", 5.f) && goes_left("fallenshaman1", 5.f, true));
+    for (const int keeps_off : { d2d::d2s::kSorceress, d2d::d2s::kAssassin }) {
+        world.lead().character.character_class = keeps_off;
+        assert(goes_left("fallenshaman1", 5.f) && !goes_left("fallenshaman1", 5.f, true));
+    }
+    world.lead().character.character_class = d2d::d2s::kBarbarian;
     world.join(make(4, "Friend")).offline_follower = true;
     world.act_as(world.lead());
     assert(goes_left("fallenshaman1", 5.f));

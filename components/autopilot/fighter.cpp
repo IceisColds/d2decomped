@@ -377,10 +377,14 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     const auto& player = world.actor->player;
     int best = -1;
     float best_score = std::numeric_limits<float>::max();
-    // Alone, not where all must go: a Sorceress left the Den of Evil half cleared. Elsewhere a Barbarian fought the same
-    // few in the Catacombs till a new game, seven times over. Not in the Throne, where a wave comes all at once: 24 runs
-    // there lost 208 heroes going for its raisers, 177 without.
-    const bool hunts_raisers = world.level->id != d2d::rules::EveQuest::kThrone && (!sweep || std::ranges::any_of(world.players, &World::Player::offline_follower));
+    // A Barbarian alone fought the same few in the Catacombs till a new game, seven times over. Alone and clearing a level
+    // a Sorceress and an Assassin don't: from in the middle of a pack they fled, and the Den of Evil took them longer. The
+    // others' took five and a half minutes, not six and a half (four maps each); in one Druid's the shamans had raised 677.
+    // Not in the Throne, where a wave comes all at once: 24 runs there lost 208 heroes going for its raisers, 177 without.
+    const int character_class = world.actor->character.character_class;
+    const bool keeps_off = character_class == d2d::d2s::kSorceress || character_class == d2d::d2s::kAssassin;
+    const bool hunts_raisers = world.level->id != d2d::rules::EveQuest::kThrone
+        && (!sweep || !keeps_off || std::ranges::any_of(world.players, &World::Player::offline_follower));
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
