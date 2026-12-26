@@ -122,7 +122,7 @@ bool waypoint_lit(const World& world, int level) {
     return index >= 0 && header.waypoint(std::clamp(header.active_difficulty(), 0, 2), index);
 }
 
-Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave) {
+Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave, int shunned) {
     Hop best;
     if (!world.level || world.level->id == target) return best;
     const int here = world.level->id;
@@ -162,7 +162,7 @@ Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave) {
     for (std::size_t slot = 0; slot + 1 < world.portal.size(); ++slot) {
         if (world.portal[slot].level != world.level) continue;
         const int leads = leads_to(slot);
-        if (leads <= 0) continue;
+        if (leads <= 0 || (slot < 2 && leads == shunned)) continue;
         // From a town its waypoint leads on, as it does after a portal still to be cast.
         const float onward = std::min(float(distance[std::size_t(leads)]), std::ranges::contains(level_ids::kActTowns, leads) ? by_waypoint : float(LevelGraph::kFar));
         offer(Hop::Kind::portal, leads, int(slot), 0.5f + onward);

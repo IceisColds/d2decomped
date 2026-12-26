@@ -252,6 +252,7 @@ private:
     bool awaiting_sockets_ = false;        // this one's
     bool rune_run_ = false;                // one's on
     bool mustering_ = false;               // a summoner alone raises a new army before he goes on
+    int muster_from_ = 0;                  // from there: not back by the portal he left it by
     float held_x_ = 0, held_y_ = 0;        // where the way home has kept him, and for how long
     int held_ticks_ = 0;
     int gear_up_till_ = 0;                 // farming from somewhere easier till this tick

@@ -58,8 +58,8 @@ private:
 [[nodiscard]] int passage_object(int from_level, int to_level);
 
 // The next step from the player's level to `target`. `can_leave`: a town
-// portal may be opened here (a scroll or a charge, and the field).
-[[nodiscard]] Hop next_hop_to(d2d::game::World& world, LevelGraph& graph, int target, bool can_leave);
+// portal may be opened here (a scroll or a charge, and the field). Not by the player's own portal to `shunned`, 0 any.
+[[nodiscard]] Hop next_hop_to(d2d::game::World& world, LevelGraph& graph, int target, bool can_leave, int shunned = 0);
 
 // Whether the waypoint of `level` is lit in this difficulty.
 [[nodiscard]] bool waypoint_lit(const d2d::game::World& world, int level);

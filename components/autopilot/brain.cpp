@@ -368,7 +368,8 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
 // all in his Sanctuary are dead and their corpses used, but with nothing else to bring him down he's left however
 // little life he has. Baal's throne has dead enough till the last wave, whose five leave none: there he goes once the
 // skeletons and the corpses in reach are spent and something still stands. Two lone Necromancers stood before one Minion of
-// Destruction for most of an hour. `story` else.
+// Destruction for most of an hour. His portal's the short way to the Keep above, and back to that Minion: he went to and
+// fro by it till he takes the stairs' side (muster_from_). `story` else.
 Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
     constexpr int kSpent = 10;                                    // percent of his life: he's finished off as it is
@@ -379,6 +380,7 @@ Errand Brain::muster(const Snapshot& snap, const Errand& story) {
         || (story.level == d2d::rules::level_ids::kChaosSanctuary && story.monster == d2d::rules::TerrorQuest::kDiablo);
     const bool throne = story.level == d2d::rules::level_ids::kThroneOfDestruction;
     if (army.alive >= army.most || story.kind != Kind::kill || (!no_dead && !throne)) { mustering_ = false; return story; }
+    muster_from_ = story.level;
     if (throne && world.level->id == story.level) {
         const bool corpses = std::ranges::any_of(world.fight.monsters, [&](const auto& corpse) {
             return corpse.usable_corpse() && std::hypot(corpse.unit.x - world.lead().player.x, corpse.unit.y - world.lead().player.y) <= kRaiseReach

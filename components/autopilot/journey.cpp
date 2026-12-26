@@ -282,7 +282,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     const auto* scroll = carried(world, "tbk");
     if (!scroll || scroll->quantity <= 0) scroll = carried(world, "tsc");
     const bool can_leave = scroll && !snap.in_town && world.level->id != ids::kArreatSummit;
-    const auto hop = next_hop_to(world, graph_, level, can_leave);
+    const auto hop = next_hop_to(world, graph_, level, can_leave, mustering_ ? muster_from_ : 0);
     auto state = Walker::State::walking;
     // At the spot an object, a portal or a waypoint is used from: `ask` every so often.
     const auto use = [&](const std::optional<Spot>& spot, float radius, auto&& ask) {

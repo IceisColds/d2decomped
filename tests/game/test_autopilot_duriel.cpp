@@ -252,6 +252,14 @@ int main() try {
     assert(!leaves_throne(0, true));
     assert(leaves_throne(0, false) && leaves_throne(0, true, 12.f));
     std::puts("OK: his skeletons gone and no dead to raise, he leaves the throne");
+    world.set_waypoint(waypoint_index(*data, ids::kWorldstoneKeepLevel2));
+    assert(leaves_throne(0, false));
+    assert(run(3000, [&] { return world.level != throne; }));
+    const bool above = run(6000, [&] { return world.level == throne || (world.level->id >= ids::kWorldstoneKeepLevel1 && world.level->id <= ids::kWorldstoneKeepLevel3); });
+    std::printf("for new skeletons to level %d, %s\n", world.level->id, objective.c_str());
+    std::fflush(stdout);
+    assert(above && world.level != throne && objective == "New skeletons");
+    std::puts("OK: not back to the throne by his own portal");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_duriel: %s\n", error.what());
