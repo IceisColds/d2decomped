@@ -696,6 +696,7 @@ auto ClientSession::handle(const Event& event, Audio& audio, std::uint32_t frame
         if (open_ui.kind == ev::OpenUI::stash) {
             report_storage_closes();                // a close earlier this frame first
             stash_open = inv_open = true; char_open = quest_log.open = false;
+            if (!stash_shut.empty()) add_chat("Shared stash not open: " + stash_shut, 1);
             return;
         }
         if (open_ui.kind == ev::OpenUI::trade) { inv_open = true; char_open = stash_open = cube_open = quest_log.open = false; return; }

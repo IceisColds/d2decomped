@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Exercise the real offline client with disposable saves and a nondefault roster."""
+"""Exercise the real offline client with disposable saves and a nondefault roster, once with the shared stash open."""
 import os
 import subprocess
 import sys
@@ -25,10 +25,10 @@ def run(home, previous=None, ordinary=False):
     env = dict(os.environ, D2D_USER_DIR=str(home))
     start = ["--autopilot", "--start-screen", "charselect"] if ordinary else ["--offline-party"]
     args = [str(exe), "--headless", *start, "--seed", "4660",
-            "--toggle", "paladin_companion=on", "--data", str(data), "--devctl", sock]
+            "--toggle", "paladin_companion=on" + (",shared_stash=on" if ordinary else ""), "--data", str(data), "--devctl", sock]
     proc = subprocess.Popen(args, env=env, cwd=home)
 
-    def cmd(line):
+    def cmd(line, answer="ok"):
         with devctl_client.connect(sock, 20) as stream:
             stream.sendall((line + "\n").encode())
             out = b""
@@ -37,7 +37,7 @@ def run(home, previous=None, ordinary=False):
                 assert chunk, (line, out)
                 out += chunk
         rows = out.decode().splitlines()
-        assert rows[-1].startswith("ok"), (line, rows)
+        assert rows[-1].startswith(answer), (line, rows)
         return rows
 
     def frames(count):
@@ -100,6 +100,16 @@ def run(home, previous=None, ordinary=False):
             cmd("debug offline restart")
             assert snapshot(0) == previous
             cmd("debug offline next")
+            assert snapshot(1) == previous
+            # The shared stash is beside the leader, whose save is written with it; the party's folder has none.
+            assert (saves / "shared-softcore-expansion.d2stash").is_file()
+            assert not list(folder.glob("shared-*"))
+            # With that save failing (its journal's name taken by a folder), no restart: it would double what left the stash.
+            blocked = saves / "shared-stash.journal"
+            (blocked / "in the way").mkdir(parents=True)
+            cmd("debug offline restart", "err Save failed")
+            (blocked / "in the way").rmdir()
+            blocked.rmdir()
             assert snapshot(1) == previous
         elif previous is None:
             cmd("debug offline seed")

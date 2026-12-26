@@ -547,6 +547,7 @@ auto World::leave(int id) -> std::string {
         Player* const was = actor;
         act_as(**found);
         const auto why = save();
+        if (!why.empty() && shared_stash && shares_stash(*actor)) keep_leaver();
         d2d::log::info("{} leaves the game (player {})", actor->character.name, id);
         close_portal_pair((*found)->portal_pair);   // their town portal closes
         // FUN_00555600 -> FUN_005407a0: out of their party; FUN_005349d0 -> FUN_0055b790: every
@@ -584,6 +585,7 @@ auto World::enter(const Character& entering) -> void {
         players.resize(1);
         fight.heroes.assign(1, &lead());
         lead().portal_pair = 0;
+        close_stash();                                // the last game's: its items' ids with it
         lead().player.client_seeded = false;          // its client unit made anew (make_client_players)
         loot.next_id = 1;                             // a new game's counters start at 0 (FUN_00530930: game +0x90 .. +0xa4)
         take_character(entering);

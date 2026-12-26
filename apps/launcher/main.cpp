@@ -613,6 +613,9 @@ public:
         fullscreen_->setToolTip(tr("Borderless fullscreen (Alt+Enter switches in game)"));
         widescreen_ = cfgCheckBox(tr("Widescreen"), "widescreen", "1", "0");
         widescreen_->setToolTip(tr("Widen the in-game view to the window's aspect ratio; menus and panels keep their 800x600 layout."));
+        // d2d.cfg's `shared_stash`, off unless ticked.
+        sharedStash_ = cfgCheckBox(tr("Shared stash"), "shared_stash", "1", "0");
+        sharedStash_->setToolTip(tr("Unlimited stash tabs shared by your characters, a materials tab and a grail tab, beside the original stash."));
         // d2d.cfg's `scalemode`: how the 800x600 frame is stretched to the window.
         scaleMode_ = new QComboBox(this);
         scaleMode_->addItem(tr("Pixel art"), "pixelart");
@@ -763,6 +766,8 @@ public:
         optionsRow->addSpacing(12);
         optionsRow->addWidget(widescreen_);
         optionsRow->addSpacing(12);
+        optionsRow->addWidget(sharedStash_);
+        optionsRow->addSpacing(12);
         optionsRow->addWidget(skipVideo_);
         optionsRow->addStretch();
         layout->addLayout(optionsRow);
@@ -858,9 +863,10 @@ private:
             if (!dir.empty()) d2d::userdir::load_cfg(dir / "d2d.cfg", cfg);
         if (patch_path_.isEmpty())   // a hand-set `patch =` in d2d.cfg counts
             patch_path_ = QString::fromStdString(cfg["patch"]);
-        const QSignalBlocker quiet(fullscreen_), quiet_widescreen(widescreen_), quiet_video(skipVideo_), quiet_scale(scaleMode_), quiet_resolution(resolution_);   // loading isn't a change to write back
+        const QSignalBlocker quiet(fullscreen_), quiet_widescreen(widescreen_), quiet_stash(sharedStash_), quiet_video(skipVideo_), quiet_scale(scaleMode_), quiet_resolution(resolution_);   // loading isn't a change to write back
         fullscreen_->setChecked(cfg["fullscreen"] == "1");
         widescreen_->setChecked(cfg["widescreen"] == "1");
+        sharedStash_->setChecked(cfg["shared_stash"] == "1");
         skipVideo_->setChecked(cfg["video"] == "0");
         scaleMode_->setCurrentIndex(std::max(0, scaleMode_->findData(QString::fromStdString(cfg["scalemode"]))));   // unset: Pixel art, d2d's default
         resolution_->setCurrentIndex(cfg.contains("resolution") && cfg["resolution"] == "0" ? 1 : 0);   // unset: 800x600
@@ -1578,6 +1584,7 @@ private:
     QPushButton* launch_{};
     QCheckBox* fullscreen_{};
     QCheckBox* widescreen_{};
+    QCheckBox* sharedStash_{};
     QComboBox* scaleMode_{};
     QComboBox* resolution_{};
     QCheckBox* skipVideo_{};

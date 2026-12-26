@@ -36,6 +36,8 @@
 
 namespace d2d::client {
 
+struct SharedStashShown;
+
 // An item's hover text kept for the frame's late draw, over every panel
 // (FUN_00502280's one buffer: the last kept wins). No lines: none kept.
 struct KeptHover { std::vector<TextLine> lines; int left = 0, right = 0, top = 0, bottom = 0; };
@@ -227,7 +229,8 @@ struct Hud { bool poisoned = false, running = false, run_down = false, weapon_se
              bool gold_box = false;                                                        // the gold box is up: no item under the cursor in the grids (no tip, no green)
              int transmute_flash_frame = -1;                                               // rules::TransmuteFlash::frame_at this draw, -1 none
              bool transmute_flash_held = false;                                            // rules::TransmuteFlash::holds_tint: the Cube's grid untinted
-             HeldMark held_mark{}; };
+             HeldMark held_mark{};
+             const SharedStashShown* shared_stash = nullptr; };                            // the shared stash's strip and page (shared_stash.hpp), null none
 // The Help button (FUN_00495180) and its caption over it (FUN_00495030, the level buttons' font).
 void draw_help_button(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const std::string& caption, bool down);
 void draw_hud_hovers(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const std::vector<HudHover>& hovers);

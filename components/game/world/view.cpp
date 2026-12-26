@@ -15,6 +15,7 @@
 #include "level.hpp"
 #include "log.hpp"
 #include "protocol.hpp"
+#include "save_journal.hpp"
 
 #include <combat.hpp>
 #include <compcode.hpp>
@@ -416,6 +417,7 @@ auto World::view() const -> View {
         view.has_character = true;
         view.header = actor->character.header; view.stats = actor->character.stats; view.items = actor->character.items; view.held = actor->held;
         view.hire_offers = hire_offers(act());
+        view.stash = stash_view();
         return view;
     }
 
@@ -479,21 +481,88 @@ auto World::save_bytes(std::span<const std::byte> raw) -> std::expected<std::vec
 // The character to the CharacterStore: the save's header with what the
 // game changed (level, when last played, the gear's look), its stats and
 // items. "" when it's written, else why not.
-auto World::save() -> std::string {
+auto World::prepare_save(const d2d::d2s::Header& header) -> std::expected<PendingFile, std::string> {
         const auto* place = store_of(*actor);
-        if (!place) return "no character store";
-        const auto header = save_header();
+        if (!place) return std::unexpected("no character store");
         const auto& rules = game_data->rules;
         const auto& merc_gear = actor->companion.hired ? actor->stock_merc_items : actor->character.merc_items;   // the save's own hireling's
         const auto corpse = d2d::rules::save_order(rules, *saved_corpse()), merc = d2d::rules::save_order(rules, merc_gear);
         const auto golem = saved_golem();
-        auto err = place->save(header, fight.own_stats(), d2d::rules::save_order(rules, actor->character.items), &corpse, &merc, &golem);
+        return place->prepare(header, fight.own_stats(), d2d::rules::save_order(rules, actor->character.items), &corpse, &merc, &golem);
+    }
+
+// Whether the stash's save can hold theirs too: one journal is one folder's. Not a LAN joiner's, nor an
+// offline party hero's in the leader's party folder (Player::save_store).
+bool World::shares_stash(const Player& player) const {
+        const auto* place = store_of(player);
+        return !player.own_screen && characters && place && place->dir == characters->dir;
+    }
+
+auto World::save() -> std::string {
+        if (shared_stash && shares_stash(*actor)) return save_together();
+        const auto* place = store_of(*actor);
+        if (!place) return "no character store";
+        const auto header = save_header();
+        const auto file = prepare_save(header);
+        auto err = file ? place->write(*file) : file.error();
         if (err.empty()) {
             actor->character.header.last_played = header.last_played;
             if (const auto why = companion_store(*this); !why.empty()) err = "companion: " + why;
         }
         d2d::log::info("save {}: {}", header.name, err.empty() ? "written" : err);
         return err;
+    }
+
+// An item moved between two of these files is in one of them only when all
+// are written together, so with the shared stash open any save is everyone's.
+auto World::save_together() -> std::string {
+        Player& saver = *actor;
+        std::vector<PendingFile> files = leavers;
+        std::vector<std::pair<Player*, std::uint32_t>> played;
+        std::string why;
+        const auto prepare = [&](Player& player) {
+            if (!why.empty() || !shares_stash(player)) return;
+            act_as(player);
+            // The saver's hand is put away, as World::save does; a partner plays on with theirs.
+            auto items = player.character.items;
+            auto held = player.held;
+            const auto header = save_header();
+            auto file = prepare_save(header);
+            if (&player != &saver) {
+                player.character.items = std::move(items);
+                player.held = std::move(held);
+            }
+            if (!file) { why = header.name + ": " + file.error(); return; }
+            files.push_back(std::move(*file));
+            played.emplace_back(&player, header.last_played);
+        };
+        for (const auto& player : players) prepare(*player);
+        for (Player* const player : elsewhere) prepare(*player);
+        if (why.empty()) why = characters->save_with_stash(std::move(files), *shared_stash);
+        if (why.empty()) {
+            leavers.clear();
+            for (const auto& [player, at] : played) {
+                player->character.header.last_played = at;
+                // ponytail: a Paladin companion's file (off by default) isn't in the journal, it follows it.
+                act_as(*player);
+                if (const auto error = companion_store(*this); !error.empty() && why.empty()) why = "companion: " + error;
+            }
+        }
+        act_as(saver);
+        d2d::log::info("save, {} characters and the shared stash: {}", played.size(), why.empty() ? "written" : why);
+        return why;
+    }
+
+// The actor leaves, and save_together has just failed: the stash here has
+// what they moved, so their file goes with the next save that's written.
+void World::keep_leaver() {
+        auto file = prepare_save(save_header());
+        if (file) leavers.push_back(std::move(*file));
+        else d2d::log::error("{} leaves unsaved: {}", actor->character.name, file.error());
+    }
+
+bool World::save_waits(const std::string& name) const {
+        return characters && std::ranges::contains(leavers, characters->path(name), &PendingFile::path);
     }
 
 }  // namespace d2d::game

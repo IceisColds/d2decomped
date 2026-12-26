@@ -2,15 +2,21 @@
 // Definitions for character_store.hpp.
 #include "character_store.hpp"
 
+#include "character.hpp"
 #include "gamedata.hpp"
 #include "inventory.hpp"
+#include "log.hpp"
+#include "save_journal.hpp"
+#include "shared_stash.hpp"
 
 #include <compcode.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
+#include <d2s_write.hpp>
 #include <item_gen.hpp>
 #include <item_price.hpp>
 #include <rules.hpp>
+#include <save_file.hpp>
 #include <wear.hpp>
 
 #include <algorithm>
@@ -18,11 +24,123 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <exception>
+#include <expected>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <optional>
+#include <span>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 namespace d2d::game {
+
+std::vector<std::byte> CharacterStore::file_bytes(const std::filesystem::path& file) {
+    std::vector<char> raw;
+    if (std::ifstream stream(file, std::ios::binary); stream) raw.assign(std::istreambuf_iterator<char>(stream), {});
+    const auto bytes = std::as_bytes(std::span(raw));
+    return { bytes.begin(), bytes.end() };
+}
+
+std::optional<d2d::d2s::Item> golem_of(std::span<const std::byte> bytes, const d2d::d2s::ItemTables& tables) {
+    try { return d2d::d2s::parse_golem(bytes, tables).item; }
+    catch (const std::exception& error) { d2d::log::warn("the Iron Golem's item: {}", error.what()); }
+    return std::nullopt;
+}
+
+Character character_of(const GameData& game_data, std::span<const std::byte> bytes) {
+    Character character;
+    character.header = d2d::d2s::parse_header(bytes);
+    const auto& item_tables = game_data.item_tables.value();
+    character.items = d2d::d2s::parse_items(bytes, item_tables);
+    character.stats = d2d::d2s::parse_stats(bytes, item_tables);
+    character.corpse = d2d::d2s::parse_corpse(bytes, item_tables).items;
+    character.merc_items = d2d::d2s::parse_merc_items(bytes, item_tables);
+    character.golem_item = golem_of(bytes, item_tables);
+    character.character_class = character.header.cls;
+    character.name = character.header.name;
+    character.appearance = character.header.look();
+    character.panel = panel_stats(game_data, character.header, character.items, character.stats);
+    character.expansion = character.header.expansion();
+    return character;
+}
+
+std::expected<Character, std::string> CharacterStore::load(const std::string& name, const GameData& game_data) const {
+    const auto bytes = file_bytes(path(name));
+    if (bytes.empty()) return std::unexpected(name + "'s save can't be read");
+    try {
+        return character_of(game_data, bytes);
+    } catch (const std::exception& error) {
+        return std::unexpected(name + "'s save: " + error.what());
+    }
+}
+
+std::expected<PendingFile, std::string> CharacterStore::prepare(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats,
+    const std::vector<d2d::d2s::Item>& items, const std::vector<d2d::d2s::Item>* corpse, const std::vector<d2d::d2s::Item>* merc,
+    const std::optional<d2d::d2s::Item>* golem) const {
+    if (!tables) return std::unexpected("no item tables");
+    if (header.name.empty() || header.name.find_first_of("/\\.") != std::string::npos) return std::unexpected("bad name");
+    PendingFile pending;
+    pending.path = path(header.name);
+    pending.before = file_bytes(pending.path);
+    if (const auto kept = d2d::d2s::unsupported_save_header(pending.before)) return std::unexpected(std::string(kept->refused));   // never over one
+    try {
+        pending.after = d2d::d2s::write_save(pending.before, header, stats, items, *tables, corpse, merc, golem);
+        const auto back = d2d::d2s::parse_header(pending.after);
+        const auto back_stats = d2d::d2s::parse_stats(pending.after, *tables);
+        const auto back_items = d2d::d2s::parse_items(pending.after, *tables);
+        if (back.name != header.name || back_stats.get(d2d::d2s::kLevel) != stats.get(d2d::d2s::kLevel) || back_items.size() != items.size())
+            return std::unexpected("the written save didn't read back");
+        if (golem && *golem && header.expansion() && !d2d::d2s::parse_golem(pending.after, *tables).item) return std::unexpected("the golem's item didn't read back");
+    } catch (const std::exception& error) {
+        return std::unexpected(std::string("write failed: ") + error.what());
+    }
+    return pending;
+}
+
+std::string CharacterStore::save_with_stash(std::vector<PendingFile> files, const SharedStash& stash) const {
+    namespace fs = std::filesystem;
+    if (!tables) return "no item tables";
+    PendingFile pending;
+    pending.path = dir / stash_file_name(stash.kind);
+    pending.before = file_bytes(pending.path);
+    try {
+        pending.after = encode_stash(stash, *tables);
+    } catch (const std::exception& error) {
+        return std::string("the shared stash: ") + error.what();
+    }
+    if (const auto back = decode_stash(pending.after, stash.kind, *tables); !back) return "the written shared stash didn't read back: " + back.error();
+    std::error_code error;
+    fs::create_directories(dir, error);
+    for (const auto& file : files) keep_original(file);
+    if (!pending.before.empty()) {
+        auto bak = pending.path;
+        bak += ".bak";
+        fs::copy_file(pending.path, bak, fs::copy_options::overwrite_existing, error);
+    }
+    files.push_back(std::move(pending));
+    return commit_files(dir, files);
+}
+
+void CharacterStore::keep_original(const PendingFile& pending) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    fs::path bak = pending.path;
+    bak.replace_extension(".d2s.bak");
+    if (!pending.before.empty() && !fs::exists(bak)) fs::copy_file(pending.path, bak, error);
+}
+
+std::string CharacterStore::replace(const PendingFile& pending) const {
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    keep_original(pending);
+    if (const auto why = d2d::d2s::write_file_atomic(pending.path, pending.after); !why.empty()) return "couldn't replace " + pending.path.string() + ": " + why;
+    return {};
+}
 
 namespace {
 

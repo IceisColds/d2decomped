@@ -15,6 +15,7 @@
 #include "panels/controls.hpp"
 #include "panels/panels.hpp"
 #include "panels/party.hpp"
+#include "panels/stash_pages.hpp"
 #include "panels/storage_close.hpp"
 #include "panels/store.hpp"
 #include "platform.hpp"
@@ -534,10 +535,11 @@ auto ClientSession::draw_view(std::vector<std::uint8_t>& framebuffer, std::vecto
         HeldMark mark;
         if (held && !gold_box) {
             const int save_cls = std::max(character.character_class, 0);
-            mark = held_mark(*scene, character.items, *held, { inv_open, stash_open, cube_open, belt_up.shown, character.expansion },
+            mark = held_mark(*scene, character.items, *held, { inv_open, stash_open && stash_page() == d2d::game::StashPage::kPersonal, cube_open, belt_up.shown, character.expansion },   // ponytail: nothing lights under it in a shared tab
                              touch_enabled ? touch_inv_layout() : scene->layouts().inv_layout[std::size_t(save_cls)],
                              d2d::game::wearer(*scene, save_cls, character.items, character.stats), d2d::game::required_level(*scene, *held, save_cls), mouse.x, mouse.y, held_cell);
         } else if (!held) held_cell = { -1, -1 };
+        const auto shared_shown = stash_shown();
         render_ingame(framebuffer, *scene, *view.level, ui_cls,
                       view.gfx,
                       character.name, character.hardcore,
@@ -551,7 +553,7 @@ auto ClientSession::draw_view(std::vector<std::uint8_t>& framebuffer, std::vecto
                       !(pmode == kModeDD && !view.corpses.empty()),    // dead, the corpse lies there instead
                       &player_look, alt_held || pad_show_items || touch_show_loot_labels() || function_held(keys::kShowItems),   // Alt, or a slot bound to Show Items
                       Hud{ view.poisoned, view.running, run_down, character.header.weapon_set != 0, coop_hud_hidden() || touch_compact,
-                          left_panel_open(), inv_open || tree_open, view.stamina_blue, view.stamina_shrine, std::move(belt_names), &character.header, frame_ms / 40, pad_bar, &hud_hovers, view.life_preview, view.mana_preview, life_text, mana_text, holy_shield, run_key_names, false, false, touch_compact, view.uninterruptable, &item_tip, panel_tohit_class, panel_behit_class, &durability_icons, &ammo_icons, &use_marks, warp_fade.alpha(frame_ms), &warp_label, &draw_tree, &globe_texts, gold_box.has_value(), flash_frame, flash_held, mark }, wide, { hero_x - cam_x, hero_y - cam_y }, view.ghost, alert_clocks, object_flashes, npc_ids, object_names);
+                          left_panel_open(), inv_open || tree_open, view.stamina_blue, view.stamina_shrine, std::move(belt_names), &character.header, frame_ms / 40, pad_bar, &hud_hovers, view.life_preview, view.mana_preview, life_text, mana_text, holy_shield, run_key_names, false, false, touch_compact, view.uninterruptable, &item_tip, panel_tohit_class, panel_behit_class, &durability_icons, &ammo_icons, &use_marks, warp_fade.alpha(frame_ms), &warp_label, &draw_tree, &globe_texts, gold_box.has_value(), flash_frame, flash_held, mark, stash_strip_shown(view.stash) ? &shared_shown : nullptr }, wide, { hero_x - cam_x, hero_y - cam_y }, view.ghost, alert_clocks, object_flashes, npc_ids, object_names);
         warp_taken_level = view.level;
         warp_taken = warp_label.shown ? warp_label.warp : -1;
         for (const auto& body : view.bodies)                       // local co-op: a body being raised

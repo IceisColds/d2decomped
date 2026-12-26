@@ -4,6 +4,7 @@
 #pragma once
 
 #include "panels/panels.hpp"
+#include "panels/stash_pages.hpp"
 #include "scene.hpp"
 
 #include <d2s_items.hpp>
@@ -41,6 +42,11 @@ CursorClick item_cursor_command(const Scene& scene, const std::vector<d2d::d2s::
 [[nodiscard]] HeldMark held_mark(const Scene& scene, const std::vector<d2d::d2s::Item>& items, const d2d::d2s::Item& held, const OpenPanels& open,
                                  const Scene::InvLayout& inventory, const d2d::rules::Wearer& wearer, int required_level, int mouse_x, int mouse_y,
                                  std::pair<int, int>& cell);
+// item_cursor_command, with the shared stash's strip and pages over the stash (panels/stash_pages.hpp):
+// a click on one of them is its own command, and never reaches the character's stash under it. The
+// strip's scroll arrows are taken without one (session/stash_tabs.cpp scrolls).
+CursorClick stash_window_command(const Scene& scene, const SharedStashShown& stash, int first_tab, const std::vector<d2d::d2s::Item>& items,
+                                 const std::optional<d2d::d2s::Item>& held, int save_cls, const OpenPanels& open, int mouse_x, int mouse_y);
 
 // The held item, centred on the cursor (D2 hides the hand while holding).
 void draw_held(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y);

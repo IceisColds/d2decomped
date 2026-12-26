@@ -683,14 +683,25 @@ auto ClientSession::coop_pad(int seat, const pad::Sample& sample, float seconds)
 auto ClientSession::coop_choose(int seat, const RosterChoice& choice) -> bool {
         if (!scene) return false;
         const auto& lead = world.lead().character.header;
+        // Left while a save failed: not from their old file, which still has what they put in the shared stash.
+        const auto waits = [&](const std::string& name) {
+            if (!world.save_waits(name)) return false;
+            const auto why = save();
+            if (why.empty()) return false;
+            d2d::log::warn("{} can't come back until the last save is written: {}", name, why);
+            add_chat(name + " can't come back yet: the last save wasn't written", 1);
+            return true;
+        };
         if (choice.save >= 0) {
-            coop_join(seat, character_of_save(*scene, std::size_t(choice.save)));
+            const auto& name = scene->saves[std::size_t(choice.save)].name;
+            if (waits(name)) return false;
+            coop_join(seat, character_now(*scene, world.characters, std::size_t(choice.save)));
             return true;
         }
         const auto lower = [](char letter) { return std::tolower(static_cast<unsigned char>(letter)); };
         const auto same = [&](const std::string& name) { return std::ranges::equal(name, choice.name, {}, lower, lower); };
         if (std::ranges::any_of(world.players, [&](const auto& each) { return same(each->character.name); })
-            || (world.characters && std::filesystem::exists(world.characters->path(choice.name)))) return false;
+            || (world.characters && std::filesystem::exists(world.characters->path(choice.name))) || waits(choice.name)) return false;
         coop_join(seat, made_character(*scene, choice.cls, choice.name, lead.hardcore(), lead.expansion(), rng));
         auto& made = *world.players.back();
         world.each_player([&](World::Player& each) {
@@ -883,13 +894,16 @@ auto ClientSession::pad_snap_points() const -> std::vector<pad::Point> {
         if (!scene) return points;
         const auto centre = [&](int x, int y, int width, int height) { points.push_back({ x + width / 2, y + height / 2 }); };
         const auto& inv = scene->layouts().inv_layout[std::size_t(std::max(character.character_class, 0))];
+        const auto shared_page = stash_page();
+        if (stash_open && !cube_open)                                    // the shared stash's tabs, arrows and cells
+            for (const auto& box : stash_boxes(view.stash, stash_tabs.first)) centre(box.rect[0], box.rect[1], box.rect[2], box.rect[3]);
         std::vector<std::pair<const Scene::InvLayout*, int>> grids;
         if (inv_open) grids.emplace_back(&inv, d2d::d2s::item_panel::kInventory);
         if (cube_open) grids.emplace_back(&scene->layouts().cube_layout, d2d::d2s::item_panel::kCube);
-        else if (stash_open) grids.emplace_back(&scene->layouts().stash_layout[character.expansion ? 1 : 0], d2d::d2s::item_panel::kStash);
+        else if (stash_open && (shared_page == d2d::game::StashPage::kPersonal || shared_page == d2d::game::StashPage::kShared)) grids.emplace_back(&scene->layouts().stash_layout[character.expansion ? 1 : 0], d2d::d2s::item_panel::kStash);
         for (const auto& [layout, panel] : grids) {
             std::vector<bool> taken(std::size_t(layout->cols * layout->rows));
-            for (const auto& item : character.items) {
+            for (const auto& item : panel == d2d::d2s::item_panel::kStash && shared_page == d2d::game::StashPage::kShared ? view.stash.items : character.items) {
                 if (item.location != d2d::d2s::item_location::kStored || item.panel != panel) continue;
                 const auto rect = grid_rect(*scene, *layout, item);
                 centre(rect[0], rect[1], rect[2], rect[3]);
@@ -1083,8 +1097,7 @@ auto ClientSession::drive_pad_hold(Mouse& mouse, float seconds) -> void {
             else pad_hold_text += std::string("Hold ") + std::string(aye) + " to equip";
         }
         if (step == hold_confirm::Step::Click && scene) {
-            const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                    { inv_open, stash_open, cube_open, belt_open, character.expansion }, mouse.x, mouse.y);
+            const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_open, character.expansion }, mouse.x, mouse.y);
             if (click.cmd) send(*click.cmd);
         } else if (step == hold_confirm::Step::Act && item) {
             if (kind == PadHoldKind::Sell) send(cmd::Sell{ item->id });
@@ -1122,9 +1135,8 @@ auto ClientSession::tip_env() const -> d2d::rules::CalcEnv {
 auto ClientSession::pad_back(int mouse_x, int mouse_y) const -> bool {
         if (gold_box) return true;                                   // the gold box: B is its Cancel
         if (!scene || held || !(stash_open || cube_open)) return false;
-        const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                            { inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse_x, mouse_y);
-        return !(click.cmd && std::holds_alternative<cmd::ToCursor>(*click.cmd));
+        const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_up.shown, character.expansion }, mouse_x, mouse_y);
+        return !(click.cmd && (std::holds_alternative<cmd::ToCursor>(*click.cmd) || std::holds_alternative<cmd::StashTake>(*click.cmd)));
     }
 
 // The field's View: the skill wheel, or closes it when it is open.

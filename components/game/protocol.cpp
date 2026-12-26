@@ -79,10 +79,54 @@ std::vector<std::uint8_t> encode(const Command& command) {
         else if constexpr (std::is_same_v<T, cmd::Caravan>) out.u8(opcode::kNpcDeal).u8(npc_deal::kCaravan).i32(message.npc);
         else if constexpr (std::is_same_v<T, cmd::Imbue>) out.u8(opcode::kNpcDeal).u8(npc_deal::kImbue).i32(message.npc).i32(message.item);
         else if constexpr (std::is_same_v<T, cmd::Waypoint>) out.u8(opcode::kWaypoint).i32(message.npc).i32(message.level);
+        else if constexpr (std::is_same_v<T, cmd::StashShow>) out.u8(opcode::kStash).u8(stash_deal::kShow).u8(int(message.page)).i32(message.index);
+        else if constexpr (std::is_same_v<T, cmd::StashPut>) out.u8(opcode::kStash).u8(stash_deal::kPut).u8(int(message.page)).i32(message.index).i32(message.col).i32(message.row);
+        else if constexpr (std::is_same_v<T, cmd::StashTake>) out.u8(opcode::kStash).u8(stash_deal::kTake).u8(int(message.page)).i32(message.item).str(message.code).u8(message.to_bag);
+        else if constexpr (std::is_same_v<T, cmd::StashSend>) out.u8(opcode::kStash).u8(stash_deal::kSend).u8(int(message.page)).i32(message.index).i32(message.item);
+        else if constexpr (std::is_same_v<T, cmd::StashStack>) out.u8(opcode::kStash).u8(stash_deal::kStack).i32(message.item);
+        else if constexpr (std::is_same_v<T, cmd::StashAddTab>) out.u8(opcode::kStash).u8(stash_deal::kAddTab);
+        else if constexpr (std::is_same_v<T, cmd::StashNameTab>) out.u8(opcode::kStash).u8(stash_deal::kNameTab).i32(message.index).str(message.name);
         else static_assert(!sizeof(T), "a command without a wire form");
     }, command);
     return out.bytes;
 }
+
+namespace {
+
+// A kStash command after its opcode; none for an unknown deal or page.
+std::optional<Command> decode_stash_deal(wire::In& input) {
+    const auto i32 = [&] { return int(input.get<std::int32_t>()); };
+    const auto deal = input.get<std::uint8_t>();
+    if (deal == stash_deal::kStack) return cmd::StashStack{ i32() };
+    if (deal == stash_deal::kAddTab) return cmd::StashAddTab{};
+    if (deal == stash_deal::kNameTab) {
+        cmd::StashNameTab named{ .index = i32(), .name = {} };
+        named.name = input.str();
+        return named;
+    }
+    const auto page = StashPage(input.get<std::uint8_t>());
+    if (page > StashPage::kGrail) return std::nullopt;
+    switch (deal) {
+        case stash_deal::kShow: return cmd::StashShow{ page, i32() };
+        case stash_deal::kPut: {
+            const int index = i32(), col = i32();
+            return cmd::StashPut{ page, index, col, i32() };
+        }
+        case stash_deal::kTake: {
+            cmd::StashTake take{ .page = page, .item = i32(), .code = {}, .to_bag = false };
+            take.code = input.str();
+            take.to_bag = input.get<std::uint8_t>() != 0;
+            return take;
+        }
+        case stash_deal::kSend: {
+            const int index = i32();
+            return cmd::StashSend{ page, index, i32() };
+        }
+        default: return std::nullopt;
+    }
+}
+
+}  // namespace
 
 // encode's inverse: the command, or none for an unknown opcode or short bytes.
 std::optional<Command> decode(std::span<const std::uint8_t> bytes) {
@@ -160,6 +204,7 @@ std::optional<Command> decode(std::span<const std::uint8_t> bytes) {
         case opcode::kPartyButton: { const int action = byte(); command = cmd::PartyScreen{ action, i32(), 0 }; break; }
         case opcode::kQuestMessage: { const int quest = i32(); command = cmd::QuestMessage{ quest, i32() }; break; }
         case opcode::kWaypoint: { const int npc = i32(); command = cmd::Waypoint{ npc, i32() }; break; }
+        case opcode::kStash: command = decode_stash_deal(input); break;
         default: return std::nullopt;
     }
     if (!input.ok || input.offset != bytes.size()) return std::nullopt;

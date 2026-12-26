@@ -26,6 +26,7 @@ off with `--toggle name=off[,name=off...]` (apps/d2d/main.cpp `kToggles`):
 `ladder_runewords` (improvement 25, off by default),
 `party_teleport` (improvement 26),
 `cow_portal` (improvement 27).
+`shared_stash` (Additions, off by default).
 `--toggle scalemode=pixelart|nearest|linear` picks the upscale filter (Additions).
 
 ## Improvements
@@ -109,6 +110,7 @@ the ones a player could notice or a test could trip on.
 | Gamepads (SDL3; apps/d2d/README.md, docs/design/controller-plan.md): stick walking, soft targeting with the target hovered and an "A  Talk" prompt, the right stick aiming in the field, d-pad hops through every panel, shoulders through a menu's buttons, rebindable in d2d.cfg `pad_*` and Configure Controls' pad page | Couch and Steam Deck play; game.exe has no pad
 | An NPC's windows (store, menu, speech) shut once the player is more than 2 cells (10 subtiles) from the NPC, as Esc (`ClientSession::update`) | game.exe's two panels cover its whole 800-pixel world, so it can't walk away with them open; a widescreen view or a click past them can. 2 cells is d2d's (game.exe talks within 6 subtiles)
 | A join that fails for reasons game.exe can't hit (a name a host won't take, a host that never finishes the join, a desync) shows d2d's own words in the OK popup | Say why, instead of only logging it |
+| The shared stash (`shared_stash = 1` in d2d.cfg, the launcher's Shared stash box, `--toggle shared_stash=on`): a strip over the stash with any number of tabs shared by every character of the same kind (softcore or hardcore, classic or expansion), a materials page (each gem, rune, key, essence, organ and token one pile with a count) and a grail page (one place for each unique, set item and rune, which keeps the item). Off by default, in single player and local co-op only: a joined game doesn't show it, and a host's joiners can't use it, their characters being saved elsewhere; nor can the offline party's heroes, for the same reason. A 640x480 screen has no room for the strip and shows the original stash alone. Quest items and the Horadric Cube don't go in, and a unique limited to one is taken out as a pickup is. The .d2s files don't change: `shared-<softcore or hardcore>-<classic or expansion>.d2stash` beside the saves has the items, written with every local character as one change (`save_journal.cpp`), so an item is never in both or neither (world/stash.cpp, shared_stash.cpp, panels/stash_pages.cpp) | A stash that never fills, in the spirit of PlugY and Path of Diablo |
 
 Optional touch effect dismissal (`--toggle dismiss_effects=on`, off by default) lets a player remove an allowlisted self buff or positive shrine effect. The host validates the acting player, current instance, expiry and eligibility, then recomputes derived stats. It does not permit removing curses, transformation states or another player's effects. This is d2d UX, not a traced game.exe behavior. Native LAN peers require protocol version 15 for the effect-instance payload; D2GS has no dismissal command.
 

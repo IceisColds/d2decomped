@@ -17,6 +17,8 @@ add_library(game STATIC
     ai/search.cpp
     character/character.cpp
     character/character_store.cpp
+    character/save_journal.cpp
+    character/shared_stash.cpp
     client_ask.cpp
     client_missiles.cpp
     client_shows.cpp
@@ -61,6 +63,7 @@ add_library(game STATIC
     world/quests/act5.cpp
     world/quests/shared.cpp
     world/setup.cpp
+    world/stash.cpp
     world/tick.cpp
     world/tomes.cpp
     world/travel.cpp

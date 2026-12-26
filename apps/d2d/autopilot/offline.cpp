@@ -66,6 +66,10 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
         message = std::string(slot.name) + " is already in the game";
         return;
     }
+    if (store_.dir == world.characters->dir && world.save_waits(slot.name)) {   // their file is the old one: what they moved would be theirs twice
+        message = std::string(slot.name) + "'s save isn't written yet";
+        return;
+    }
     try {
         std::error_code made;
         std::filesystem::create_directories(store_.dir, made);

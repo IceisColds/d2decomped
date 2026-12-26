@@ -11,6 +11,7 @@
 #include "ui.hpp"
 
 #include <blend.hpp>
+#include <character_store.hpp>
 #include <class_anim.hpp>
 #include <cof_anim.hpp>
 #include <colour_text.hpp>
@@ -30,6 +31,8 @@
 #include <mpq.hpp>
 #include <palette.hpp>
 #include <rules.hpp>
+#include <save_journal.hpp>
+#include <shared_stash.hpp>
 #include <txt.hpp>
 
 #include <algorithm>
@@ -409,13 +412,6 @@ void load_monster_sprites(Scene& scene, const d2d::mpq::Stack& mpqs) {
 
 }  // namespace
 
-// One that doesn't parse stays in the save (write_save keeps it) and no golem comes.
-static std::optional<d2d::d2s::Item> golem_of(std::span<const std::byte> bytes, const d2d::d2s::ItemTables& tables) {
-    try { return d2d::d2s::parse_golem(bytes, tables).item; }
-    catch (const std::exception& error) { d2d::log::warn("the Iron Golem's item: {}", error.what()); }
-    return std::nullopt;
-}
-
 Character character_of_save(const Scene& scene, std::size_t index) {
     Character character;
     const auto& header = scene.saves[index];
@@ -433,23 +429,20 @@ Character character_of_save(const Scene& scene, std::size_t index) {
     return character;
 }
 
+// The roster is read at the menus: a character played since (a partner back in the same game, another
+// d2d) has other items in their file, and what they put in the shared stash would be theirs twice.
+Character character_now(const Scene& scene, const d2d::game::CharacterStore* store, std::size_t index) {
+    if (store) {
+        if (auto loaded = store->load(scene.saves[index].name, scene)) return std::move(*loaded);
+        else d2d::log::warn("{}; as the roster has it", loaded.error());
+    }
+    return character_of_save(scene, index);
+}
+
 std::optional<Character> character_of_bytes(const Scene& scene, std::span<const std::byte> bytes) {
     if (!scene.item_tables) return std::nullopt;
     try {
-        const auto header = d2d::d2s::parse_header(bytes);
-        Character character;
-        character.character_class = header.cls;
-        character.name = header.name;
-        character.appearance = header.look();
-        character.items = d2d::d2s::parse_items(bytes, *scene.item_tables);
-        character.stats = d2d::d2s::parse_stats(bytes, *scene.item_tables);
-        character.corpse = d2d::d2s::parse_corpse(bytes, *scene.item_tables).items;
-        character.merc_items = d2d::d2s::parse_merc_items(bytes, *scene.item_tables);
-        character.golem_item = golem_of(bytes, *scene.item_tables);
-        character.panel = panel_stats(scene, header, character.items, character.stats);
-        character.expansion = header.expansion();
-        character.header = header;
-        return character;
+        return d2d::game::character_of(scene, bytes);
     } catch (const std::exception& error) {
         d2d::log::warn("a joiner's save: {}", error.what());
         return std::nullopt;
@@ -483,6 +476,8 @@ void load_saves(Scene& scene, const fs::path& dir) {
     };
     std::vector<Entry> out;
     std::error_code error;
+    // With the shared stash off too: a commit cut off with it on left these files half new.
+    if (d2d::game::finish_saves(dir) == d2d::game::JournalResult::kPending) d2d::log::warn("the shared stash is open in another d2d, or its last save isn't whole yet");
     for (const auto& entry : fs::directory_iterator(dir, error)) {
         if (!retail_save_filename(entry.path())) continue;
         const auto write_time = entry.last_write_time(error);
@@ -503,7 +498,7 @@ void load_saves(Scene& scene, const fs::path& dir) {
                     save_entry.items = d2d::d2s::parse_items(bytes, *scene.item_tables);
                     save_entry.corpse = d2d::d2s::parse_corpse(bytes, *scene.item_tables).items;
                     save_entry.merc = d2d::d2s::parse_merc_items(bytes, *scene.item_tables);
-                    save_entry.golem = golem_of(bytes, *scene.item_tables);
+                    save_entry.golem = d2d::game::golem_of(bytes, *scene.item_tables);
                 }
                 catch (const std::exception& parse_error) {
                     d2d::log::warn("{} items: {}", entry.path().string(), parse_error.what());

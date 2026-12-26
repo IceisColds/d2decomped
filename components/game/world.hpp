@@ -17,12 +17,15 @@
 #include "inventory.hpp"
 #include "loot.hpp"
 #include "protocol.hpp"
+#include "save_journal.hpp"
+#include "shared_stash.hpp"
 
 #include <click_spot.hpp>
 #include <companion/companion.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <drops.hpp>
+#include <grail.hpp>
 #include <hire.hpp>
 #include <hostile_toggle.hpp>
 #include <level_ids.hpp>
@@ -133,6 +136,17 @@ struct UniqueEvent { int event = 0; };
 struct UseCursor { int item = -1; };
 }  // namespace ev
 using Event = std::variant<ev::LevelChanged, ev::Reassigned, ev::Lightning, ev::QuestQuake, ev::OpenUI, ev::Speech, ev::QuestNews, ev::MusicCue, ev::TradeResult, ev::AmbientDip, ev::ServiceResult, ev::Message, ev::StoneOrder, ev::UniqueEvent, ev::UseCursor, ev::Quake>;
+
+// The shared stash as one player sees it (World::stash_view): the open page's items alone.
+struct StashView {
+    bool available = false;                                         // the switch on, and one this player may use
+    StashPage page = StashPage::kPersonal;
+    int index = 0;                                                  // cmd::StashShow's
+    std::vector<std::string> tab_names;
+    std::vector<d2d::d2s::Item> items;                              // the open tab's, or the open grail page's
+    std::vector<std::pair<std::string, std::uint32_t>> materials;   // code and count, on that page only
+    int grail_found = 0, grail_total = 0;
+};
 
 // What a client is told after each tick (the S -> C side, network.md):
 // everything it draws and clicks on. In-process these are copies; a LAN
@@ -298,6 +312,7 @@ struct View {
     std::optional<d2d::d2s::Item> held;
     std::optional<Store> store;
     std::vector<d2d::rules::MercOffer> hire_offers;
+    StashView stash;                       // the shared stash, as this player has it open
     std::vector<Cues::Cue> sounds;         // the world's sounds cued since the last View
     std::vector<Event> events;             // what the World said since the last View
     // A monster by unit id: its index in `monsters`, or -1.
@@ -376,6 +391,8 @@ struct World {
         std::optional<std::uint32_t> tower_line_held;
         std::vector<Event> events;             // for the client, since it last looked
         Store store;                           // the NPC window open (npc < 0: none): its stock
+        StashPage stash_page = StashPage::kPersonal;   // the stash's page they have open, and cmd::StashShow's index
+        int stash_index = 0;
         bool had_gidbinn = false;
         std::int64_t gold_lost = 0;            // goldlost (175), as the last death set it
         std::size_t portal_pair = 0;           // their town portal in World::portal: [pair] where it was cast, [pair + 1] in town
@@ -645,6 +662,18 @@ struct World {
     std::vector<Portal> portal = std::vector<Portal>(kGamePortals);
     std::uint32_t now = 0;                 // the tick's time
     const CharacterStore* characters = nullptr;   // where the character is saved
+    // The shared stash (a d2d addition; world/stash.cpp), none when it's off or couldn't be opened.
+    std::optional<SharedStash> shared_stash;
+    std::optional<StashLock> stash_lock;
+    d2d::rules::Grail grail_slots;                // the open stash's
+    std::vector<PendingFile> leavers;             // with it open: characters who left as a save failed, for the next one
+    // A leaver of this name still to be written: their file is the old one, so they can't come back yet.
+    [[nodiscard]] bool save_waits(const std::string& name) const;
+    // The first player's kind of stash, from the characters' folder: "" when it's open, else why not.
+    std::string open_stash();
+    void close_stash();
+    [[nodiscard]] StashView stash_view() const;                       // the actor's
+    bool stash_command(const Command& command, std::uint32_t now_ms);   // false: not one of the stash's
     // A vendor's stock (the NPC's own inventory, server side): bought items
     // gone, sold ones there to buy back, until the party leaves its town
     // (leave_town). By level id and NPC index: with split levels two towns
@@ -881,6 +910,9 @@ struct World {
     // what save() would write: a LAN joiner's, sent back to its own machine (lan-host.md).
     std::expected<std::vector<std::byte>, std::string> save_bytes(std::span<const std::byte> raw);
     // save()'s header: the level, when last played, the map seed, the look; held items stowed.
+    [[nodiscard]] bool shares_stash(const Player& player) const;   // saved in the stash's folder, so in one save with it
+    std::expected<PendingFile, std::string> prepare_save(const d2d::d2s::Header& header);   // the actor's, checked but not written
+    std::string save_together();   // the stash and everyone saved beside it, all or none
     d2d::d2s::Header save_header();
     const std::vector<d2d::d2s::Item>* saved_corpse();   // the corpse's items a save keeps
     void set_act(int act);
@@ -993,6 +1025,7 @@ struct World {
     void join_more();
     // A player leaves: their character saved (save's message, "" written), gone from the game.
     std::string leave(int id);
+    void keep_leaver();
     // The entering character, refilled (enter / join).
     void take_character(const Character& entering);
     // The save's corpse (its corpse list, FUN_00533850; its x / y unread),

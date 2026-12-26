@@ -252,6 +252,7 @@ auto ClientSession::enter() -> void {
         const auto places = d2d::d2s::take_places(character.header);
         if (lan_client) lan_places = places;
         loot_log.enter(world, character.name);
+        open_shared_stash();                            // before the party: a save cut off is finished first
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle
@@ -283,6 +284,7 @@ auto ClientSession::save() -> std::string {
         std::string partner_error;
         for (const auto& other : world.players) {         // the other co-op players' characters too, whatever level they're on
             if (other.get() == &hero || other->own_screen) continue;   // a LAN joiner's is on their machine
+            if (world.shared_stash && world.shares_stash(*other)) continue;   // in the hero's own save (World::save_together)
             world.act_as(*other);
             if (const auto why = world.save(); !why.empty()) {
                 d2d::log::warn("{}: {}", other->character.name, why);

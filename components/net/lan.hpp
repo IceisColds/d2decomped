@@ -46,8 +46,9 @@ using Bytes = std::vector<std::uint8_t>;
 // 28: a phrase (cmd::Phrase); the View's quakes (ev::Quake), a motion record's pull and limit, the roster's flags toward us.
 // 29: a unit carries its Charge or Whirlwind (UnitState::rush).
 // The fork's own on top: a Paladin companion's look and sheet in the View (View::companion, Npc::player_class), his commands.
+// 1031: the shared stash, its commands (0x69) and its part of the View (View::stash).
 // Its number is upstream's + 1000, so neither ever takes the other for its own.
-inline constexpr std::uint32_t kProtocolVersion = 1030;
+inline constexpr std::uint32_t kProtocolVersion = 1031;
 inline constexpr std::uint16_t kDefaultPort = 6113;      // game.exe hosts on 4000; this is a different protocol
 inline constexpr std::size_t kMaxPayload = 8u << 20;     // a View or a save is far smaller
 inline constexpr int kMaxClients = 3;                    // the host plays too: four players

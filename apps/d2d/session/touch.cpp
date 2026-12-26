@@ -489,8 +489,7 @@ bool ClientSession::touch_event(std::int64_t finger, touch::Phase phase, float x
             if (!scene || !held) return;
             const auto [item_w, item_h] = d2d::rules::item_size(scene->rules, held->code);
             OpenPanels open{ inv_open, stash_open, cube_open, belt_open, character.expansion };
-            auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                             open, int(point_x), int(point_y));
+            auto click = cursor_click(open, int(point_x), int(point_y));
             if (!click.consumed) {
                 float snapped_x = point_x, snapped_y = point_y;
                 const auto try_grid = [&](const Scene::InvLayout& layout) {
@@ -505,7 +504,7 @@ bool ClientSession::touch_event(std::int64_t finger, touch::Phase phase, float x
                 bool snapped = false;
                 if (inv_open) snapped = try_grid(touch_inv_layout());
                 if (!snapped && cube_open) snapped = try_grid(scene->layouts().cube_layout);
-                if (!snapped && stash_open) snapped = try_grid(scene->layouts().stash_layout[character.expansion ? 1 : 0]);
+                if (!snapped && stash_open && (stash_page() == d2d::game::StashPage::kPersonal || stash_page() == d2d::game::StashPage::kShared)) snapped = try_grid(scene->layouts().stash_layout[character.expansion ? 1 : 0]);
                 if (!snapped && inv_open) {
                     const auto& inv = touch_inv_layout();
                     float best = 48.f;
@@ -525,8 +524,7 @@ bool ClientSession::touch_event(std::int64_t finger, touch::Phase phase, float x
                     }
                 }
                 if (snapped)
-                    click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                open, int(snapped_x), int(snapped_y));
+                    click = cursor_click(open, int(snapped_x), int(snapped_y));
             }
             if (click.cmd && !std::holds_alternative<cmd::ToCursor>(*click.cmd)) send(*click.cmd);
             else if (!click.consumed) {
@@ -630,9 +628,7 @@ bool ClientSession::touch_event(std::int64_t finger, touch::Phase phase, float x
             if (!touch_item_drag && touch::item_dragged(touch_item_x, touch_item_y, x, y) && scene) {
                 touch_item_drag = true;
                 touch_hold.clear();
-                const auto click = item_cursor_command(*scene, character.items, held, std::max(character.character_class, 0),
-                                                       { inv_open, stash_open, cube_open, belt_open, character.expansion },
-                                                       int(touch_item_x), int(touch_item_y));
+                const auto click = cursor_click({ inv_open, stash_open, cube_open, belt_open, character.expansion }, int(touch_item_x), int(touch_item_y));
                 if (touch_stock.tab < 0 && click.cmd) send(*click.cmd);
                 follow_pointer(false, false);
             }

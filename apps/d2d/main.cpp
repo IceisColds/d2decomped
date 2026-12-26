@@ -65,6 +65,7 @@
 #include <palette.hpp>
 #include <screen_size.hpp>
 #include <screenshot.hpp>
+#include <shared_stash.hpp>
 #ifdef D2D_WITH_SENTRY
 #include <sentry.h>
 #endif
@@ -444,6 +445,7 @@ static bool        g_autopilot = false;       // native autopilot; off by defaul
 static bool        g_dismiss_effects = false;   // host opt-in for effect dismissal
 static bool        g_click_keys = true;   // Configure Controls' Attack / Use and Right-hand Skill keys (deviations.md); off: --toggle click_keys=off
 static keys::Clicks g_click_bindings = keys::kNoClicks;   // d2d.cfg click_attack / click_skill
+static bool        g_shared_stash = false;   // unlimited shared tabs, materials and the grail beside the stash (deviations.md); on: d2d.cfg shared_stash = 1 or --toggle shared_stash=on
 static bool        g_coop_lobby = true;   // the title's "SINGLE PLAYER / COOP" and character select's co-op lobby; off: --toggle coop_lobby=off // Configure Controls' gamepad page (deviations.md); off: --toggle pad_controls=off
 static bool        g_paladin_companion = false;  // Paladin hireling companion, archived; on: --toggle paladin_companion=on
 static int         g_master_volume = 100, g_music_volume = 50;   // d2d.cfg master_volume / music_volume (the game menu sets them)
@@ -908,6 +910,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     // it when the player leaves the game or quits; the roster is read again.
     const CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
     session.world.characters = g_no_save ? nullptr : &characters;
+    session.shared_stash = g_shared_stash;
     session.world.autoloot_gold = g_autoloot;
     session.world.cow_portal_again = g_cow_portal;
     session.world.direct_casts = g_direct_casts;
@@ -996,14 +999,16 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         const std::uint32_t frame_start_ms = std::uint32_t(frame_start_ns / 1'000'000);
         // Toggled inside the `input` timing window, so any IME cost of the
         // switch itself shows up there.
-        if (const bool want = screen == Screen::CharCreate || (screen == Screen::InGame && (session.chat_typing || session.coop_typing() || session.gold_box))
+        if (const bool want = screen == Screen::CharCreate || (screen == Screen::InGame && (session.chat_typing || session.coop_typing() || session.gold_box || session.stash_name_field()))
                                || (screen == Screen::CharSelect && lobby.typing())
                            || (screen == Screen::TcpIp && tcpip.box_open); want != text_active) {
             if (want) {
                 // The field being typed in, so Steam's keyboard opens clear of it.
                 const int side = screen == Screen::InGame ? win.ui_offset() : 0;
+                const auto tab_name = session.stash_name_field();
                 const SDL_Rect field = screen == Screen::CharCreate ? SDL_Rect{ 318, 494, 157, 16 }
                                      : screen == Screen::TcpIp      ? SDL_Rect{ 300, 248, 213, 20 }
+                                     : tab_name                         ? SDL_Rect{ (*tab_name)[0] + side, (*tab_name)[1], (*tab_name)[2], (*tab_name)[3] }   // a stash tab's name
                                      : session.gold_box                 ? SDL_Rect{ 258 + side, 212, 100, 16 }        // the gold box's amount
                                      : SDL_Rect{ 0x7f + side, ui_height() - 0x67, ui_width() - 0xff, 0x2f };   // the chat line
                 float left = 0, top = 0, right = 0, bottom = 0;
@@ -1873,7 +1878,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                 if (screen == Screen::InGame) {
                     // Load the picked save into the in-game character.
                     const auto& header = scene->saves[std::size_t(csu.selected)];
-                    static_cast<Character&>(character) = character_of_save(*scene, std::size_t(csu.selected));
+                    if (!g_no_save) (void)d2d::game::finish_saves(save_dir);   // a save of the shared stash cut off, its files first
+                    static_cast<Character&>(character) = character_now(*scene, &characters, std::size_t(csu.selected));
                     character.selected   = kSaveClassToUi[header.cls];
                     character.hardcore   = header.hardcore();
                     if (chosen_difficulty >= 0)   // the pick is now the save's current difficulty, its act kept
@@ -2062,6 +2068,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     session.lan_host.reset();                         // the joiners get Lost (their saves went at ClientSession::save)
                     session.lan_players.clear();
                 }
+                if (screen == Screen::CharSelect) session.world.close_stash();   // saved with the game: another d2d may have it
                 if (screen == Screen::CharSelect && scene) {         // left the game (saved): the roster again,
                     load_saves(*scene, save_dir);                      // the character just played first
                     csu.selected = scene->saves.empty() ? -1 : 0;
@@ -2588,6 +2595,7 @@ int main(int argc, char** argv) try {
             { "cow_portal", &g_cow_portal },       // the Cow Portal again after the Cow King's death
             { "ladder_runewords", &g_ladder_runewords },   // optional: Insight, Spirit and the rest outside a ladder game
             { "party_teleport", &g_party_teleport },   // the offline party lands with its leader's Teleport
+            { "shared_stash", &g_shared_stash },   // shared tabs, materials and the grail beside the stash (off by default)
             { "light_grid", &g_light_grid },       // the light grid over the whole view, not game.exe's 48 x 48
             { "splash_centre", &g_splash_centre }, // rain splashes and mud bubbles centred on their water
             { "unit_slide", &g_unit_slide },       // units slide between ticks, not step at 25 Hz
@@ -2595,6 +2603,7 @@ int main(int argc, char** argv) try {
             { "paladin_companion", &g_paladin_companion },   // Paladin hireling companion
             { "touch_classic_hud", &d2d::client::touch::g_touch_classic_hud },   // touch: keep the PC bottom bar on the field
         };
+        g_shared_stash = cfg["shared_stash"] == "1";
         if (const auto mode = scale_mode_named(cfg["scalemode"])) g_scale_mode = *mode;
         std::string_view rest = toggles;
         while (!rest.empty()) {
@@ -2610,7 +2619,7 @@ int main(int argc, char** argv) try {
             }
             const auto toggle = std::ranges::find(kToggles, name, &std::pair<std::string_view, bool*>::first);
             if (toggle == std::end(kToggles) || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, cow_portal, ladder_runewords, party_teleport, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
+                d2d::log::warn("--toggle: unknown '{}' (known: trans_roof, autoloot, autoparty, pad_controls, click_keys, coop_lobby, cow_portal, ladder_runewords, party_teleport, light_grid, splash_centre, unit_slide, hwcursor, paladin_companion, direct_casts, dismiss_effects, shared_stash, touch_classic_hud, autopilot; values on|off; scalemode=pixelart|nearest|linear)", std::string(item));
                 continue;
             }
             *toggle->second = value == "on";
