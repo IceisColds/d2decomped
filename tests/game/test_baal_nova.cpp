@@ -127,6 +127,20 @@ int main() try {
     const auto shot = decide(d2d::rules::EveQuest::kBaal, 5.f);
     const auto* cast = std::get_if<cmd::UseSkill>(&shot);
     assert(cast && cast->unit == foe.id);
+
+    // A Tornado hits nothing from further off: a Druid stays and throws.
+    std::erase_if(world.fight.monsters, [&](const auto& monster) { return monster.id != foe.id; });
+    world.join(make(d2d::d2s::kDruid, "Druid")).offline_follower = true;
+    auto& druid = *world.players.back();
+    const int tornado = data->skills.by_name.at("Tornado");
+    const auto& own = data->skills.class_ids[std::size_t(d2d::d2s::kDruid)];
+    druid.character.stats.skills[std::size_t(std::ranges::find(own, tornado) - own.begin())] = 10;
+    druid.character.stats.values[d2d::d2s::kMaxMana] = druid.character.stats.values[d2d::d2s::kMana] = 231 << 8;
+    world.act_as(druid);
+    place(druid, 40.f, 40.f);
+    const auto wind = decide(d2d::rules::EveQuest::kBaal, 2.5f);
+    const auto* thrown = std::get_if<cmd::UseSkill>(&wind);
+    assert(thrown && thrown->skill == tornado);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_baal_nova: %s\n", error.what());

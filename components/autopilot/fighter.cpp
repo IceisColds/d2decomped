@@ -614,9 +614,11 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // A caster steps back from what has closed in, a few casts apart.
     // Baal and his double can land several nova missiles in one frame.
     // Give the ring room to spread before casting, still within party range.
-    const bool nova = ranged && world.level->id == d2d::rules::EveQuest::kChamber
+    // Not for a Tornado: a Druid who may throw it from three cells walked in and out before Baal for half an hour.
+    constexpr float kNovaRoom = 4.f;
+    const bool nova = ranged && attack->range >= kNovaRoom && world.level->id == d2d::rules::EveQuest::kChamber
         && (monster.type == d2d::rules::EveQuest::kBaal || world.game_data->monsters.types[std::size_t(monster.type)].id == "baalclone");
-    if (ranged && crowded && (nova ? distance < 4.f : !stormy && casts_ >= 3 && distance < 2.2f)) {
+    if (ranged && crowded && (nova ? distance < kNovaRoom : !stormy && casts_ >= 3 && distance < 2.2f)) {
         casts_ = 0;
         if (step_from(world, commands, monster, nova ? kPartyRange - 0.5f - distance : 4.f)) return true;
     }
