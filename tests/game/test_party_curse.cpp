@@ -2,7 +2,7 @@
 // test-links: autopilot
 // A Necromancer curses a pack or a boss with Amplify Damage, once till it runs out,
 // and keeps its mana for its spells. One monster alone isn't worth it. In Hell the curse is Decrepify, which its
-// endgame build learns.
+// endgame build learns; alone with skeletons it's for an act's boss too, and he starts with it there.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -11,6 +11,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <protocol.hpp>
+#include <quests.hpp>
 #include <uniques.hpp>
 #include <world.hpp>
 
@@ -141,6 +142,25 @@ int main() try {
     curse = amplify;
     const bool both = first();
     assert(hero.character.header.active_difficulty() == 2 && !early && in_hell && !both);
+    // Diablo among others, in Normal.
+    hero.character.header.difficulty = { 0x80, 0, 0 };
+    stand(4, Boss::none);
+    world.fight.monsters.back().type = d2d::rules::TerrorQuest::kDiablo;
+    const auto raise = std::size_t(std::ranges::find(ids, data->skills.by_name.at("Raise Skeleton")) - ids.begin());
+    stats.skills[raise] = 1;
+    stats.values[d2d::d2s::kLevel] = 24;                            // a summoner by his points, no beginner
+    curse = decrepify;
+    const bool few = first();
+    stats.skills[raise] = 10;
+    d2d::autopilot::Fighter duel;
+    const bool slowed = curses(duel);
+    curse = amplify;
+    const bool amplified = first();
+    std::printf("Decrepify on Diablo with one point in skeletons %d, with ten %d; Amplify Damage then %d\n", int(few), int(slowed), int(amplified));
+    std::fflush(stdout);
+    assert(!few && slowed && !amplified);
+    world.fight.monsters.back().type = data->monsters.by_id.at("fallen1");
+    assert(first());
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_curse: %s\n", error.what());

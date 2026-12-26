@@ -42,7 +42,7 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         // where one at Raise Skeleton 8 strikes for 2 and has 74. Skeletons first: alone he was in the Den of Evil for
         // 15 minutes with the curse first, half of that with two of them.
         { "Raise Skeleton", 2 }, { "Skeleton Mastery", 1 }, { "Raise Skeleton", 3 }, { "Amplify Damage", 1 }, { "Clay Golem", 1 }, { "Corpse Explosion", 1 }, { "Raise Skeleton", 8 }, { "Golem Mastery", 1 },
-        { "Raise Skeleton", 10 }, { "Skeleton Mastery", 5 }, { "Corpse Explosion", 3 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 8 }, { "Raise Skeleton", 20 }, { "Skeleton Mastery", 20 },
+        { "Raise Skeleton", 10 }, { "Skeleton Mastery", 5 }, { "Corpse Explosion", 3 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 6 }, { "Decrepify", 1 }, { "Skeleton Mastery", 8 }, { "Raise Skeleton", 20 }, { "Skeleton Mastery", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{
         { "Might", 1 }, { "Zeal", 4 }, { "Holy Fire", 20 },
@@ -87,8 +87,8 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     };
     static const std::vector<SkillPlan> kNecromancer{
         // Alex's: skeletons take the blows and make the first corpses for Corpse Explosion. Without a few points in Bone
-        // Spear he waits for others to make them.
-        { "Amplify Damage", 1 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 8 }, { "Corpse Explosion", 10 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Raise Skeleton", 20 },
+        // Spear he waits for others to make them. Decrepify for Diablo, whom he may meet at 24 alone.
+        { "Amplify Damage", 1 }, { "Raise Skeleton", 12 }, { "Skeleton Mastery", 6 }, { "Decrepify", 1 }, { "Skeleton Mastery", 8 }, { "Corpse Explosion", 10 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Raise Skeleton", 20 },
         { "Corpse Explosion", 20 }, { "Decrepify", 3 }, { "Bone Spear", 20 }, { "Skeleton Mastery", 20 }, { "Decrepify", 8 }, { "Summon Resist", 1 }, { "Bone Spirit", 20 },
     };
     static const std::vector<SkillPlan> kPaladin{

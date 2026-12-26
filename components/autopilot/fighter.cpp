@@ -647,12 +647,15 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
 // Amplify Damage doubles what the others' weapons do to them: where most uncursed ones stand, three at least, or on
 // a unique, or any at all for one who holds his fire. The build has it below level 24, while the party fights with weapons. In Nightmare a curse costs more than
 // it gives: over 24 games from the Keep, Decrepify on packs took deaths from 130 to 108 but Baal's from 9 to 2. In Hell
-// Decrepify halves their speed and damage: over six pairs of games of 45 minutes, deaths fell from 55 to 41.
+// Decrepify halves their speed and damage: over six pairs of games of 45 minutes, deaths fell from 55 to 41. Alone it's
+// for an act's boss too, whom his skeletons meet without a party: Diablo struck them all down in 10 to 30 seconds.
 bool Fighter::curse(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kNecromancer || now_ - cursed_at_ < kCurseTicks) return false;
     const bool hell = lead.character.header.active_difficulty() == 2;
-    const int skill = skill_named(world, hell ? "Decrepify" : "Amplify Damage");
+    const bool duel = world.players.size() < 2 && summons(world) && learned(world, skill_named(world, "Decrepify"))
+        && std::ranges::any_of(world.fight.monsters, [&](const Monster& other) { return hostile(world, other) && act_boss(world, other) && off_player(world, other) <= kCurseReach; });
+    const int skill = skill_named(world, hell || duel ? "Decrepify" : "Amplify Damage");
     if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
     // Its own spells need the mana more.
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
@@ -666,11 +669,12 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
     const Monster* best = nullptr;
     int most = holds_fire(world) ? 0 : kPack - 1;
     for (const auto& monster : world.fight.monsters) {
-        if (!open(monster) || off_player(world, monster) > kCurseReach || (monster.id == cursed_ && now_ - cursed_at_ < 3 * kCurseTicks)) continue;
+        if (!open(monster) || off_player(world, monster) > kCurseReach || (!duel && monster.id == cursed_ && now_ - cursed_at_ < 3 * kCurseTicks)) continue;
         if (!clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
         int worth = int(std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
             return open(other) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= span; }));
         if (monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique) worth += kPack;
+        if (duel && act_boss(world, monster)) worth += 10 * kPack;
         if (worth > most) { most = worth; best = &monster; }
     }
     if (!best) return false;
