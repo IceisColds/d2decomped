@@ -258,6 +258,21 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
         for (const auto& listed : view.npc_keys) chunk.i32(listed.level).i32(listed.hc_idx).i32(listed.object_id).f32(listed.x).f32(listed.y).u8(listed.palace).i32(listed.quest);
         wire::section(out, enc.section[8], std::move(chunk.bytes));
     }
+    {
+        wire::Out chunk;
+        const auto& stash = view.stash;
+        const bool available = stash.available && game_data.item_tables;
+        chunk.u8(available);
+        if (available) {
+            chunk.u8(int(stash.page)).i32(stash.index).u32(std::uint32_t(stash.tab_names.size()));
+            for (const auto& name : stash.tab_names) chunk.str(name);
+            wire::items(chunk, stash.items, *game_data.item_tables);
+            chunk.u16(int(stash.materials.size()));
+            for (const auto& [code, count] : stash.materials) chunk.str(code).u32(count);
+            chunk.i32(stash.grail_found).i32(stash.grail_total);
+        }
+        wire::section(out, enc.section[9], std::move(chunk.bytes));
+    }
     // What happened: events and sounds (never repeated).
     out.u16(int(view.events.size()));
     for (const auto& event : view.events) {
@@ -541,6 +556,24 @@ bool apply_view(const GameData& game_data, std::span<const std::uint8_t> bytes, 
             listed.level = i32(); listed.hc_idx = i32(); listed.object_id = i32(); listed.x = f32(); listed.y = f32(); listed.palace = byte(); listed.quest = i32();
             view.npc_keys.push_back(listed);
         }
+    });
+    body([&] {
+        auto& stash = view.stash;
+        stash = {};
+        if (!byte() || !game_data.item_tables) return;
+        const int page = byte();
+        if (page > int(StashPage::kGrail)) { input.ok = false; return; }
+        stash.available = true;
+        stash.page = StashPage(page);
+        stash.index = i32();
+        for (auto count = u32(); count > 0 && input.ok; --count) stash.tab_names.push_back(input.str());
+        stash.items = wire::items(input, *game_data.item_tables);
+        for (int count = u16(); count > 0 && input.ok; --count) {
+            auto code = input.str();
+            stash.materials.emplace_back(std::move(code), u32());
+        }
+        stash.grail_found = i32();
+        stash.grail_total = i32();
     });
     view.events.clear();
     for (int k = u16(); k > 0 && input.ok; --k) {

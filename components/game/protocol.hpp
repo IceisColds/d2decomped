@@ -23,6 +23,9 @@ namespace d2d::game {
 // id). Past Skills.txt's ids; never saved on a button.
 inline constexpr int kResurrectSkill = 0x7ffe;
 
+// The stash's pages: the character's own, and the shared stash's.
+enum class StashPage : std::uint8_t { kPersonal, kShared, kMaterials, kGrail };
+
 namespace cmd {
 // 0x01 / 0x03: walk or run to (x, y) cells. `fresh`: a new click, not a
 // held button re-aiming (it drops the attack or pick-up under way).
@@ -156,13 +159,23 @@ struct Say { std::string text; };
 // 3 squelch, 4 hostile, `on` the flag's new bits; 0x5e {action, player}: 6
 // invite, 7 cancel, 8 accept, 9 leave). `player` is the row's unit id.
 struct PartyScreen { int action = 0; int player = -1; std::uint32_t bits = 0; };
+// d2d only (opcode 0x66): the shared stash (world/stash.cpp). The page a player has open;
+// `index` is the tab, or the grail's category * 100 + its page.
+struct StashShow { StashPage page = StashPage::kPersonal; int index = 0; };
+struct StashPut { StashPage page = StashPage::kShared; int index = 0, col = 0, row = 0; };                 // the item in hand onto it
+struct StashTake { StashPage page = StashPage::kShared; int item = -1; std::string code; bool to_bag = false; };   // `code`: a material's
+struct StashSend { StashPage page = StashPage::kShared; int index = 0, item = -1; };                       // from the inventory straight in
+struct StashStack { int item = -1; };                                                                      // the hand onto a tab's stack
+struct StashAddTab {};
+struct StashNameTab { int index = 0; std::string name; };
 }  // namespace cmd
 
 using Command = std::variant<cmd::Move, cmd::UseSkill, cmd::Interact, cmd::Pickup, cmd::Resurrect,
                              cmd::StatPoint, cmd::SkillPoint, cmd::SelectSkill, cmd::UseBelt, cmd::UseItem, cmd::ReadScroll,
                              cmd::ToCursor, cmd::Drop, cmd::ToGrid, cmd::ToBody, cmd::ToBelt, cmd::Socket, cmd::ScrollToBook, cmd::Stack, cmd::ToCube,
                              cmd::OpenTrade, cmd::OpenHire, cmd::Buy, cmd::Sell, cmd::Repair, cmd::Identify, cmd::IdentifyWith, cmd::Hire, cmd::ResurrectMerc, cmd::CloseTrade, cmd::Respec,
-                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::Say, cmd::PartyScreen, cmd::DoorHover>;
+                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::Say, cmd::PartyScreen, cmd::DoorHover,
+                             cmd::StashShow, cmd::StashPut, cmd::StashTake, cmd::StashSend, cmd::StashStack, cmd::StashAddTab, cmd::StashNameTab>;
 
 // The wire form of a command (what a transport carries): its id byte —
 // game.exe's packet id where there's one to match — then its fields,
@@ -260,7 +273,13 @@ inline constexpr std::uint8_t kMercItem = 0x61;
 inline constexpr std::uint8_t kAutoBelt = 0x63;
 inline constexpr std::uint8_t kEquipFromBag = 0x64;   // d2d only; see cmd::EquipFromBag
 inline constexpr std::uint8_t kDismissEffect = 0x65;   // d2d only
+inline constexpr std::uint8_t kStash = 0x66;           // d2d only; then stash_deal
 }  // namespace opcode
+
+// kStash's second byte: which of the shared stash's commands.
+namespace stash_deal {
+inline constexpr std::uint8_t kShow = 0, kPut = 1, kTake = 2, kSend = 3, kStack = 4, kAddTab = 5, kNameTab = 6;
+}  // namespace stash_deal
 
 // 0x38's first byte: which deal (d2d's numbering; game.exe tells Respec,
 // Caravan and Imbue apart by the NPC and an argument, see the cmd structs).

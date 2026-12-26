@@ -132,6 +132,17 @@ struct UseCursor { int item = -1; };
 }  // namespace ev
 using Event = std::variant<ev::LevelChanged, ev::Reassigned, ev::Lightning, ev::QuestQuake, ev::OpenUI, ev::Speech, ev::QuestNews, ev::MusicCue, ev::TradeResult, ev::AmbientDip, ev::ServiceResult, ev::Message, ev::StoneOrder, ev::UniqueEvent, ev::UseCursor>;
 
+// The shared stash as one player sees it (World::stash_view): the open page's items alone.
+struct StashView {
+    bool available = false;                                         // the switch on, and one this player may use
+    StashPage page = StashPage::kPersonal;
+    int index = 0;                                                  // cmd::StashShow's
+    std::vector<std::string> tab_names;
+    std::vector<d2d::d2s::Item> items;                              // the open tab's, or the open grail page's
+    std::vector<std::pair<std::string, std::uint32_t>> materials;   // code and count, on that page only
+    int grail_found = 0, grail_total = 0;
+};
+
 // What a client is told after each tick (the S -> C side, network.md):
 // everything it draws and clicks on. In-process these are copies; a LAN
 // host sends them as bytes (encode_view, replication.cpp): a monster's
@@ -285,6 +296,7 @@ struct View {
     std::optional<d2d::d2s::Item> held;
     std::optional<Store> store;
     std::vector<d2d::rules::MercOffer> hire_offers;
+    StashView stash;                       // the shared stash, as this player has it open
     std::vector<Cues::Cue> sounds;         // the world's sounds cued since the last View
     std::vector<Event> events;             // what the World said since the last View
     // A monster by unit id: its index in `monsters`, or -1.
