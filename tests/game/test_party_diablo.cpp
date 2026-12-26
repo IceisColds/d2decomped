@@ -140,6 +140,22 @@ int main() try {
     assert(stepping == 0 && hurt == field && nearly_dead == ball && dry == ball);
     std::puts("OK: Static Field on Diablo");
 
+    // A seal's guardian under two fifths of his life: her Fire Ball, unless he's proof against fire.
+    const int diablo_type = diablo.type;
+    const auto diablo_res = diablo.boss_res;
+    diablo.type = data->monsters.row("fingermage3");
+    diablo.boss = d2d::rules::Boss::superunique;
+    diablo.boss_res = {};
+    const int burns = cast(20, 1.5f);
+    diablo.boss_res[2] = 75;                 // Fire Enchanted
+    const int proof = cast(20, 1.5f), nearly = cast(2, 1.5f);
+    std::printf("a guardian at 20%%: %d, proof against fire %d, at 2%%: %d\n", burns, proof, nearly);
+    assert(burns == ball && proof == field && nearly != field);
+    diablo.type = diablo_type;
+    diablo.boss = d2d::rules::Boss::none;
+    diablo.boss_res = diablo_res;
+    std::puts("OK: Static Field right down on one fire doesn't hurt");
+
     // A fifth of her life left: out of the game, but not from a Diablo half dead with the Paladin up.
     const auto leaves = [&](int percent) {
         diablo.hit_points = diablo.stats.hit_points * percent / 100;

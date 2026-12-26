@@ -153,6 +153,14 @@ int points_in(const World& world, std::string_view name) {
     return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
 }
 
+// Whether nothing the hero has more than a point or two in hurts it.
+bool shrugs_off(const World& world, const Monster& monster) {
+    constexpr int kSpare = 2;
+    const auto resists = monster.target(*world.game_data).res;
+    return std::ranges::none_of(attacks_of(world.actor->character.character_class), [&](const Attack& attack) {
+        return points_in(world, attack.name) > kSpare && resists[std::size_t(attack.resist)] < 100; });
+}
+
 // A summoner with Corpse Explosion and no spear yet: his Teeth, 2 to 4 a tooth at one point, took the mana for it.
 bool chains(const World& world) {
     return summons(world) && points_in(world, "Corpse Explosion") > 0 && points_in(world, "Bone Spear") == 0 && points_in(world, "Bone Spirit") == 0;
@@ -875,7 +883,8 @@ bool Fighter::raise(World& world, std::vector<Command>& commands) {
 // Static Field takes a quarter of what life is left (FUN_005c9800), so it's worth most on what has most: a unique
 // over two fifths of its life, or an act's boss down to a twelfth (Diablo has 41,000, and killed whole parties that
 // had him at a fifth), and over the difficulty's floor (StaticFieldMin). It reaches a few cells from her: she steps
-// in for it with seven tenths of her own life.
+// in for it with seven tenths of her own life. One her spells do next to nothing to, right down: alone with fire she
+// struck the Grand Vizier of Chaos with her staff, up to a hundred minutes a game.
 bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kSorceress || now_ - fielded_at_ <= kFieldTicks) return false;
@@ -891,7 +900,7 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
         if (!hostile(world, monster)) continue;
         const bool big = monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique
             || act_boss(world, monster);
-        const int least = act_boss(world, monster) ? std::max(floor + 5, 8) : std::max(floor + 10, 40);
+        const int least = act_boss(world, monster) ? std::max(floor + 5, 8) : shrugs_off(world, monster) ? floor + 3 : std::max(floor + 10, 40);
         if (!big || std::int64_t(monster.hit_points) * 100 <= std::int64_t(monster.stats.hit_points) * least) continue;
         if (monster.target(*world.game_data).res[3] >= 75) continue;                      // lightning
         if (!boss || off_player(world, monster) < off_player(world, *boss)) boss = &monster;
