@@ -57,7 +57,8 @@ int main() try {
     assert(points(barbarian, "Battle Orders") == 17 && points(barbarian, "Battle Command") == 1);     // one a level from 24 on
     assert(!gains_by_reset(barbarian));
 
-    // From level 1 by the plans an Amazon never wants one, nor a Necromancer, who levels with skeletons too. A Barbarian
+    // From level 1 by the plans a Necromancer never wants one, who levels with skeletons too. An Amazon alone (there's no
+    // party here) wants one at 37: what the Valkyrie needed kept her from Lightning Fury. A Barbarian
     // wants Normal's, at 24, and Nightmare's, once he may learn War Cry, with what Battle Orders couldn't take yet in
     // Concentrate. So does an Assassin: Wake of Fire's points at 24, and once Death Sentry could have had what Lightning
     // Sentry couldn't take yet.
@@ -76,7 +77,7 @@ int main() try {
             for (auto& count : grown.skills) grown.skill_points += std::exchange(count, std::uint8_t(0));
             spend(grown, true);
         }
-        assert(resets == (character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kAssassin ? 2 : 0));
+        assert(resets == (character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kAssassin ? 2 : character_class == d2d::d2s::kAmazon ? 1 : 0));
     }
     // A Sorceress's go in the bolt she throws till Fire Ball at 12, then in that.
     auto sorceress = hero(d2d::d2s::kSorceress, 1);

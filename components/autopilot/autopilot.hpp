@@ -42,6 +42,7 @@ struct SkillPlan {
     std::string_view name;
     int want = 1;
     int from = 0;               // not before this level
+    bool alone = false;         // only by a hero with no party
 };
 inline constexpr int kEndgameLevel = 24;
 // The level a class goes over to its endgame plan at: that one, a Druid later.
