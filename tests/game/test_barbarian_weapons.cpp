@@ -91,7 +91,7 @@ int main() try {
             if (item.slot == body::kRightArm) held.first = item.code;
             if (item.slot == body::kLeftArm) held.second = item.code;
         }
-        assert(d2d::autopilot::endgame_level(d2d::autopilot::snapshot_from(world)) > d2d::autopilot::kEndgameLevel);
+        assert(d2d::autopilot::endgame_level(d2d::autopilot::snapshot_from(world)) > 99);
         auto other = world.lead().character;
         other.name = "Other";
         world.join(std::move(other)).offline_follower = true;
@@ -119,6 +119,24 @@ int main() try {
     assert(d2d::autopilot::next_stat(grown) == 2);
     ++grown.dexterity;
     assert(d2d::autopilot::next_stat(grown) == 3);
+    // By level 85 all four that make his blows and his life are full, with a Berserk for what no blow hurts.
+    grown.skill_points = 0;
+    grown.stat_points = 0;
+    grown.strength = grown.dexterity = 100;
+    constexpr int kGiven = 12;                                           // by quests, over the three difficulties
+    for (int level = 1; level <= 85; ++level) {
+        grown.level = level;
+        grown.skill_points += level == 1 ? 0 : level <= kGiven + 1 ? 2 : 1;
+        for (int next = d2d::autopilot::next_skill_index(grown, false); next >= 0; next = d2d::autopilot::next_skill_index(grown, false)) {
+            ++grown.skills[std::size_t(next)];
+            --grown.skill_points;
+        }
+    }
+    const auto learned = [&](const char* name) {
+        const auto& ids = data->skills.class_ids[std::size_t(d2d::d2s::kBarbarian)];
+        return int(grown.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())]); };
+    for (const char* name : { "Frenzy", "Double Swing", "Mace Mastery", "Battle Orders" }) assert(learned(name) == 20);
+    for (const char* name : { "Berserk", "Battle Command", "Natural Resistance" }) assert(learned(name) >= 1);
     std::puts("OK: a Barbarian's two weapons");
     return 0;
 } catch (const std::exception& error) {

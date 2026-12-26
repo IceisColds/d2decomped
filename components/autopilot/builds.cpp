@@ -47,6 +47,8 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
         // Alex's: a weapon in each hand, Double Swing from 6 and Frenzy from 24.
         { "Bash", 1 }, { "Mace Mastery", 4 }, { "Double Swing", 6 }, { "Double Throw", 1 }, { "Shout", 1 }, { "Frenzy", 1 }, { "Battle Orders", 1 }, { "Mace Mastery", 10 },
         { "Frenzy", 12 }, { "Battle Orders", 5 }, { "Frenzy", 20 }, { "Mace Mastery", 20 },
+        // Alone he goes on so: a point in Double Swing adds 8% to Frenzy, and Berserk hurts what no blow does, in Hell.
+        { "Battle Command", 1 }, { "Berserk", 1 }, { "Natural Resistance", 1 }, { "Battle Orders", 20 }, { "Double Swing", 20 }, { "Increased Speed", 1 },
     };
     static const std::vector<SkillPlan> kDruid{
         // Fissure from 12, by his own hand between two: a Tornado of a few points does less until he may learn 20.
@@ -150,8 +152,8 @@ int endgame_level(int character_class) {
 
 // A Barbarian's endgame is shouts, for a party. Alone he goes on with Frenzy.
 int endgame_level(const Snapshot& snap) {
-    constexpr int kFrenzyTill = 45;
-    if (snap.character_class == d2d::d2s::kBarbarian && snap.world && snap.world->players.size() < 2) return kFrenzyTill;
+    constexpr int kNever = 100;
+    if (snap.character_class == d2d::d2s::kBarbarian && snap.world && snap.world->players.size() < 2) return kNever;
     return endgame_level(snap.character_class);
 }
 
