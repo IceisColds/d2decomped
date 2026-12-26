@@ -261,6 +261,9 @@ int main() try {
     put(1000, 45.f, 41.f, true);
     learn(amplify, 1);
     assert(casts(fighting(), amplify, 1000));                                         // one alone is worth it to them
+    put(1001, 45.5f, 41.f, false, "zombie3");
+    assert(casts(fighting(), blast, 1001));                                           // and a corpse beside it, more
+    world.fight.monsters.pop_back();
     learn(spear, 1);
     assert(!casts(fighting(), amplify) && casts(fighting(), spear, 1000));
     learn(spear, 0);
