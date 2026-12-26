@@ -224,7 +224,7 @@ int main() try {
     assert(throne);
     const auto seat = d2d::autopilot::placed_monster(*data, *throne, Eve::kBaalThrone);
     assert(seat);
-    const auto leaves_throne = [&](int army, bool corpse) {
+    const auto leaves_throne = [&](int army, bool corpse, float corpse_off = 7.f) {
         brain = {};
         brain.set_enabled(true);
         world.portal[0] = world.portal[1] = {};
@@ -234,7 +234,7 @@ int main() try {
         nox.character.items = supplies;
         world.fight.add_monster(make_monster(*data, d2d::rules::monster_ids::kDuriel, seat->first, seat->second + 3.f, rng, 0), throne);
         if (corpse) {
-            auto dead = make_monster(*data, 0, seat->first, seat->second + 1.f, rng, 0);
+            auto dead = make_monster(*data, 0, seat->first, seat->second + 8.f - corpse_off, rng, 0);
             dead.hit_points = 0;
             dead.mode = "DD";
             world.fight.add_monster(std::move(dead), throne);
@@ -250,7 +250,7 @@ int main() try {
     };
     assert(!leaves_throne(5, false) && objective == "The Throne of Destruction");
     assert(!leaves_throne(0, true));
-    assert(leaves_throne(0, false));
+    assert(leaves_throne(0, false) && leaves_throne(0, true, 12.f));
     std::puts("OK: his skeletons gone and no dead to raise, he leaves the throne");
     return 0;
 } catch (const std::exception& error) {

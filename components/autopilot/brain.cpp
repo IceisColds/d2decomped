@@ -367,12 +367,12 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
 // them, raises a new army where there are monsters, and goes back in; Duriel keeps his wounds. Diablo's the same, once
 // all in his Sanctuary are dead and their corpses used, but with nothing else to bring him down he's left however
 // little life he has. Baal's throne has dead enough till the last wave, whose five leave none: there he goes once the
-// skeletons and the corpses are spent and something still stands. Two lone Necromancers stood before one Minion of
+// skeletons and the corpses in reach are spent and something still stands. Two lone Necromancers stood before one Minion of
 // Destruction for most of an hour. `story` else.
 Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
     constexpr int kSpent = 10;                                    // percent of his life: he's finished off as it is
-    constexpr float kThroneReach = 20.f;                          // cells: the wave that's out, wherever he stands
+    constexpr float kThroneReach = 20.f, kRaiseReach = 8.f;       // cells: the wave that's out, wherever he stands, and as far as he raises (Fighter::raise)
     const auto& world = *snap.world;
     const auto army = world.players.size() < 2 ? army_of(world) : Army{};
     const bool no_dead = story.level == d2d::rules::level_ids::kDurielsLair
@@ -381,7 +381,8 @@ Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     if (army.alive >= army.most || story.kind != Kind::kill || (!no_dead && !throne)) { mustering_ = false; return story; }
     if (throne && world.level->id == story.level) {
         const bool corpses = std::ranges::any_of(world.fight.monsters, [&](const auto& corpse) {
-            return corpse.usable_corpse() && world.fight.corpse_takes(d2d::rules::ServerStartFunction::kRaiseSkeleton, corpse); });
+            return corpse.usable_corpse() && std::hypot(corpse.unit.x - world.lead().player.x, corpse.unit.y - world.lead().player.y) <= kRaiseReach
+                && world.fight.corpse_takes(d2d::rules::ServerStartFunction::kRaiseSkeleton, corpse); });
         if (army.alive == 0 && !corpses && !going_home_ && has_portal(world) && fighter_.hostiles(world, kThroneReach) > 0) {
             mustering_ = going_home_ = fleeing_ = true;
             walker_.reset();
