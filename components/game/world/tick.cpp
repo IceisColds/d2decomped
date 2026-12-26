@@ -750,7 +750,8 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
                 // (FUN_0055f900); d2d's EquipFromBag is a body slot's item on.
                 if (std::holds_alternative<cmd::ToBody>(command) || std::holds_alternative<cmd::EquipFromBag>(command) || std::holds_alternative<cmd::ToCursor>(command)
                     || std::holds_alternative<cmd::ToGrid>(command) || std::holds_alternative<cmd::SwapWeapons>(command) || std::holds_alternative<cmd::Buy>(command) || std::holds_alternative<cmd::Sell>(command)
-                    || std::holds_alternative<cmd::Repair>(command))
+                    || std::holds_alternative<cmd::Repair>(command)
+                    || std::holds_alternative<cmd::StashTake>(command) || std::holds_alternative<cmd::StashSend>(command))   // d2d's own: into the inventory, out of it
                     settle_requirements(*game_data, actor->character);
                 // A body slot's item off or on and the weapon switch then run the hand-skill
                 // pass (FUN_00560cd0, FUN_005606b0, FUN_00560f00, FUN_00561220, FUN_00563d20,

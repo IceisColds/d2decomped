@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -286,6 +287,23 @@ void saved_items_only_once() {
     assert(copies(game.world.actor->character.items, kSeed) == 0);
 }
 
+// A charm above the character's level gives nothing from the moment it's in the bag, as ToGrid's does.
+void requirements_after() {
+    Game game("requirements");
+    auto& tables = game.fixture.data.rules;
+    tables.types["misc"] = {};
+    tables.types["char"] = { .equiv = { "misc", "" } };
+    tables.types["lcha"] = { .equiv = { "char", "" } };
+    tables.item_info["cm2"].req_lvl = 20;
+    game.hold(seeded("cm2", kSeed));
+    const int charm = game.world.actor->held->id;
+    game.put(0, 0, 0);
+    const Order order{ game.world.actor->id, cmd::StashTake{ StashPage::kShared, charm, "", true } };
+    game.world.tick(std::span(&order, 1), kNow + 40, kNow);
+    const auto& items = game.world.actor->character.items;
+    assert(items.size() == 1 && items[0].charm_short);
+}
+
 // The stash shut goes back to the player's own page.
 void shut() {
     Game game("shut");
@@ -311,6 +329,7 @@ int main() try {
     who_may();
     tabs();
     shut();
+    requirements_after();
     saved_items_only_once();
     std::puts("test_stash_tabs: ok");
     return 0;
