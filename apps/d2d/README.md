@@ -30,8 +30,8 @@ Or use [the launcher](../launcher/README.md), which finds them for you.
 | Straight into a new character | `--start-screen charcreate --start-class 1 --start-name Test` (class 0..6: Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid, Assassin) |
 | Don't touch your saves | `--no-save` |
 | A txt mod unpacked into the game folder (`data\global\excel\*.txt`), read before the MPQs as game.exe's `-direct -txt` | `--direct --txt` (or `-direct -txt`); without `--txt` each table is read from its `.bin`, as game.exe does |
-| Unlimited shared stash tabs, a materials tab and a grail tab (off by default; also in the launcher) | `--toggle shared_stash=on` (or `shared_stash = 1` in `d2d.cfg`): [Shared stash](#shared-stash) |
-| Turn a d2d extra off | `--toggle autoloot=off,trans_roof=off,autoparty=off` |
+| Unlimited shared stash tabs, a materials tab and a grail tab (on; also in the launcher) | off: `--toggle shared_stash=off` (or `shared_stash = 0` in `d2d.cfg`): [Shared stash](#shared-stash) |
+| Turn a d2d extra off | `--toggle autoloot=off,trans_roof=off,autoparty=off` (also `ladder_runewords`, `direct_casts`, `dismiss_effects`) |
 | Native autopilot (off by default; F10 in game) | `--autopilot` or `--toggle autopilot=on` ([docs/autopilot.md](../../docs/autopilot.md)) |
 | Draw the hand into the frame, as game.exe (not the OS cursor) | `--toggle hwcursor=off` |
 | Attack or cast from a mouse's extra buttons | Configure Controls' first two rows, Attack / Use and Right-hand Skill (`--toggle click_keys=off` hides them) |
@@ -121,7 +121,7 @@ Settings live in `d2d.cfg`: `~/Library/Preferences/d2d` (macOS),
 
 ## Shared stash
 
-With `shared_stash = 1` in `d2d.cfg` (or the launcher's Shared stash box) the
+Unless `d2d.cfg` has `shared_stash = 0` (the launcher's Shared stash box) the
 stash window gets a strip of tabs over it:
 
 - **Personal**: the original stash, saved in the character's `.d2s` as ever.

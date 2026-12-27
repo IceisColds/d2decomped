@@ -415,7 +415,7 @@ original-game touch/controller parity. Device play testing remains required.
   Item IDs and pickup reach are rechecked by the existing chooser and host rules.
 - Timed self buffs and shrine effects appear in a paged list beside the quest
   card. Hold an entry for its name, description and remaining time. With the
-  host's `--toggle dismiss_effects=on` (off by default), double tap an eligible
+  host's `dismiss_effects` toggle (on by default), double tap an eligible
   effect, then release the confirming finger inside Confirm to remove it.
   Replaced or expired instances, curses and non-allowlisted effects cannot be
   dismissed. Changing level, character, input device or panel cancels the modal.
@@ -427,7 +427,7 @@ The iOS port and engine movement-skill changes are outside this batch.
 
 ## Optional directed combat
 
-The host may enable `--toggle direct_casts=on` (off by default). Touch and both
+The host may turn off `direct_casts` (on by default). Touch and both
 controller layouts then explicitly mark their skill commands for direct input.
 A ground-aimed Charge runs to the point or a wall; Leap Attack lands at an
 unblocked aimed point. Built melee skills may swing in place without a unit,

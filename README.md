@@ -180,8 +180,8 @@ while preserving the familiar 800×600 HUD and panel layout in the centre.
 Menus and cinematics stay 800×600. The launcher has a Widescreen checkbox for
 this setting. `--view-width N` pins the width (for scripts).
 
-The shared stash is opt-in too (`shared_stash = 1` in `d2d.cfg`, or the
-launcher's Shared stash box): unlimited tabs shared by your characters, a
+The shared stash is on (`shared_stash = 0` in `d2d.cfg`, or the launcher's
+Shared stash box, turns it off): unlimited tabs shared by your characters, a
 materials tab and a grail tab beside the original stash
 ([how it works](apps/d2d/README.md#shared-stash)).
 

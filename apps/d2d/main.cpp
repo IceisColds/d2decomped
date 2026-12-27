@@ -436,16 +436,16 @@ static fs::path    g_user_dir;
 static pad::Config g_pad_config;          // d2d.cfg pad_* (gamepad_map.hpp load_config)
 static std::array<int, 6> g_automap_options{ 0, 0, 1, 1, 1, 0 };   // d2d.cfg automap_mode/fade/center/party/names/left (game.exe's registry)
 static bool        g_pad_controls = true;
-static bool        g_direct_casts = false;    // host opt-in for touch/controller location casts
+static bool        g_direct_casts = true;     // touch/controller location casts; off: --toggle direct_casts=off
 static bool        g_cow_portal = true;        // the Cow Portal opens again once the Cow King's dead; off: --toggle cow_portal=off (deviations.md)
 static bool        g_party_teleport = true;    // the offline party lands with its leader's Teleport; off: --toggle party_teleport=off (deviations.md)
-static bool        g_ladder_runewords = false;   // the ladder runewords in single player; off: game.exe's way (deviations.md)
+static bool        g_ladder_runewords = true;    // the ladder runewords in single player; --toggle ladder_runewords=off: game.exe's way (deviations.md)
 static bool        g_offline_party = false;
 static bool        g_autopilot = false;       // native autopilot; off by default (--toggle autopilot=on, --autopilot)
-static bool        g_dismiss_effects = false;   // host opt-in for effect dismissal
+static bool        g_dismiss_effects = true;    // effect dismissal; off: --toggle dismiss_effects=off
 static bool        g_click_keys = true;   // Configure Controls' Attack / Use and Right-hand Skill keys (deviations.md); off: --toggle click_keys=off
 static keys::Clicks g_click_bindings = keys::kNoClicks;   // d2d.cfg click_attack / click_skill
-static bool        g_shared_stash = false;   // unlimited shared tabs, materials and the grail beside the stash (deviations.md); on: d2d.cfg shared_stash = 1 or --toggle shared_stash=on
+static bool        g_shared_stash = true;    // unlimited shared tabs, materials and the grail beside the stash (deviations.md); off: d2d.cfg shared_stash = 0 or --toggle shared_stash=off
 static bool        g_coop_lobby = true;   // the title's "SINGLE PLAYER / COOP" and character select's co-op lobby; off: --toggle coop_lobby=off // Configure Controls' gamepad page (deviations.md); off: --toggle pad_controls=off
 static bool        g_paladin_companion = false;  // Paladin hireling companion, archived; on: --toggle paladin_companion=on
 static int         g_master_volume = 100, g_music_volume = 50;   // d2d.cfg master_volume / music_volume (the game menu sets them)
@@ -2596,7 +2596,7 @@ int main(int argc, char** argv) try {
             { "cow_portal", &g_cow_portal },       // the Cow Portal again after the Cow King's death
             { "ladder_runewords", &g_ladder_runewords },   // optional: Insight, Spirit and the rest outside a ladder game
             { "party_teleport", &g_party_teleport },   // the offline party lands with its leader's Teleport
-            { "shared_stash", &g_shared_stash },   // shared tabs, materials and the grail beside the stash (off by default)
+            { "shared_stash", &g_shared_stash },   // shared tabs, materials and the grail beside the stash
             { "light_grid", &g_light_grid },       // the light grid over the whole view, not game.exe's 48 x 48
             { "splash_centre", &g_splash_centre }, // rain splashes and mud bubbles centred on their water
             { "unit_slide", &g_unit_slide },       // units slide between ticks, not step at 25 Hz
@@ -2604,7 +2604,7 @@ int main(int argc, char** argv) try {
             { "paladin_companion", &g_paladin_companion },   // Paladin hireling companion
             { "touch_classic_hud", &d2d::client::touch::g_touch_classic_hud },   // touch: keep the PC bottom bar on the field
         };
-        g_shared_stash = cfg["shared_stash"] == "1";
+        g_shared_stash = cfg["shared_stash"] != "0";
         if (const auto mode = scale_mode_named(cfg["scalemode"])) g_scale_mode = *mode;
         std::string_view rest = toggles;
         while (!rest.empty()) {

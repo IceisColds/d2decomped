@@ -25,7 +25,7 @@ def run(home, previous=None, ordinary=False):
     env = dict(os.environ, D2D_USER_DIR=str(home))
     start = ["--autopilot", "--start-screen", "charselect"] if ordinary else ["--offline-party"]
     args = [str(exe), "--headless", *start, "--seed", "4660",
-            "--toggle", "paladin_companion=on" + (",shared_stash=on" if ordinary else ""), "--data", str(data), "--devctl", sock]
+            "--toggle", "paladin_companion=on,shared_stash=" + ("on" if ordinary else "off"), "--data", str(data), "--devctl", sock]
     proc = subprocess.Popen(args, env=env, cwd=home)
 
     def cmd(line, answer="ok"):
