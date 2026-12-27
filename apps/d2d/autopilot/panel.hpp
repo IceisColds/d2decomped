@@ -8,6 +8,8 @@
 #include <autopilot.hpp>
 #include <loot_filter.hpp>
 #include <farm_stats.hpp>
+#include <gear_advisor.hpp>
+#include <utility>
 
 #include <array>
 #include <cstdint>
@@ -82,10 +84,10 @@ struct Model {
     const autopilot::FarmStats* statistics = nullptr;
 };
 
-enum class Tab { overview, farming, builds, party, loot, statistics, inspector };
+enum class Tab { overview, farming, builds, party, loot, statistics, inspector, gear };
 
 // What a click asks the session to do.
-enum class Action { none, toggle_enabled, toggle_pause, open_party };
+enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear };
 
 class Panel {
 public:
@@ -99,7 +101,8 @@ public:
     [[nodiscard]] bool covers(int x, int y, const Model& model) const;
     [[nodiscard]] bool expanded() const { return expanded_; }
     void expand() { expanded_ = true; }
-    void collapse() { filter_draft_.reset(); expanded_ = false; }
+    void set_gear(std::vector<autopilot::GearTip> tips) { gear_ = std::move(tips); gear_page_ = 0; }
+    void collapse() { gear_.reset(); filter_draft_.reset(); expanded_ = false; }
     [[nodiscard]] Tab tab() const { return tab_; }
     void show(Tab tab) { filter_draft_.reset(); tab_ = tab; expanded_ = true; }
     // The pinned Decision Inspector card, shown while the panel is closed.
@@ -115,6 +118,8 @@ private:
     int stats_view_ = 0, stats_page_ = 0;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
+    std::optional<std::vector<autopilot::GearTip>> gear_;
+    std::size_t gear_page_ = 0;
     bool pinned_ = false;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };

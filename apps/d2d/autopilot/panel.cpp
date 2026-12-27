@@ -50,6 +50,7 @@ constexpr TabInfo kTabs[] = {
     { Tab::loot, "Loot" },
     { Tab::statistics, "Statistics" },
     { Tab::inspector, "Inspector" },
+    { Tab::gear, "Gear" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -861,6 +862,76 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     control(parts.older, "Next", false, page + 1 < pages);
 }
 
+// Gear scans are explicit snapshots. Drawing never inspects or moves items.
+Rect gear_button(int index) {
+    const auto area = content_rect();
+    return { area.right() - 324 + 110 * index, area.y, 104, 32 };
+}
+
+void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autopilot::GearTip>>& report,
+               std::size_t page, int mx, int my) {
+    const Rect area = content_rect();
+    const bool ready = local && report && !report->empty();
+    canvas.text(area.x, area.y + 16, "GEAR INSPECTOR", Face::body, kGold);
+    const auto control = [&](int index, std::string_view title, bool enabled) {
+        const auto r = gear_button(index);
+        button(canvas, r, title, "", index == 2 ? ButtonStyle::primary : ButtonStyle::normal, { r.contains(mx, my), enabled });
+    };
+    control(0, "Previous", ready && page > 0);
+    control(1, "Next", ready && page + 1 < report->size());
+    control(2, report ? "Rescan" : "Scan gear", local);
+    if (!ready) {
+        box(canvas, { area.x, area.y + 48, area.wide, 122 }, kCardFill, kBronzeDim);
+        const auto prompt = !local ? "Available in offline games" : report ? "No qualifying upgrades found" : "Compare the party's gear";
+        canvas.text(area.mid_x(), area.y + 88, prompt, Face::body, kGold, Align::centre);
+        canvas.text(area.mid_x(), area.y + 124, "Scans bags and stashes. No items are moved.", Face::body, kMuted, Align::centre);
+        return;
+    }
+    const auto& tip = (*report)[page];
+    const auto& a = tip.before;
+    const auto& b = tip.after;
+    const auto title = std::format("{} / {}   {}   -   {}", page + 1, report->size(), tip.hero, tip.slot);
+    canvas.text(area.x, area.y + 54, fit(canvas, title, Face::body, 390), Face::body, kParchment);
+    const auto kind = tip.required ? std::format("Level {}", tip.required) : tip.merc ? "Merc estimate" : "Available now";
+    canvas.text(area.right(), area.y + 54, std::format("{}   +{:.1f} score", kind, tip.gain), Face::body, kGreen, Align::right);
+    const auto line = [&](int y, std::string_view key, std::string_view value, Colour colour) {
+        caption(canvas, area.x + 12, area.y + y, key);
+        canvas.text(area.x + 110, area.y + y, fit(canvas, value, Face::body, area.wide - 124), Face::body, colour);
+    };
+    box(canvas, { area.x, area.y + 71, area.wide, 78 }, kCardFill, kBronzeDim);
+    line(87, "WORN", tip.current, kMuted);
+    line(110, "COMPARE", tip.candidate, kGold);
+    line(133, "SOURCE", tip.source, kParchment);
+    const auto metric = [&](int i, std::string_view name, int old, int now, std::string_view suffix = "", int t = -1) {
+        const Rect r{ area.x + (i / 4) * 220, area.y + 159 + (i % 4) * 29, 212, 27 };
+        if (i % 2 == 0) canvas.fill(r, kStone);
+        canvas.text(r.x + 6, r.mid_y(), name, Face::small, kMuted);
+        std::string change = std::format("{} > {}{}", old, now, suffix);
+        int delta = now - old;
+        if (t >= 0 && a.ticks[std::size_t(t)] && b.ticks[std::size_t(t)]) {
+            change += std::format("  {}>{}t", a.ticks[std::size_t(t)], b.ticks[std::size_t(t)]);
+            delta = a.ticks[std::size_t(t)] - b.ticks[std::size_t(t)];
+        }
+        canvas.text(r.right() - 6, r.mid_y(), fit(canvas, change, Face::small, r.wide - 18 - canvas.measure(name, Face::small)),
+                    Face::small, delta > 0 ? kGreen : delta < 0 ? kRed : kParchment, Align::right);
+    };
+    metric(0, "Life", a.life, b.life);
+    metric(1, "Defense", a.defense, b.defense);
+    metric(2, "Skills", a.skills, b.skills);
+    metric(3, "Magic find", a.find, b.find, "%");
+    constexpr const char* elements[] = { "Fire", "Cold", "Lightning", "Poison" };
+    for (std::size_t i = 0; i < 4; ++i) metric(4 + int(i), elements[i], a.resist[i], b.resist[i], "%");
+    constexpr const char* rates[] = { "FCR", "FHR", "IAS" };
+    for (std::size_t i = 0; i < 3; ++i) metric(8 + int(i), rates[i], a.speed[i], b.speed[i], "%", int(i));
+    metric(11, "Weapon avg", a.damage, b.damage);
+    canvas.text(area.x, area.y + 293, tip.reason, Face::body, kGold);
+    if (!tip.recipient.empty())
+        canvas.text(area.right(), area.y + 293, fit(canvas, "Old item for " + tip.recipient, Face::body, 310), Face::body, kGreen, Align::right);
+    const auto note = tip.merc ? "Mercenary item bonuses only. Check requirements and auras before swapping."
+                               : "Snapshot only. Lower ticks (t) are faster. Rescan after gear changes.";
+    canvas.text(area.x, area.y + 320, fit(canvas, note, Face::small, area.wide), Face::small, kMuted);
+}
+
 // --- Decision Inspector: the tab, and the pinned card ------------------------------------
 
 using d2d::autopilot::DecisionReason;
@@ -1143,6 +1214,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
         if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
         break;
+    case Tab::gear: draw_gear(canvas, model.local_game, gear_, gear_page_, mouse_x_, mouse_y_); break;
     case Tab::inspector: draw_inspector(canvas, model, pinned_, mouse_x_, mouse_y_); break;
     }
     draw_footer(canvas);
@@ -1208,6 +1280,12 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
             filter_draft_ = autopilot::loot_filter();
             filter_failed_ = false;
         } else press_loot(x, y, model, loot_only_, loot_page_);
+        break;
+    case Tab::gear:
+        if (!model.local_game) break;
+        if (gear_button(2).contains(x, y)) return Action::scan_gear;
+        if (gear_button(0).contains(x, y) && gear_page_) --gear_page_;
+        if (gear_button(1).contains(x, y) && gear_ && gear_page_ + 1 < gear_->size()) ++gear_page_;
         break;
     case Tab::inspector:
         if (inspector_parts().pin.contains(x, y)) pinned_ = !pinned_;

@@ -162,7 +162,7 @@ int main() try {
         model.party_available = true;
         model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
         const Rect rect = panel_rect();
-        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics, Tab::inspector }) {
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics, Tab::inspector, Tab::gear }) {
             panel.show(tab);
             Recorder seen;
             draw(seen, panel, model);
@@ -243,10 +243,10 @@ int main() try {
         assert(seen.has("Lyra") && seen.has("1 / 1"));
     }
 
-    // Tabs: seven, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // Tabs: eight, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 7; ++index) {
+        for (int index = 0; index < 8; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
@@ -261,7 +261,7 @@ int main() try {
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Inspector", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Inspector", "Gear", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }
@@ -390,6 +390,46 @@ int main() try {
         const Model model = running_model();
         Click pause = click_text(panel, model, brain, "Pause");
         assert(pause.taken && brain.paused() && !panel.expanded());
+    }
+
+    {
+        Panel panel;
+        Brain brain;
+        Model model = running_model();
+        panel.show(Tab::gear);
+        assert(click_text(panel, model, brain, "Scan gear").action == Action::scan_gear);
+        panel.set_gear({});
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("No qualifying upgrades found"));
+        d2d::autopilot::GearTip tip;
+        tip.hero = "Lyra";
+        tip.slot = "Right ring";
+        tip.current = "Old ring";
+        tip.candidate = "New ring";
+        tip.source = "Shared tab 2";
+        tip.recipient = "Nox";
+        tip.before.speed[0] = 95;
+        tip.after.speed[0] = 105;
+        tip.before.ticks[0] = 9;
+        tip.after.ticks[0] = 8;
+        auto later = tip;
+        later.required = 50;
+        later.candidate = std::string(180, 'X');
+        panel.set_gear({ tip, later });
+        draw(seen, panel, model);
+        assert(seen.has("Old item for Nox"));
+        assert(seen.has("New ring") && seen.has("Shared tab 2") && seen.has("95 > 105%  9>8t"));
+        assert(click_text(panel, model, brain, "Next").taken);
+        draw(seen, panel, model);
+        assert(seen.has("Level 50   +0.0 score"));
+        for (const auto& text : seen.texts) assert(text.rect.right() <= panel_rect().right() - 24);
+        assert(click_text(panel, model, brain, "Previous").taken);
+        assert(click_text(panel, model, brain, "Rescan").action == Action::scan_gear);
+        panel.collapse();
+        panel.show(Tab::gear);
+        model.local_game = false;
+        assert(click_text(panel, model, brain, "Scan gear").action == Action::none);
     }
 
     // Inspector tab: shows the brain's decision, and Pin Overlay keeps the card up once the panel closes.

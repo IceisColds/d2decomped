@@ -141,9 +141,22 @@ The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row 
 | Party | The offline party roster: hero, class, level, build, joined or bench | **Open Roster** opens the roster (as F8) |
 | Loot | What the heroes took off the floor: uniques, sets, rares (and crafted), runes, gems, charms and jewels, the newest first, with who found it, where, and where it is now; how many of each, and the gold | A tile lists its own kind alone, and once more all; **Newer** / **Older** |
 | Statistics | Active farming time, runs and drops | Session and lifetime totals |
+| Gear | Offline upgrade comparisons across joined heroes | **Scan gear**, **Rescan**, **Previous**, **Next** |
 | Inspector | The Decision Inspector: objective, state, the reasons behind the decision, the next action, and recent states | **Pin Overlay** / **Unpin Overlay** |
 
 The hotkeys F9, F10, F11 and F12 work as before.
+
+### Gear Inspector
+
+In an offline game, open **Gear** and choose **Scan gear**. **Previous** and **Next** step through alternatives. Closing the panel clears the report. Use **Rescan** after changing equipment, moving items or gaining a level. Scanning issues no commands and changes no items. The existing Autopilot continues to play if enabled.
+
+The scan considers identified, usable spares in joined heroes’ bags, personal stashes and available shared tabs. Source coordinates are one-based column and row. Manually added pieces carry a manual label. Grail storage, materials and alternate weapon sets are excluded. Each recommendation stands alone. Multiple heroes may benefit from the same spare.
+
+The scan compares single-slot swaps and pairs drawn from up to eight highly scored wearable spare rings per hero. It checks class, level, strength, dexterity, both hands and dependencies on other active equipment. A **Level** result projects up to ten levels ahead with current attributes and build. It does not allocate future points. For current single swaps, **Old item for** suggests a party member who could benefit now. Manually added items are excluded from redistribution suggestions.
+
+The score uses the hero's existing build preferences and adds set bonuses. Capped resistances reflect difficulty. The timing adjustment values each tick saved at 12 points for the build's main action, 5 for recovery and 1 for the secondary action. These weights are estimates. FCR, FHR and IAS show gear percentages with standard cast, hit recovery and basic attack durations in ticks where available. Lower durations are faster. Skills counts all-skills and matching class bonuses. Weapon average estimates the primary weapon's base physical damage with enhanced damage and ethereal adjustment. Life excludes temporary buffs. Actual play can differ with passives, states, skill sequences, transformations, dual wielding and per-level effects.
+
+Mercenary estimates use base requirements and compare individual item bonuses. They skip worn runewords and omit aura interactions. Review alternatives before moving anything. The scan does not plan bag space, schedule transfers or reserve gear.
 
 ### Decision Inspector
 
