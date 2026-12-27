@@ -85,7 +85,8 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 
 // Who does what in each act's town (MonStats hcIdx), -1 nobody.
 [[nodiscard]] int healer_npc(int act);
-// Whether the purse runs to the dead mercenary's revival, with as much again left over.
+// What the dead mercenary costs to have back, and whether the purse runs to it with as much again left over.
+[[nodiscard]] int revival_price(const d2d::game::World& world);
 [[nodiscard]] bool affords_revival(const Snapshot& snap, int short_lives = 0);
 [[nodiscard]] int repair_npc(int act);
 [[nodiscard]] int hire_npc(int act);

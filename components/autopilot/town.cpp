@@ -519,13 +519,6 @@ bool socketing(TownMemory& town, const Snapshot& snap, Status& status, Decision&
     return true;
 }
 
-int revival_price(const World& world) {
-    const auto& lead = world.lead();
-    if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
-    const auto& header = lead.character.header;
-    return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level);
-}
-
 bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (town.hired) return false;
     town.hired = true;
@@ -630,6 +623,13 @@ int party_gear_want(const Snapshot& snap) {
     if (const int base = base_purchase(*snap.world, snap.world->lead().store, budget - std::int64_t(snap.level) * snap.level * 8); base >= 0) return base;
     if (const int want = gear_want(snap, budget); want >= 0) return want;
     return javelin_purchase(*snap.world, snap.world->lead().store, budget);
+}
+
+int revival_price(const World& world) {
+    const auto& lead = world.lead();
+    if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
+    const auto& header = lead.character.header;
+    return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level);
 }
 
 bool affords_revival(const Snapshot& snap, int short_lives) {

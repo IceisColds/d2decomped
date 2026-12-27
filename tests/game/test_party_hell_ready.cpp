@@ -10,6 +10,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <quests_act5.hpp>
+#include <runewords.hpp>
 #include <world.hpp>
 
 #include <cassert>
@@ -54,15 +55,26 @@ int main() try {
         character.expansion = true;
         return character;
     };
+    constexpr int kInsight = 88;                // its row in Runes.txt, as saved
     std::string objective;
-    bool waypoints = true;
+    bool waypoints = true, fallen = false;
     // What the leader asks of the client in the first minutes from town.
     const auto asks = [&](int difficulty, int level, int gold, bool party) {
         set_map_seed(*data, seed, difficulty);
         World world(&*data, -1, -1);
         auto leader = make(d2d::d2s::kSorceress, "Leader", difficulty, level, gold);
         if (waypoints) leader.header.waypoints[std::size_t(difficulty)].fill(0xff);
+        if (fallen) {                           // a guard with Insight, 27,000 gold to have back
+            leader.header.merc_seed = 77;
+            leader.header.merc_exp = 40000000;
+            leader.header.merc_dead = true;
+            auto& insight = leader.merc_items.emplace_back();
+            insight.code = "vou";
+            insight.identified = insight.socketed = insight.runeword = true;
+            insight.runeword_id = kInsight;
+        }
         world.enter(std::move(leader));
+        assert(d2d::autopilot::holds_insight(world, world.lead()) == fallen);
         if (party) world.join(make(d2d::d2s::kBarbarian, "Guard", difficulty, level, gold)).offline_follower = true;
         world.act_as(world.lead());
         const auto* town = data->level(d2d::rules::level_ids::kRogueEncampment);
@@ -106,6 +118,15 @@ int main() try {
     assert(asks(0, 48, 5000, false) == ClientAction::none);
     assert(objective == "Earning gold");
     assert(asks(0, 48, 20000, false) == ClientAction::next_difficulty);
+    // Back in Nightmare from Hell he earns it there, not in Normal, and his guard's price with it.
+    assert(asks(1, 71, 70, false) == ClientAction::none);
+    assert(objective == "Earning gold");
+    assert(asks(1, 71, 30000, false) == ClientAction::next_difficulty);
+    fallen = data->rules.ladder_runewords = true;
+    assert(asks(1, 71, 30000, false) == ClientAction::none);
+    assert(objective == "Earning gold");
+    assert(asks(1, 71, 90000, false) == ClientAction::next_difficulty);
+    fallen = data->rules.ladder_runewords = false;
 
     // A guard of level 60 costs 27,000 to have back.
     set_map_seed(*data, seed, 2);
