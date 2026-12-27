@@ -629,7 +629,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // it again, and changed levels 3,180 times.
     const bool on_spot = leveling && world.level->id == grind_spot(snap);
     if (on_spot) on_spot_at_ = ticks_;
-    const bool passing = jumping || (leveling ? !on_spot && ticks_ - on_spot_at_ > kOverEdgeTicks
+    // The council's back in each new game, between a hero and Mephisto: alone in Nightmare they fought it every time, fled
+    // and were broke. Past it 8 games of 24 were in Act 4 within 100 minutes, not 2, and the Durance came at 14 minutes, not 33.
+    namespace ids = d2d::rules::level_ids;
+    const bool past_council = world.players.size() < 2 && snap.difficulty > 0 && world.level->id == ids::kTravincal && errand.level == ids::kDuranceOfHateLevel3;
+    const bool passing = jumping || past_council || (leveling ? !on_spot && ticks_ - on_spot_at_ > kOverEdgeTicks
                                               : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
