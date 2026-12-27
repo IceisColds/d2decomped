@@ -330,13 +330,14 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
 // Short of a Ral, a Tir or a Tal of those, or of Ancients' Pledge's, it goes back to Normal's first. Alone for Insight's only: Stealth's trips
 // cost a lone hero more than they gave, but one without Insight spends half his gold on mana.
 Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
-    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8;
+    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8, kPledgeRuns = 4;
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const bool normal = snap.difficulty == 0;
     if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.lead().character.expansion) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
-    const bool lows_short = (insight_low_runes_short(world) || pledge_low_runes_short(world)) && rune_runs_[2] < kLowRuns;
+    // One of her kills in three has the Ral a shield waits for. A Paladin killed her eight times, 50 minutes, without one.
+    const bool lows_short = rune_runs_[2] < kLowRuns && (insight_low_runes_short(world) || (rune_runs_[2] < kPledgeRuns && pledge_low_runes_short(world)));
     const bool fetching = normal && (rune_run_ ? rune_kind_ == 2 : story.kind == Kind::next_difficulty && lows_short);
     if (world.players.size() < 2 && normal && !fetching) return story;
     const std::size_t kind = fetching ? 2 : normal ? 0 : 1;
