@@ -45,3 +45,7 @@ python -B tools/save_diff/test_diff.py
 ```
 
 The test fixture uses the existing save writer in memory with synthetic values and outputs the bytes to a pipe. Tests create temporary synthetic inputs, check unchanged file contents and timestamps, and reject corrupt data. No saves or game assets are included.
+
+## Compact consumable counts
+
+By default the counts section reports only changes in the number of loose healing and mana potions (hp1–hp5, mp1–mp5), identify and town portal scrolls (isc, tsc) and runes (r01–r33). For example, hp5 12 -> 0 replaces twelve item rows. Moving a loose item between containers does not change the total. Embedded runes stay in socket details, and tome charges remain part of the tome. JSON includes a counts object with [before, after] arrays. Use --individual to see the earlier item-by-item comparison.

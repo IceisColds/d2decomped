@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 CLASSES = ("Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin")
@@ -69,13 +69,43 @@ def diff_items(before, after):
     return changes
 
 
-def compare(a, b):
+COUNTED = (
+    *(f"{kind}{i}" for kind in ("hp", "mp") for i in range(1, 6)),
+    "isc", "tsc",
+    *(f"r{i:02}" for i in range(1, 34)),
+)
+
+
+def item_changes(before, after, individual=False):
+    if individual:
+        return {}, diff_items(before, after)
+
+    def split(items):
+        counts = Counter()
+        gear = defaultdict(list)
+        for owner, rows in items.items():
+            for row in rows:
+                code = row["code"]
+                if code in COUNTED:
+                    # Loose units only. Socketed runes and tome charges belong to their host.
+                    counts[code] += 1
+                else:
+                    gear[owner].append(row)
+        return counts, gear
+
+    old, left = split(before)
+    new, right = split(after)
+    counts = {code: [old[code], new[code]] for code in COUNTED if old[code] != new[code]}
+    return counts, diff_items(left, right)
+
+
+def compare(a, b, individual=False):
     if (a["name"], a["class"]) != (b["name"], b["class"]):
         raise ValueError("Character name or class differs. Choose two snapshots of one hero.")
     if ("items" in a) != ("items" in b):
         raise ValueError("Both snapshots need the same coverage")
     result = dict(name=a["name"], hero=CLASSES[a["class"]], header_only="items" not in a,
-                  header={}, attributes={}, skills={}, quests=[], waypoints=[], items=[])
+                  header={}, attributes={}, skills={}, quests=[], waypoints=[], counts={}, items=[])
     for key in ("level", "difficulty", "act", "progression", "weapon_set", "status", "merc_dead",
                 "merc_type", "merc_exp", "merc_seed"):
         if a[key] != b[key]:
@@ -104,7 +134,7 @@ def compare(a, b):
                 names = a["skill_names"]
                 label = names[i] if len(names) == 30 and names[i] else "skill"
                 result["skills"][f"{label} [{i}]"] = [x,y]
-        result["items"] = diff_items(a["items"], b["items"])
+        result["counts"], result["items"] = item_changes(a["items"], b["items"], individual)
     return result
 
 
@@ -113,7 +143,7 @@ def render(result):
     if result["header_only"]:
         print("Header only. Attributes, skills and items were not examined.")
     total = 0
-    for group in ("header","attributes","skills","quests","waypoints","items"):
+    for group in ("header","attributes","skills","quests","waypoints","counts","items"):
         values = result[group]
         if not values:
             continue
@@ -121,7 +151,7 @@ def render(result):
         print("\n"+group.upper())
         if isinstance(values, dict):
             for label, (x,y) in values.items():
-                print(f"  {label}  {x} -> {y}")
+                print(f"  {label} {x} -> {y}")
         elif group == "quests":
             for row in values:
                 print(f"  {row['difficulty']} #{row['quest']} {row['label']}  "
@@ -173,9 +203,10 @@ def main():
     p.add_argument("--tables", type=Path, help="Local extracted data/global/excel folder")
     p.add_argument("--header-only", action="store_true")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--individual", action="store_true", help="Show individual potions, scrolls and runes")
     args = p.parse_args()
     try:
-        result = compare(snapshot(args,args.before), snapshot(args,args.after))
+        result = compare(snapshot(args,args.before), snapshot(args,args.after), args.individual)
     except (ValueError, OSError, KeyError, TypeError, IndexError) as exc:
         p.error(str(exc))
     if args.json:

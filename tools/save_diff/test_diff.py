@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import diff_saves as diff
@@ -15,6 +17,37 @@ def item(uid=10, panel=1, col=0):
 
 
 class Items(unittest.TestCase):
+    def test_counts(self):
+        old = {"hero": [dict(item(0), code="hp5") for _ in range(12)]}
+        new = {"hero": [dict(item(0), code=c) for c in ("mp1", "tsc", "isc", "r01", "r33")]}
+        counts, gear = diff.item_changes(old, new)
+        self.assertEqual(counts["hp5"], [12, 0])
+        self.assertEqual(len(counts), 6)
+        self.assertTrue(all(v == [0, 1] for k, v in counts.items() if k != "hp5"))
+        self.assertEqual(gear, [])
+        output = StringIO()
+        with redirect_stdout(output):
+            diff.render(dict(name="Fixture", hero="Assassin", header_only=False, header={},
+                             attributes={}, skills={}, quests=[], waypoints=[], items=gear, counts=counts))
+        self.assertIn("hp5 12 -> 0", output.getvalue())
+
+    def test_relocation_and_override(self):
+        old = {"hero": [dict(item(0), code="hp2")]}
+        new = {"hero": [dict(item(0, panel=5), code="hp2")]}
+        self.assertEqual(diff.item_changes(old, new), ({}, []))
+        self.assertTrue(diff.item_changes(old, new, individual=True)[1])
+
+    def test_only_loose_units(self):
+        host = item()
+        socketed = dict(host, contents=[dict(item(2), code="r12")])
+        counts, gear = diff.item_changes({"hero": [host]}, {"hero": [socketed]})
+        self.assertEqual(counts, {})
+        self.assertIn("contents", gear[0]["fields"])
+        codes = ["mpi", "mp6", "r00", "r34", "rvs", "tbk", "ibk"]
+        counts, gear = diff.item_changes({}, {"hero": [dict(item(), code=c) for c in codes]})
+        self.assertEqual(counts, {})
+        self.assertEqual(len(gear), len(codes))
+
     def test_reordered(self):
         a = [item(1),item(2)]
         self.assertEqual(diff.diff_items({"hero":a},{"hero":a[::-1]}), [])
