@@ -6,6 +6,7 @@
 #include "fighter.hpp"
 #include "route.hpp"
 #include "runewords.hpp"
+#include "surplus.hpp"
 
 #include <inventory.hpp>
 #include <item_events.hpp>
@@ -902,7 +903,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (prize_base(world, item)) {
         constexpr int kPlenty = 16;                 // free cells
         if (item.location == place::kStored && item.panel == panel::kStash) return ItemFate::stash;
-        if (world.actor == &world.lead() && room_in(world, panel::kStash, item).first >= 0) return ItemFate::stash;
+        if (world.actor == &world.lead() && (shares_out(world) || room_in(world, panel::kStash, item).first >= 0)) return ItemFate::stash;
         if (free_cells(world) >= kPlenty) return ItemFate::keep;
     }
     ItemView view;
@@ -922,7 +923,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     const auto fate = item_fate(view, level);
     const auto* info = info_of(world, item);
     const bool no_place = fate == ItemFate::stash && world.actor == &world.lead() && item.location == place::kStored && item.panel == panel::kInventory
-        && room_in(world, panel::kStash, item).first < 0;
+        && !shares_out(world) && room_in(world, panel::kStash, item).first < 0;
     if (fate == ItemFate::stash && info && info->kind != 0 && item.quality <= 3) {
         // A socketed base: worth its place only if a few runes could finish it.
         // Alone with the stash full it's sold: a Sorceress with 146,000 gold carried two staves, a scepter and a hammer

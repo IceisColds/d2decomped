@@ -4,6 +4,7 @@
 #include "autopilot.hpp"
 #include "gear.hpp"
 #include "runewords.hpp"
+#include "surplus.hpp"
 
 #include <d2s_items.hpp>
 #include <gamedata.hpp>
@@ -61,15 +62,12 @@ bool share_potion(d2d::game::World& world, bool from_leader) {
     return false;
 }
 
-namespace {
-
 using Hero = d2d::game::World::Player;
 
 bool shares_gear(const d2d::game::World& world, const Hero& hero) {
     return (hero.offline_follower || (&hero == &world.lead() && hero.autopiloted)) && world.here(hero) && !hero.ghost && !hero.body && !hero.held;
 }
 
-// Armor, a weapon, a ring or an amulet, magic or better, that lies in a bag or the stash.
 bool loose_gear(const d2d::game::World& world, const d2d::d2s::Item& item) {
     using namespace d2d::d2s;
     if (item.location != item_location::kStored || (item.panel != item_panel::kInventory && item.panel != item_panel::kStash)) return false;
@@ -78,6 +76,8 @@ bool loose_gear(const d2d::game::World& world, const d2d::d2s::Item& item) {
     return info && item.identified && item.quality >= 4 && !item.runeword
         && (info->kind != 0 || d2d::rules::type_is(tables, info->type, "ring") || d2d::rules::type_is(tables, info->type, "amul"));
 }
+
+namespace {
 
 // Whom but `owner` it improves most, nullptr nobody.
 Hero* heir_to(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& item) {
@@ -112,6 +112,8 @@ bool share_gear(d2d::game::World& world) {
             auto& items = owner->character.items;
             const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
             auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead() : heir_to(world, *owner, *item);
+            // A follower has no stash: what nobody wears goes by the leader's bags into the shared one.
+            if (!heir && item != items.end() && owner.get() != &world.lead() && shares_out(world) && keepsake(*item)) heir = &world.lead();
             if (!heir) continue;
             world.act_as(*heir);
             const auto [column, row] = room_in(world, d2d::d2s::item_panel::kInventory, *item);

@@ -9,6 +9,7 @@
 #include "runewords.hpp"
 #include "sharing.hpp"
 #include "sockets.hpp"
+#include "surplus.hpp"
 
 #include <d2s_items.hpp>
 #include <inventory.hpp>
@@ -438,7 +439,32 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
         return true;
     }
     if (keepsake < 0) { town.stashed = true; return false; }
+    const auto& item = *std::ranges::find(lead.character.items, keepsake, &Item::id);
+    if (surplus(world, item)) {
+        if (town.sent == keepsake) { town.stashed = true; return false; }     // it wasn't taken
+        town.sent = keepsake;
+        for (auto& order : send_surplus(world, item)) decision.commands.push_back(std::move(order));
+        ++status.notable_stashed;
+        return true;
+    }
     decision.commands.emplace_back(cmd::ToCursor{ keepsake });
+    return true;
+}
+
+// Out of the stash what somebody has grown into. Handed round from the leader's bags at once (share_gear).
+bool fetching(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
+    constexpr int kMostPieces = 12;
+    if (town.fetched >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->lead().held) return false;
+    if (town.fetch_piece < 0) town.fetch_piece = grown_into(*snap.world).item;       // weighed on everyone: once a piece
+    const auto stash = town.fetch_piece < 0 ? std::nullopt : stash_spot(snap);
+    if (!stash) { town.fetched = kMostPieces; return false; }
+    status.objective = "Stash";
+    if (!walk_to(town, snap, decision, stash->first, stash->second)) return true;
+    ++town.fetched;
+    town.fetch_piece = -1;
+    town.shared = false;
+    town.wait_ticks = 0;
+    for (auto& order : grown_into(*snap.world).orders) decision.commands.push_back(std::move(order));
     return true;
 }
 
@@ -753,6 +779,7 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         town.stashed = false;
         town.moves = town.wait_ticks = 0;
     }
+    if (fetching(town, snap, status, decision)) return false;
     if (unstashing(town, snap, status, decision)) return false;
     if (shopping(town, snap, status, decision)) return false;
     if (socketing(town, snap, status, decision)) return false;

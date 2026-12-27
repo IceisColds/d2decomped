@@ -3,6 +3,7 @@
 
 #include "crafting.hpp"
 #include "gear.hpp"
+#include "surplus.hpp"
 
 #include <gamedata.hpp>
 #include <item_gen.hpp>
@@ -533,6 +534,7 @@ bool prize_base(const World& world, const Item& item) {
     if (!lead.autopiloted || !lead.character.expansion || item.location == place::kEquipped) return false;
     const auto kind = prize_kind(world, item);
     if (kind == Prize::none) return false;
+    if (shares_out(world)) return true;             // there's room for them all
     const int worth = prize_worth(world, item, kind);
     return std::ranges::none_of(lead.character.items, [&](const Item& other) {
         if (other.id == item.id || !stored(other) || prize_kind(world, other) != kind) return false;

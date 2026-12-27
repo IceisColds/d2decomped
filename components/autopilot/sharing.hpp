@@ -11,6 +11,10 @@ namespace d2d::autopilot {
 // or with `from_leader` the leader's.
 [[nodiscard]] bool share_potion(d2d::game::World& world, bool from_leader = false);
 
+// Whether the hero is the autopilot's to give and take gear, here and with an empty hand.
+[[nodiscard]] bool shares_gear(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Armor, a weapon, a ring or an amulet, magic or better, that lies in a bag or the stash.
+[[nodiscard]] bool loose_gear(const d2d::game::World& world, const d2d::d2s::Item& item);
 // In town: what its finder has no use for, the leader's stash too, goes to whoever in the party it improves most.
 // Whether anything did.
 bool share_gear(d2d::game::World& world);

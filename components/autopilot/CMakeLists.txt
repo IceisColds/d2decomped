@@ -19,6 +19,7 @@ add_library(autopilot STATIC
     sharing.cpp
     snapshot.cpp
     sockets.cpp
+    surplus.cpp
     town.cpp
     walker.cpp
     wayside.cpp

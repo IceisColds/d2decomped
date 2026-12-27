@@ -124,6 +124,9 @@ struct TownMemory {
     bool cleared = false;           // keepsakes put by before the shops
     int unstashed = 0;              // pieces brought out of the stash to sell
     int stash_piece = -1;           // the next, -1 not looked for yet
+    int fetched = 0;                // pieces brought out of it to wear
+    int fetch_piece = -1;           // the next, -1 not looked for yet
+    int sent = -1;                  // the last piece sent to the shared stash
     int socket_ticks = 0;           // beside Larzuk with a polearm for him
     int hire_ticks = 0;             // beside the hire NPC, for the followers' own mercenaries
     int respec_ticks = 0;           // beside Akara, for the followers to ask for theirs
