@@ -509,7 +509,8 @@ void Brain::kill(const Snapshot& snap, Decision& decision, const Errand& errand)
     phase_ = Phase::combat;
     if (const int target = quarry(world, errand.monster); target >= 0) {
         const auto& monster = world.fight.monsters[std::size_t(target)];
-        static_cast<void>(to(snap, decision, float(monster.unit.x), float(monster.unit.y), 6.f));
+        // Up to a cage's door, which the fighter leaves alone till the prisoners are up.
+        static_cast<void>(to(snap, decision, float(monster.unit.x), float(monster.unit.y), errand.monster == d2d::rules::RescueQuest::kDoor ? 3.f : 6.f));
         return;
     }
     auto spot = errand.object >= 0 ? placed_object(*world.level, errand.object) : std::nullopt;

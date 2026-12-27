@@ -115,8 +115,21 @@ bool skeletons_short(World& world) {
     return found;
 }
 
+// A cage's door whose prisoners aren't up yet: the door's room can wake before theirs. Broken then it frees none of the
+// five, and Rescue on Mount Arreat can't be done in that game. An Assassin alone broke one from afar in each of ten
+// games running, an hour and a half. Beside it he may: whoever was in there is up or dead.
+bool cage_asleep(const World& world, const Monster& door) {
+    using Rescue = d2d::rules::RescueQuest;
+    constexpr float kBeside = 4.f, kBehindIt = float(Rescue::kFreeReach) / 5.f;       // cells
+    const auto& types = world.game_data->monsters.types;
+    if (door.type < 0 || std::size_t(door.type) >= types.size() || types[std::size_t(door.type)].base != Rescue::kDoor) return false;
+    return std::hypot(door.unit.x - world.actor->player.x, door.unit.y - world.actor->player.y) > kBeside
+        && std::ranges::none_of(world.fight.monsters, [&](const Monster& prisoner) {
+               return prisoner.cage >= 0 && prisoner.alive() && std::hypot(prisoner.unit.x - door.unit.x, prisoner.unit.y - door.unit.y) <= kBehindIt; });
+}
+
 bool hostile(const World& world, const Monster& monster) {
-    return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id);
+    return monster.align == 0 && monster.targetable() && !monster.ally_not_interact(*world.game_data, world.level->id) && !cage_asleep(world, monster);
 }
 
 bool is_trap(const World& world, int skill) { return world.game_data->skills.rows[std::size_t(skill)].srvdofunc == d2d::rules::ServerDoFunction::kTrap; }
