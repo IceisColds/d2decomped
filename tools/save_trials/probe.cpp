@@ -29,6 +29,10 @@ int main(int argc, char** argv) try {
     if (!mpq || !fs::exists(fs::path(mpq) / "d2data.mpq")) return 77;
     auto data = load_game_data(mpq, patch ? fs::path(patch) : fs::path{}, seed);
     if (!data || !data->item_tables) return 2;
+    data->rules.ladder_runewords = true;                          // the client's default
+    // The maps stay, the rest is new each game as in ClientSession::enter, but the same in both batches.
+    std::uint32_t games = 0;
+    data->game_seed = seed + ++games;
     const CharacterStore store{ .dir = ".", .tables = &*data->item_tables };
     auto hero = store.load("start", *data);
     if (!hero) { std::cerr << hero.error() << '\n'; return 2; }
@@ -55,6 +59,7 @@ int main(int argc, char** argv) try {
                 + (decision.action == Action::next_difficulty ? 1 : decision.action == Action::previous_difficulty ? -1 : 0);
             const auto again = d2d::autopilot::rejoining(world, difficulty);
             set_map_seed(*data, seed, difficulty);
+            data->game_seed = seed + ++games;
             world.enter(again);
             brain.new_game();
         } else {

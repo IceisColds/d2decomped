@@ -65,7 +65,7 @@ class Pairs(unittest.TestCase):
         original = self.root/"Hero.d2s"
         original.write_bytes(b"synthetic")
         args = argparse.Namespace(probe=Path(__file__), saves=self.root, minutes=1,
-                                  timeout=1, seeds=[3,7], out=self.root/"data.csv")
+                                  timeout=1, jobs=2, seeds=[3,7], out=self.root/"data.csv")
         def fake(cmd, cwd, **kwargs):
             staged = cwd/"start.d2s"
             self.assertEqual(staged.read_bytes(),b"synthetic")

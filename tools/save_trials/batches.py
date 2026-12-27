@@ -12,56 +12,65 @@ import statistics as stats
 import subprocess
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 COLUMNS = "save_sha256 seed minutes xp_start xp_end deaths trips_home furthest_act".split()
 METRICS = ("xp_per_minute", "deaths", "trips_home", "furthest_act")
 
 
+def play(probe, data, seed, minutes, timeout):
+    """One game from a copy of the save: its metrics, or what went wrong."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        folder = Path(tmp)
+        (folder/"start.d2s").write_bytes(data)
+        user = folder/"user"
+        user.mkdir()
+        env = dict(os.environ, D2D_USER_DIR=str(user))
+        for k in ("D2_MPQ_DIR", "D2_PATCH_INSTALLER"):
+            if env.get(k):
+                env[k] = str(Path(env[k]).resolve())
+        try:
+            subprocess.run([str(probe), str(minutes), str(seed)], cwd=folder, env=env, timeout=timeout, check=True)
+            values = list(map(int, (folder/"metrics.txt").read_text().split()))
+            if len(values) != 5:
+                raise ValueError("Incomplete metrics")
+            return values
+        except (subprocess.SubprocessError, OSError, ValueError) as exc:
+            return exc
+
+
 def collect(args):
-    if not 1 <= args.minutes <= 6000 or args.timeout < 1:
-        raise ValueError("Invalid minutes or timeout")
+    if not 1 <= args.minutes <= 6000 or args.timeout < 1 or not 1 <= args.jobs <= 64:
+        raise ValueError("Invalid minutes, timeout or jobs")
     if len(args.seeds) != len(set(args.seeds)) or not all(1 <= s <= 1000000 for s in args.seeds):
         raise ValueError("Use distinct seeds between 1 and 1000000")
     probe = args.probe.resolve(strict=True)
-    saves = sorted(p for p in args.saves.iterdir() if p.is_file() and p.suffix.lower() == ".d2s")
+    saves = {}
+    for path in sorted(p for p in args.saves.iterdir() if p.is_file() and p.suffix.lower() == ".d2s"):
+        data = path.read_bytes()
+        identity = hashlib.sha256(data).hexdigest()
+        if identity in saves:
+            print(f"Duplicate starting save {identity[:12]} ignored")
+        saves[identity] = data
     if not saves:
         raise ValueError("No .d2s saves found")
-    seen = set()
     failed = 0
-    with args.out.open("x", newline="", encoding="utf-8") as dest:
+    with args.out.open("x", newline="", encoding="utf-8") as dest, ThreadPoolExecutor(args.jobs) as pool:
         writer = csv.writer(dest)
         writer.writerow(COLUMNS)
-        for save in saves:
-            data = save.read_bytes()
-            identity = hashlib.sha256(data).hexdigest()
-            if identity in seen:
-                print(f"Duplicate starting save {identity[:12]} ignored")
+        games = {pool.submit(play, probe, data, seed, args.minutes, args.timeout): (identity, seed)
+                 for identity, data in saves.items() for seed in args.seeds}
+        for game in as_completed(games):
+            identity, seed = games[game]
+            values = game.result()
+            if isinstance(values, Exception):
+                print(f"Failed {identity[:12]} seed {seed}: {values}", flush=True)
+                failed += 1
                 continue
-            seen.add(identity)
-            for seed in args.seeds:
-                with tempfile.TemporaryDirectory() as tmp:
-                    folder = Path(tmp)
-                    (folder/"start.d2s").write_bytes(data)
-                    user = folder/"user"
-                    user.mkdir()
-                    env = dict(os.environ, D2D_USER_DIR=str(user))
-                    for k in ("D2_MPQ_DIR", "D2_PATCH_INSTALLER"):
-                        if env.get(k):
-                            env[k] = str(Path(env[k]).resolve())
-                    try:
-                        subprocess.run([str(probe), str(args.minutes), str(seed)], cwd=folder,
-                                              env=env, timeout=args.timeout, check=True)
-                        values = list(map(int, (folder/"metrics.txt").read_text().split()))
-                        if len(values) != 5:
-                            raise ValueError("Incomplete metrics")
-                    except (subprocess.SubprocessError, OSError, ValueError) as exc:
-                        print(f"Failed {identity[:12]} seed {seed} — {exc}")
-                        failed += 1
-                        continue
-                    writer.writerow([identity, seed, args.minutes, *values])
-                    dest.flush()
-                    print(f"Recorded {identity[:12]} seed {seed}", flush=True)
+            writer.writerow([identity, seed, args.minutes, *values])
+            dest.flush()
+            print(f"Recorded {identity[:12]} seed {seed}", flush=True)
     return 2 if failed else 0
 
 
@@ -159,6 +168,7 @@ def main(argv=None):
     run.add_argument("--seeds", type=int, nargs="+", required=True)
     run.add_argument("--minutes", type=int, required=True)
     run.add_argument("--timeout", type=int, default=14400)
+    run.add_argument("--jobs", type=int, default=1, help="games at a time")
     check = modes.add_parser("compare")
     check.add_argument("reference", type=Path)
     check.add_argument("candidate", type=Path)
