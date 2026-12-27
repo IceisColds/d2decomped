@@ -889,6 +889,21 @@ bool unread_for_good(const World& world) {
         && std::ranges::none_of(world.actor->character.items, [](const Item& item) { return item.code == "isc" || (item.code == "ibk" && item.quantity > 0); });
 }
 
+// Whether a hero of the party a few levels short of the ring would wear it then in place of one worn now.
+static bool worn_later(const World& world, const Item& ring) {
+    constexpr int kLevelsAhead = 10;
+    return std::ranges::any_of(world.players, [&](const auto& hero) {
+        if (!hero->autopiloted && !hero->offline_follower) return false;
+        const int short_by = d2d::game::required_level(*world.game_data, ring, hero->character.header.cls) - int(hero->character.stats.get(d2d::d2s::kLevel));
+        if (short_by <= 0 || short_by > kLevelsAhead) return false;
+        const auto score_at = [&](int slot) {
+            const auto worn = std::ranges::find_if(hero->character.items, [&](const Item& item) { return item.location == place::kEquipped && item.slot == slot; });
+            return worn == hero->character.items.end() ? 0.f : gear_score(world, *hero, *worn);
+        };
+        return gear_score(world, *hero, ring) > std::min(score_at(body::kRightRing), score_at(body::kLeftRing)) + 2.f;      // as gain_of and improves ask
+    });
+}
+
 // Gear a person picked up or stashed is theirs: worn if it's better, else put by, never sold.
 static ItemFate persons_fate(const World& world, const Item& item) {
     if (item.identified && improves(world, item)) return ItemFate::wear;
@@ -926,6 +941,11 @@ ItemFate fate_of(const World& world, const Item& item) {
     view.socketed = item.socketed;
     view.ilvl = item.ilvl;
     if (item.identified && improves(world, item)) return ItemFate::wear;
+    if (const auto fate = spare_ring_fate(item)) {
+        if (*fate == ItemFate::sell && !worn_later(world, item)) return *fate;
+        // Without room in the stash it stays in the bags; a follower's goes by the leader (share_gear).
+        return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
+    }
     if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
         if (!item.identified) return ItemFate::identify;

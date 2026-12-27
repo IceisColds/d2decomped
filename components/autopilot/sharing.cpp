@@ -95,6 +95,16 @@ Hero* heir_to(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& 
 
 }  // namespace
 
+// A follower's rare ring worth keeping, while the leader has a place for it.
+static bool ring_for_stash(d2d::game::World& world, const d2d::d2s::Item& item) {
+    if (!spare_ring_fate(item)) return false;
+    auto& before = *world.actor;
+    world.act_as(world.lead());
+    const bool kept = fate_of(world, item) == ItemFate::stash;
+    world.act_as(before);
+    return kept;
+}
+
 // d2d's own: each hero judged its finds for itself, so a rare axe a Sorceress found was sold, or lay in her stash.
 bool share_gear(d2d::game::World& world) {
     if (!d2d::game::in_town(world.level) || !shares_gear(world, world.lead())) return false;
@@ -113,7 +123,7 @@ bool share_gear(d2d::game::World& world) {
             const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
             auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead() : heir_to(world, *owner, *item);
             // A follower has no stash: what nobody wears goes by the leader's bags into the shared one.
-            if (!heir && item != items.end() && owner.get() != &world.lead() && (world.by_hand.has(*item) || (shares_out(world) && keepsake(*item)))) heir = &world.lead();
+            if (!heir && item != items.end() && owner.get() != &world.lead() && (world.by_hand.has(*item) || (shares_out(world) && keepsake(*item)) || ring_for_stash(world, *item))) heir = &world.lead();
             if (!heir) continue;
             world.act_as(*heir);
             const auto [column, row] = room_in(world, d2d::d2s::item_panel::kInventory, *item);

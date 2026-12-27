@@ -64,6 +64,10 @@ inline constexpr int kMisspent = 8;   // this many are worth a reset
 [[nodiscard]] int class_skill_index(const Snapshot& snap, std::string_view name);
 [[nodiscard]] int aura_for(const d2d::game::World& world, bool fighting);
 
+// Trade points for an identified rare ring, independent of the wearer's build.
+[[nodiscard]] float rare_ring_points(const d2d::d2s::Item& ring);
+// After upgrades, grade only spare rare rings in the bag. Other items follow the usual rules.
+[[nodiscard]] std::optional<ItemFate> spare_ring_fate(const d2d::d2s::Item& item);
 [[nodiscard]] ItemFate item_fate(const ItemView& item, int character_level);
 [[nodiscard]] bool is_potion(std::string_view code);
 [[nodiscard]] bool is_healing(std::string_view code);

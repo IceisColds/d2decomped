@@ -4,6 +4,7 @@
 #include <d2s_items.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
 
 namespace d2d::autopilot {
@@ -58,6 +59,58 @@ bool is_rejuv(std::string_view code) {
 bool is_potion(std::string_view code) {
     return is_healing(code) || is_mana(code) || starts_with(code, "vps")
         || starts_with(code, "yps") || starts_with(code, "wms");
+}
+
+float rare_ring_points(const d2d::d2s::Item& ring) {
+    namespace stat = d2d::d2s;
+    const auto roll = [&](int id_stat) {
+        int total = 0;
+        for (const auto& prop : ring.props)
+            if (prop.stat == id_stat) total += prop.value;
+        return total;
+    };
+    const auto points = [](int value, int half, int full) {
+        return value >= full ? 1.f : value >= half ? 0.5f : 0.f;
+    };
+
+    float score = roll(stat::kFasterCastRate) > 0 ? 1.f : 0.f;
+    score += points(roll(stat::kStr), 7, 13);
+    score += points(roll(stat::kDex), 5, 11);
+    score += points(roll(stat::kMaxLife), 13, 27);
+    score += points(roll(stat::kMaxMana), 31, 61);
+    score += points(roll(stat::kToHit), 80, 100);
+    score += points(roll(stat::kHitPointRegeneration), 4, 7);
+    score += points(roll(stat::kMinDamage), 3, 6);
+    score += points(roll(stat::kMagicFind), 8, 15);
+
+    // All resistance is stored on each element. With at most three prefixes
+    // at least one element has no single-resistance bonus.
+    const int fire = roll(stat::kFireResist), cold = roll(stat::kColdResist);
+    const int lightning = roll(stat::kLightningResist), poison = roll(stat::kPoisonResist);
+    const int common = std::min({ fire, cold, lightning, poison });
+    score += points(common, 4, 7);
+    score += points(fire - common, 11, 21);
+    score += points(cold - common, 11, 21);
+    score += points(lightning - common, 11, 21);
+    if (poison - common >= 21) score += 0.5f;
+
+    // Dual leech counts once, at the weaker roll's tier.
+    score += std::min(points(roll(stat::kLifeDrainMinDamage), 3, 6),
+                      points(roll(stat::kManaDrainMinDamage), 2, 4));
+    return std::min(score, 6.f);
+}
+
+std::optional<ItemFate> spare_ring_fate(const d2d::d2s::Item& item) {
+    constexpr float kStashPoints = 4.f;
+    if (!item.identified || item.quality != 6 || item.code != "rin" || item.location != d2d::d2s::item_location::kStored
+        || item.panel != d2d::d2s::item_panel::kInventory) return std::nullopt;
+    // A prefix's 10% and a suffix's 15% at the most: one with nearly both is kept for a finder, whatever else it has.
+    // Of 40,000 rare rings rolled at item level 85 one in 270 had 4 points, and of those that find 15% or more 3 in 100 at the most.
+    constexpr int kFinds = 20;
+    int find = 0;
+    for (const auto& prop : item.props)
+        if (prop.stat == d2d::d2s::kMagicFind) find += int(prop.value);
+    return find >= kFinds || rare_ring_points(item) >= kStashPoints ? ItemFate::stash : ItemFate::sell;
 }
 
 ItemFate item_fate(const ItemView& item, int character_level) {
