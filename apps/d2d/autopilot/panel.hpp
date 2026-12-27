@@ -6,6 +6,7 @@
 #pragma once
 
 #include <autopilot.hpp>
+#include <loot_filter.hpp>
 
 #include <array>
 #include <cstdint>
@@ -95,14 +96,16 @@ public:
     [[nodiscard]] bool covers(int x, int y, const Model& model) const;
     [[nodiscard]] bool expanded() const { return expanded_; }
     void expand() { expanded_ = true; }
-    void collapse() { expanded_ = false; }
+    void collapse() { filter_draft_.reset(); expanded_ = false; }
     [[nodiscard]] Tab tab() const { return tab_; }
-    void show(Tab tab) { tab_ = tab; expanded_ = true; }
+    void show(Tab tab) { filter_draft_.reset(); tab_ = tab; expanded_ = true; }
 
 private:
     bool expanded_ = false;
     Tab tab_ = Tab::overview;
     std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile
+    std::optional<autopilot::LootFilter> filter_draft_;
+    bool filter_failed_ = false;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
 };

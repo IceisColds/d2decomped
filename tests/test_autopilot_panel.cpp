@@ -202,6 +202,14 @@ int main() try {
         click_text(panel, model, brain, "SETS");
         draw(seen, panel, model);
         assert(seen.has("Find 10"));
+        click_text(panel, model, brain, "Filters");
+        click_text(panel, model, brain, "Endgame");
+        click_text(panel, model, brain, "-", 1);
+        draw(seen, panel, model);
+        assert(seen.has("Boots") && seen.has("4.5 / 6") && seen.has("5 / 6"));
+        click_text(panel, model, brain, "Cancel");
+        draw(seen, panel, model);
+        assert(seen.has("Find 10"));
     }
 
     // Tabs: five, evenly sized, with the same generous gap between neighbours, inside the panel.

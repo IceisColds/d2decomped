@@ -630,6 +630,61 @@ int loot_page(const Model& model, std::optional<LootKind> only, int asked) {
     return std::clamp(asked, 0, std::max(0, (loot_listed(model, only) - 1) / kLootLines));
 }
 
+constexpr Rect filter_button() {
+    const auto content = content_rect();
+    return { content.right() - 294, content.bottom() - 26, 94, 26 };
+}
+
+constexpr Rect filter_step(int row, bool increase) {
+    const auto content = content_rect();
+    return { content.right() - (increase ? 50 : 184), content.y + 72 + row * 39, 38, 31 };
+}
+
+constexpr Rect filter_action(int index) {
+    const auto content = content_rect();
+    return { content.x + index * 132, content.bottom() - 34, 124, 34 };
+}
+
+constexpr std::array<std::string_view, 5> kFilterActions{ "Leveling", "Farming", "Endgame", "Cancel", "Save" };
+constexpr std::array<float, 3> kMinimums{ 3.f, 4.f, 5.f };
+
+void draw_filter(Canvas& canvas, const autopilot::LootFilter& filter, bool failed, int mouse_x, int mouse_y) {
+    const Rect content = content_rect();
+    caption(canvas, content.x, content.y + 8, "RARE ITEMS    /    MINIMUM STASH SCORE");
+    canvas.text(content.x, content.y + 31, "Sell spare rares below the score. Upgrades and reserved items stay protected.", Face::small, kParchment);
+    canvas.text(content.x, content.y + 50, "Off uses ordinary rules. Rings always keep 3+ points or 20%+ magic find.", Face::small, kMuted);
+    const auto control = [&](Rect rect, std::string_view label, ButtonStyle style) {
+        button(canvas, rect, label, {}, style, { .hover = rect.contains(mouse_x, mouse_y) });
+    };
+    for (std::size_t index = 0; index < filter.stash.size(); ++index) {
+        const auto less = filter_step(int(index), false), more = filter_step(int(index), true);
+        const float score = filter.stash[index];
+        box(canvas, { content.x, less.y - 2, content.wide, 35 }, kCardFill, kBronzeDim);
+        canvas.text(content.x + 14, less.mid_y(), autopilot::kFamilyNames[index], Face::body, kParchment);
+        control(less, "-", ButtonStyle::normal);
+        control(more, "+", ButtonStyle::normal);
+        canvas.text((less.right() + more.x) / 2, less.mid_y(), score < 0 ? "Off" : std::format("{:g} / 6", score), Face::body, kGold, Align::centre);
+    }
+    if (failed) canvas.text(content.x, content.bottom() - 55, "Could not save autopilot-loot.cfg. Settings unchanged.", Face::small, kRed);
+    for (std::size_t index = 0; index < kFilterActions.size(); ++index)
+        control(filter_action(int(index)), kFilterActions[index], index == 4 ? ButtonStyle::primary : ButtonStyle::normal);
+}
+
+void press_filter(int x, int y, std::optional<autopilot::LootFilter>& draft, bool& failed) {
+    for (std::size_t index = 0; index < draft->stash.size(); ++index) {
+        float& score = draft->stash[index];
+        if (filter_step(int(index), false).contains(x, y)) score = score <= 0 ? -1.f : score - 0.5f;
+        if (filter_step(int(index), true).contains(x, y)) score = std::clamp(score + 0.5f, 0.f, 6.f);
+    }
+    for (std::size_t index = 0; index < kMinimums.size(); ++index)
+        if (filter_action(int(index)).contains(x, y)) draft->stash.fill(kMinimums[index]);
+    if (filter_action(3).contains(x, y)) draft.reset();
+    if (filter_action(4).contains(x, y)) {
+        failed = !autopilot::save_thresholds(*draft);
+        if (!failed) draft.reset();
+    }
+}
+
 void draw_loot(Canvas& canvas, const Model& model, std::optional<LootKind> only, int asked, int mouse_x, int mouse_y) {
     constexpr std::string_view labels[] = { "UNIQUES", "SETS", "RARES", "RUNES", "GEMS", "CHARMS" };
     for (int index = 0; index < kLootKinds; ++index) {
@@ -678,6 +733,7 @@ void draw_loot(Canvas& canvas, const Model& model, std::optional<LootKind> only,
         box(canvas, rect, !there ? kStone : rect.contains(mouse_x, mouse_y) ? kHover : kRaised, there ? kBronze : kBronzeDim);
         canvas.text(rect.mid_x(), rect.mid_y(), label, Face::small, there ? kParchment : kFaint, Align::centre);
     };
+    turn(filter_button(), "Filters", true);
     turn(parts.newer, "Newer", page > 0);
     turn(parts.older, "Older", (page + 1) * kLootLines < listed);
 }
@@ -727,7 +783,10 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
-    case Tab::loot: draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_); break;
+    case Tab::loot:
+        if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
+        else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
+        break;
     }
     draw_footer(canvas);
 }
@@ -748,24 +807,30 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         return Action::none;
     }
     if (!kPanel.contains(x, y)) {   // a click outside closes the panel and goes no further
-        expanded_ = false;
+        collapse();
         taken = true;
         return Action::none;
     }
     taken = true;
-    if (close_rect().contains(x, y)) { expanded_ = false; return Action::none; }
+    if (close_rect().contains(x, y)) { collapse(); return Action::none; }
     if (header_toggle_rect().contains(x, y)) {
         if (!model.status.enabled) return model.local_game ? Action::toggle_enabled : Action::none;
         return Action::toggle_enabled;
     }
     for (int index = 0; index < kTabCount; ++index)
-        if (tab_rect(index).contains(x, y)) { tab_ = kTabs[index].tab; return Action::none; }
+        if (tab_rect(index).contains(x, y)) { show(kTabs[index].tab); return Action::none; }
     switch (tab_) {
     case Tab::overview: return press_overview(x, y, model, brain);
     case Tab::farming: press_farming(x, y, model, brain); break;
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party: return press_party(x, y, model);
-    case Tab::loot: press_loot(x, y, model, loot_only_, loot_page_); break;
+    case Tab::loot:
+        if (filter_draft_) press_filter(x, y, filter_draft_, filter_failed_);
+        else if (filter_button().contains(x, y)) {
+            filter_draft_ = autopilot::loot_filter();
+            filter_failed_ = false;
+        } else press_loot(x, y, model, loot_only_, loot_page_);
+        break;
     }
     return Action::none;
 }
