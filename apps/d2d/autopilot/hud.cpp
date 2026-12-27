@@ -142,6 +142,8 @@ bool AutopilotHud::press(int mouse_x, int mouse_y, const ClientSession& session,
     if (!shown(panel_, session)) return false;
     bool taken = false;
     const autopilot_ui::Action action = panel_.press(mouse_x, mouse_y, model_of(session), brain, taken);
+    if (action == autopilot_ui::Action::plan_gear)
+        panel_.set_plan(autopilot::plan_party_gear(session.world, panel_.priority()));
     if (action == autopilot_ui::Action::scan_gear) panel_.set_gear(autopilot::advise_gear(session.world));
     open_party = action == autopilot_ui::Action::open_party;
     if (action == autopilot_ui::Action::toggle_enabled) brain.toggle();

@@ -426,10 +426,38 @@ int main() try {
         for (const auto& text : seen.texts) assert(text.rect.right() <= panel_rect().right() - 24);
         assert(click_text(panel, model, brain, "Previous").taken);
         assert(click_text(panel, model, brain, "Rescan").action == Action::scan_gear);
+        assert(click_text(panel, model, brain, "Party gear").action == Action::plan_gear);
+        d2d::autopilot::PartyPlan plan;
+        plan.heroes = { "Lyra", "Nox" };
+        plan.shared = true;
+        panel.set_plan(plan);
+        draw(seen, panel, model);
+        assert(seen.has("No eligible party upgrades"));
+        plan.moves.push_back({ tip, 0 });
+        tip.hero = "Nox";
+        tip.source = "Lyra / Right ring";
+        for (int i = 1; i < 6; ++i) plan.moves.push_back({ tip, i });
+        panel.set_plan(plan);
+        assert(click_text(panel, model, brain, "Nox").taken);
+        draw(seen, panel, model);
+        assert(seen.has("Shared stash included") && seen.has("After step 1  /  Lyra / Right ring"));
+        for (int i = 0; i < 5; ++i) assert(click_text(panel, model, brain, "Next").taken);
+        draw(seen, panel, model);
+        assert(seen.has("After step 5  /  Lyra / Right ring"));
+        for (const auto& text : seen.texts) assert(text.rect.right() <= panel_rect().right() - 24);
+        assert(click_text(panel, model, brain, "Priority: Equal").action == Action::plan_gear);
+        assert(panel.priority() == "Lyra");
+        assert(click_text(panel, model, brain, "1.5x: Lyra").action == Action::plan_gear);
+        assert(panel.priority() == "Nox");
+        assert(click_text(panel, model, brain, "1.5x: Nox").action == Action::plan_gear);
+        assert(panel.priority().empty());
+        assert(click_text(panel, model, brain, "Rescan").action == Action::plan_gear);
+        assert(click_text(panel, model, brain, "Individual").taken);
         panel.collapse();
         panel.show(Tab::gear);
         model.local_game = false;
         assert(click_text(panel, model, brain, "Scan gear").action == Action::none);
+        assert(click_text(panel, model, brain, "Party gear").action == Action::none);
     }
 
     // Inspector tab: shows the brain's decision, and Pin Overlay keeps the card up once the panel closes.

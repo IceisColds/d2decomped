@@ -868,6 +868,71 @@ Rect gear_button(int index) {
     return { area.right() - 324 + 110 * index, area.y, 104, 32 };
 }
 
+Rect party_switch() {
+    const auto a = content_rect();
+    return { a.x + 171, a.y, 142, 32 };
+}
+
+Rect priority_button() {
+    const auto a = content_rect();
+    return { a.x, a.y + 42, 215, 30 };
+}
+
+constexpr std::size_t kPlanRows = 5;
+Rect move_row(std::size_t row) {
+    const auto a = content_rect();
+    return { a.x, a.y + 100 + int(row) * 27, a.wide, 26 };
+}
+
+void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t selected, int mx, int my) {
+    const auto a = content_rect();
+    const auto count = plan.moves.size();
+    const auto control = [&](Rect r, std::string_view title, bool enabled = true) {
+        button(canvas, r, title, "", ButtonStyle::normal, { r.contains(mx, my), enabled });
+    };
+    canvas.text(a.x, a.y + 16, "PARTY GEAR", Face::body, kGold);
+    control(party_switch(), "Individual");
+    control(gear_button(0), "Previous", selected > 0);
+    control(gear_button(1), "Next", selected + 1 < count);
+    control(gear_button(2), "Rescan");
+    const auto focus = plan.priority.empty() ? "Priority: Equal" : "1.5x: " + plan.priority;
+    control(priority_button(), fit(canvas, focus, Face::body, 195), !plan.heroes.empty());
+    canvas.text(a.x + 232, a.y + 57, plan.shared ? "Shared stash included" : "Personal storage only", Face::small, kMuted);
+    canvas.text(a.right(), a.y + 57, std::format("{} steps", count), Face::body, kGold, Align::right);
+    if (!count) {
+        canvas.text(a.mid_x(), a.y + 146, "No eligible party upgrades", Face::body, kParchment, Align::centre);
+    } else {
+        const auto start = selected / kPlanRows * kPlanRows;
+        constexpr int x[] = { 9, 64, 201, 416, 548 };
+        constexpr const char* headings[] = { "STEP", "TO", "ITEM", "SLOT", "GAIN" };
+        for (int i = 0; i < 5; ++i) caption(canvas, a.x + x[i], a.y + 87, headings[i]);
+        for (std::size_t i = start; i < std::min(count, start + kPlanRows); ++i) {
+            const auto& tip = plan.moves[i].tip;
+            const auto r = move_row(i - start);
+            const bool active = i == selected;
+            canvas.fill(r, active || r.contains(mx, my) ? kRaised : kStone);
+            if (active) accent(canvas, r, kGold);
+            const auto cell = [&](int col, std::string_view text, Colour colour) {
+                const int width = (col == 4 ? a.wide : x[col + 1]) - x[col] - 9;
+                canvas.text(a.x + x[col], r.mid_y(), fit(canvas, text, Face::body, width), Face::body, colour);
+            };
+            cell(0, std::to_string(i + 1), kMuted);
+            cell(1, tip.hero, active ? kGold : kParchment);
+            cell(2, tip.candidate, kParchment);
+            cell(3, tip.slot, kMuted);
+            cell(4, std::format("+{:.1f}", tip.gain), kGreen);
+        }
+        const auto& move = plan.moves[selected];
+        const auto& tip = move.tip;
+        const auto source = move.after ? std::format("After step {}  /  {}", move.after, tip.source) : "From " + tip.source;
+        box(canvas, { a.x, a.y + 241, a.wide, 63 }, kCardFill, kBronzeDim);
+        canvas.text(a.x + 12, a.y + 258, fit(canvas, source, Face::body, a.wide - 24), Face::body, kGold);
+        const auto reason = tip.reason + "   /   Replaces " + tip.current;
+        canvas.text(a.x + 12, a.y + 284, fit(canvas, reason, Face::body, a.wide - 24), Face::body, kParchment);
+    }
+    canvas.text(a.x, a.y + 322, "Advisory only. Items are reserved within this plan. Rescan after changes.", Face::small, kMuted);
+}
+
 void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autopilot::GearTip>>& report,
                std::size_t page, int mx, int my) {
     const Rect area = content_rect();
@@ -877,6 +942,7 @@ void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autop
         const auto r = gear_button(index);
         button(canvas, r, title, "", index == 2 ? ButtonStyle::primary : ButtonStyle::normal, { r.contains(mx, my), enabled });
     };
+    button(canvas, party_switch(), "Party gear", "", ButtonStyle::normal, { party_switch().contains(mx, my), local });
     control(0, "Previous", ready && page > 0);
     control(1, "Next", ready && page + 1 < report->size());
     control(2, report ? "Rescan" : "Scan gear", local);
@@ -1214,7 +1280,10 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
         if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
         break;
-    case Tab::gear: draw_gear(canvas, model.local_game, gear_, gear_page_, mouse_x_, mouse_y_); break;
+    case Tab::gear:
+        if (model.local_game && plan_) draw_plan(canvas, *plan_, selected_, mouse_x_, mouse_y_);
+        else draw_gear(canvas, model.local_game, gear_, gear_page_, mouse_x_, mouse_y_);
+        break;
     case Tab::inspector: draw_inspector(canvas, model, pinned_, mouse_x_, mouse_y_); break;
     }
     draw_footer(canvas);
@@ -1283,6 +1352,28 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         break;
     case Tab::gear:
         if (!model.local_game) break;
+        if (party_switch().contains(x, y)) {
+            if (!plan_) return Action::plan_gear;
+            plan_.reset();
+            break;
+        }
+        if (plan_) {
+            if (priority_button().contains(x, y) && !plan_->heroes.empty()) {
+                auto& heroes = plan_->heroes;
+                auto it = std::ranges::find(heroes, plan_->priority);
+                if (it == heroes.end()) it = heroes.begin();
+                else ++it;
+                plan_->priority = it == heroes.end() ? "" : *it;
+                return Action::plan_gear;
+            }
+            if (gear_button(2).contains(x, y)) return Action::plan_gear;
+            if (gear_button(0).contains(x, y) && selected_) --selected_;
+            if (gear_button(1).contains(x, y) && selected_ + 1 < plan_->moves.size()) ++selected_;
+            const auto start = selected_ / kPlanRows * kPlanRows;
+            for (std::size_t i = 0; i < kPlanRows && start + i < plan_->moves.size(); ++i)
+                if (move_row(i).contains(x, y)) selected_ = start + i;
+            break;
+        }
         if (gear_button(2).contains(x, y)) return Action::scan_gear;
         if (gear_button(0).contains(x, y) && gear_page_) --gear_page_;
         if (gear_button(1).contains(x, y) && gear_ && gear_page_ + 1 < gear_->size()) ++gear_page_;

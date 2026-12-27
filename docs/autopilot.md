@@ -158,6 +158,18 @@ The score uses the hero's existing build preferences and adds set bonuses. Cappe
 
 Mercenary estimates use base requirements and compare individual item bonuses. They skip worn runewords and omit aura interactions. Review alternatives before moving anything. The scan does not plan bag space, schedule transfers or reserve gear.
 
+### Party Gear
+
+Open **Gear → Party gear** in an offline game. The planner scans the joined heroes, their bags and personal stashes, and shared tabs available to the leader. It leaves manually added equipment in place. Each row names a recipient, item, slot and estimated gain. Click a row to see its source, the item being replaced and the reason. Grid coordinates use column then row, starting at one.
+
+- **Priority: Equal** cycles through the roster. A selected hero's gains and their mercenary's gains get a 1.5× weight within their respective rounds. Displayed gains stay unweighted. Cycling past the last name restores equal priority.
+- **Previous** and **Next** select steps across pages. **After step** identifies which earlier swap releases a hand-me-down.
+- **Rescan** rebuilds the plan from the current game. **Individual** returns to the independent comparisons. Closing the panel clears the plan.
+
+Each round maximizes the total weighted gain from immediately available items. Heroes go first. Unassigned heroes can then claim displaced pieces. Mercenaries get a separate pass after the heroes. Each item is reserved once and each wearer gets at most one change, so comparisons stay valid for that wearer's current gear. The planner does not search every possible future chain or combine two ring swaps. Use the individual report for paired rings and future upgrades.
+
+Reservations last only within the displayed snapshot. They do not lock stash items, change existing Autopilot behavior or issue equipment, transfer or sale commands. A running bot can change equipment while you read. Pause it for a stable review and rescan after changes. Check space and transfer eligibility manually. No automatic distribution is enabled.
+
 ### Decision Inspector
 
 Open **Inspector** to see the current errand, state, expected next action and recent state changes. **Pin Overlay** keeps a smaller card below the compact bar when you close the panel. Its **Panel** button returns to Inspector. **Unpin** hides the card. The pin and history last for the session.
