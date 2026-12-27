@@ -48,6 +48,7 @@ constexpr TabInfo kTabs[] = {
     { Tab::builds, "Builds" },
     { Tab::party, "Party" },
     { Tab::loot, "Loot" },
+    { Tab::statistics, "Statistics" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -752,6 +753,111 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
     if (parts.older.contains(x, y)) page = loot_page(model, only, page + 1);
 }
 
+// --- Statistics ---------------------------------------------------------------------
+
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes" };
+constexpr int kRows = 7;
+
+Rect view_button(int index) {
+    const auto area = content_rect();
+    return { area.x + index * 165, area.y, 157, 32 };
+}
+
+std::string elapsed(std::int64_t millis) {
+    const auto seconds = millis / 1000;
+    return std::format("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60);
+}
+
+std::string run_time(std::int64_t millis, std::int64_t runs) {
+    return runs ? std::format("{:.2f} s", double(millis) / double(runs) / 1000.0) : "--";
+}
+
+void draw_totals(Canvas& canvas, const autopilot::FarmTotals& totals) {
+    const auto area = content_rect();
+    int index = 0;
+    const auto cell = [&](std::string_view label, const std::string& value, Colour colour = kParchment) {
+        const Rect rect{ area.x + (index % 3) * 220, area.y + 44 + (index / 3) * 54, 212, 50 };
+        box(canvas, rect, kCardFill, kBronzeDim);
+        stat_cell(canvas, rect, label, value, colour);
+        ++index;
+    };
+    cell("ACTIVE TIME", elapsed(totals.active_ms), kGold);
+    cell("COMPLETED RUNS", std::to_string(totals.runs), kGold);
+    cell("FASTEST RUN", run_time(totals.fastest_ms, totals.runs), kGreen);
+    cell("AVERAGE RUN", run_time(totals.completed_ms, totals.runs));
+    cell("DEATHS", std::to_string(totals.deaths));
+    cell("CHICKENS", std::to_string(totals.chickens));
+    cell("NET XP / HOUR", std::format("{:.0f}", totals.per_hour(totals.experience)));
+    cell("GOLD / HOUR", std::format("{:.0f}", totals.per_hour(totals.gold)));
+    cell("GOLD PICKED UP", std::to_string(totals.gold));
+    cell("UNIQUES", std::to_string(totals.uniques), kGold);
+    cell("SETS", std::to_string(totals.sets), kGreen);
+    cell("VEX AND ABOVE", std::to_string(totals.high_runes), kAmber);
+    cell("RARE RINGS GRADED", std::to_string(totals.rings));
+    cell("3+ / 4+ / 5+ POINTS", std::format("{} / {} / {}", totals.three, totals.four, totals.five));
+    cell("6 POINT RINGS", std::to_string(totals.six), kGold);
+}
+
+int stats_pages(const autopilot::FarmStats& stats, int view) {
+    const auto count = view == 2 ? stats.targets().size() : stats.finders().size();
+    return std::max(1, (int(count) + kRows - 1) / kRows);
+}
+
+void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y) {
+    const auto area = content_rect();
+    const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
+        button(canvas, rect, label, {}, selected ? ButtonStyle::active : ButtonStyle::normal,
+               { rect.contains(mouse_x, mouse_y), enabled });
+    };
+    for (int index = 0; index < int(std::size(kViews)); ++index)
+        control(view_button(index), kViews[index], index == view, true);
+    if (!model.statistics) return;
+    const auto& stats = *model.statistics;
+    if (view < 2) {
+        draw_totals(canvas, view == 0 ? stats.session() : stats.lifetime());
+        canvas.text(area.x, area.bottom() - 12, stats.save_failed() ? "History save failed. Retrying." :
+                    "Active Autopilot time. XP and deaths follow the leader. Loot includes the party.",
+                    Face::small, stats.save_failed() ? kRed : kMuted);
+        return;
+    }
+    const bool targets = view == 2;
+    const int pages = stats_pages(stats, view), page = std::clamp(asked, 0, pages - 1);
+    const auto line = [&](int row, const std::array<std::string, 6>& cells) {
+        constexpr int offsets[] = { 0, 190, 290, 378, 475, 565, 652 };
+        const int middle = area.y + 58 + row * 32;
+        if (row % 2) canvas.fill({ area.x, middle - 15, area.wide, 30 }, kCardFill);
+        for (int col = 0; col < 6; ++col)
+            canvas.text(area.x + offsets[col] + 4, middle, fit(canvas, cells[std::size_t(col)], Face::small, offsets[col + 1] - offsets[col] - 8),
+                        Face::small, row == 0 ? kMuted : col == 0 ? kGold : kParchment);
+    };
+    int index = -page * kRows;
+    if (targets) {
+        line(0, { "TARGET", "TIME", "RUNS", "AVG", "XP/H", "GOLD/H" });
+        for (const auto& [key, totals] : stats.targets()) {
+            if (++index <= 0) continue;
+            if (index > kRows) break;
+            const auto name = std::string_view(key).substr(2);
+            const auto label = name == "leveling" ? std::string_view("Leveling") : autopilot::farm_name(name);
+            line(index, { std::format("{} / {}", autopilot::difficulty_label(key.front() - '0'), label), elapsed(totals.active_ms),
+                          std::to_string(totals.runs), run_time(totals.completed_ms, totals.runs),
+                          std::format("{:.0f}", totals.per_hour(totals.experience)), std::format("{:.0f}", totals.per_hour(totals.gold)) });
+        }
+    } else {
+        line(0, { "FINDER", "FINDS", "UNIQUE", "SET", "VEX+", "3+ / RINGS" });
+        for (const auto& [name, totals] : stats.finders()) {
+            if (++index <= 0) continue;
+            if (index > kRows) break;
+            line(index, { name, std::to_string(totals.finds), std::to_string(totals.uniques), std::to_string(totals.sets),
+                          std::to_string(totals.high_runes), std::format("{} / {}", totals.kept_grade, totals.rings) });
+        }
+    }
+    if (index == 0) canvas.text(area.mid_x(), area.mid_y(), targets ? "No active time yet" : "No finds yet", Face::body, kMuted, Align::centre);
+    const auto parts = loot_parts();
+    canvas.text(area.x, parts.older.mid_y(), std::format("{}   {} / {}", targets ? "Lifetime by selected target" : "Session by original finder", page + 1, pages), Face::small, kMuted);
+    control(parts.newer, "Prev", false, page > 0);
+    control(parts.older, "Next", false, page + 1 < pages);
+}
+
 }  // namespace
 
 Rect compact_rect(const Model& model) {
@@ -783,6 +889,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
+    case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_); break;
     case Tab::loot:
         if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
@@ -824,6 +931,16 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::farming: press_farming(x, y, model, brain); break;
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party: return press_party(x, y, model);
+    case Tab::statistics:
+        for (int index = 0; index < int(std::size(kViews)); ++index)
+            if (view_button(index).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
+        if (stats_view_ >= 2 && model.statistics) {
+            const auto parts = loot_parts();
+            if (parts.newer.contains(x, y)) --stats_page_;
+            if (parts.older.contains(x, y)) ++stats_page_;
+            stats_page_ = std::clamp(stats_page_, 0, stats_pages(*model.statistics, stats_view_) - 1);
+        }
+        break;
     case Tab::loot:
         if (filter_draft_) press_filter(x, y, filter_draft_, filter_failed_);
         else if (filter_button().contains(x, y)) {

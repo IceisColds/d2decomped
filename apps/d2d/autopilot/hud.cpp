@@ -101,6 +101,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.loot = session.loot_log.rows();
     model.loot_counts = session.loot_log.counts();
     model.loot_gold = session.loot_log.gold();
+    model.statistics = &session.loot_log.statistics;
     if (model.party_available) {
         constexpr std::string_view classes[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };
         const auto level_of = [&](int player_id) {

@@ -531,8 +531,12 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
         for (int ticks = 0; !paused && frame_ms - world_ms >= kTickMs && ticks < 5; ++ticks) {
             prev_x = view.player.x; prev_y = view.player.y;
             std::vector<Order> orders;
-            if (driving_autopilot())
+            const bool measuring = driving_autopilot();
+            if (measuring) {
+                loot_log.statistics.begin(autopilot.status(), world.lead().character.header.active_difficulty(),
+                                          world.lead().character.stats.get(d2d::d2s::kExp));
                 drive_autopilot();
+            }
             for (auto& command : net.receive()) orders.push_back({ focus_id(), std::move(command) });   // the screen's player's
             for (auto& command : lead_orders) {                       // the first player's field play meanwhile
                 if (!net_game) d2d::game::note_by_hand(world, hero.id, command);     // a controller's; send() has the mouse's
@@ -553,6 +557,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             world.turn_done = world.split_levels ? std::function<void()>([this] { lan_publish(); }) : std::function<void()>{};
             world.tick(orders, world_ms + kTickMs, world_ms);
             loot_log.follow(world);
+            if (measuring) loot_log.statistics.finish(autopilot.status(), world.lead().character.stats.get(d2d::d2s::kExp), kTickMs);
             world_ms += kTickMs;
             ticked = true;
         }

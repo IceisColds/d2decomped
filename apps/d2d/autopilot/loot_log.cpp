@@ -71,11 +71,14 @@ std::optional<LootKind> loot_kind(const d2d::game::GameData& game_data, const It
 
 // Unit ids start over with each game, so what's left of the last one's finds is met again by seed and code
 // (look). The seed alone won't do: a game's seeds start from its map's, so the same map gives them again.
-void LootLog::enter(World& world, std::string_view character) {
+void LootLog::enter(World& world, std::string_view character, const std::filesystem::path& history) {
     if (character != character_) {
+        statistics.save();
         *this = {};
         character_ = character;
+        statistics.open(character, history);
     }
+    statistics.new_game();
     found_.clear();
     for (auto& had : followed_) had.id = -1;
     world.loot.on_taken = [this, &world](const d2d::game::Loot::Taken& taken) { take(world, taken); };
@@ -83,6 +86,7 @@ void LootLog::enter(World& world, std::string_view character) {
 
 void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
     gold_ += taken.gold;
+    if (!taken.put_down) statistics.gold(taken.gold);
     if (!taken.item) return;
     const Item& item = *taken.item;
     const auto kind = loot_kind(*world.game_data, item);
@@ -91,6 +95,10 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
     const auto [found, first] = found_.try_emplace(item.id, rows_.size());
     if (first) {
         LootRow row{ .kind = *kind, .finder = finder, .area = world.level ? world.level->name : std::string(), .now = "Bags" };
+        row.target = statistics.active_target();
+        statistics.pickup(finder, item.quality, item.code);
+        if (item.identified && item.quality == 6 && item.code == "rin")
+            statistics.ring(row.target, finder, autopilot::rare_ring_points(item));
         name_row(world, item, row);
         rows_.push_back(std::move(row));
         ++counts_[std::size_t(*kind)];
@@ -159,6 +167,8 @@ void LootLog::look(const World& world) {
         }
         if (met->item->identified && !had.identified) {
             had.identified = true;
+            if (met->item->quality == 6 && met->item->code == "rin")
+                statistics.ring(row.target, row.finder, autopilot::rare_ring_points(*met->item));
             name_row(world, *met->item, row);
         }
         if (!met->holder.empty()) had.holder = met->holder;

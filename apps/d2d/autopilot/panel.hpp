@@ -7,6 +7,7 @@
 
 #include <autopilot.hpp>
 #include <loot_filter.hpp>
+#include <farm_stats.hpp>
 
 #include <array>
 #include <cstdint>
@@ -62,6 +63,7 @@ struct LootRow {
     LootKind kind = LootKind::unique;
     std::string name;
     Colour colour;                     // the game's for its quality
+    std::string target{};              // statistics bucket at pickup, empty for manual play
     std::string finder, area, now;     // who took it, in which area, where it is now
 };
 
@@ -77,9 +79,10 @@ struct Model {
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};
     std::int64_t loot_gold = 0;
+    const autopilot::FarmStats* statistics = nullptr;
 };
 
-enum class Tab { overview, farming, builds, party, loot };
+enum class Tab { overview, farming, builds, party, loot, statistics };
 
 // What a click asks the session to do.
 enum class Action { none, toggle_enabled, toggle_pause, open_party };
@@ -106,6 +109,7 @@ private:
     std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile
     std::optional<autopilot::LootFilter> filter_draft_;
     bool filter_failed_ = false;
+    int stats_view_ = 0, stats_page_ = 0;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
 };

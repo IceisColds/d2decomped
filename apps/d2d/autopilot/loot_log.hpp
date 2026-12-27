@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -25,7 +26,8 @@ namespace d2d::client {
 class LootLog {
 public:
     // A game begins: the same character's list goes on, another's starts afresh.
-    void enter(d2d::game::World& world, std::string_view character);
+    void enter(d2d::game::World& world, std::string_view character, const std::filesystem::path& history = {});
+    autopilot::FarmStats statistics;
     // Where each find is now, a few times a second.
     void follow(const d2d::game::World& world);
     // The same, at once.

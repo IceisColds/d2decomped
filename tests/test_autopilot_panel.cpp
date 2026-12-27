@@ -162,7 +162,7 @@ int main() try {
         model.party_available = true;
         model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
         const Rect rect = panel_rect();
-        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot }) {
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics }) {
             panel.show(tab);
             Recorder seen;
             draw(seen, panel, model);
@@ -212,10 +212,41 @@ int main() try {
         assert(seen.has("Find 10"));
     }
 
-    // Tabs: five, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // A completed run, the finder and the target are visible on their own pages.
+    {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        d2d::autopilot::FarmStats stats;
+        model.statistics = &stats;
+        model.status.enabled = true;
+        model.status.paused = false;
+        model.status.mode = Mode::farming;
+        model.status.farm_target = "countess";
+        stats.begin(model.status, 1, 0);
+        stats.pickup("Lyra", 6, "rin");
+        stats.ring(stats.active_target(), "Lyra", 5.f);
+        ++model.status.runs;
+        stats.finish(model.status, 50, 2500);
+        panel.show(Tab::statistics);
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("00:00:02") && seen.has("2.50 s") && seen.has("1 / 1 / 1"));
+        click_text(panel, model, brain, "Lifetime");
+        draw(seen, panel, model);
+        assert(seen.has("FASTEST RUN"));
+        click_text(panel, model, brain, "Targets");
+        draw(seen, panel, model);
+        assert(seen.has("Nightmare / Countess"));
+        click_text(panel, model, brain, "Heroes");
+        draw(seen, panel, model);
+        assert(seen.has("Lyra") && seen.has("1 / 1"));
+    }
+
+    // Tabs: six, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 5; ++index) {
+        for (int index = 0; index < 6; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
@@ -230,7 +261,7 @@ int main() try {
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }

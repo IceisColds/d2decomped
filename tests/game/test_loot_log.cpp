@@ -174,7 +174,11 @@ int main() try {
     log.look(world);
     assert(log.rows()[3].now == "Sold or used" && log.rows()[4].now == "Bags");
 
+    d2d::autopilot::Status status;
+    status.enabled = true;
+    log.statistics.begin(status, 0, 0);
     take(world, made("rin", 6, 19));
+    log.statistics.finish(status, 0, 40);
     assert(!log.rows().back().name.starts_with("["));
     const auto ring = std::ranges::find(items, "rin", &d2d::d2s::Item::code);
     assert(ring != items.end());
@@ -182,6 +186,8 @@ int main() try {
     ring->identified = true;
     log.look(world);
     assert(log.rows().back().name.starts_with("[0.5/6] "));
+    log.look(world);
+    assert(log.statistics.session().rings == 1 && log.statistics.finders().at("Lyra").finds == 1);
 
     // Another character starts a list of its own.
     log.enter(world, "Galen");

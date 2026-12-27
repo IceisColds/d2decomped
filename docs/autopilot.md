@@ -155,6 +155,19 @@ The game only counts the Den of Evil as cleared at a kill made once every room h
 
 In farming mode, the selected target determines the destination and completion condition. A locked target can send the bot back to progression. After three close calls it spends 15 minutes gearing up, one difficulty down if there is one, then goes back to the farm. If you turn the bot off during that time, your character is in the lower difficulty. A restart rejoins with the current character, including saved corpse data. Changing difficulty rebuilds the map for that difficulty. A stuck restart or emergency exit does not itself count as a completed run.
 
+## Autopilot statistics
+
+Open **Statistics** in the offline Autopilot panel. Collection starts automatically while Autopilot drives the leader. Pausing the bot or simulation, playing by hand and time in loading screens do not add active game ticks.
+
+- **Session** covers the same leader through successive game restarts. Changing leaders or starting a fresh client session resets this view.
+- **Lifetime** reloads totals for the leader's character name. The game writes `autopilot-stats.cfg` beside `d2d.cfg` at completed runs, every minute of active play and on game exit. The no-save option keeps statistics in memory only. No character save format changes.
+- **Targets** compares lifetime time, completed runs, average duration and rates by selected farming target and difficulty. Leveling gets its own row. Time includes town visits, progression detours and failed attempts. These are target selections, not individual monster kill locations.
+- **Heroes** attributes tracked session finds to the original picker. The final column shows three-point-or-better rare rings against all rare rings graded. An item passed between heroes is still one find.
+
+Run count follows the brain's completion signal. Only completed attempts contribute to average and fastest times. Restarting a failed attempt or changing target discards its partial run timer. Starting partway through a game measures only active time from that point. Rates use all active time, including failed attempts. XP is the leader's net change and can be negative. Gold counts floor pickups across the party, excluding sales and player-dropped piles. Deaths and chickens (emergency exits) use the leader's counters.
+
+Loot counts follow the Loot tab's first pickups. Vex through Zod count as high runes. A rare ring counts when its identified rolls are observed, under its original finder and pickup target. The 3+, 4+ and 5+ buckets overlap. Six points means maximum ring grade, regardless of individual roll perfection. Manual pickups do not enter these totals.
+
 ## Reproduce a run
 
 Set `D2_MPQ_DIR` to your local 1.14d data directory and `D2_PATCH_INSTALLER` to your local patch installer if needed. Configure with `-DD2D_BUILD_TESTS=ON`. From the repository root on Windows with the runtime DLLs on PATH, run

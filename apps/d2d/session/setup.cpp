@@ -258,7 +258,7 @@ auto ClientSession::enter() -> void {
         lan_places.reset();
         const auto places = d2d::d2s::take_places(character.header);
         if (lan_client) lan_places = places;
-        loot_log.enter(world, character.name);
+        loot_log.enter(world, character.name, cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "autopilot-stats.cfg");
         if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
@@ -320,6 +320,7 @@ auto ClientSession::new_game() -> void {
 // FUN_0047e750 (from the game's UI end, FUN_00453de0) writes the run toggle
 // to the registry's "Always Run" beside FUN_0047f130's "Mini Panel".
 auto ClientSession::game_ended() -> void {
+        loot_log.statistics.save();
         if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "mini_panel", mini_panel::saved(game_menu.restore_mini) },
                                                                      { "always_run", always_run::saved(view.running, run_held) } }))
             d2d::log::warn("d2d.cfg: mini_panel and always_run not saved");

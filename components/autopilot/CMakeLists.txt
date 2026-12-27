@@ -9,6 +9,7 @@ add_library(autopilot STATIC
     errands.cpp
     evaluation.cpp
     farm.cpp
+    farm_stats.cpp
     fighter.cpp
     gear.cpp
     items.cpp
