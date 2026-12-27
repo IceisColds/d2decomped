@@ -78,6 +78,8 @@ void drink_stamina(const Snapshot& snap, Decision& decision);
 // Drinks one by that boss while none is working, and what's left once it's dead.
 void drink_ward(const Snapshot& snap, Decision& decision);
 // Points for `item` worn by the acting hero, or by `hero`, requirements aside.
+// Whether the class makes most of a party's kills: a boss's in seconds, not a Barbarian's shouts or a Necromancer's pets.
+[[nodiscard]] bool makes_kills(int character_class);
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);
 // Queue the best wearable bag upgrade, including storage for anything displaced.
