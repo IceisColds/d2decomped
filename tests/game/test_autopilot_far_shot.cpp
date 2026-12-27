@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The Grand Vizier over the rock (d2d's own: game.exe has no autopilot): Storm Casters fly, and one fled where no path
-// leads. A hero after him who can come no nearer but has a clear shot throws from there, past his usual range.
+// leads. A hero after him who can come no nearer but has a clear shot throws from there, past his usual range, and
+// with rock between them goes round to where he has one.
 
 #include <autopilot.hpp>
 #include <d2s.hpp>
@@ -108,6 +109,30 @@ int main() try {
     assert(!throws(9.f, -1));
     assert(!throws(20.f, 0));
     std::puts("OK: not at any other, nor from too far");
+
+    // A pillar no shot passes, before the spot nearest the foe.
+    for (int sub_y = 38 * 5; sub_y < 42 * 5; ++sub_y)
+        for (int sub_x = 42 * 5; sub_x < 43 * 5; ++sub_x) open.walk[std::size_t(sub_y) * std::size_t(width) + std::size_t(sub_x)] = 5;
+    foe.unit.x = 48.f;
+    const auto goes_round = [&](int wanted) {
+        place(leader, 40.7f, 40.f);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        for (int tick = 0; tick < 300; ++tick) {
+            std::vector<Command> commands;
+            fighter.tick();
+            fighter.fight(world, walker, commands, 7.5f, wanted);
+            for (const auto& order : commands) {
+                if (std::holds_alternative<cmd::UseSkill>(order))
+                    return d2d::autopilot::clear_line(open, float(leader.player.x), float(leader.player.y), 48.f, 40.f, d2d::autopilot::kMissileMask);
+                if (const auto* step = std::get_if<cmd::Move>(&order)) place(leader, step->x, step->y);
+            }
+        }
+        return false;
+    };
+    assert(goes_round(0));
+    assert(!goes_round(-1));
+    std::puts("OK: round to where the rock isn't between them");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_far_shot: %s\n", error.what());

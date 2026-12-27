@@ -126,6 +126,8 @@ private:
     std::unordered_map<int, Left> ignored_;      // by monster id
     std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
     Walker approach_;
+    struct Perch { int monster = -1; float at_x = 0, at_y = 0, spot_x = 0, spot_y = 0; };
+    Perch perch_;                                // where the one it's after, out of any way's reach, can be shot from
     float approach_reach_ = 0;                   // how near its target that way goes
     void turn();                                 // another target or way than a moment ago: committed after a run of them
     int turns_ = 0, turned_at_ = -100;           // that run, and when the last was

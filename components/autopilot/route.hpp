@@ -91,6 +91,8 @@ public:
     // To the nearest way across into `neighbour` (Level::nearby) that leads
     // on to `onward`, a level next to or a warp of that one (0: to the most of it).
     [[nodiscard]] Path to_edge(const d2d::game::Level& level, float from_x, float from_y, int neighbour, int onward = 0);
+    // To the nearest spot from where a shot meets no wall to (goal_x, goal_y), within `range` cells of it.
+    [[nodiscard]] Path to_shot(const d2d::game::Level& level, float from_x, float from_y, float goal_x, float goal_y, float range);
     // The teleport pad to step on first, where only pads lead to the goal: the fewest of them. None where a walk does,
     // or nothing does.
     struct Pad { Spot spot{}, other{}; };       // cells, and where it leads

@@ -394,6 +394,7 @@ void Fighter::forget() {
     lives_ = {};
     ignored_.clear();
     approach_.reset();
+    perch_ = {};
 }
 
 bool Fighter::ignores(int monster) const {
@@ -709,7 +710,17 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
     const float range = waits ? std::min(attack->range, kSkeletonRange) : stormy ? kStormRange : leading ? std::min(attack->range, kPartyRange) : attack->range;
     const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
-    if (!in_range) {
+    const bool shoots_far = index == wanted && (attack->style == AttackStyle::missile || attack->style == AttackStyle::spot);
+    const bool perched = perch_.monster == monster.id && std::hypot(float(monster.unit.x) - perch_.at_x, float(monster.unit.y) - perch_.at_y) < 1.f;
+    if (!in_range && perched) {
+        if (!sight || distance > kFarShot) {
+            if (approach_.to(world, commands, perch_.spot_x, perch_.spot_y, 0.3f) == Walker::State::walking) return true;
+            perch_ = {};
+            leave(monster.id, kIgnoreTicks);
+            return true;
+        }
+        if (!shoots_far) return true;                                                  // his long shot's to come back yet
+    } else if (!in_range) {
         // Round the corner till there's a clear line, however close it is already.
         const float reach = sight && commit_till_ == 0 ? std::max(std::min(range, 6.f) - 0.5f, 0.8f) : 0.8f;
         if (approach_.has_path() && reach != approach_reach_) turn();
@@ -717,9 +728,16 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         const auto state = approach_.to(world, commands, float(monster.unit.x), float(monster.unit.y), reach);
         // Storm Casters fly: the Grand Vizier, hurt and alone, fled over the rock where no way leads, and heroes stood
         // eight or nine cells off, a shot clear, till a new game shut the seals again (a dozen times in some 80 games).
-        const bool far_shot = index == wanted && sight && (attack->style == AttackStyle::missile || attack->style == AttackStyle::spot) && distance <= kFarShot;
+        // With rock between them there, he goes round to where there's none.
         if (state == Walker::State::walking) return true;
-        if (!far_shot) {
+        if (!shoots_far || !sight || distance > kFarShot) {
+            if (shoots_far) {
+                if (const auto way = approach_.finder().to_shot(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kFarShot - 1.f); !way.points.empty()) {
+                    perch_ = { monster.id, float(monster.unit.x), float(monster.unit.y), way.points.back().first, way.points.back().second };
+                    approach_.reset();
+                    return true;
+                }
+            }
             leave(monster.id, kIgnoreTicks);                                       // as near as it gets, and no use
             return true;
         }

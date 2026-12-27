@@ -476,6 +476,26 @@ PathFinder::Path PathFinder::to_edge(const Level& level, float from_x, float fro
     return path;
 }
 
+PathFinder::Path PathFinder::to_shot(const Level& level, float from_x, float from_y, float goal_x, float goal_y, float range) {
+    const int width = level.ds1.width() * 5, height = level.ds1.height() * 5;
+    if (width <= 0 || height <= 0 || !level.inside(from_x, from_y)) return {};
+    std::vector<std::uint8_t> goals(std::size_t(width) * std::size_t(height), 0);
+    const int middle_x = int(goal_x * 5), middle_y = int(goal_y * 5), reach = int(range * 5);
+    static constexpr std::array<std::pair<int, int>, 5> kBeside{ { { 0, 0 }, { 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 } } };
+    for (int sub_y = std::max(middle_y - reach, 0); sub_y <= std::min(middle_y + reach, height - 1); ++sub_y)
+        for (int sub_x = std::max(middle_x - reach, 0); sub_x <= std::min(middle_x + reach, width - 1); ++sub_x) {
+            const int off_x = sub_x - middle_x, off_y = sub_y - middle_y;
+            if (off_x * off_x + off_y * off_y > reach * reach || level.unit_blocked(centre(sub_x), centre(sub_y), kWalkMask)) continue;
+            // From beside it too: a walk ends up to two subtiles off, and there the rock was in the way again.
+            if (std::ranges::all_of(kBeside, [&](const auto& beside) {
+                    const float from_there_x = centre(sub_x + beside.first), from_there_y = centre(sub_y + beside.second);
+                    return level.unit_blocked(from_there_x, from_there_y, kWalkMask) || clear_line(level, from_there_x, from_there_y, goal_x, goal_y, kMissileMask); }))
+                goals[std::size_t(sub_y) * std::size_t(width) + std::size_t(sub_x)] = 1;
+        }
+    auto path = search(level, from_x, from_y, from_x, from_y, -1, &goals);
+    return path.reached ? path : Path{};
+}
+
 PathFinder::Path PathFinder::search(const Level& level, float from_x, float from_y, float goal_x, float goal_y, int radius, const std::vector<std::uint8_t>* goals) {
     Path path;
     const int width = level.ds1.width() * 5, height = level.ds1.height() * 5;
