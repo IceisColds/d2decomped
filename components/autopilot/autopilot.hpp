@@ -198,6 +198,8 @@ public:
 private:
     struct Explored { std::vector<bool> rooms; int target = -1; };
 
+    static constexpr int exit_life(int difficulty) { return difficulty >= 2 ? 30 : 25; }
+    static constexpr int retreat_life(int difficulty) { return exit_life(difficulty) + 18; }
     void survive(const Snapshot& snap, Decision& decision);
     // Its turn as the leader while a hero raises another.
     [[nodiscard]] Decision hold(d2d::game::World& world);
@@ -236,6 +238,8 @@ private:
     // The level to gain experience on now: the hardest suited one there's a way to, 0 none.
     [[nodiscard]] int grind_spot(const Snapshot& snap);
     void note_danger(const Snapshot& snap);
+    // The Decision Inspector's trace of this tick, into status_.decision (decision.cpp).
+    void inspect(const Snapshot& snap, bool rescuing = false);
     [[nodiscard]] bool to(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius);
     // The walk there, over teleport pads where no floor leads.
     Walker::State stride(const Snapshot& snap, Decision& decision, float goal_x, float goal_y, float radius);

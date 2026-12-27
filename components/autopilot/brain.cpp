@@ -110,10 +110,26 @@ void Brain::set_enabled(bool enabled) {
     status_.chickens = kept.chickens;
     status_.notable_stashed = kept.notable_stashed;
     status_.objective = enabled ? "Starting" : "Off";
+    if (enabled) {
+        auto& trace = status_.decision;
+        trace.state = "Starting";
+        trace.objective = "Choosing the next errand";
+        trace.next_action = "Read the current game state";
+    }
     failures_ = failures;
 }
 
-void Brain::set_paused(bool paused) { status_.paused = paused && status_.enabled; }
+void Brain::set_paused(bool paused) {
+    if (!status_.enabled || paused == status_.paused) return;
+    status_.paused = paused;
+    // The client stops ticking the brain while paused.
+    auto& trace = status_.decision;
+    trace.state = paused ? "Paused" : "Resuming";
+    trace.tone = paused ? Tone::caution : Tone::busy;
+    trace.next_action = paused ? "Wait until resumed (Resume or F11)" : "Read the current game state";
+    trace.reasons.clear();
+    if (paused) trace.remember();
+}
 void Brain::set_mode(Mode mode) {
     if (mode != status_.mode) { errand_ = {}; farm_locked_ = false; farm_difficulty_ = -1; }
     status_.mode = mode;
@@ -181,7 +197,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     if (snap.in_town) return;
     const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
     if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(snap, decision, false, false, true)) { heal_at_ = ticks_; return; }
-    const int leave_at = snap.difficulty >= 2 ? 30 : 25;
+    const int leave_at = exit_life(snap.difficulty);
     if (life <= leave_at && (snap.world == nullptr || (fighter_.hostiles(*snap.world, 10.f) > 0
                                                        && !(status_.mode == Mode::leveling && worth_staying(*snap.world, errand_))))) {
         ++status_.chickens;
@@ -194,7 +210,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game. Already on the way
     // home, for potions say, too: that waits till no one's near.
     const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
-    if (life <= leave_at + 18 && !fleeing_ && snap.world && !no_way_home(*snap.world)
+    if (life <= retreat_life(snap.difficulty) && !fleeing_ && snap.world && !no_way_home(*snap.world)
         && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
         && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
@@ -615,6 +631,7 @@ Decision Brain::tick(const Snapshot& snap) {
     status_.character_level = snap.level;
     const auto done = [&] {
         status_.phase = phase_;
+        inspect(snap);
         decision.status = status_;
         return std::move(decision);
     };

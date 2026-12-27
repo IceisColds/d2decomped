@@ -66,6 +66,7 @@ Decision Brain::hold(d2d::game::World& world) {
         phase_ = Phase::combat;
     }
     status_.phase = phase_;
+    inspect(snap);
     decision.status = status_;
     return decision;
 }
@@ -98,6 +99,7 @@ Decision Brain::tick_party(d2d::game::World& world) {
         rescue_wait_ = 0;
         restart(decision, "Rescue timed out");
     }
+    inspect(snapshot_from(world), decision.action == ClientAction::none);
     decision.status = status_;
     if (decision.action == ClientAction::none) decision.status.objective = "Rescue";
     return decision;

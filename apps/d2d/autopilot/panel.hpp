@@ -82,7 +82,7 @@ struct Model {
     const autopilot::FarmStats* statistics = nullptr;
 };
 
-enum class Tab { overview, farming, builds, party, loot, statistics };
+enum class Tab { overview, farming, builds, party, loot, statistics, inspector };
 
 // What a click asks the session to do.
 enum class Action { none, toggle_enabled, toggle_pause, open_party };
@@ -102,6 +102,9 @@ public:
     void collapse() { filter_draft_.reset(); expanded_ = false; }
     [[nodiscard]] Tab tab() const { return tab_; }
     void show(Tab tab) { filter_draft_.reset(); tab_ = tab; expanded_ = true; }
+    // The pinned Decision Inspector card, shown while the panel is closed.
+    [[nodiscard]] bool inspector_pinned() const { return pinned_; }
+    void pin_inspector(bool pinned) { pinned_ = pinned; }
 
 private:
     bool expanded_ = false;
@@ -112,11 +115,15 @@ private:
     int stats_view_ = 0, stats_page_ = 0;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
+    bool pinned_ = false;
+    mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };
 
 // The button or status box, and the expanded panel.
 [[nodiscard]] Rect compact_rect(const Model& model);
 [[nodiscard]] Rect panel_rect();
 [[nodiscard]] Rect tab_rect(int index);
+// The pinned Decision Inspector card.
+[[nodiscard]] Rect inspector_rect();
 
 }  // namespace d2d::client::autopilot_ui

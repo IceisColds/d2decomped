@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +41,7 @@ struct ItemView {
     int id = -1, quality = 2, location = 0, slot = 0, panel = 0, sockets = 0, durability = 0, max_durability = 0, ilvl = 0;
     std::string code;
     bool identified = false, socketed = false, ethereal = false, runeword = false;
+    int quantity = 0;
 };
 
 struct StoreGood {
@@ -69,6 +71,34 @@ struct Snapshot {
     d2d::game::World* world = nullptr;
 };
 
+
+// The Decision Inspector (docs/autopilot.md "Decision Inspector"): what the
+// brain decided on its last tick, why, and what it does next, in plain words.
+enum class Severity { normal, caution, critical };
+enum class Tone { idle, good, busy, caution, critical };
+
+// One live factor behind the decision: "Life below threshold" / "34%".
+struct DecisionReason {
+    std::string label, value;
+    Severity severity = Severity::normal;
+};
+
+// A state the brain was in, and the objective it was on then.
+struct DecisionStep {
+    std::string state, objective;
+};
+
+struct DecisionTrace {
+    std::string objective = "Autopilot is off";
+    std::string state = "Off";
+    Tone tone = Tone::idle;
+    std::vector<DecisionReason> reasons;     // most telling first
+    std::string next_action = "Press Start or F10 to let the bot play";
+    void remember();
+    std::vector<DecisionStep> history;        // the last states, oldest first, the current one last
+};
+inline constexpr std::size_t kDecisionHistory = 5;
+
 struct Status {
     Build build = Build::automatic;
     Mode mode = Mode::leveling;
@@ -78,6 +108,7 @@ struct Status {
     int notable_stashed = 0;
     std::string objective = "Off";
     std::string farm_target = "countess";
+    DecisionTrace decision;          // the Decision Inspector's, filled every tick
 };
 
 struct Decision {

@@ -140,8 +140,18 @@ The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row 
 | Builds | Auto, the leveling plan and the endgame plan, named for the class | Build |
 | Party | The offline party roster: hero, class, level, build, joined or bench | **Open Roster** opens the roster (as F8) |
 | Loot | What the heroes took off the floor: uniques, sets, rares (and crafted), runes, gems, charms and jewels, the newest first, with who found it, where, and where it is now; how many of each, and the gold | A tile lists its own kind alone, and once more all; **Newer** / **Older** |
+| Statistics | Active farming time, runs and drops | Session and lifetime totals |
+| Inspector | The Decision Inspector: objective, state, the reasons behind the decision, the next action, and recent states | **Pin Overlay** / **Unpin Overlay** |
 
 The hotkeys F9, F10, F11 and F12 work as before.
+
+### Decision Inspector
+
+Open **Inspector** to see the current errand, state, expected next action and recent state changes. **Pin Overlay** keeps a smaller card below the compact bar when you close the panel. Its **Panel** button returns to Inspector. **Unpin** hides the card. The pin and history last for the session.
+
+**Retreating** means the bot is trying to get back to town. **Emergency exit** means it has decided to leave the game. The display shares the survival code’s life thresholds. Crossing one alone does not guarantee a retreat or exit. Other readings provide context, including nearby enemies within 14 cells, the lowest resistance and carried supplies. Portal counts include loose scrolls and charges in carried tomes. Rejuvenations have their own count.
+
+The read-only trace keeps up to five state changes. The panel shows the newest ones that fit. Pausing updates the card immediately. The next action is an estimate and can change on the next tick.
 
 Adding a tab: `apps/d2d/autopilot/panel.hpp` declares `Tab`, `Model` and `Canvas`. In `apps/d2d/autopilot/panel.cpp`, add the tab to `kTabs` where it belongs in the strip, which spaces itself; write `draw_<tab>` and `press_<tab>` for it, laying it out inside `content_rect()`; and name them in the switches in `Panel::draw` and `Panel::press`. The panel draws only through `Canvas`, so it needs no game assets to test: `tests/test_autopilot_panel.cpp` draws it through a recording canvas and clicks where the text landed. `apps/d2d/autopilot/hud.cpp` gathers the `Model` from the session and draws the `Canvas` on the frame with the game's fonts.
 

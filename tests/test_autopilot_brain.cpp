@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstdio>
 #include <exception>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -101,6 +102,92 @@ int main() try {
     assert(!dead.commands.empty());
     assert(std::holds_alternative<d2d::game::cmd::Resurrect>(dead.commands.front()));
     assert(brain.status().deaths >= 1);
+
+
+    // The Decision Inspector: every tick writes the objective, state, reasons and next action from the live snapshot.
+    {
+        const auto reason = [](const DecisionTrace& trace, std::string_view label) -> const DecisionReason* {
+            for (const auto& r : trace.reasons)
+                if (r.label == label) return &r;
+            return nullptr;
+        };
+        Brain watcher;
+        Snapshot view;
+        view.level = 78;
+        view.difficulty = 2;
+        view.max_life = 100;
+        view.life = 100;
+        view.max_mana = 50;
+        view.mana = 50;
+        view.in_town = true;
+        view.level_id = 1;
+        auto off = watcher.tick(view);
+        assert(off.status.decision.state == "Off");
+        assert(off.status.decision.next_action.find("F10") != std::string::npos);
+
+        watcher.set_enabled(true);
+        watcher.set_mode(Mode::farming);
+        watcher.set_farm_target("mephisto");
+        constexpr int inventory = d2d::d2s::item_panel::kInventory;
+        view.items = { { .panel = inventory, .code = "tbk" },
+                       { .panel = d2d::d2s::item_panel::kStash, .code = "tbk", .quantity = 20 } };
+        auto in_town_tick = watcher.tick(view);
+        assert(in_town_tick.status.decision.state == "Town Run" || in_town_tick.status.decision.state == "Shopping");
+        assert(!in_town_tick.status.decision.history.empty());
+
+        const auto* empty = reason(in_town_tick.status.decision, "Town portal scrolls");
+        assert(empty && empty->value == "0");
+        view.items.front().quantity = 7;
+        view.items.push_back({ .panel = inventory, .code = "tsc" });
+        view.items.push_back({ .location = d2d::d2s::item_location::kBelt, .code = "rvs" });
+        auto stocked = watcher.tick(view);
+        const auto* scrolls = reason(stocked.status.decision, "Town portal scrolls");
+        const auto* potions = reason(stocked.status.decision, "Healing potions");
+        assert(scrolls && scrolls->value == "8");
+        assert(potions && potions->value == "0");
+        view.items.clear();
+
+        // Emergency exit with no potions available.
+        view.in_town = false;
+        view.level_id = 102;
+        view.life = 20;
+        auto retreat = watcher.tick(view);
+        const DecisionTrace& trace = retreat.status.decision;
+        assert(retreat.status.phase == Phase::chicken);
+        assert(trace.state == "Emergency exit");
+        assert(trace.tone == Tone::critical);
+        const DecisionReason* life = reason(trace, "Life below threshold");
+        assert(life && life->value == "20%" && life->severity == Severity::critical);
+        const auto* limit = reason(trace, "Exit threshold");
+        assert(limit && limit->value == "30%");
+        const DecisionReason* rejuvs = reason(trace, "Rejuvenation potions");
+        assert(rejuvs && rejuvs->value == "0" && rejuvs->severity == Severity::caution);
+        const DecisionReason* healing = reason(trace, "Healing potions");
+        assert(healing && healing->value == "0" && healing->severity == Severity::critical);
+        assert(trace.next_action == "Leave the game and start a new one");
+        // Recent states: oldest first, the current one last, no repeats of the same state in a row.
+        assert(trace.history.size() >= 2 && trace.history.size() <= kDecisionHistory);
+        assert(trace.history.back().state == "Emergency exit");
+        for (std::size_t i = 1; i < trace.history.size(); ++i) assert(trace.history[i].state != trace.history[i - 1].state);
+        const std::size_t steps = trace.history.size();
+        auto again = watcher.tick(view);
+        assert(again.status.decision.history.size() == steps);   // same state: no new step
+
+        watcher.set_paused(true);
+        assert(watcher.status().decision.state == "Paused");
+        assert(watcher.status().decision.next_action.find("Resume") != std::string::npos);
+        auto paused_tick = watcher.tick(view);
+        assert(paused_tick.status.decision.state == "Paused");
+        assert(paused_tick.status.decision.history.back().state == "Paused");
+        watcher.set_paused(false);
+
+        view.dead = true;
+        view.life = 0;
+        auto dead_tick = watcher.tick(view);
+        assert(dead_tick.status.decision.state == "Recovering");
+        assert(dead_tick.status.decision.history.back().state == "Recovering");
+        assert(dead_tick.status.decision.history.size() <= kDecisionHistory);
+    }
 
     std::printf("autopilot brain: ok\n");
     return 0;

@@ -4,6 +4,7 @@
 add_library(autopilot STATIC
     assist.cpp
     brain.cpp
+    decision.cpp
     builds.cpp
     crafting.cpp
     errands.cpp

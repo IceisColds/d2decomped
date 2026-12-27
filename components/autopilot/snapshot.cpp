@@ -90,7 +90,7 @@ Snapshot snapshot_from(d2d::game::World& world) {
     for (const auto& item : lead.character.items)
         snap.items.push_back({ item.id, item.quality, item.location, item.location == d2d::d2s::item_location::kBelt ? item.column : item.slot, item.panel, item.sockets,
                                item.durability, item.max_durability, item.ilvl, item.code,
-                               item.identified, item.socketed, item.ethereal, item.runeword });
+                               item.identified, item.socketed, item.ethereal, item.runeword, item.quantity });
     if (snap.store_open) {
         for (const auto& tab : lead.store.tabs)
             for (const auto& good : tab)

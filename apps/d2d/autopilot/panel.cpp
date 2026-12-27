@@ -33,7 +33,7 @@ constexpr Rect kStatus{ kLeftEdge, 74, 318, 64 };
 constexpr Rect kPanel{ 50, 22, 700, 524 };
 constexpr int kPad = 24;                          // the panel's inner margin
 constexpr int kHeaderBottom = kPanel.y + 66;      // title row
-constexpr int kTabTop = kHeaderBottom + 12, kTabH = 40, kTabGap = 16;
+constexpr int kTabTop = kHeaderBottom + 12, kTabH = 40, kTabGap = 12;
 constexpr int kContentTop = kTabTop + kTabH + 18;
 constexpr int kFooterTop = kPanel.bottom() - 36;
 
@@ -49,6 +49,7 @@ constexpr TabInfo kTabs[] = {
     { Tab::party, "Party" },
     { Tab::loot, "Loot" },
     { Tab::statistics, "Statistics" },
+    { Tab::inspector, "Inspector" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -105,8 +106,9 @@ std::string fit(const Canvas& canvas, std::string_view value, Face face, int wid
     if (canvas.measure(value, face) <= width) return std::string(value);
     std::string cut(value);
     while (!cut.empty() && canvas.measure(cut + "...", face) > width) {
-        cut.pop_back();
-        while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80) cut.pop_back();
+        auto start = cut.size() - 1;
+        while (start > 0 && (static_cast<unsigned char>(cut[start]) & 0xC0) == 0x80) --start;
+        cut.resize(start);
     }
     while (!cut.empty() && cut.back() == ' ') cut.pop_back();
     return cut + "...";
@@ -259,7 +261,8 @@ void draw_tabs(Canvas& canvas, Tab current, int mouse_x, int mouse_y) {
         const bool selected = kTabs[index].tab == current;
         const bool hover = rect.contains(mouse_x, mouse_y);
         box(canvas, rect, selected ? Colour{ 48, 40, 24 } : hover ? kHover : kStone, selected ? kGoldEdge : kBronzeDim);
-        canvas.text(rect.mid_x(), rect.mid_y(), kTabs[index].label, Face::body, selected ? kGold : hover ? kParchment : kMuted, Align::centre);
+        const Face face = canvas.measure(kTabs[index].label, Face::body) + 12 <= rect.wide ? Face::body : Face::small;
+        canvas.text(rect.mid_x(), rect.mid_y(), kTabs[index].label, face, selected ? kGold : hover ? kParchment : kMuted, Align::centre);
         if (selected) canvas.fill({ rect.x + 10, rect.bottom() - 3, rect.wide - 20, 2 }, kGoldEdge);
     }
 }
@@ -858,6 +861,246 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     control(parts.older, "Next", false, page + 1 < pages);
 }
 
+// --- Decision Inspector: the tab, and the pinned card ------------------------------------
+
+using d2d::autopilot::DecisionReason;
+using d2d::autopilot::DecisionTrace;
+using d2d::autopilot::Severity;
+using d2d::autopilot::Tone;
+
+Colour tone_colour(Tone tone) {
+    switch (tone) {
+    case Tone::good: return kGreen;
+    case Tone::busy: return kBlue;
+    case Tone::caution: return kAmber;
+    case Tone::critical: return kRed;
+    case Tone::idle: break;
+    }
+    return kMuted;
+}
+
+Colour severity_colour(Severity severity) {
+    switch (severity) {
+    case Severity::caution: return kAmber;
+    case Severity::critical: return kRed;
+    case Severity::normal: break;
+    }
+    return kParchment;
+}
+
+// A state pill: a coloured dot and the state, in the state's colour.
+int state_pill(Canvas& canvas, int x, int y, std::string_view state, Tone tone, int h = 28) {
+    const Colour colour = tone_colour(tone);
+    const int w = canvas.measure(state, Face::body) + 34;
+    const Rect pill{ x, y, w, h };
+    box(canvas, pill, kStone, colour);
+    canvas.fill({ pill.x + 10, pill.mid_y() - 4, 8, 8 }, colour);
+    canvas.text(pill.x + 24, pill.mid_y(), state, Face::body, colour);
+    return w;
+}
+
+// The trace as shown: while the bot is off or paused the brain's own words say so.
+const DecisionTrace& trace_of(const Model& model) { return model.status.decision; }
+
+// One reason row: a severity dot, the label, and the value aligned right.
+void reason_row(Canvas& canvas, const Rect& row, const DecisionReason& reason, bool compact) {
+    const Colour colour = severity_colour(reason.severity);
+    if (reason.severity != Severity::normal) canvas.fill({ row.x, row.y + 1, 3, row.high - 2 }, colour);
+    else canvas.fill({ row.x, row.y + 1, 3, row.high - 2 }, kBronzeDim);
+    const int middle = row.mid_y();
+    const auto value = fit(canvas, reason.value, Face::body, row.wide / 2);
+    const int value_w = canvas.measure(value, Face::body);
+    canvas.text(row.right() - 12, middle, value, Face::body, colour, Align::right);
+    canvas.text(row.x + 14, middle, fit(canvas, reason.label, compact ? Face::small : Face::body, row.wide - 36 - value_w),
+                compact ? Face::small : Face::body, reason.severity == Severity::normal ? kParchment : colour);
+}
+
+struct InspectorParts {
+    Rect head;          // title and Pin Overlay
+    Rect pin;
+    Rect summary;       // objective and state
+    Rect reasons;
+    Rect next;
+    Rect history;
+};
+
+InspectorParts inspector_parts() {
+    InspectorParts parts;
+    const Rect content = content_rect();
+    parts.head = { content.x, content.y, content.wide, 34 };
+    parts.pin = { content.right() - 170, content.y, 170, 34 };
+    parts.summary = { content.x, parts.head.bottom() + 12, content.wide, 50 };
+    const int bottom_h = 50;
+    parts.history = { content.x, content.bottom() - bottom_h, content.wide, bottom_h };
+    const int middle_top = parts.summary.bottom() + 12;
+    const int middle_bottom = parts.history.y - 12;
+    const int gap = 16;
+    const int reasons_w = 372;
+    parts.reasons = { content.x, middle_top, reasons_w, middle_bottom - middle_top };
+    parts.next = { parts.reasons.right() + gap, middle_top, content.right() - parts.reasons.right() - gap, middle_bottom - middle_top };
+    return parts;
+}
+
+constexpr int kReasonRows = 6;
+
+void draw_inspector(Canvas& canvas, const Model& model, bool pinned, int mouse_x, int mouse_y) {
+    const InspectorParts parts = inspector_parts();
+    const DecisionTrace& trace = trace_of(model);
+
+    canvas.text(parts.head.x, parts.head.mid_y(), "AUTOPILOT - DECISION INSPECTOR", Face::body, kGold);
+    button(canvas, parts.pin, pinned ? "Unpin Overlay" : "Pin Overlay", "", pinned ? ButtonStyle::active : ButtonStyle::normal,
+           { parts.pin.contains(mouse_x, mouse_y), true });
+
+    // Objective and state.
+    box(canvas, parts.summary, kCardFill, kBronzeDim);
+    accent(canvas, parts.summary, tone_colour(trace.tone));
+    caption(canvas, parts.summary.x + 18, parts.summary.mid_y() - 11, "OBJECTIVE");
+    canvas.text(parts.summary.x + 18, parts.summary.mid_y() + 10, fit(canvas, trace.objective, Face::body, parts.summary.wide / 2 - 30), Face::body, kParchment);
+    const int state_w = canvas.measure(trace.state, Face::body) + 34;
+    caption(canvas, parts.summary.right() - 18 - state_w, parts.summary.mid_y() - 11, "STATE");
+    state_pill(canvas, parts.summary.right() - 18 - state_w, parts.summary.mid_y() - 2, trace.state, trace.tone, 26);
+
+    // Reasons.
+    box(canvas, parts.reasons, kCardFill, kBronzeDim);
+    caption(canvas, parts.reasons.x + 16, parts.reasons.y + 18, "REASON");
+    canvas.fill({ parts.reasons.x + 12, parts.reasons.y + 32, parts.reasons.wide - 24, 1 }, kBronzeDim);
+    if (trace.reasons.empty()) {
+        canvas.text(parts.reasons.x + 16, parts.reasons.y + 56, "Nothing decided yet.", Face::body, kMuted);
+    } else {
+        const int rows = std::min(kReasonRows, int(trace.reasons.size()));
+        const int top = parts.reasons.y + 40;
+        const int pitch = std::min(34, (parts.reasons.bottom() - 8 - top) / std::max(rows, 1));
+        for (int index = 0; index < rows; ++index) {
+            const Rect row{ parts.reasons.x + 10, top + index * pitch, parts.reasons.wide - 20, pitch - 4 };
+            if (index % 2 == 1) canvas.fill(row, kStone, 160);
+            reason_row(canvas, row, trace.reasons[std::size_t(index)], false);
+        }
+    }
+
+    // Next action.
+    box(canvas, parts.next, kCardFill, kGoldEdge);
+    accent(canvas, parts.next, kGoldEdge);
+    caption(canvas, parts.next.x + 18, parts.next.y + 18, "NEXT ACTION");
+    const int width = parts.next.wide - 36;
+    const auto lines = wrap(canvas, trace.next_action, Face::body, width);
+    for (int i = 0; i < std::min(3, int(lines.size())); ++i) {
+        auto line = lines[std::size_t(i)];
+        if (i == 2 && lines.size() > 3) line += "...";
+        canvas.text(parts.next.x + 18, parts.next.y + 48 + 22 * i, fit(canvas, line, Face::body, width), Face::body, kGold);
+    }
+    const int footer = parts.next.bottom() - 40;
+    canvas.fill({ parts.next.x + 18, footer - 14, width, 1 }, kBronzeDim);
+    const auto about = std::format("{}  -  {}  -  Lvl {}", model.status.mode == Mode::farming ? "Farming" : "Leveling",
+                                   d2d::autopilot::difficulty_label(model.status.difficulty), model.status.character_level);
+    canvas.text(parts.next.x + 18, footer, fit(canvas, about, Face::small, width), Face::small, kMuted);
+    canvas.text(parts.next.x + 18, footer + 22, pinned ? "Overlay pinned" : "Pin for a live view during play", Face::small, kFaint);
+
+    // Recent transitions.
+    box(canvas, parts.history, kStone, kBronzeDim);
+    caption(canvas, parts.history.x + 16, parts.history.mid_y(), "RECENT");
+    int x = parts.history.x + 16 + canvas.measure("RECENT", Face::small) + 20;
+    const auto& history = trace.history;
+    if (history.empty()) canvas.text(x, parts.history.mid_y(), "No decisions yet", Face::small, kFaint);
+    // Keep the newest transitions when the full history is wider than the strip.
+    std::size_t first = history.size();
+    int remaining = parts.history.right() - 12 - x;
+    while (first > 0) {
+        const int gap = first == history.size() ? 0 : 16 + canvas.measure(">", Face::body);
+        remaining -= canvas.measure(history[first - 1].state, Face::body) + 22 + gap;
+        if (remaining < 0) break;
+        --first;
+    }
+    for (std::size_t index = first; index < history.size(); ++index) {
+        const bool current = index + 1 == history.size();
+        const std::string& state = history[index].state;
+        const int w = canvas.measure(state, Face::body) + 22;
+        if (x + w > parts.history.right() - 12) break;
+        const Rect chip{ x, parts.history.mid_y() - 13, w, 26 };
+        box(canvas, chip, current ? Colour{ 48, 40, 24 } : kCardFill, current ? kGoldEdge : kBronzeDim);
+        canvas.text(chip.mid_x(), chip.mid_y(), state, Face::body, current ? kGold : kMuted, Align::centre);
+        x += w;
+        if (!current) {
+            canvas.text(x + 8, parts.history.mid_y(), ">", Face::body, kFaint);
+            x += 8 + canvas.measure(">", Face::body) + 8;
+        }
+    }
+}
+
+// The pinned card: on the right, below the status box (kStatus bottom = 138), well above the mana orb.
+constexpr Rect kInspectorCard{ 800 - 14 - 290, 146, 290, 0 };
+constexpr int kCardReasonRows = 4;
+constexpr int kCardRowH = 24;
+constexpr int kCardNextLineH = 15;
+
+// How many lines the card's next action takes (at most 2, as drawn).
+int card_next_lines(const Canvas& canvas, const DecisionTrace& trace) {
+    const int lines = int(wrap(canvas, trace.next_action, Face::small, kInspectorCard.wide - 28).size());
+    return std::clamp(lines, 1, 2);
+}
+
+// Height follows the content: header, objective, state, reason rows, the next action's lines,
+// then the Unpin / Panel buttons just below them with a small gap and bottom padding.
+Rect card_rect(const DecisionTrace& trace, int next_lines) {
+    const int rows = std::clamp(int(trace.reasons.size()), 1, kCardReasonRows);
+    const int lines = std::clamp(next_lines, 1, 2);
+    const int last_line = 113 + rows * kCardRowH + 8 + 18 + (lines - 1) * kCardNextLineH;   // centre of the last next-action line
+    const int button_top = last_line + 7 + 10;
+    const int h = button_top + 24 + 8;
+    return { kInspectorCard.x, kInspectorCard.y, kInspectorCard.wide, h };
+}
+
+struct CardParts { Rect card, unpin, panel; };
+
+CardParts card_parts(const DecisionTrace& trace, int next_lines) {
+    CardParts parts;
+    parts.card = card_rect(trace, next_lines);
+    const int bw = 78, bh = 24;
+    parts.panel = { parts.card.right() - 10 - bw, parts.card.bottom() - 6 - bh, bw, bh };
+    parts.unpin = { parts.panel.x - 8 - bw, parts.panel.y, bw, bh };
+    return parts;
+}
+
+void draw_card(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
+    const DecisionTrace& trace = trace_of(model);
+    const CardParts parts = card_parts(trace, card_next_lines(canvas, trace));
+    const Rect card = parts.card;
+    box(canvas, card, kInk, kBronze, 215);
+    canvas.frame({ card.x + 2, card.y + 2, card.wide - 4, card.high - 4 }, kBronzeDim);
+    accent(canvas, card, tone_colour(trace.tone));
+    int y = card.y + 20;
+    canvas.text(card.x + 14, y, "AUTOPILOT - DECISION INSPECTOR", Face::small, kGold);
+    canvas.fill({ card.x + 10, card.y + 34, card.wide - 20, 1 }, kBronzeDim);
+
+    y = card.y + 40 + 11;
+    caption(canvas, card.x + 14, y, "Objective:");
+    const int label_w = canvas.measure("Objective:", Face::small);
+    canvas.text(card.x + 14 + label_w + 8, y, fit(canvas, trace.objective, Face::body, card.wide - 36 - label_w - 8), Face::body, kParchment);
+    y += 26;
+    caption(canvas, card.x + 14, y, "State:");
+    state_pill(canvas, card.x + 14 + label_w + 8, y - 11, trace.state, trace.tone, 22);
+
+    y += 24;
+    caption(canvas, card.x + 14, y, "Reason:");
+    y += 12;
+    const int rows = std::min(kCardReasonRows, int(trace.reasons.size()));
+    for (int index = 0; index < rows; ++index) {
+        const Rect row{ card.x + 14, y + index * kCardRowH, card.wide - 24, kCardRowH - 2 };
+        reason_row(canvas, row, trace.reasons[std::size_t(index)], true);
+    }
+    y += std::max(rows, 1) * kCardRowH + 8;
+    caption(canvas, card.x + 14, y, "Next action:");
+    y += 18;
+    const auto lines = wrap(canvas, trace.next_action, Face::small, card.wide - 28);
+    for (std::size_t i = 0; i < lines.size() && i < 2; ++i) {
+        auto line = lines[i];
+        if (i == 1 && lines.size() > 2) line += "...";
+        canvas.text(card.x + 14, y, fit(canvas, line, Face::small, card.wide - 28), Face::small, kGold);
+        y += kCardNextLineH;
+    }
+    button(canvas, parts.unpin, "Unpin", "", ButtonStyle::normal, { parts.unpin.contains(mouse_x, mouse_y), true });
+    button(canvas, parts.panel, "Panel", "", ButtonStyle::normal, { parts.panel.contains(mouse_x, mouse_y), true });
+}
+
 }  // namespace
 
 Rect compact_rect(const Model& model) {
@@ -865,6 +1108,8 @@ Rect compact_rect(const Model& model) {
     return { model.party_available ? kPartyEnd : kLeftEdge, 46, 120, 23 };
 }
 Rect panel_rect() { return kPanel; }
+
+Rect inspector_rect() { return kInspectorCard; }
 
 Rect tab_rect(int index) {
     const int span = kPanel.wide - 2 * kPad;
@@ -876,6 +1121,10 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return;
     if (!expanded_) {
         draw_compact(canvas, model, mouse_x_, mouse_y_);
+        if (pinned_) {
+            card_next_lines_ = card_next_lines(canvas, model.status.decision);   // hit tests use the height as drawn
+            draw_card(canvas, model, mouse_x_, mouse_y_);
+        }
         return;
     }
     // Dim the world behind the panel a little so it reads as a window.
@@ -894,19 +1143,31 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
         if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
         break;
+    case Tab::inspector: draw_inspector(canvas, model, pinned_, mouse_x_, mouse_y_); break;
     }
     draw_footer(canvas);
 }
 
 bool Panel::covers(int x, int y, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return false;
-    return (expanded_ ? kPanel : compact_rect(model)).contains(x, y);
+    if (expanded_) return kPanel.contains(x, y);
+    if (pinned_ && card_rect(model.status.decision, card_next_lines_).contains(x, y)) return true;
+    return compact_rect(model).contains(x, y);
 }
 
 Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& brain, bool& taken) {
     taken = false;
     if (!model.local_game && !model.status.enabled) return Action::none;
     if (!expanded_) {
+        if (pinned_) {
+            const CardParts card = card_parts(model.status.decision, card_next_lines_);
+            if (card.card.contains(x, y)) {
+                taken = true;
+                if (card.unpin.contains(x, y)) pinned_ = false;
+                if (card.panel.contains(x, y)) show(Tab::inspector);
+                return Action::none;   // anywhere else on the card is taken too, and does nothing
+            }
+        }
         if (!covers(x, y, model)) return Action::none;
         taken = true;
         if (model.status.enabled && kStatusPause.contains(x, y)) return Action::toggle_pause;
@@ -947,6 +1208,9 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
             filter_draft_ = autopilot::loot_filter();
             filter_failed_ = false;
         } else press_loot(x, y, model, loot_only_, loot_page_);
+        break;
+    case Tab::inspector:
+        if (inspector_parts().pin.contains(x, y)) pinned_ = !pinned_;
         break;
     }
     return Action::none;

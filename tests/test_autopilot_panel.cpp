@@ -162,7 +162,7 @@ int main() try {
         model.party_available = true;
         model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
         const Rect rect = panel_rect();
-        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics }) {
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics, Tab::inspector }) {
             panel.show(tab);
             Recorder seen;
             draw(seen, panel, model);
@@ -243,10 +243,10 @@ int main() try {
         assert(seen.has("Lyra") && seen.has("1 / 1"));
     }
 
-    // Tabs: six, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // Tabs: seven, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 6; ++index) {
+        for (int index = 0; index < 7; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
@@ -261,7 +261,7 @@ int main() try {
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Inspector", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }
@@ -390,6 +390,95 @@ int main() try {
         const Model model = running_model();
         Click pause = click_text(panel, model, brain, "Pause");
         assert(pause.taken && brain.paused() && !panel.expanded());
+    }
+
+    // Inspector tab: shows the brain's decision, and Pin Overlay keeps the card up once the panel closes.
+    {
+        using d2d::autopilot::DecisionReason;
+        using d2d::autopilot::Severity;
+        using d2d::autopilot::Tone;
+        Panel panel;
+        Brain brain;
+        brain.set_enabled(true);
+        panel.expand();
+        Model model = running_model();
+        auto& trace = model.status.decision;
+        trace.objective = "Hell Mephisto";
+        trace.state = "Retreating";
+        trace.tone = Tone::critical;
+        trace.reasons = { { "Life below threshold", "34%", Severity::caution }, { "Nearby champions", "3", Severity::critical },
+                          { "Lightning resistance", "22%", Severity::caution }, { "Rejuvenation potions", "0", Severity::caution } };
+        trace.next_action = "Return to town and replenish supplies";
+        trace.history = { { "Traveling", "Hell Mephisto" }, { "Fighting", "Hell Mephisto" }, { "Retreating", "Hell Mephisto" } };
+        Click opened = click_text(panel, model, brain, "Inspector");
+        assert(opened.taken && panel.tab() == Tab::inspector);
+        Recorder seen;
+        draw(seen, panel, model);
+        for (const std::string_view text : { "AUTOPILOT - DECISION INSPECTOR", "Hell Mephisto", "Retreating", "Life below threshold", "34%",
+                                             "Nearby champions", "Lightning resistance", "22%", "Rejuvenation potions", "NEXT ACTION",
+                                             "Return to town and replenish", "supplies", "Traveling", "Fighting", "Pin Overlay" })
+            assert(seen.has(text));
+        assert(!panel.inspector_pinned());
+        trace.history.insert(trace.history.begin(), { "A very long earlier state that cannot fit in the history strip", "" });
+        draw(seen, panel, model);
+        assert(seen.has("Fighting") && !seen.has(trace.history.front().state));
+        Click pin = click_text(panel, model, brain, "Pin Overlay");
+        assert(pin.taken && panel.inspector_pinned() && panel.expanded());
+        draw(seen, panel, model);
+        assert(seen.has("Unpin Overlay"));
+
+        // Closed: the compact bar and the pinned card, both live.
+        Click close = click_text(panel, model, brain, "Close");
+        assert(close.taken && !panel.expanded() && panel.inspector_pinned());
+        draw(seen, panel, model);
+        assert(seen.has("Running") && seen.has("AUTOPILOT - DECISION INSPECTOR") && seen.has("Reason:") && seen.has("Next action:"));
+        assert(seen.has("Unpin") && seen.has("Panel"));
+        const Rect card = inspector_rect();
+        assert(card.x > compact_rect(model).right() - 200);   // on the right, away from the Party button
+        assert(card.right() <= 800 && card.y >= 0);
+        // The pinned card sits below the status box (which ends at y 138), so it never covers the box or its
+        // Pause / Panel buttons, and stays clear of the Autopilot button beside Party while the bot is off.
+        assert(card.y >= 74 + 64);
+        assert(card.y > compact_rect(model).bottom());
+        Model off = model;
+        off.status.enabled = false;
+        assert(card.y > compact_rect(off).bottom());
+        // The card as drawn: its bottom edge stays well above the mana orb, and there is no excess gap
+        // between the next action text and the card's Unpin / Panel buttons.
+        int card_bottom = 0;
+        for (const Drawn& fill : seen.fills)
+            if (fill.rect.x >= card.x && fill.rect.right() <= card.right() && fill.rect.y >= card.y && fill.rect.wide == card.wide)
+                card_bottom = std::max(card_bottom, fill.rect.bottom());
+        assert(card_bottom > card.y && card_bottom < 500);
+        const auto [nx, ny] = seen.centre_of("Return to town and replenish supplies");
+        const auto [ux, uy] = seen.centre_of("Unpin");
+        static_cast<void>(nx); static_cast<void>(ux);
+        assert(uy > ny && uy - ny <= 40);
+        assert(card_bottom - uy <= 24);
+        // A press just below the card's bottom edge is the world's.
+        assert(!panel.covers(card.mid_x(), card_bottom + 2, model));
+        assert(panel.covers(card.mid_x(), card_bottom - 2, model));
+        assert(panel.covers(card.x + 4, card.y + 4, model));
+        assert(!panel.covers(card.x - 20, card.y + 4, model));
+        assert(!panel.covers(card.mid_x(), 500, model));
+        // A press on the card's text is taken, so it never walks the hero, and the card stays.
+        const auto [ox, oy] = seen.centre_of("Objective:");
+        Click on_card = click(panel, ox, oy, model, brain);
+        assert(on_card.taken && panel.inspector_pinned() && !panel.expanded());
+        // The card's Panel opens the panel; closing it leaves the card pinned.
+        panel.show(Tab::overview);
+        static_cast<void>(click_text(panel, model, brain, "Close"));
+        Click open_panel = click_text(panel, model, brain, "Panel", 1);
+        assert(panel.tab() == Tab::inspector);   // 0 is the status box's Panel
+        assert(open_panel.taken && panel.expanded() && panel.inspector_pinned());
+        static_cast<void>(click_text(panel, model, brain, "Close"));
+        assert(!panel.expanded());
+        // Unpin hides the card, and the spot is the world's again.
+        Click unpin = click_text(panel, model, brain, "Unpin");
+        assert(unpin.taken && !panel.inspector_pinned());
+        assert(!panel.covers(ox, oy, model));
+        Click world = click(panel, ox, oy, model, brain);
+        assert(!world.taken);
     }
 
     std::puts("test_autopilot_panel: ok");
