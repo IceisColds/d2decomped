@@ -475,7 +475,8 @@ Errand Brain::next(const Snapshot& snap) {
     // Too many close calls on the way: a level first.
     if (grind_to_ <= snap.level || ticks_ > grind_till_) grind_to_ = 0;
     // Not a Nightmare party on its last two acts: a level took it 50,000 ticks and more back in Act 3.
-    if (grind_to_ > 0 || (snap.difficulty == 1 && snap.act >= 3 && world.players.size() > 1)) setbacks_ = 0;
+    // Nor a hero alone on Normal's: 13 of 14 were in Act 5 after 250 minutes with that level, all of them without it.
+    if (grind_to_ > 0 || (snap.act >= 3 && snap.difficulty == (world.players.size() > 1 ? 1 : 0))) setbacks_ = 0;
     if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + kGrindTicks; }
     if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
