@@ -28,6 +28,7 @@ namespace cmd = d2d::game::cmd;
 
 constexpr int kAttackTicks = 12;            // an attack under way is asked for again after these
 constexpr int kNoProgressTicks = 150;       // neither nearer nor hurt for this long: leave it
+constexpr float kFarShot = 12.f;          // cells: at the one it's after, when there's no way nearer
 constexpr int kIgnoreTicks = 750;
 constexpr int kDrops = 4;
 constexpr float kPackSpan = 4.f;            // cells: what's this near one that's dropped goes with it
@@ -714,8 +715,14 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         if (approach_.has_path() && reach != approach_reach_) turn();
         approach_reach_ = reach;
         const auto state = approach_.to(world, commands, float(monster.unit.x), float(monster.unit.y), reach);
-        if (state != Walker::State::walking) leave(monster.id, kIgnoreTicks);      // as near as it gets, and no use
-        return true;
+        // Storm Casters fly: the Grand Vizier, hurt and alone, fled over the rock where no way leads, and heroes stood
+        // eight or nine cells off, a shot clear, till a new game shut the seals again (a dozen times in some 80 games).
+        const bool far_shot = index == wanted && sight && (attack->style == AttackStyle::missile || attack->style == AttackStyle::spot) && distance <= kFarShot;
+        if (state == Walker::State::walking) return true;
+        if (!far_shot) {
+            leave(monster.id, kIgnoreTicks);                                       // as near as it gets, and no use
+            return true;
+        }
     }
     approach_.reset();
     if (now_ - sent_ < kAttackTicks && (attack->style == AttackStyle::melee ? lead.attack_mon >= 0 : false)) return true;
