@@ -15,6 +15,7 @@ else:
     import batches
 
 MINUTE = 25 * 60
+SPELL_GAP = 20 * MINUTE
 TICK = re.compile(r"\bTick\s+(\d+)\s+level\s+\d+\s+area\s+(\d+)\b(.*?)\bobjective\s+(.+)", re.I)
 DIFF = re.compile(r"\bdiff(?:iculty)?\s+(\d+)", re.I)
 GAIN = re.compile(r"\(\+(\d+(?:,\d{3})*)\s+exp\)", re.I)
@@ -39,13 +40,12 @@ class Totals:
 
 
 def parse(lines, difficulty=None):
-    """Close an interval at the next complete sample. A visit needs positive time to split another."""
+    """Close an interval at the next complete sample. Track spells by exit time across town restarts."""
     rows = defaultdict(Totals)
     last, current, objective = None, None, "(unknown)"
     chicken = False
-    elapsed = 0
-    local = Counter()
-    seen, counts = {}, defaultdict(list)
+    last_exit = {}
+    streak, spells = Counter(), Counter()
     warnings = Counter()
     for number, line in enumerate(lines, 1):
         if not line.endswith(("\n", "\r")):
@@ -60,8 +60,6 @@ def parse(lines, difficulty=None):
                 duration = tick - last
                 if duration:
                     rows[current].ticks += duration
-                elapsed += duration
-                local[current[:2]] += duration
             last = tick
             found = DIFF.search(match[3])
             if found:
@@ -74,11 +72,12 @@ def parse(lines, difficulty=None):
             if leaving and not chicken:
                 rows[current].exits += 1
                 key = current[:2]
-                elsewhere = elapsed - local[key]
-                if seen.get(key) != elsewhere:
-                    counts[key].append(0)
-                counts[key][-1] += 1
-                seen[key] = elsewhere
+                if key not in last_exit or tick - last_exit[key] > SPELL_GAP:
+                    streak[key] = 0
+                last_exit[key] = tick
+                streak[key] += 1
+                if streak[key] == 3:
+                    spells[key] += 1
             chicken = leaving
         for gain in GAIN.finditer(line):
             if current is None:
@@ -86,7 +85,7 @@ def parse(lines, difficulty=None):
             else:
                 rows[current].xp += int(gain[1].replace(",", ""))
 
-    repeats = {key for key, runs in counts.items() if sum(n >= 3 for n in runs) >= 2}
+    repeats = {key for key, count in spells.items() if count >= 2}
     if last is None:
         warnings["no complete samples"] += 1
     return rows, repeats, warnings
@@ -136,14 +135,20 @@ def batch(folder, require_keys):
         games[key] = hero, totals, repeats
     if not games:
         raise ValueError(f"No game logs in {folder}")
+    unknown = sum(any(scope[1] is None for scope in totals) for _, totals, _ in games.values())
+    if unknown:
+        warnings.insert(0, f"Unknown difficulty in {unknown} game(s). Areas may mix Normal, Nightmare and Hell.")
     return games, warnings
 
 
-def scopes(games):
+def scopes(games, *, all_heroes=False):
     result = defaultdict(dict)
     for key, (_, totals, _) in games.items():
         for scope, values in totals.items():
             result[scope][key] = values
+            # Each game has one hero. Reuse its subtotals once, before pairing by save.
+            if all_heroes and scope[3] is None:
+                result[None, scope[1], scope[2], None][key] = values
     return result
 
 
@@ -196,7 +201,7 @@ def paired(reference, candidate):
     for key in common:
         if reference[key][0] != candidate[key][0]:
             raise ValueError(f"Different hero for {key}")
-    left, right = scopes(reference), scopes(candidate)
+    left, right = scopes(reference, all_heroes=True), scopes(candidate, all_heroes=True)
     output = []
     for scope in sorted(left.keys() | right.keys(), key=order):
         first, second = left.get(scope, {}), right.get(scope, {})
@@ -214,7 +219,7 @@ def paired(reference, candidate):
 
 
 def describe(row):
-    text = row["hero"]
+    text = row["hero"] or "All heroes"
     if row["diff"] is not None:
         text += f" diff {row['diff']}"
     if row["area"] is not None:
@@ -237,11 +242,43 @@ def figures(row):
             f"{number(row['exits_per_hour'])}/h  {number(row['xp_per_minute'])} XP/min")
 
 
-def show(report):
+def severity(row):
+    rate = row["exits_per_hour"]
+    return (rate if rate is not None else -1, row["exits"])
+
+
+def show(report, full=False):
     for batch_row in report["batches"]:
         print(f"\n{batch_row['name']}  {count_text(batch_row)}")
         for warning in batch_row["warnings"]:
             print("Warning", warning)
+        flagged = [row for row in batch_row["rows"] if row.get("poor") or row.get("repeats")]
+        if not flagged:
+            print("No POOR or REPEAT areas")
+        for row in sorted(flagged, key=severity, reverse=True):
+            flags = []
+            if row["poor"]:
+                flags.append(f"POOR (elsewhere {count_text(row['elsewhere'])})")
+            if row.get("repeats"):
+                flags.append(f"REPEAT ({count_text(row['repeats'])})")
+            print(*flags, describe(row), figures(row))
+
+    for pair in report["comparisons"]:
+        print(f"\n{pair['reference']} -> {pair['candidate']}  {count_text(pair)} matched"
+              f"  {len(pair['unmatched'])} unmatched")
+        for row in pair["rows"]:
+            if row["hero"] is not None or row["area"] is not None:
+                continue
+            show_comparison(row)
+
+    if full:
+        print("\nFull details")
+        show_details(report)
+
+
+def show_details(report):
+    for batch_row in report["batches"]:
+        print(f"\n{batch_row['name']}  {count_text(batch_row)}")
         for row in batch_row["rows"]:
             print(describe(row), figures(row))
             if row.get("poor"):
@@ -253,19 +290,24 @@ def show(report):
         for missing in pair["unmatched"]:
             print("Unmatched", missing["only"], missing["save"], missing["seed"])
         for row in pair["rows"]:
-            print(describe(row), count_text(row), f"paired across {row['saves']} saves")
-            if row["reference_excluded"] or row["candidate_excluded"]:
-                print("  Excluded games (before / after)", row["reference_excluded"], row["candidate_excluded"])
-            for metric, result in row["metrics"].items():
-                print(f"  {metric}  {count_text(row)}  {number(result['before'])} -> {number(result['after'])}"
-                      f"  delta {number(result['delta'])}  game SD {number(result['game_sd'])}"
-                      f"  Holm p {number(result['holm_p'])}")
+            show_comparison(row)
+
+
+def show_comparison(row):
+    print(describe(row), count_text(row), f"paired across {row['saves']} saves")
+    if row["reference_excluded"] or row["candidate_excluded"]:
+        print("  Excluded games (before / after)", row["reference_excluded"], row["candidate_excluded"])
+    for metric, result in row["metrics"].items():
+        print(f"  {metric}  {count_text(row)}  {number(result['before'])} -> {number(result['after'])}"
+              f"  delta {number(result['delta'])}  game SD {number(result['game_sd'])}"
+              f"  Holm p {number(result['holm_p'])}")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--full", action="store_true", help="append all text rows (JSON always includes them)")
     args = parser.parse_args(argv)
     report = dict(batches=[], comparisons=[])
     baseline = None
@@ -284,7 +326,7 @@ def main(argv=None):
     if args.json:
         print(json.dumps(report, indent=2, allow_nan=False))
     else:
-        show(report)
+        show(report, args.full)
     return 0
 
 
