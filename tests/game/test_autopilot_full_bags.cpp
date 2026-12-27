@@ -93,6 +93,21 @@ int main() try {
     assert(std::get<cmd::Buy>(commands.back()).item == shield.id);
     std::puts("OK: six potions sold for a shield");
 
+    // The shield on the arm is four tall: it needs a place in the bags too.
+    {
+        auto& worn = items.emplace_back();
+        worn.id = ++next_id;
+        worn.code = "gts";
+        worn.quality = 2;
+        worn.identified = true;
+        worn.durability = worn.max_durability = 40;
+        worn.location = stat::item_location::kEquipped;
+        worn.slot = stat::body_location::kLeftArm;
+    }
+    assert(d2d::autopilot::improves(world, shield) && d2d::autopilot::potions_in_way(world, shield)->size() == 8);
+    std::erase_if(items, [](const auto& item) { return item.code == "gts"; });
+    std::puts("OK: eight for one in a taller shield's place");
+
     // Rejuvenations stay, and so does whatever isn't a potion.
     std::erase_if(items, [](const auto& item) { return item.location == stat::item_location::kStored; });
     fill("rvl", 100);

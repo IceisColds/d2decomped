@@ -862,13 +862,10 @@ std::pair<int, int> room_in(const World& world, int grid, const Item& item) {
     return d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true);
 }
 
-// d2d's own: of 160 saved heroes 43 had room for a shield or a suit of armor, the rest's bags were full of potions, and
-// no shop's gear was ever weighed: level 10 to 18 things worn in Hell beside 100,000 gold.
-std::optional<std::vector<int>> potions_in_way(const World& world, const Item& item) {
-    if (room_in(world, panel::kInventory, item).first >= 0) return std::vector<int>{};
+// Room for `width` by `height`: the potions there, fewest first; nullopt when more than potions is in the way.
+static std::optional<std::vector<int>> potions_over(const World& world, int width, int height) {
     const auto& tables = world.game_data->rules;
     const auto& layout = world.game_data->inv_layout[std::size_t(world.actor->character.header.cls % 7)];
-    const auto [width, height] = d2d::rules::item_size(tables, item.code);
     std::optional<std::vector<int>> fewest;
     for (int row = 0; row + height <= layout.rows; ++row)
         for (int column = 0; column + width <= layout.cols; ++column) {
@@ -883,6 +880,23 @@ std::optional<std::vector<int>> potions_in_way(const World& world, const Item& i
             if (clears && (!fewest || found.size() < fewest->size())) fewest = std::move(found);
         }
     return fewest;
+}
+
+// d2d's own: of 160 saved heroes 43 had room for a shield or a suit of armor, the rest's bags were full of potions, and
+// no shop's gear was ever weighed: level 10 to 18 things worn in Hell beside 100,000 gold.
+// What it takes the place of goes into the bags: two Paladins, Heraldic and Aerin Shields four cells tall on their arms,
+// saw 25 shops each and never had room to change to a Large Shield, three tall.
+std::optional<std::vector<int>> potions_in_way(const World& world, const Item& item) {
+    const auto& tables = world.game_data->rules;
+    const auto [width, height] = d2d::rules::item_size(tables, item.code);
+    const int slot = slot_for(world, item);
+    const auto* info = info_of(world, item);
+    const auto* worn = slot == 0 ? nullptr : worn_at(world, slot == body::kRightArm && info && info->kind == 1 ? int(body::kLeftArm) : slot);
+    if (worn) {
+        const auto [wide, high] = d2d::rules::item_size(tables, worn->code);
+        if (auto both = potions_over(world, std::max(width, wide), std::max(height, high))) return both;
+    }
+    return potions_over(world, width, height);
 }
 
 bool buy_with_room(const World& world, const d2d::rules::Store& store, int good, std::vector<d2d::game::Command>& commands) {
