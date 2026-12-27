@@ -219,6 +219,11 @@ int main() try {
     const auto another = roll([](const auto& ring) { return rare_ring_points(ring) >= 3.f; });
     pack(world, lead, another, panel::kInventory);
     assert(fate(another.id) == ItemFate::keep);
+    // Boots take four cells of the bags: with no place for them they aren't carried about.
+    auto bulky = spare("lbt");
+    level = 30;
+    assert(fate_of(world, bulky) != ItemFate::keep);
+    std::puts("OK: no boots carried about for want of a place");
     const auto why = world.open_stash();
     assert(why.empty());
     assert(fate(another.id) == ItemFate::stash);

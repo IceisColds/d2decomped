@@ -969,7 +969,9 @@ ItemFate fate_of(const World& world, const Item& item) {
             if (item.panel == panel::kStash && wanted) return ItemFate::stash;
             if (item.panel == panel::kInventory) {
                 if (!wanted) return ItemFate::sell;
-                return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
+                if (world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0) return ItemFate::stash;
+                if (item.code == "amu") return ItemFate::keep;
+                // Four cells and more: with the stash full it goes the way of any other rare.
             }
         }
     }
