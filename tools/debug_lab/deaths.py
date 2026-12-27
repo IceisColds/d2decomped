@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build lead-hero death reports from one Debug Lab recording or a suite."""
+"""Build reports of the lead hero's deaths and flights from one Debug Lab recording or a suite."""
 import argparse
 import heapq
 import html
@@ -51,10 +51,13 @@ def incidents(rows, warnings):
         history.append(f)
         delta = f["deaths"] - previous["deaths"] if previous else 0
         marked = "death" in f["flags"]
+        fled = "flight" in f["flags"]
         if delta > 1 or (not previous and f["deaths"] > int(marked)):
             warnings.append(f"Death counter includes unlocated events at tick {f['tick']}")
         if marked or delta > 0:
             yield list(history), "flag" if marked else "counter increase"
+        elif fled:
+            yield list(history), "flight"
         previous = f
 
 
@@ -171,7 +174,7 @@ def main(argv=None):
         parser.error("Use a fresh output directory")
     args.out.mkdir(parents=True)
     results, counts, details = {}, Counter(), []
-    rows = ["# Lead hero death analysis", "",
+    rows = ["# Lead hero deaths and flights", "",
             "Recorder observations only. HP changes can combine multiple effects. The killer and damage type are unknown.",
             "", "|Run|Seed|Observed incidents|Coverage|", "|---|---|---:|---|"]
     failed = False
@@ -192,11 +195,11 @@ def main(argv=None):
         if records:
             details.extend(["", f"## {clean(name)}"])
         for r in records:
-            counts[(r["difficulty"], r["area"])] += 1
+            counts[(r["source"] == "flight", r["difficulty"], r["area"])] += 1
             details.extend(markdown(r, link))
     if counts:
         rows.extend(["", "## Observed incidents across all runs", ""])
-        rows.extend(f"- Difficulty {d}, area {a} — {n}" for (d, a), n in counts.most_common())
+        rows.extend(f"- {'Flights' if fled else 'Deaths'}, difficulty {d}, area {a} — {n}" for (fled, d, a), n in counts.most_common())
     lab.save(args.out / "deaths.json", results)
     (args.out / "DEATHS.md").write_text("\n".join(rows+details)+"\n", encoding="utf-8")
     print(args.out / "DEATHS.md", sum(counts.values()), "observed incidents")

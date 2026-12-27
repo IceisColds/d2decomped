@@ -46,6 +46,10 @@ class Tests(unittest.TestCase):
     def test_no_inferred_death(self):
         self.assertFalse(list(deaths.incidents([frame(0, 1), frame(1, 0)], [])))
 
+    def test_flight(self):
+        found = list(deaths.incidents([frame(0), frame(1, 20, flags=["flight"]), frame(2, 20)], []))
+        self.assertEqual([(rows[-1]["tick"], source) for rows, source in found], [(1, "flight")])
+
     def test_two_deaths(self):
         rows = [frame(0), frame(1, 0, 1), frame(2, 100, 1), frame(3, 0, 2)]
         self.assertEqual(len(list(deaths.incidents(rows, []))), 2)

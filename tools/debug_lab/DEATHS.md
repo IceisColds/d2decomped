@@ -16,6 +16,7 @@ Open deaths-01/DEATHS.md for the run index, incident counts by difficulty and ar
 ## Interpretation
 
 - The lead brain emits a death flag when it recognizes a death. A rising counter can locate a missed flag to the first available observation. A counter jump greater than one leaves the number of individually located incidents uncertain. Follower deaths and low HP alone do not produce incidents.
+- A `flight` is the lead leaving the game at low life, reported the same way and counted apart from deaths.
 - The rolling window contains up to 250 prior ticks plus detection at 25 Hz. It stops at changes of game, area or lead ID. The report samples at one-second offsets and key HP changes. Replay includes all available frames in that window.
 - Largest drop is net HP change between successive observations, possibly over several ticks. Low HP means positive life at or below 25% of recorded maximum. Timing is relative to detection. Orders precede simulation and may never execute. Numeric operations are recorded command indices.
 - Enemy lists are sampled, capped at 48 and limited to 24 cells. The report gives the most recent nonempty sample before detection. Ally count uses living, non-ghost party members within 45 cells on the same level at the preceding observation. The recorder does not identify killers or damage types.
