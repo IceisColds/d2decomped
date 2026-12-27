@@ -303,7 +303,7 @@ private:
     struct Lamp { int level = 0, tries = 0, asked = 0; } lamp_;     // light_waypoint's, at that level's
     std::set<int> unlit_;                           // levels whose waypoint it couldn't light, or passed by, this game
     std::map<std::string_view, int> failures_;      // over games
-    struct Danger { int times = 0, till = 0; };
+    struct Danger { int times = 0, till = 0, spells = 0; };
     std::map<int, Danger> dangers_;                 // levels it had to run from, over games: not to level in till that tick
     std::set<int> cleared_, slain_, visited_;
     std::set<std::tuple<int, int, int>> trail_;      // the ground walked on this errand: level, 8 x 8 cells

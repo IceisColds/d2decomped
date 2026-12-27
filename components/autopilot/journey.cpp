@@ -407,8 +407,8 @@ int Brain::grind_spot(const Snapshot& snap) {
     grind_at_ = ticks_;
     const auto pick = [&] { return grind_level(snap.difficulty, story_act(*snap.world), suited, [&](int level) {
         if (keep_shut(*snap.world, level)) return true;
-        const auto danger = dangers_.find(level);
-        return cleared_.contains(level) || (danger != dangers_.end() && danger->second.till > ticks_) || (level != snap.level_id && next_hop_to(*snap.world, graph_, level, true).kind == Hop::Kind::none); }); };
+        const auto feared = [&](int place) { const auto danger = dangers_.find(place); return danger != dangers_.end() && danger->second.till > ticks_; };
+        return std::ranges::any_of(way_to(*snap.world, graph_, level), feared) || cleared_.contains(level) || feared(level) || (level != snap.level_id && next_hop_to(*snap.world, graph_, level, true).kind == Hop::Kind::none); }); };
     grind_spot_ = pick();
     if (grind_spot_ == 0 && !dangers_.empty()) {               // nowhere's safe: the easiest of them again
         dangers_.clear();

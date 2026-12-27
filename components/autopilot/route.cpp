@@ -125,6 +125,24 @@ bool waypoint_lit(const World& world, int level) {
     return index >= 0 && header.waypoint(std::clamp(header.active_difficulty(), 0, 2), index);
 }
 
+std::vector<int> way_to(const World& world, LevelGraph& graph, int target) {
+    const auto& distance = graph.to(target);
+    int at = 0;
+    for (const auto& act_levels : world.game_data->waypoint_levels)
+        for (const auto& entry : act_levels)
+            if (const int level = entry.level; level > 0 && level < LevelGraph::kLevels && waypoint_lit(world, level)
+                && distance[std::size_t(level)] < (at > 0 ? distance[std::size_t(at)] : LevelGraph::kFar)) at = level;
+    std::vector<int> way;
+    while (at > 0 && at != target) {
+        way.push_back(at);
+        int next = 0;
+        for (const int other : graph.from(at))
+            if (distance[std::size_t(other)] < distance[std::size_t(at)]) next = other;
+        at = next;
+    }
+    return way;
+}
+
 Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave, int shunned) {
     Hop best;
     if (!world.level || world.level->id == target) return best;

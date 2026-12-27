@@ -88,7 +88,7 @@ int main() try {
 
     // Map 1's Great Marsh: 223 cells to the waypoint and 108 back to the way out, 138 off. Map 6's lies near the way.
     // The Ancients' Way's is the last before the Ancients: gone to whatever it costs.
-    constexpr int kGreatMarsh = 77;
+    constexpr int kGreatMarsh = 77, kFarOasis = 43;
     struct Way { std::uint32_t map; int level, target; float in_x, in_y; bool passed; };
     for (const auto& way : { Way{ 1, kGreatMarsh, ids::kFlayerJungle, 63.f, 182.f, true }, Way{ 6, kGreatMarsh, ids::kFlayerJungle, 20.f, 191.f, false },
                              Way{ 2, ids::kAncientsWay, ids::kArreatSummit, 20.f, 20.f, false } }) {
@@ -105,6 +105,19 @@ int main() try {
         std::fflush(stdout);
         assert(passed == way.passed);
     }
+
+    // To the Ancient Tunnels he goes through the Lost City, from its own waypoint or the Far Oasis's; to a level with its
+    // waypoint lit through none.
+    const auto way = [&](int target) {
+        d2d::autopilot::LevelGraph graph;
+        graph.refresh(*data);
+        return d2d::autopilot::way_to(world, graph, target);
+    };
+    world.set_waypoint(waypoint_index(*data, kFarOasis));
+    assert((way(ids::kAncientTunnels) == std::vector{ kFarOasis, int(ids::kLostCity) }));
+    world.set_waypoint(waypoint_index(*data, ids::kLostCity));
+    assert((way(ids::kAncientTunnels) == std::vector{ int(ids::kLostCity) }));
+    assert(way(ids::kLostCity).empty());
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_waypoints: %s\n", error.what());

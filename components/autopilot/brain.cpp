@@ -32,6 +32,11 @@ constexpr int kRejuvTicks = 8;
 constexpr int kGearUpTicks = 15 * 60 * 25;
 // Both run out, level or no level: somewhere easy a level can take hours, and the close calls there ask for another.
 constexpr int kDangerTicks = 20 * 60 * 25;
+// Each time it drives him out again a place is left twice as long, up to 160 minutes. And one on the way to a leveling
+// place counts against that (grind_spot): Hell's Lost City drove a Paladin out 43 times an hour, many of them on the way
+// to the Ancient Tunnels past it. Ten heroes alone in Hell, 20 games of 150 minutes each way: 8.7 emergency exits an
+// hour, not 10.6, the experience no less.
+constexpr int kLongest = 3;
 constexpr int kGrindTicks = 30 * 60 * 25;
 constexpr int kShortLife = 7500;          // five minutes: a guard who fell sooner wasn't worth his price
 constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
@@ -188,7 +193,7 @@ void Brain::note_danger(const Snapshot& snap) {
     const auto note = [&](int level) {
         auto& danger = dangers_[level];
         if (++danger.times < 3) return;
-        danger = { 0, ticks_ + kDangerTicks };
+        danger = { 0, ticks_ + (kDangerTicks << std::min(danger.spells, kLongest)), danger.spells + 1 };
         grind_key_ = -1;
     };
     note(snap.level_id);
