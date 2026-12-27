@@ -921,6 +921,11 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (item.location == place::kBelt) return ItemFate::belt;
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
     if (world.by_hand.has(item)) return persons_fate(world, item);
+    if (loot_filter().reserves(item.code)) {
+        if (item.panel == panel::kStash) return ItemFate::stash;
+        return world.actor == &world.lead() && (shares_out(world) || room_in(world, panel::kStash, item).first >= 0)
+            ? ItemFate::stash : ItemFate::keep;
+    }
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
     if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
     // Insight, for his own hands once there's room for what's in them.

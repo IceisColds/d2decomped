@@ -3,6 +3,7 @@
 
 #include "crafting.hpp"
 #include "gear.hpp"
+#include "loot_filter.hpp"
 #include "surplus.hpp"
 
 #include <gamedata.hpp>
@@ -471,7 +472,8 @@ int rune_spare(const World& world, std::string_view code) {
     for (const auto& hero : world.players)
         if (in_party(*hero))
             held += int(std::ranges::count_if(hero->character.items, [&](const Item& item) { return item.code == code && stored(item); }));
-    return held - runes_wanted(world, code);
+    const int spare = held - runes_wanted(world, code);
+    return loot_filter().reserves(code) ? std::min(spare, 0) : spare;
 }
 
 int stealth_runes_short(const World& world) {

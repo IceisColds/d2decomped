@@ -2,8 +2,8 @@
 #include "crafting.hpp"
 
 #include "autopilot.hpp"
-
 #include "gear.hpp"
+#include "loot_filter.hpp"
 #include "runewords.hpp"
 #include "sharing.hpp"
 
@@ -172,6 +172,7 @@ std::vector<d2d::game::Command> transmute(World& world, const std::vector<Part>&
 // Three spare runes into the next up, on the way to one the party's runewords are short of, the lowest first: Eth, then
 // Tal, Insight's Sol in Nightmare. Only if there are enough of them, and the gems, to get there.
 std::vector<d2d::game::Command> climb(World& world) {
+    if (!loot_filter().auto_cube) return {};
     std::vector<Part> runes;
     for (const auto& hero : world.players)
         if (shares(world, *hero))
