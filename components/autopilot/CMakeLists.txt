@@ -7,6 +7,7 @@ add_library(autopilot STATIC
     builds.cpp
     crafting.cpp
     errands.cpp
+    evaluation.cpp
     farm.cpp
     fighter.cpp
     gear.cpp

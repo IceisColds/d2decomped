@@ -3,6 +3,7 @@
 
 #include "autopilot.hpp"
 #include "crafting.hpp"
+#include "evaluation.hpp"
 #include "fighter.hpp"
 #include "route.hpp"
 #include "runewords.hpp"
@@ -946,6 +947,16 @@ ItemFate fate_of(const World& world, const Item& item) {
         if (*fate == ItemFate::sell && !worn_later(world, item)) return *fate;
         // Without room in the stash it stays in the bags; a follower's goes by the leader (share_gear).
         return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
+    }
+    // The ring path above also checks future upgrades and magic find.
+    if (item.code != "rin" && item.location == place::kStored) {
+        if (const auto grade = grade_of(world.game_data->rules, item)) {
+            if (item.panel == panel::kStash && grade->valuable()) return ItemFate::stash;
+            if (item.panel == panel::kInventory) {
+                if (!grade->valuable()) return ItemFate::sell;
+                return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
+            }
+        }
     }
     if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
