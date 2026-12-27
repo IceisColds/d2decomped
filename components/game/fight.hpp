@@ -81,7 +81,9 @@ bool finisher(const d2d::rules::Skill* skill);
 // The character's points in a skill (a class skill's, Attack's and the class's start skills' 1), without gear.
 int skill_base_level(const GameData& game_data, const Character& character, int id);
 // The character's level in a skill: skill_base_level, then what the gear and `extra` (a shrine's +skills) give.
-int skill_level(const GameData& game_data, const Character& character, int id, const std::vector<d2d::d2s::ItemProp>& extra);
+// `gear`: its gear_props, when the caller has them.
+int skill_level(const GameData& game_data, const Character& character, int id, const std::vector<d2d::d2s::ItemProp>& extra,
+                const std::vector<d2d::d2s::ItemProp>* gear = nullptr);
 
 struct Fight {
     const GameData* game_data;
@@ -513,6 +515,8 @@ struct Fight {
     // (ClientSession points these at its SkillBar).
     std::function<int(int)> skill_base, skill_level;
     std::function<int(const Hero&, int)> hero_level;   // any hero's skill level, as skill_level for the actor (World binds both)
+    // The actor's gear_props while a loop asks its level in every skill (update_fighters, pets_recap); null outside one.
+    const std::vector<d2d::d2s::ItemProp>* gear_given = nullptr;
     // FUN_00554200 for two players: the attacker's relation toward the struck has bit 8 (World binds it).
     std::function<bool(const Hero& attacker, const Hero& struck)> players_hostile;
     // Chill's -50 attackrate / velocitypercent (FUN_0057af80 -> FUN_00623f50).

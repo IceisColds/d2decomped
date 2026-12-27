@@ -206,13 +206,13 @@ int skill_base_level(const GameData& game_data, const Character& character, int 
         return found != game_data.skills.by_name.end() && found->second == id;
     }) ? 1 : 0;   // the weapon is skill_refused's
 }
-int skill_level(const GameData& game_data, const Character& character, int id, const std::vector<d2d::d2s::ItemProp>& extra) {
+int skill_level(const GameData& game_data, const Character& character, int id, const std::vector<d2d::d2s::ItemProp>& extra,
+                const std::vector<d2d::d2s::ItemProp>* gear) {
     const auto* skill = game_data.skills.get(id);
     const int base = skill_base_level(game_data, character, id);
     if (!skill || skill->cls.empty()) return base;
-    std::vector<d2d::d2s::ItemProp> props = extra;
-    const auto gear = gear_props(game_data, character.items);
-    props.insert(props.end(), gear.begin(), gear.end());
+    std::vector<d2d::d2s::ItemProp> props = gear ? *gear : gear_props(game_data, character.items);
+    props.insert(props.end(), extra.begin(), extra.end());
     const int cls = std::max(character.character_class, 0);
     if (base == 0 && !d2d::rules::item_grants_skill(*skill, cls, props)) return 0;
     return std::max(base + d2d::rules::item_skill_bonus(*skill, cls, props), 0);

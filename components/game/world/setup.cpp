@@ -119,7 +119,7 @@ World::World(const GameData* loaded_data, int start_x, int start_y) : game_data(
                 for (std::size_t k = 0; k < skill->aurastat.size(); ++k)
                     if (skill->aurastat[k] == d2d::d2s::kAllSkills)
                         extra.push_back({ .stat = d2d::d2s::kAllSkills, .value = d2d::rules::eval_calc(game_data->skills, skill->aura_calc[k], {}, skill->id, state.level) });
-        return skill_level(*game_data, hero.character, id, extra);
+        return skill_level(*game_data, hero.character, id, extra, &hero == fight.actor ? fight.gear_given : nullptr);
     };
 }
 

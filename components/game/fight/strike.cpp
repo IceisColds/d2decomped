@@ -294,7 +294,10 @@ auto Fight::update_fighters(std::uint32_t now_ms) -> void {
             return false;
         };
         // 0x56dfa0: each skill's passive state.
+        const auto gear = gear_props(*game_data, actor->character.items);
+        gear_given = &gear;
         const auto passives = d2d::rules::passive_stats(game_data->skills, env, has_active_state);
+        gear_given = nullptr;
         actor->character.panel = panel_stats(*game_data, actor->character.header, actor->character.items, actor->character.stats, &passives);
         auto states = actor->self_states;
         if (now_ms < actor->marks[0].until) states.push_back({ actor->marks[0].skill, actor->marks[0].level, actor->marks[0].until });
@@ -622,9 +625,12 @@ auto Fight::pets_recap(std::uint32_t now_ms) -> void {
         std::vector<std::pair<int, int>> nodes;                          // skill id, level
         {
             const ChargedSkill casting = std::exchange(actor->item_charge, ChargedSkill{});
+            const auto gear = gear_props(*game_data, actor->character.items);
+            gear_given = &gear;
             for (const auto& row : game_data->skills.rows)
                 if (!row.pettype.empty())
                     if (const int lvl = skill_level(row.id); lvl > 0) nodes.emplace_back(row.id, lvl);
+            gear_given = nullptr;
             actor->item_charge = casting;
         }
         for (const auto& entry : charged_skills(actor->character.items)) nodes.emplace_back(entry.skill, entry.level);
