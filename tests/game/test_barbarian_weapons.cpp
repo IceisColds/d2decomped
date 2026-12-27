@@ -123,8 +123,15 @@ int main() try {
     grown.skill_points = 0;
     grown.stat_points = 0;
     grown.strength = grown.dexterity = 100;
+    const auto learned = [&](const char* name) {
+        const auto& ids = data->skills.class_ids[std::size_t(d2d::d2s::kBarbarian)];
+        return int(grown.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())]); };
     constexpr int kGiven = 12;                                           // by quests, over the three difficulties
     for (int level = 1; level <= 85; ++level) {
+        if (level == 48) {                                                // his resistances before the last of his Frenzy
+            assert(learned("Natural Resistance") == 5);
+            assert(learned("Frenzy") < 20);
+        }
         grown.level = level;
         grown.skill_points += level == 1 ? 0 : level <= kGiven + 1 ? 2 : 1;
         for (int next = d2d::autopilot::next_skill_index(grown, false); next >= 0; next = d2d::autopilot::next_skill_index(grown, false)) {
@@ -132,11 +139,8 @@ int main() try {
             --grown.skill_points;
         }
     }
-    const auto learned = [&](const char* name) {
-        const auto& ids = data->skills.class_ids[std::size_t(d2d::d2s::kBarbarian)];
-        return int(grown.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())]); };
     for (const char* name : { "Frenzy", "Double Swing", "Mace Mastery", "Battle Orders" }) assert(learned(name) == 20);
-    for (const char* name : { "Berserk", "Battle Command", "Natural Resistance" }) assert(learned(name) >= 1);
+    for (const char* name : { "Berserk", "Battle Command" }) assert(learned(name) >= 1);
     std::puts("OK: a Barbarian's two weapons");
     return 0;
 } catch (const std::exception& error) {

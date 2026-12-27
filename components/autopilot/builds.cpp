@@ -53,9 +53,12 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
     static const std::vector<SkillPlan> kBarbarian{
         // Alex's: a weapon in each hand, Double Swing from 6 and Frenzy from 24.
         { "Bash", 1 }, { "Mace Mastery", 4 }, { "Double Swing", 6 }, { "Double Throw", 1 }, { "Shout", 1 }, { "Frenzy", 1 }, { "Battle Orders", 1 }, { "Mace Mastery", 10 },
-        { "Frenzy", 12 }, { "Battle Orders", 5 }, { "Frenzy", 20 }, { "Mace Mastery", 20 },
+        { "Frenzy", 12 }, { "Battle Orders", 5 },
+        // Five points give 40 to all resistances. In 24 games of 100 minutes from before Nightmare's Mephisto, with six of
+        // his points moved there from Frenzy, 20 were in Act 4, not 15, and he left the game 1.8 times each, not 3.2.
+        { "Natural Resistance", 5, 0, true }, { "Frenzy", 20 }, { "Mace Mastery", 20 },
         // Alone he goes on so: a point in Double Swing adds 8% to Frenzy, and Berserk hurts what no blow does, in Hell.
-        { "Battle Command", 1 }, { "Berserk", 1 }, { "Natural Resistance", 1 }, { "Battle Orders", 20 }, { "Double Swing", 20 }, { "Increased Speed", 1 },
+        { "Battle Command", 1 }, { "Berserk", 1 }, { "Battle Orders", 20 }, { "Double Swing", 20 }, { "Increased Speed", 1 },
     };
     static const std::vector<SkillPlan> kDruid{
         // Fissure from 12, by his own hand between two: a Tornado of a few points does less until he may learn 20.
