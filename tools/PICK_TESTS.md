@@ -15,6 +15,8 @@ Each tab-separated line shows selected or omitted, CTest name, estimated serial 
 
 The CMake codemodel supplies targets, source ownership, artifacts and transitive edges. The picker reads CTest's JSON listing, the repository's test registration rules, test-links, and valid Ninja -t deps entries when using Ninja. With MSVC Visual Studio generators only the Ninja signal is absent. Direct compilation ranks first, references to symbols on changed hunks second, linked users next. Symbol matching is approximate and never removes tests. Headers, build files, data, unknown inputs and missing graph data favor broad coverage. Reconfigure after build graph changes. No unconfigured fallback can enumerate arbitrary dynamic CMake registrations.
 
+A header or a build file picks every test, the unsure ones last. --related leaves those out. A changed .md picks nothing.
+
 The budget is a greedy serial estimate excluding build time. Unknown times (~) use the median of known candidates, then the global median, then 60 seconds. Omitted rows may include important checks. Always run the full suite before pushing.
 
 Validation here used seven Python tests with synthetic dependencies and a live Git working-tree scan. Windows, MSVC, CMake, Ninja, CTest and game-backed tests were unavailable.

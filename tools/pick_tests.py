@@ -161,6 +161,8 @@ def select_tests(tests, tokens, edges, owners, deps, changed, hints, fallback=No
     reasons = {}
     for path in changed:
         ext = Path(path).suffix.lower()
+        if ext == ".md":
+            continue  # prose: no test reads it
         impacted = owners.get(path, set()) | deps.get(path, set())
         broad = fallback
         if ext in HEADERS:
@@ -205,6 +207,11 @@ def costs(path):
     return result
 
 
+def related(reasons):
+    """Those that compile, name or link what changed, without the ones only picked to be safe."""
+    return {name: reason for name, reason in reasons.items() if reason[0] < 3}
+
+
 def schedule(reasons, tests, times, minutes):
     known = [times[n] for n in reasons if n in times]
     guess = statistics.median(known or list(times.values()) or [60.0])
@@ -230,6 +237,7 @@ def main():
     parser.add_argument("--config", default="Release")
     parser.add_argument("--budget", type=float, help="minutes of estimated serial testing")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--related", action="store_true", help="leave out tests only picked to be safe")
     parser.add_argument("--query", action="store_true", help="request codemodel-v2 on next CMake configure")
     args = parser.parse_args()
     if args.budget is not None and (not math.isfinite(args.budget) or args.budget < 0):
@@ -280,6 +288,10 @@ def main():
     files = {key(p, ROOT): p for p in paths}
     hints = {p: symbols(ROOT, commit, rel) for p, rel in files.items() if Path(p).suffix.lower() in SOURCES | HEADERS}
     reasons = select_tests(tests, tokens, edges, owners, deps, files, hints, warnings[0] if warnings else None)
+    unsure = len(reasons)-len(related(reasons))
+    if args.related:
+        reasons = related(reasons)
+        warnings.append(f"--related left out {unsure} tests picked only to be safe.")
     result = schedule(reasons, tests, costs(build/"Testing/Temporary/CTestCostData.txt"), args.budget)
     result.update(base=commit, changed=paths, warnings=warnings, config=config)
     if args.json:

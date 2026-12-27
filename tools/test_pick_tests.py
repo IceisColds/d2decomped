@@ -37,6 +37,14 @@ class Picker(unittest.TestCase):
         for name in ("table.tsv", "CMakeLists.txt", "unowned.cpp"):
             self.assertEqual(set(self.pick(name)), set(self.tests))
 
+    def test_prose(self):
+        self.assertEqual(self.pick("docs/autopilot.md"), {})
+
+    def test_related(self):
+        picked = self.pick("foo.hpp", {"foo.hpp":{"first"}})
+        self.assertEqual(set(picked), set(self.tests))
+        self.assertEqual(set(p.related(picked)), {"first"})
+
     def test_cost(self):
         f = self.root/"cost"
         f.write_text("first 4 40\nother 2 30\nunknown 0 0\n---\nother\n")
