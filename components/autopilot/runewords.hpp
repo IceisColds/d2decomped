@@ -49,6 +49,8 @@ namespace d2d::autopilot {
 [[nodiscard]] int base_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // The strongest spear or polearm in the open shop for the acting hero's guard, for `budget` gold at most, -1 none.
 [[nodiscard]] int guard_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
+// The armour or helm in the open shop that protects the acting hero's mercenary best, for `budget` gold at most, -1 none.
+[[nodiscard]] int guard_armour_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
 // In town: the runes for the acting hero's base brought over from the party, and the orders that set them.
 [[nodiscard]] std::vector<d2d::game::Command> make_word(d2d::game::World& world);
 // Whether `item` is for a mercenary: the leader's finished runeword for its own, or a helm that steals more life than

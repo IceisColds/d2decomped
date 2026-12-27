@@ -4,6 +4,7 @@
 #include "crafting.hpp"
 #include "gear.hpp"
 #include "loot_filter.hpp"
+#include "sharing.hpp"
 #include "surplus.hpp"
 
 #include <gamedata.hpp>
@@ -330,6 +331,61 @@ bool guard_weapon(const World& world, const Item& item) {
     return strength_of(world, item) > (armed ? strength_of(world, *worn) : 0);
 }
 
+// What a piece of armour is worth to a mercenary: its defense, and life and resistances beside that.
+int shelter_of(const World& world, const Item& item) {
+    constexpr int kResistWorth = 4, kLifeWorth = 2;
+    int percent = 0, worth = 0;
+    const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
+        for (const auto& prop : props) {
+            if (prop.stat == d2d::d2s::kArmorPercent) percent += int(prop.value);
+            else if (prop.stat == d2d::d2s::kMaxLife) worth += int(prop.value) * kLifeWorth;
+            else if (prop.stat == d2d::d2s::kFireResist || prop.stat == d2d::d2s::kLightningResist || prop.stat == d2d::d2s::kColdResist) worth += int(prop.value) * kResistWorth;
+        }
+    };
+    add(item.props);
+    for (const auto& filler : item.socketed_items) add(d2d::rules::socket_props(world.game_data->rules, item, filler));
+    return worth + std::max(int(item.defense), 0) * (100 + percent) / 100;
+}
+
+// Where the acting hero's mercenary would wear a piece of armour, dead or alive, 0 nowhere.
+int armour_slot(const World& world, const Item& item) {
+    const auto& hero = *world.actor;
+    const auto& header = hero.character.header;
+    int slot = 0;
+    if (hero.merc) slot = merc_slot_for(world, hero, item);
+    else if (header.merc_seed != 0 && header.merc_dead) {
+        const auto& tables = world.game_data->rules;
+        const auto stats = d2d::rules::merc_stats(tables, header.expansion(), int(header.merc_type), header.merc_exp);
+        if (const auto* row = d2d::rules::hireling_row(tables, header.expansion(), int(header.merc_type), stats.level))
+            slot = d2d::rules::merc_slot(tables, item, row->cls, int(stats.str), int(stats.dex), stats.level);
+    }
+    return slot == body::kTorso || slot == body::kHead ? slot : 0;
+}
+
+// Armour or a helm for the acting hero's mercenary, one the hero has no use for: he's hired bare and stayed so. Only for
+// the guard with Holy Freeze: another is hired in any other's place, which would lose it (hiring). Not one that'd sell
+// for more than a quarter of the gold there is: a poor Barbarian kept 25,000 gold's worth for a dead one he had no gold
+// to raise.
+bool guard_armour(const World& world, const Item& item) {
+    const auto& hero = *world.actor;
+    if (&hero == &world.lead() ? !hero.autopiloted : !hero.offline_follower) return false;
+    if (hero.companion.hired || !item.identified || item.runeword || kept(item) || item.quality > 6) return false;
+    const int slot = armour_slot(world, item);
+    if (slot == 0) return false;
+    constexpr int kGoldShare = 4;
+    if (d2d::rules::item_price(world.game_data->rules, item, "akara", true, hero.character.header) * std::int64_t(kGoldShare) > gold_each(world)) return false;
+    if (!guard_with(world, int(hero.character.header.merc_type), merc_level(world, hero), "Holy Freeze")) return false;
+    const auto worn = std::ranges::find(hero.character.merc_items, slot, &Item::slot);
+    const bool bare = worn == hero.character.merc_items.end();
+    if (!bare && (kept(*worn) || world.by_hand.has(*worn) || life_stolen(*worn) > life_stolen(item))) return false;
+    const int worth = shelter_of(world, item);
+    if (!bare && worth * 10 <= shelter_of(world, *worn) * 11) return false;
+    if (std::ranges::any_of(hero.character.items, [&](const Item& other) {
+            return other.id != item.id && stored(other) && other.identified && !other.runeword && !kept(other) && !world.by_hand.has(other) && armour_slot(world, other) == slot
+                && (shelter_of(world, other) > worth || (shelter_of(world, other) == worth && other.id < item.id)) && !improves(world, other) && !base_wanted(world, other); })) return false;
+    return !improves(world, item) && !base_wanted(world, item) && !prize_base(world, item);
+}
+
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
 bool fits(const World& world, const Item& item, const Word& word) {
     if (!plain_base(item) || world.by_hand.has(item)) return false;
@@ -614,6 +670,26 @@ int guard_purchase(const World& world, const d2d::rules::Store& store, std::int6
     return best;
 }
 
+int guard_armour_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
+    const auto& hero = *world.actor;
+    if (store.npc < 0 || store.gamble || hero.held) return -1;
+    if (std::ranges::any_of(hero.character.items, [&](const Item& item) { return stored(item) && item.panel == panel::kInventory && guard_armour(world, item); })) return -1;
+    int best = -1, most = 0;
+    for (const auto& tab : store.tabs)
+        for (const auto& item : tab) {
+            const int slot = armour_slot(world, item);
+            if (slot == 0) continue;
+            const auto worn = std::ranges::find(hero.character.merc_items, slot, &Item::slot);
+            const int gain = shelter_of(world, item) - (worn == hero.character.merc_items.end() ? 0 : shelter_of(world, *worn) * 5 / 4);
+            if (gain <= most || !guard_armour(world, item) || room_in(world, panel::kInventory, item).first < 0) continue;
+            const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
+            if (price <= 0 || price > budget) continue;
+            best = item.id;
+            most = gain;
+        }
+    return best;
+}
+
 std::vector<d2d::game::Command> make_word(World& world) {
     namespace cmd = d2d::game::cmd;
     auto& hero = *world.actor;
@@ -711,7 +787,7 @@ bool for_mercenary(const World& world, const Item& item) {
             && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.slot == body::kRightArm && kept(worn); });
     }
     // Its life comes back by what it strikes: a helm for the life it steals, whoever found it.
-    return helm_for(world, item) != nullptr || guard_weapon(world, item);
+    return helm_for(world, item) != nullptr || guard_weapon(world, item) || guard_armour(world, item);
 }
 
 std::vector<d2d::game::Command> arm_mercenary(World& world) {
@@ -719,7 +795,7 @@ std::vector<d2d::game::Command> arm_mercenary(World& world) {
     auto& hero = *world.actor;
     if ((&hero != &world.lead() && !hero.offline_follower) || hero.held || !hero.merc || hero.merc->hit_points <= 0) return {};
     const auto wanted = [&](const Item& item) {
-        return stored(item) && item.panel == panel::kInventory && merc_slot_for(world, hero, item) > 0 && (item.runeword ? for_mercenary(world, item) : helm_for(world, item) == &hero || guard_weapon(world, item));
+        return stored(item) && item.panel == panel::kInventory && !world.by_hand.has(item) && merc_slot_for(world, hero, item) > 0 && (item.runeword ? for_mercenary(world, item) : helm_for(world, item) == &hero || guard_weapon(world, item) || guard_armour(world, item));
     };
     if (const auto own = std::ranges::find_if(hero.character.items, wanted); own != hero.character.items.end())
         return { cmd::ToCursor{ own->id }, cmd::MercItem{ 0 } };
