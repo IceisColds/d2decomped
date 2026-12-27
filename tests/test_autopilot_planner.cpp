@@ -30,6 +30,9 @@ int main() try {
     assert(readiness_level(1, 2) == 48);
     assert(readiness_level(1, 3) == 50 && readiness_level(1, 4) == 56);     // Nightmare's Diablo and Baal
     assert(readiness_level(2, 4) == 85);
+    assert(readiness_level(0, 3, true) == 22 && readiness_level(0, 4, true) == 28);     // alone, where the story pays best
+    assert(readiness_level(1, 0, true) == 36 && readiness_level(1, 4, true) == 52);
+    assert(readiness_level(2, 0, true) == 70);
     std::printf("autopilot planner: ok\n");
     return 0;
 } catch (const std::exception& error) {

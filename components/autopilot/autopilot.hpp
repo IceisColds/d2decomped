@@ -35,7 +35,7 @@ namespace d2d::autopilot {
 [[nodiscard]] d2d::game::Character rejoining(d2d::game::World& world, int difficulty);
 
 // The character level an act's boss is left alone until.
-[[nodiscard]] int readiness_level(int difficulty, int act);
+[[nodiscard]] int readiness_level(int difficulty, int act, bool alone = false);
 
 // Skills.txt names and the points each is to get, in order. builds.cpp
 struct SkillPlan {

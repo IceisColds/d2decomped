@@ -87,7 +87,7 @@ private:
     }
     // Enough levels for the act's boss: it isn't a race.
     void ready(int act) {
-        const int wanted = readiness_level(difficulty_, act);
+        const int wanted = readiness_level(difficulty_, act, world_.players.size() < 2);
         if (!due(wanted)) add({ .kind = Kind::level_up, .label = "Level up", .level = 0, .count = wanted });
     }
 
@@ -473,7 +473,7 @@ bool keep_shut(const World& world, int level) {
     return !rules::quest::bit(header.quests[std::size_t(header.active_difficulty())], rules::RiteQuest::kQuest, 0);
 }
 
-int readiness_level(int difficulty, int act) {
+int readiness_level(int difficulty, int act, bool alone) {
     // The level each act's boss waits for: about the level of its monsters. Nightmare's Mephisto waited for 50:
     // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than
     // half the experience the Durance gives. Its Diablo and Baal sooner too: a level there takes the better part of an
@@ -483,6 +483,10 @@ int readiness_level(int difficulty, int act) {
     // Its Diablo for 26: at 24 she beat him alone on four maps of six within 65 minutes of Act 4, where of four that
     // waited none did.
     static constexpr int kReady[3][5] = { { 12, 18, 21, 24, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
+    // Alone the story pays two to three times what training does at nearly every level. 14 heroes from Act 4 on in Normal
+    // for 250 minutes: 11 in Nightmare, not 7, 7 deaths, not 10. 14 in Nightmare for 200 minutes: a third more experience.
+    static constexpr int kAlone[2][5] = { { 12, 18, 21, 22, 28 }, { 36, 41, 44, 46, 52 } };
+    if (alone && difficulty < 2) return kAlone[std::max(difficulty, 0)][std::clamp(act, 0, 4)];
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
 
