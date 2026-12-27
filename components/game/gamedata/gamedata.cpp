@@ -538,7 +538,21 @@ void populate(const GameData& game_data, Spawning& spawning, const Level& level,
 
 }  // namespace
 
-int room_of(const Level& level, float x, float y) { return room_holding(room_rects(level), level, x, y); }
+// room_holding over room_rects, without the list: asked for every monster several times a tick, making it was a sixth of
+// a crowded one's time.
+int room_of(const Level& level, float x, float y) {
+    const int tile_x = int(std::floor(x)), tile_y = int(std::floor(y));
+    if (!level.rooms.empty()) {
+        for (std::size_t i = 0; i < level.rooms.size(); ++i) {
+            const auto& room = level.rooms[i];
+            if (tile_x >= room.x && tile_y >= room.y && tile_x < room.x + room.width && tile_y < room.y + room.height) return int(i);
+        }
+        return -1;
+    }
+    const int width = level.ds1.width() - 1, height = level.ds1.height() - 1;
+    if (tile_x < 0 || tile_y < 0 || tile_x >= width || tile_y >= height) return -1;
+    return tile_y / 8 * ((width + 7) / 8) + tile_x / 8;
+}
 
 // FUN_00552ee0: +1 on the type's counter (a sum of -1 is stored as 1).
 void Spawning::number_npc(const Npc& npc) {
