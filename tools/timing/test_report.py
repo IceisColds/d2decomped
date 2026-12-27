@@ -40,10 +40,33 @@ class Timing(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.comparison(before,after)
 
+    def test_live_lab_even_at_row_boundary(self):
+        self.write([1, 2])
+        (self.path.parent/"reproduce.json").write_text("[]")
+        with self.assertRaisesRegex(ValueError, "Incomplete tick file"):
+            report.analyze(self.path)
+
+    def test_partial_tail(self):
+        self.write([1, 2])
+        data = self.path.read_bytes()
+        for bad in (b"", data[:-3], data + b"0,2,111,", data + b"0,2,111,\n"):
+            self.path.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "Incomplete tick file"):
+                report.analyze(self.path)
+
+    def test_unfinished_events(self):
+        self.write([1])
+        events = self.path.parent/"events.jsonl"
+        events.write_text('{"tick":0}\n')
+        with self.assertRaisesRegex(ValueError, "Incomplete tick file"):
+            report.analyze(self.path)
+        events.write_text('{"end_tick":0}\n')
+        self.assertEqual(report.analyze(self.path)["overall"]["ticks"], 1)
+
     def test_overcount(self):
         self.write([1])
         self.path.write_text(self.path.read_text().replace(",1000,",",999,"))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Invalid accounting"):
             report.analyze(self.path)
 
 

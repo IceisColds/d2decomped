@@ -35,8 +35,33 @@ class Samples:
         return dict(ticks=n, timings=stats, slowest_ns=[r for _, _, r in sorted(self.slowest, reverse=True)])
 
 
+def check_complete(path):
+    # lab.py creates reproduce.json before launching the test and writes
+    # performance.json only after the process has exited.
+    folder = path.parent
+    message = f"Incomplete tick file {path}. The run is still writing or was interrupted."
+    if path.name == "ticks.csv":
+        if (folder/"reproduce.json").exists() and not (folder/"performance.json").exists():
+            raise ValueError(message)
+        events = folder/"events.jsonl"
+        if events.is_file():
+            with events.open("rb") as stream:
+                stream.seek(0, 2)
+                stream.seek(max(0, stream.tell()-256))
+                tail = stream.read().splitlines()
+            if not tail or b'"end_tick"' not in tail[-1]:
+                raise ValueError(message)
+    with path.open("rb") as stream:
+        if stream.seek(0, 2) == 0:
+            raise ValueError(message)
+        stream.seek(-1, 2)
+        if stream.read() != b"\n":
+            raise ValueError(message)
+
+
 def analyze(folder, top=5):
     path = folder if folder.is_file() else folder/"ticks.csv"
+    check_complete(path)
     overall, current = Samples(), Samples()
     games = []
     last = 0
@@ -45,7 +70,12 @@ def analyze(folder, top=5):
         if reader.fieldnames != CONTEXT+FIELDS:
             raise ValueError("Unexpected tick CSV header")
         for i, raw in enumerate(reader):
-            row = {key: int(v) for key, v in raw.items()}
+            if None in raw or any(value in (None, "") for value in raw.values()):
+                raise ValueError(f"Incomplete tick file {path} at row {i+2}")
+            try:
+                row = {key: int(v) for key, v in raw.items()}
+            except ValueError as exc:
+                raise ValueError(f"Invalid numeric field at row {i+2} in {path}") from exc
             if row["tick"] != i or row["game"] not in (last, last+1) or (not i and row["game"]):
                 raise ValueError(f"Discontinuous tick or game at row {i+2}")
             if min(row.values()) < 0 or sum(row[k] for k in FIELDS[1:]) != row["total"]:
@@ -57,13 +87,16 @@ def analyze(folder, top=5):
             overall.add(row, top)
             current.add(row, top)
     if not overall.values["total"]:
-        raise ValueError("Empty recording")
+        raise ValueError(f"Incomplete tick file {path}. No completed ticks.")
     games.append(current.summary())
     result = dict(overall=overall.summary() if len(games)>1 else games[0], games=games)
     for file, key in (("run.json", "case"), ("performance.json", "header")):
         meta = path.parent/file
         if meta.is_file():
-            data = json.loads(meta.read_text(encoding="utf-8"))
+            try:
+                data = json.loads(meta.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Incomplete or invalid recording metadata in {meta}") from exc
             if data["status"] not in ("pass", "review") or data.get("ticks", result["overall"]["ticks"]) != result["overall"]["ticks"]:
                 raise ValueError(f"Incomplete or inconsistent recording in {meta}")
             result[key] = data[key]
