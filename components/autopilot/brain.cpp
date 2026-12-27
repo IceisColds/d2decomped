@@ -327,7 +327,7 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
 // d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
 // worn, till Act 5, the party goes back for her from town while some are short, a new game each time; `story` once
 // it's done. Nightmare's drops Sol: for her too, once the leader's guard only waits for Insight's runes.
-// Short of a Ral, a Tir or a Tal of those, it goes back to Normal's first. Alone for Insight's only: Stealth's trips
+// Short of a Ral, a Tir or a Tal of those, or of Ancients' Pledge's, it goes back to Normal's first. Alone for Insight's only: Stealth's trips
 // cost a lone hero more than they gave, but one without Insight spends half his gold on mana.
 Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8;
@@ -336,7 +336,7 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     const bool normal = snap.difficulty == 0;
     if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.lead().character.expansion) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
-    const bool lows_short = insight_low_runes_short(world) && rune_runs_[2] < kLowRuns;
+    const bool lows_short = (insight_low_runes_short(world) || pledge_low_runes_short(world)) && rune_runs_[2] < kLowRuns;
     const bool fetching = normal && (rune_run_ ? rune_kind_ == 2 : story.kind == Kind::next_difficulty && lows_short);
     if (world.players.size() < 2 && normal && !fetching) return story;
     const std::size_t kind = fetching ? 2 : normal ? 0 : 1;
@@ -353,7 +353,8 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     const int marsh = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kBlackMarsh);
     if (!normal && lows_short && marsh >= 0 && world.lead().character.header.waypoint(0, marsh) && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
     if (given_up_.contains(countess.label) || runs >= most || (normal && !fetching && snap.act >= 4)) return story;
-    if (!snap.in_town || errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
+    if (errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
+    if (!snap.in_town) return fetching ? Errand{} : story;       // by Baal's body: a new game, which begins in town
     rune_run_ = true;
     rune_kind_ = kind;
     return countess;
@@ -380,7 +381,7 @@ Errand Brain::socket_run(const Snapshot& snap, const Errand& story) {
 // Alex's: a shield's worth in Hell is its resistances, not its defense. Heroes there had Ral, Ort and Tal in the bags,
 // 100,000 gold, resistances under 0 and nothing with three sockets: from character level 20 only Normal's shops have
 // plain ones. Fara has a Large and a Kite Shield each game, new ones every time, the maps as they were.
-// Nothing when there's no need, or no way there.
+// Before leaving Normal, and later whenever the runes are there. Nothing when there's no need, or no way there.
 std::optional<Errand> Brain::shield_run(const Snapshot& snap, const Errand& story) {
     constexpr int kShieldGames = 25;                             // nine seconds each; one in five has one with three
     // Gold a hero, a level squared: base_purchase leaves four of it. There are shops in each town on the way.
@@ -388,13 +389,14 @@ std::optional<Errand> Brain::shield_run(const Snapshot& snap, const Errand& stor
     using Kind = Errand::Kind;
     const auto& world = *snap.world;
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
-    if (shield_games_ >= kShieldGames || rune_run_ || errand_in_hand || !snap.in_town || given_up_.contains(kFara)) return std::nullopt;
-    if (snap.difficulty == 0 && story.kind != Kind::next_difficulty) return std::nullopt;
+    if (shield_games_ >= kShieldGames || rune_run_ || errand_in_hand || given_up_.contains(kFara)) return std::nullopt;
+    if (snap.difficulty == 0 ? story.kind != Kind::next_difficulty : !snap.in_town) return std::nullopt;
     const int gate = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kLutGholein);
     if (gate < 0 || !world.lead().character.header.waypoint(0, gate)) return std::nullopt;
     const bool under_way = std::exchange(shield_trip_, false);
     if (gold_each(world) < std::int64_t(snap.level) * snap.level * (under_way ? kToGoOn : kToSetOut) || !shield_base_short(world)) return std::nullopt;
     shield_trip_ = true;
+    if (!snap.in_town) return Errand{};                          // by Baal's body: a new game, which begins in town
     if (snap.difficulty > 0) return Errand{ .kind = Kind::previous_difficulty, .label = "Back to Normal for a shield" };
     if (snap.act != 1) return Errand{ .kind = Kind::reach, .label = kFara, .level = d2d::rules::level_ids::kLutGholein };
     shield_game_ = true;
@@ -522,6 +524,8 @@ Errand Brain::next(const Snapshot& snap) {
     if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none)
         if (const auto shields = shield_run(snap, errand)) return *shields;
     if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
+    if (errand.kind == Kind::next_difficulty)                    // the runes are in
+        if (const auto shields = shield_run(snap, errand)) return *shields;
     if (errand.kind != Kind::none && errand.kind != Kind::previous_difficulty) errand = hell_run(snap, errand);
     if (errand.kind == Kind::none || errand.kind == Kind::previous_difficulty) return errand;
     errand = muster(snap, errand);

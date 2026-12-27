@@ -449,6 +449,19 @@ bool insight_low_runes_short(const World& world) {
     return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return rune != "r12" && held.at(rune) == 0; });
 }
 
+// Qual-Kehk gives a Ral, an Ort and a Tal for the prisoners. Heroes alone had just those, the Ral and the Tal put by for
+// their guard's Insight, and went through Nightmare without a shield: 7 of 14 (2026-12-27).
+bool pledge_low_runes_short(const World& world) {
+    const auto ready = claims(world);
+    const auto pledged = std::ranges::count_if(ready, [](const Claim& claim) { return claim.word == &kPledge; });
+    const auto held = held_runes(world);
+    if (held.at("r09") <= pledged) return false;
+    const int kept = due(world, world.lead(), kInsight) ? 1 : 0;
+    if (held.at("r08") - kept > pledged && held.at("r07") - kept > pledged) return false;
+    return std::ranges::any_of(world.players, [&](const auto& hero) {
+        return in_party(*hero) && due(world, *hero, kPledge) && std::ranges::none_of(ready, [&](const Claim& claim) { return claim.hero == hero.get() && claim.word == &kPledge; }); });
+}
+
 bool sockets_waiting(const World& world, int difficulty) {
     const auto& lead = world.lead();
     return difficulty >= 0 && difficulty <= 2 && lead.autopiloted && due(world, lead, kInsight) && !four_sockets(world)
@@ -639,10 +652,15 @@ std::vector<d2d::game::Command> make_word(World& world) {
                 const auto [column, row] = room_in(world, panel::kInventory, *found);
                 if (column < 0) {
                     // Full bags kept a Paladin's Tir in his stash, and the word it was the last rune of unmade: another
-                    // thing of its size there instead.
-                    const auto other = from != &hero.character.items ? hero.character.items.end() : std::ranges::find_if(hero.character.items, [&](const Item& item) {
-                        return item.location == place::kStored && item.panel == panel::kInventory && d2d::rules::item_size(world.game_data->rules, item.code) == std::pair{ 1, 1 }
-                            && fate_of(world, item) == ItemFate::stash && std::ranges::none_of(word.runes, [&](std::string_view code) { return item.code == code; }); });
+                    // thing of its size there instead, or a healing or mana potion: a shield waited beside bags full of those.
+                    const auto gives_way = [&](bool potion) {
+                        return std::ranges::find_if(hero.character.items, [&](const Item& item) {
+                            if (item.location != place::kStored || item.panel != panel::kInventory) return false;
+                            if (potion) return item.code.starts_with("hp") || item.code.starts_with("mp");
+                            return d2d::rules::item_size(world.game_data->rules, item.code) == std::pair{ 1, 1 } && fate_of(world, item) == ItemFate::stash
+                                && std::ranges::none_of(word.runes, [&](std::string_view code) { return item.code == code; }); }); };
+                    auto other = from != &hero.character.items ? hero.character.items.end() : gives_way(false);
+                    if (other == hero.character.items.end() && from == &hero.character.items) other = gives_way(true);
                     if (other == hero.character.items.end()) return {};
                     std::swap(other->panel, found->panel);
                     std::swap(other->column, found->column);

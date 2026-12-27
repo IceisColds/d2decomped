@@ -3,6 +3,8 @@
 // Alex's: a hero in Hell with Ancients' Pledge's runes and no shield for them goes back to Normal's Lut Gholein and looks
 // over Fara's plain ones, a new game each time, till one has three sockets, and comes back with the runeword on. The maps
 // stay as they were. No trip without the runes, without the gold, or once it has looked ten times.
+// Better still before Nightmare: one by Baal's body in Normal begins a new game for it, and with the only Ral kept for
+// the guard's Insight, goes to the Countess for another.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -54,19 +56,19 @@ int main() try {
         for (std::size_t index = 0; index < 39; ++index) hero.header.waypoints[std::size_t(difficulty)][index >> 3] |= std::uint8_t(1 << (index & 7));
     }
 
-    struct Trip { int games = 0, lowest = 2; bool worn = false; std::vector<int> played; };
+    struct Trip { int games = 0, lowest = 2; bool worn = false, leaves_with = false; std::string first, objective; std::vector<int> played; };
     const auto pledged = [&](const World& world) {
         return std::ranges::any_of(world.lead().character.items, [](const d2d::d2s::Item& item) { return item.runeword && item.location == d2d::d2s::item_location::kEquipped; });
     };
     // Plays till the hero's back in Hell, or has stayed there for a while.
-    const auto trip = [&](Character character, bool runes, int gold) {
+    const auto trip = [&](Character character, std::vector<const char*> runes, int gold, bool by_baal = false) {
         Trip made;
         character.stats.values[d2d::d2s::kGold] = 0;
         character.stats.values[d2d::d2s::kGoldBank] = gold;
         character.panel = panel_stats(*data, character.header, character.items, character.stats);
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
-        int difficulty = 2, next_id = 9000;
+        int difficulty = by_baal ? 0 : 2, next_id = 9000;
         for (; made.games < 40; ++made.games) {
             set_map_seed(*data, seed, difficulty);
             data->game_seed = std::uint32_t(seed + made.games);
@@ -75,8 +77,8 @@ int main() try {
             auto& lead = world.lead();
             world.act_as(lead);
             lead.autopiloted = true;
-            if (made.games == 0 && runes)
-                for (const char* code : { "r08", "r09", "r07" }) {
+            if (made.games == 0)
+                for (const char* code : runes) {
                     d2d::d2s::Item item;
                     item.id = ++next_id;
                     item.code = code;
@@ -91,13 +93,21 @@ int main() try {
                     lead.character.items.push_back(std::move(item));
                 }
             assert(data->map_seed == std::uint32_t(seed));
+            const bool in_chamber = by_baal && made.games == 0;
+            if (in_chamber) {
+                const auto chamber = data->level(areas::kWorldstoneChamber);
+                assert(chamber);
+                world.arrive(chamber, chamber->start.first, chamber->start.second, "the test");
+                world.fight.monsters.clear();                    // his Baal is dead
+                world.act_as(lead);
+            }
             auto action = ClientAction::none;
             std::uint32_t now = 1000;
             for (int tick = 0; tick < 6000 && action == ClientAction::none; ++tick) {
                 const auto decision = brain.tick_party(world);
                 world.act_as(lead);
                 action = decision.action;
-                if (!std::ranges::contains(areas::kActTowns, world.level->id)) break;           // off to fight
+                if (!in_chamber && !std::ranges::contains(areas::kActTowns, world.level->id)) break;           // off to fight
                 std::vector<Order> orders;
                 for (const auto& order : decision.commands) orders.push_back({ lead.id, order });
                 world.tick(orders, now + kTickMs, now);
@@ -105,7 +115,10 @@ int main() try {
                 world.act_as(lead);
             }
             made.worn = pledged(world);
+            made.objective = brain.status().objective;
+            if (action == ClientAction::next_difficulty && difficulty == 0) made.leaves_with = made.worn;
             made.played.push_back(difficulty);
+            if (in_chamber) made.first = made.objective;
             if (action == ClientAction::none) break;
             difficulty += action == ClientAction::next_difficulty ? 1 : action == ClientAction::previous_difficulty ? -1 : 0;
             made.lowest = std::min(made.lowest, difficulty);
@@ -114,18 +127,35 @@ int main() try {
         }
         std::printf("%d games:", made.games);
         for (const int played : made.played) std::printf(" %d", played);
-        std::printf(", runeword %s\n", made.worn ? "on" : "none");
+        std::printf(", runeword %s, first %s, last %s\n", made.worn ? "on" : "none", made.first.c_str(), made.objective.c_str());
         std::fflush(stdout);
         return made;
     };
 
-    const auto bought = trip(hero, true, 120000);
+    const std::vector<const char*> pledge{ "r08", "r09", "r07" };
+    const auto bought = trip(hero, pledge, 120000);
     assert(bought.lowest == 0 && bought.worn && bought.played.back() == 2);
-    const auto without = trip(hero, false, 120000);
+    const auto without = trip(hero, {}, 120000);
     assert(without.lowest == 2 && !without.worn);
-    const auto poor = trip(hero, true, 15000);
+    const auto poor = trip(hero, pledge, 15000);
     assert(poor.lowest == 2 && !poor.worn);
     std::puts("OK: back to Normal for a shield");
+
+    auto done = hero;                                             // Normal's Baal just killed; the purse dresses it as well
+    done.stats.values[d2d::d2s::kLevel] = 38;
+    done.header.difficulty = { 0x84, 0x00, 0x00 };
+    done.header.quests[1] = {};
+    done.header.waypoints[1] = {};
+    const auto ahead = trip(done, pledge, 200000, true);
+    assert(ahead.leaves_with && ahead.first == "Run done: a new game" && ahead.played.front() == 0 && ahead.played.back() == 1);
+    const auto bare = trip(done, {}, 200000, true);
+    assert(!bare.leaves_with && bare.first != "Run done: a new game" && bare.played.back() == 1);        // no trip
+    data->rules.ladder_runewords = true;                          // Insight's Ral and Tal are kept
+    const auto short_of_one = trip(done, pledge, 200000, true);
+    assert(short_of_one.played.back() == 0 && short_of_one.objective == "Countess");
+    const auto enough = trip(done, { "r08", "r09", "r07", "r08", "r07" }, 200000, true);
+    assert(enough.leaves_with && enough.played.back() == 1);
+    std::puts("OK: a shield before Nightmare, and a Ral for it first");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_shield_trip: %s\n", error.what());
