@@ -127,8 +127,16 @@ def compare(a, b):
         raise ValueError("No matching save and seed pairs")
     if len({left["minutes"] for pairs in grouped.values() for left, _ in pairs}) != 1:
         raise ValueError("Use one run duration for count and progression comparisons")
+    results, details = paired_metrics(grouped, METRICS)
+    return dict(saves=len(grouped), pairs=sum(map(len, grouped.values())), metrics=results,
+                unmatched=[dict(save=k[0], seed=k[1], only="reference" if k in a else "candidate") for k in missing],
+                by_save=details)
+
+
+def paired_metrics(grouped, metrics):
+    """Average paired seeds per save, then give each save equal weight."""
     results, details = {}, {}
-    for metric in METRICS:
+    for metric in metrics:
         baseline, candidate, deltas = [], [], []
         ss = df = 0
         for save, pairs in grouped.items():
@@ -153,9 +161,7 @@ def compare(a, b):
     for i, row in enumerate(ordered):
         previous = max(previous, min(1.0, (len(ordered)-i)*row["p"]))
         row["holm_p"] = previous
-    return dict(saves=len(grouped), pairs=sum(map(len, grouped.values())), metrics=results,
-                unmatched=[dict(save=k[0], seed=k[1], only="reference" if k in a else "candidate") for k in missing],
-                by_save=details)
+    return results, details
 
 
 def main(argv=None):
