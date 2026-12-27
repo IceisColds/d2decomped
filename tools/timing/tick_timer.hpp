@@ -10,7 +10,7 @@
 #include <stdexcept>
 
 namespace d2d::timing {
-enum Category : std::size_t { pathfinding, targets, gear, monster_ai, missiles, loot, other, excluded };
+enum Category : std::size_t { pathfinding, targets, gear, monster_ai, missiles, loot, world_tick, snapshot, brain, party, level_load, other, excluded };
 using Clock = std::chrono::steady_clock;
 
 struct Meter {
@@ -47,7 +47,7 @@ public:
         std::filesystem::create_directories(folder);
         output.open(folder / "ticks.csv");
         if (!output) throw std::runtime_error("Cannot create tick log");
-        output << "game,tick,area,level,monsters,total,pathfinding,targets,gear,monster_ai,missiles,loot,other\n";
+        output << "game,tick,area,level,monsters,total,pathfinding,targets,gear,monster_ai,missiles,loot,world_tick,snapshot,brain,party,level_load,other\n";
     }
     Log() : Log(folder()) {}
     static std::filesystem::path folder() {

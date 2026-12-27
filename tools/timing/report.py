@@ -7,18 +7,19 @@ import json
 from array import array
 from pathlib import Path
 
-FIELDS = "total pathfinding targets gear monster_ai missiles loot other".split()
+LEGACY = "total pathfinding targets gear monster_ai missiles loot other".split()
+FIELDS = LEGACY[:-1] + "world_tick snapshot brain party level_load other".split()
 CONTEXT = "game tick area level monsters".split()
 
 
 class Samples:
-    def __init__(self):
-        self.values = {k: array("Q") for k in FIELDS}
+    def __init__(self, fields):
+        self.values = {k: array("Q") for k in fields}
         self.slowest = []
 
     def add(self, row, top):
-        for k in FIELDS:
-            self.values[k].append(row[k])
+        for k, values in self.values.items():
+            values.append(row[k])
         item = (row["total"], -row["tick"], row)
         if len(self.slowest) < top:
             heapq.heappush(self.slowest, item)
@@ -28,9 +29,10 @@ class Samples:
     def summary(self):
         n = len(self.values["total"])
         stats = {}
+        elapsed = sum(self.values["total"])
         for k, values in self.values.items():
             total = sum(values)
-            stats[k] = dict(total_ms=total/1e6, mean_us=total/n/1000,
+            stats[k] = dict(total_ms=total/1e6, mean_us=total/n/1000, share_pct=100*total/elapsed if elapsed else 0.0,
                             p95_us=sorted(values)[(95*n-1)//100]/1000)
         return dict(ticks=n, timings=stats, slowest_ns=[r for _, _, r in sorted(self.slowest, reverse=True)])
 
@@ -62,12 +64,13 @@ def check_complete(path):
 def analyze(folder, top=5):
     path = folder if folder.is_file() else folder/"ticks.csv"
     check_complete(path)
-    overall, current = Samples(), Samples()
     games = []
     last = 0
     with path.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
-        if reader.fieldnames != CONTEXT+FIELDS:
+        fields = LEGACY if reader.fieldnames == CONTEXT+LEGACY else FIELDS
+        overall, current = Samples(fields), Samples(fields)
+        if reader.fieldnames != CONTEXT+fields:
             raise ValueError("Unexpected tick CSV header")
         for i, raw in enumerate(reader):
             if None in raw or any(value in (None, "") for value in raw.values()):
@@ -78,11 +81,11 @@ def analyze(folder, top=5):
                 raise ValueError(f"Invalid numeric field at row {i+2} in {path}") from exc
             if row["tick"] != i or row["game"] not in (last, last+1) or (not i and row["game"]):
                 raise ValueError(f"Discontinuous tick or game at row {i+2}")
-            if min(row.values()) < 0 or sum(row[k] for k in FIELDS[1:]) != row["total"]:
+            if min(row.values()) < 0 or sum(row[k] for k in fields[1:]) != row["total"]:
                 raise ValueError(f"Invalid accounting at tick {i}")
             if last != row["game"]:
                 games.append(current.summary())
-                current = Samples()
+                current = Samples(fields)
                 last = row["game"]
             overall.add(row, top)
             current.add(row, top)
@@ -110,7 +113,9 @@ def comparison(before, after):
         if before.get(key) != after.get(key):
             raise ValueError(f"Different {key} metadata. Choose matching runs.")
     changes = {}
-    for k in FIELDS:
+    mixed = before["overall"]["timings"].keys() != after["overall"]["timings"].keys()
+    # Legacy "other" contains the additional scopes. Only compare shared definitions.
+    for k in (LEGACY[:-1] if mixed else before["overall"]["timings"]):
         a, b = (r["overall"]["timings"][k] for r in (before, after))
         changes[k] = {field: b[field]-a[field] for field in a}
         changes[k]["mean_percent"] = 100*(b["mean_us"]/a["mean_us"]-1) if a["mean_us"] else None
@@ -119,13 +124,14 @@ def comparison(before, after):
 
 def show(summary, label):
     print(f"\n{label}  {summary['ticks']} ticks")
-    print("Category        Total ms     Mean us      P95 us")
+    print("Category        Total ms     Mean us      P95 us    Share")
     for name, data in summary["timings"].items():
-        print(f"{name:14} {data['total_ms']:10.3f} {data['mean_us']:11.3f} {data['p95_us']:11.3f}")
+        print(f"{name:14} {data['total_ms']:10.3f} {data['mean_us']:11.3f} {data['p95_us']:11.3f} {data['share_pct']:7.2f}%")
     print("Slowest ticks")
     for r in summary["slowest_ns"]:
+        largest = max(summary["timings"].keys() - {"total"}, key=lambda key: (r[key], key))
         print(f"  Game {r['game']+1}  tick {r['tick']}  area {r['area']}  level {r['level']}  "
-              f"monsters {r['monsters']}  {r['total']/1000:.3f} us")
+              f"monsters {r['monsters']}  {r['total']/1000:.3f} us  largest {largest} {r[largest]/1000:.3f} us")
 
 
 def main():
@@ -151,6 +157,8 @@ def main():
             for i, game in enumerate(run["games"], 1):
                 show(game, f"{tag} game {i}")
     if delta:
+        if "other" not in delta:
+            print("Different timer schemas. Comparing only common categories, excluding other.")
         if not all("case" in r and "header" in r for r in runs):
             print("Warning: missing case/seed metadata. Check workloads manually.")
         if runs[0]["overall"]["ticks"] != runs[1]["overall"]["ticks"]:
@@ -161,7 +169,7 @@ def main():
             relative = f"{pct:+.2f}%" if pct is not None else "no baseline"
             direction = "faster" if d["mean_us"] < 0 else "slower" if d["mean_us"] > 0 else "unchanged"
             print(f"{name:14} total {d['total_ms']:+.3f} ms  mean {d['mean_us']:+.3f} us "
-                  f"({relative})  p95 {d['p95_us']:+.3f} us  {direction}")
+                  f"({relative})  p95 {d['p95_us']:+.3f} us  share {d['share_pct']:+.2f} pp  {direction}")
 
 
 if __name__ == "__main__":

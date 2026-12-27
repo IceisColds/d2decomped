@@ -16,17 +16,31 @@ class Timing(unittest.TestCase):
     def write(self, values):
         with self.path.open("w", newline="") as output:
             writer = csv.writer(output)
-            writer.writerow(report.CONTEXT + report.FIELDS)
+            writer.writerow(report.CONTEXT + report.LEGACY)
             for i, us in enumerate(values):
                 writer.writerow([int(i>=10), i, 111, 32, 2*i, us*1000, us*500, 0, 0, 0, 0, 0, us*500])
 
     def test_percentiles(self):
         self.write(range(1,21))
         data = report.analyze(self.path, 2)
-        self.assertEqual(data["overall"]["timings"]["total"], dict(mean_us=10.5,p95_us=19,total_ms=.21))
+        self.assertEqual(data["overall"]["timings"]["total"], dict(mean_us=10.5,p95_us=19,total_ms=.21,share_pct=100))
         self.assertEqual([g["ticks"] for g in data["games"]], [10,10])
         self.assertEqual(data["overall"]["slowest_ns"][0]["monsters"], 38)
         self.assertEqual(data["overall"]["timings"]["pathfinding"]["mean_us"], 5.25)
+
+    def test_expanded_and_mixed(self):
+        self.write([10])
+        old = report.analyze(self.path)
+        with self.path.open("w", newline="") as output:
+            writer = csv.writer(output)
+            writer.writerow(report.CONTEXT + report.FIELDS)
+            writer.writerow([0, 0, 111, 35, 400, 10000, 5000, 0, 0, 0, 0, 0, 1500, 1000, 1000, 500, 500, 500])
+        new = report.analyze(self.path)
+        stats = new["overall"]["timings"]
+        self.assertEqual(stats["world_tick"]["share_pct"], 15)
+        self.assertEqual(sum(v["share_pct"] for k, v in stats.items() if k != "total"), 100)
+        self.assertNotIn("other", report.comparison(old, new))
+        self.assertIn("brain", report.comparison(new, new))
 
     def test_compare(self):
         self.write([8,8])

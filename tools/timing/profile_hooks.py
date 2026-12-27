@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Only edit generated copies, with exactly one match per hook."""
+import importlib
 import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent/"debug_lab"))
-import prepare
+prepare = importlib.import_module("prepare")
 
 HOOKS = {
     "autopilot/route.cpp": [("PathFinder::search", "pathfinding"), ("next_hop_to", "pathfinding")],
     "autopilot/fighter.cpp": [("Fighter::choose", "targets")],
     "autopilot/gear.cpp": [("gear_score", "gear"), ("fate_of", "loot"), ("worth_picking", "loot")],
-    "autopilot/brain.cpp": [("Brain::loot", "loot")],
+    "autopilot/brain.cpp": [("Brain::loot", "loot"), ("Brain::tick", "brain")],
+    "autopilot/snapshot.cpp": [("snapshot_from", "snapshot")],
+    "autopilot/assist.cpp": [("Brain::tick_party", "party"), ("Brain::assist", "party")],
+    "game/world/tick.cpp": [("World::tick", "world_tick")],
+    "game/gamedata/gamedata.cpp": [("finish_job", "level_load"), ("install_level", "level_load")],
+    "game/gamedata/gamedata_load.cpp": [("set_map_seed", "level_load")],
     "game/ai.cpp": [("monster_update", "monster_ai"), ("path_to", "pathfinding")],
     "game/fight/missiles.cpp": [("Fight::missile_tick", "missiles"), ("Fight::fire", "missiles")],
 }
@@ -54,6 +60,12 @@ def generate(root, out):
         text = (root/"components"/path).read_text(encoding="utf-8")
         for func, category in hooks:
             text = inject(text, func, category)
+        if path == "game/gamedata/gamedata.cpp":
+            # Time only a real job submission, after the cache and eligibility checks.
+            submit = "    builder->jobs.emplace(id, std::async("
+            if text.count(submit) != 1:
+                raise ValueError("Check GameData::want_level submission hook")
+            text = text.replace(submit, "    ::d2d::timing::Scope profileScope(::d2d::timing::level_load);\n" + submit)
         target = out/path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('#include "tick_timer.hpp"\n'+text, encoding="utf-8")

@@ -28,3 +28,16 @@ The generator in tools/timing/profile_hooks.py adds exclusive function-entry sco
 |Loot|autopilot/gear.cpp|fate_of, worth_picking|
 
 For tests/game/test_autopilot_play.cpp, test_offline_party.cpp and test_offline_act5.cpp the generated harness opens the timing log beside the Lab recorder. It starts one scope immediately before the main decision, stops at loop scope exit, pauses around both lab.observe calls, marks the leaving decision for game numbering and flushes before lab.finish. Secondary party assertions after the main loop are outside the profile. Named categories cover the listed paths only. Other code remains in the residual bucket.
+
+## Additional exclusive scopes for the Windows follow-up
+
+|CSV column|Generated copy of|Measured region|
+|---|---|---|
+|world_tick|game/world/tick.cpp|World::tick remaining work|
+|snapshot|autopilot/snapshot.cpp|snapshot_from|
+|brain|autopilot/brain.cpp|Brain::tick remaining work|
+|party|autopilot/assist.cpp|Brain::tick_party and Brain::assist remaining work|
+|level_load|game/gamedata/gamedata.cpp|GameData::want_level submission after cache checks, finish_job and install_level|
+|level_load|game/gamedata/gamedata_load.cpp|set_map_seed|
+
+Only the innermost active region gets the time. For example, monster_update within World::tick is charged to monster_ai until a narrower scope takes over. Level loading measures synchronous work, submission and waiting on the simulation thread. Asynchronous worker CPU time is outside the measurement. Ordinary cached level lookups have no new instrumentation. Reconfigure the dedicated build and rebuild debug_profile before recording these fields.
