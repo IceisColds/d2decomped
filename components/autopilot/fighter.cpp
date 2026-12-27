@@ -592,7 +592,9 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
 // Alex's: some of a pack pulled away from the rest and killed apart, and only when it's needed. A Barbarian alone in
 // Nightmare fought nine at once, fled at 43% of his life and left the game at 25%. Over 40 fights of 20 minutes each
 // (2026-12-27) he left it 0.6 times, not 1.6, and went to town 3.3 times, not 6.1, for as many of them killed. Drawn out
-// each time they crowded him, well or not, he did no better, nor back eight cells, not fourteen.
+// each time they crowded him, well or not, he did no better, nor back eight cells, not fourteen. So too in the Chaos
+// Sanctuary, from its uniques and their packs: in 25 games he left it 0.6 times, not 1.2, with eight in Act 5, not four. An
+// Amazon, who shoots, gained nothing there.
 bool Fighter::draw_out(World& world, std::vector<Command>& commands) {
     constexpr int kAtOnce = 2, kHurt = 70, kDraws = 8;               // percent of his life; and no more, till one falls
     constexpr float kAbout = 6.f, kKnown = 32.f, kTouch = 3.f, kBack = 14.f, kLeast = 4.f;       // cells
@@ -609,10 +611,11 @@ bool Fighter::draw_out(World& world, std::vector<Command>& commands) {
         if (been != came_by.end()) came_by.erase(std::next(been), came_by.end());
         else if (draw_.until <= now_) came_by.emplace_back(here_x, here_y);
     }
+    const bool seals = world.level->id == d2d::rules::level_ids::kChaosSanctuary && hero.character.character_class == d2d::d2s::kBarbarian;
     int left = 0, about = 0;
     float nearest = kKnown;
     for (const auto& monster : world.fight.monsters) {
-        if (!hostile(world, monster) || !d2d::rules::monster_ids::is_council(monster.type)) continue;
+        if (!hostile(world, monster) || !(d2d::rules::monster_ids::is_council(monster.type) || (seals && monster.boss != d2d::rules::Boss::none))) continue;
         const float off = off_player(world, monster);
         if (off > kKnown) continue;
         ++left;

@@ -104,7 +104,7 @@ private:
     bool step_behind(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster);
     // Away from a boss whose death blast would kill the hero. Whether it went.
     bool leave_blast(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
-    // Alone against the High Council and losing: back the way the hero came, to fight the one or two who follow. Whether
+    // Alone against the High Council, or a Barbarian at Diablo's seals, and losing: back the way the hero came, to fight the one or two who follow. Whether
     // that's what it's at.
     bool draw_out(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     struct Draw {

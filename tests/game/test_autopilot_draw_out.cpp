@@ -2,6 +2,7 @@
 // test-links: autopilot
 // Alex's: a hero alone with three of the High Council on him and his life at 60% goes back the way he came and fights the
 // first who follow (d2d's own: game.exe has no autopilot). Not while he's well, from two of them, from others, nor in a party.
+// The same from a seal's boss and its pack in the Chaos Sanctuary, a Barbarian only.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -64,7 +65,7 @@ int main() try {
 
     const int member = int(data->mon_bin.at(345)), zealot = data->monsters.by_id.at("zombie1");
     // Up from (20, 40) to (40, 40), so many about him there: how far his step takes him from them, along the way he came.
-    const auto steps_back = [&](int type, int count, int percent) {
+    const auto steps_back = [&](int type, int count, int percent, d2d::rules::Boss boss = d2d::rules::Boss::none) {
         auto& hero = world.lead();
         world.act_as(hero);
         world.fight.monsters.clear();
@@ -84,6 +85,7 @@ int main() try {
         for (int index = 0; index < count; ++index) {
             auto& foe = world.fight.monsters.emplace_back(make_monster(*data, type, 41.5f, 38.f + 2.f * float(index), rng, 1));
             foe.id = 1000 + index;
+            foe.boss = boss;
         }
         commands.clear();
         fighter.tick();
@@ -100,6 +102,14 @@ int main() try {
     assert(steps_back(member, 3, 100) <= 0.f);
     assert(steps_back(member, 2, 60) <= 0.f);
     assert(steps_back(zealot, 3, 60) <= 0.f);
+    assert(steps_back(zealot, 3, 60, d2d::rules::Boss::minion) <= 0.f);
+    open.id = d2d::rules::level_ids::kChaosSanctuary;
+    assert(steps_back(zealot, 3, 60, d2d::rules::Boss::minion) > 1.f);
+    assert(steps_back(zealot, 3, 60) <= 0.f);
+    world.lead().character.character_class = d2d::d2s::kAmazon;
+    assert(steps_back(zealot, 3, 60, d2d::rules::Boss::minion) <= 0.f);
+    world.lead().character.character_class = d2d::d2s::kBarbarian;
+    open.id = d2d::rules::level_ids::kTravincal;
     world.join(make(d2d::d2s::kPaladin, "Galen")).offline_follower = true;
     assert(steps_back(member, 3, 60) <= 0.f);
     std::puts("ok");
