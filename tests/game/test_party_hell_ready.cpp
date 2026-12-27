@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // Hell waits for a party's leader to reach level 70, killing Baal again and again, with a full purse; a party run dry there goes back to
-// Nightmare for gold, and one hero alone goes on as before (Brain::hell_run). A mercenary who keeps falling within
+// Nightmare for gold. A hero alone does the same till 66, with less gold (Brain::hell_run). A mercenary who keeps falling within
 // minutes isn't bought back with the party's last gold (affords_revival).
 
 #include <autopilot.hpp>
@@ -95,7 +95,9 @@ int main() try {
     assert(objective == "Level up to 70");
     waypoints = true;
     assert(asks(1, 71, 200000, true) == ClientAction::next_difficulty);
-    assert(asks(1, 62, 200000, false) == ClientAction::next_difficulty);
+    assert(asks(1, 66, 200000, false) == ClientAction::next_difficulty);
+    assert(asks(1, 62, 200000, false) == ClientAction::none);
+    assert(objective == "The Throne of Destruction");
     assert(asks(2, 71, 500, true) == ClientAction::previous_difficulty);
     assert(asks(2, 71, 200000, true) == ClientAction::none);
     // Alone and broke he goes back too, and stays till he can pay his way.

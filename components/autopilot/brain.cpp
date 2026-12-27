@@ -376,30 +376,35 @@ Errand Brain::socket_run(const Snapshot& snap, const Errand& story) {
 // Hell waits for level 70 and a full purse, in a party: two that went at 61 spent 270,000 gold and more in 100,000
 // ticks, and then died over a thousand times there with broken gear and no coin. One that's run dry goes back to earn
 // some where it wins. The levels come from Baal, again and again: that pays three times what the ground outside does.
-// The gold doesn't, what with the dead and the potions.
+// The gold doesn't, what with the dead and the potions. A hero alone goes at 66: over 200 minutes from the same saves,
+// three of four gained 25 to 45% more experience a minute than by going at once (at 61 or 62) and the fourth 5%, and got
+// as far in Hell or further, for a third to a half of the flights.
 Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
-    constexpr int kHellLevel = 70, kFullPurse = 300, kEmptyPurse = 50;        // gold a hero, a level
+    constexpr int kHellLevel = 70, kOwnHellLevel = 66, kFullPurse = 300, kEmptyPurse = 50;        // gold a hero, a level
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const std::int64_t each = gold_each(world);
-    if (world.players.size() < 2) {
-        // Alone the levels don't matter so much, but the gold does: a Barbarian of 48 with 74 gold and everything he wore
-        // broken fled Nightmare's first act 60 times in three hours. An easier game's monsters he can beat with a stick.
-        constexpr int kOwnPurse = 200;
+    const bool alone = world.players.size() < 2;
+    if (alone) {
+        // Before the levels, the gold: a Barbarian of 48 with 74 gold and everything he wore broken fled Nightmare's
+        // first act 60 times in three hours. An easier game's monsters he can beat with a stick.
         if (snap.difficulty > 0 && broke_ && snap.in_town && town_done_ && story.kind != Kind::talk && story.kind != Kind::use && story.kind != Kind::pick)
             return { .kind = Kind::previous_difficulty, .label = "An easier game for gold" };
+    }
+    const int hell_level = alone ? kOwnHellLevel : kHellLevel;
+    if (story.kind == Kind::next_difficulty && snap.difficulty == 1 && snap.level < hell_level) {
+        const auto run = farm_errand(world, "baal", slain_, cleared_);
+        const bool open = run.kind == Kind::none || world.level->id == run.level || next_hop_to(world, graph_, run.level, true).kind != Hop::Kind::none;
+        if (open && !given_up_.contains(run.label)) return run;
+        return { .kind = Kind::level_up, .label = "Level up", .count = hell_level };
+    }
+    if (alone) {
+        constexpr int kOwnPurse = 200;
         if (story.kind == Kind::next_difficulty && each < std::int64_t(snap.level) * kOwnPurse) return { .kind = Kind::level_up, .label = "Earning gold" };
         return story;
     }
-    if (story.kind == Kind::next_difficulty && snap.difficulty == 1) {
-        if (snap.level < kHellLevel) {
-            const auto run = farm_errand(world, "baal", slain_, cleared_);
-            const bool open = run.kind == Kind::none || world.level->id == run.level || next_hop_to(world, graph_, run.level, true).kind != Hop::Kind::none;
-            if (open && !given_up_.contains(run.label)) return run;
-            return { .kind = Kind::level_up, .label = "Level up", .count = kHellLevel };
-        }
-        if (each < std::int64_t(snap.level) * kFullPurse) return { .kind = Kind::level_up, .label = "Earning gold" };
-    }
+    if (story.kind == Kind::next_difficulty && snap.difficulty == 1 && each < std::int64_t(snap.level) * kFullPurse)
+        return { .kind = Kind::level_up, .label = "Earning gold" };
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
     if (snap.difficulty == 2 && snap.in_town && town_done_ && !errand_in_hand && each < std::int64_t(snap.level) * kEmptyPurse)
         return { .kind = Kind::previous_difficulty, .label = "Back to Nightmare for gold" };
