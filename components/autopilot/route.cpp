@@ -127,18 +127,18 @@ bool waypoint_lit(const World& world, int level) {
 
 std::vector<int> way_to(const World& world, LevelGraph& graph, int target) {
     const auto& distance = graph.to(target);
-    int at = 0;
+    int here = 0;
     for (const auto& act_levels : world.game_data->waypoint_levels)
         for (const auto& entry : act_levels)
             if (const int level = entry.level; level > 0 && level < LevelGraph::kLevels && waypoint_lit(world, level)
-                && distance[std::size_t(level)] < (at > 0 ? distance[std::size_t(at)] : LevelGraph::kFar)) at = level;
+                && distance[std::size_t(level)] < (here > 0 ? distance[std::size_t(here)] : LevelGraph::kFar)) here = level;
     std::vector<int> way;
-    while (at > 0 && at != target) {
-        way.push_back(at);
+    while (here > 0 && here != target) {
+        way.push_back(here);
         int next = 0;
-        for (const int other : graph.from(at))
-            if (distance[std::size_t(other)] < distance[std::size_t(at)]) next = other;
-        at = next;
+        for (const int other : graph.from(here))
+            if (distance[std::size_t(other)] < distance[std::size_t(here)]) next = other;
+        here = next;
     }
     return way;
 }
