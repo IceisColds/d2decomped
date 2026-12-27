@@ -966,7 +966,14 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
         if (!item.identified) return ItemFate::identify;
-        return gear_score(world, item) >= 6.f && free_cells(world) >= 16 ? ItemFate::keep : gear_score(world, item) >= 12.f || keepsake(item) ? ItemFate::stash : ItemFate::sell;
+        const float score = gear_score(world, item);
+        if (score >= 6.f && free_cells(world) >= 16) return ItemFate::keep;
+        if (protected_charm(item, loot_filter())) {
+            if (item.panel == panel::kStash) return ItemFate::stash;
+            if (world.actor != &world.lead() || (!shares_out(world) && room_in(world, panel::kStash, item).first < 0)) return ItemFate::keep;
+            return ItemFate::stash;
+        }
+        return score >= 12.f || keepsake(item) ? ItemFate::stash : ItemFate::sell;
     }
     const auto fate = item_fate(view, level);
     const auto* info = info_of(world, item);

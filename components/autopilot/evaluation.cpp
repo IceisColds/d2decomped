@@ -101,4 +101,10 @@ std::optional<TradeGrade> grade_of(const d2d::rules::Tables& tables, const stat:
     return trade_grade(item, type, loot_filter());
 }
 
+bool protected_charm(const stat::Item& item, const LootFilter& filter) {
+    if (!item.identified) return false;
+    if (item.code == "cm3") return filter.skillers && roll(item, kSkillTab) > 0;
+    return item.code == "cm1" && filter.small_charm_life > 0 && roll(item, stat::kMaxLife) >= filter.small_charm_life;
+}
+
 }  // namespace d2d::autopilot

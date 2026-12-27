@@ -22,4 +22,6 @@ struct TradeGrade {
 // Use the same type lookup for the loot log and for every party member.
 [[nodiscard]] std::optional<TradeGrade> grade_of(const d2d::rules::Tables& tables, const d2d::d2s::Item& item);
 
+[[nodiscard]] bool protected_charm(const d2d::d2s::Item& item, const LootFilter& filter);
+
 }  // namespace d2d::autopilot

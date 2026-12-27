@@ -75,6 +75,19 @@ int main() try {
     item.props = { ItemProp{ kStr, 0, 15 }, ItemProp{ kDex, 0, 11 }, ItemProp{ kFasterCastRate, 0, 10 } };
     const auto ring = trade_grade(item, "ring", filter);
     assert(ring && ring->points == 3.f && ring->valuable());
+    filter.skillers = true;
+    filter.small_charm_life = 18;
+    item.props.clear();
+    item.code = "cm1";
+    add(kMaxLife, 17);
+    assert(!protected_charm(item, filter));
+    item.props.back().value = 18;
+    assert(protected_charm(item, filter));
+    item.code = "cm3";
+    add(188, 1, 16);
+    assert(protected_charm(item, filter));
+    item.identified = false;
+    assert(!protected_charm(item, filter));
     std::puts("autopilot grades: ok");
     return 0;
 } catch (const std::exception& error) {
