@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <exception>
 #include <string_view>
+#include <vector>
 
 int main() try {
     using namespace d2d::autopilot;
@@ -16,6 +17,31 @@ int main() try {
     item.panel = item_panel::kInventory;
     item.quality = 6;
     item.identified = true;
+    // A strong ring must not mask an upgrade for another slot. An unused
+    // second slot must not make a downgrade look like an upgrade.
+    namespace body = body_location;
+    std::vector<Item> outfit(2);
+    for (auto& worn : outfit) worn.location = item_location::kEquipped;
+    outfit[0].slot = body::kRightRing;
+    outfit[0].id = 100;
+    item.id = 12;
+    const auto score = [](const Item& piece) { return float(piece.id); };
+    for (const int slot : { body::kNeck, body::kFeet, body::kGloves, body::kHead }) {
+        outfit[1].slot = slot;
+        outfit[1].id = 9;
+        const auto later = [&](int levels) { return future_upgrade(levels, { slot, 0 }, item, outfit, score); };
+        assert(!later(0) && later(1) && later(10) && !later(11));
+        outfit[1].id = 10;
+        assert(!later(5));
+        outfit[1].id = 20;
+        assert(!later(5));
+        outfit[1].location = item_location::kStored;
+        assert(later(5));
+        outfit[1].location = item_location::kEquipped;
+    }
+    outfit[1].slot = body::kLeftRing;
+    outfit[1].id = 8;
+    assert(future_upgrade(5, { body::kRightRing, body::kLeftRing }, item, outfit, score));
     item.code = "amu";
     const auto add = [&](int stat, int value, int param = 0) { item.props.push_back(ItemProp{ stat, param, value }); };
     const auto check = [&](std::string_view type, float expected) {

@@ -7,11 +7,13 @@
 #include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <evaluation.hpp>
 #include <gear.hpp>
 #include <item_gen.hpp>
 #include <item_text.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <sharing.hpp>
 #include <surplus.hpp>
 #include <world.hpp>
 
@@ -158,10 +160,45 @@ int main() try {
     std::erase_if(lead.character.items, [&](const auto& item) { return item.id == later.id; });
     std::puts("OK: a poor ring's sold but for who grows into it");
 
+    // Strong rings must not mask a future upgrade for a different slot.
+    const auto spare = [&](const char* code) {
+        d2d::d2s::Item piece;
+        piece.id = ++next_id;
+        piece.code = code;
+        piece.quality = 6;
+        piece.identified = true;
+        piece.location = place::kStored;
+        piece.panel = panel::kInventory;
+        piece.props.push_back(d2d::d2s::ItemProp{ d2d::d2s::kMaxLife, 0, 35 });
+        piece.props.push_back(d2d::d2s::ItemProp{ d2d::d2s::kLevelRequirement, 0, 40 - needs(piece) });
+        return piece;
+    };
+    for (const char* code : { "amu", "lbt", "lgl", "ci0" }) {
+        auto piece = spare(code);
+        const auto grade = d2d::autopilot::grade_of(data->rules, piece);
+        assert(grade && !grade->valuable() && needs(piece) == 40);
+        level = 29;
+        assert(fate_of(world, piece) == ItemFate::sell);
+        level = 30;
+        assert(fate_of(world, piece) == ItemFate::stash);
+        piece.panel = panel::kStash;
+        assert(fate_of(world, piece) == ItemFate::stash);
+    }
+
     // A follower's good one, no use to either.
     auto& follower = world.join(make(d2d::d2s::kNecromancer, "Second"));
     follower.offline_follower = true;
     wear(follower, 9);
+    // Only the follower is within ten levels. The leader must still accept the spare.
+    level = 29;
+    const auto boots = spare("lbt");
+    pack(world, follower, boots, panel::kInventory);
+    world.act_as(lead);
+    const bool shared_boots = d2d::autopilot::share_gear(world);
+    assert(shared_boots && !has(follower.character.items, boots.id) && has(lead.character.items, boots.id));
+    assert(fate(boots.id) == ItemFate::stash);
+    std::erase_if(lead.character.items, [&](const auto& item) { return item.id == boots.id; });
+    level = 30;
     const auto good = roll([](const auto& ring) { return rare_ring_points(ring) >= 3.f; });
     pack(world, follower, good, panel::kInventory);
     world.act_as(lead);

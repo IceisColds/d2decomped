@@ -890,18 +890,23 @@ bool unread_for_good(const World& world) {
         && std::ranges::none_of(world.actor->character.items, [](const Item& item) { return item.code == "isc" || (item.code == "ibk" && item.quantity > 0); });
 }
 
-// Whether a hero of the party a few levels short of the ring would wear it then in place of one worn now.
-static bool worn_later(const World& world, const Item& ring) {
-    constexpr int kLevelsAhead = 10;
+// A graded spare may be an upgrade for another hero in the next ten levels.
+static bool worn_later(const World& world, const Item& item) {
+    std::array<int, 2> slots{ body::kRightRing, body::kLeftRing };
+    if (item.code != "rin") {
+        const auto* info = info_of(world, item);
+        if (!info) return false;
+        const auto& types = world.game_data->rules.types;
+        const auto type = types.find(info->type);
+        if (type == types.end()) return false;
+        slots = type->second.body;
+    }
     return std::ranges::any_of(world.players, [&](const auto& hero) {
         if (!hero->autopiloted && !hero->offline_follower) return false;
-        const int short_by = d2d::game::required_level(*world.game_data, ring, hero->character.header.cls) - int(hero->character.stats.get(d2d::d2s::kLevel));
-        if (short_by <= 0 || short_by > kLevelsAhead) return false;
-        const auto score_at = [&](int slot) {
-            const auto worn = std::ranges::find_if(hero->character.items, [&](const Item& item) { return item.location == place::kEquipped && item.slot == slot; });
-            return worn == hero->character.items.end() ? 0.f : gear_score(world, *hero, *worn);
-        };
-        return gear_score(world, *hero, ring) > std::min(score_at(body::kRightRing), score_at(body::kLeftRing)) + 2.f;      // as gain_of and improves ask
+        const auto& character = hero->character;
+        const int required = d2d::game::required_level(*world.game_data, item, character.header.cls);
+        return future_upgrade(required - int(character.stats.get(d2d::d2s::kLevel)), slots, item, character.items,
+                              [&](const Item& piece) { return gear_score(world, *hero, piece); });
     });
 }
 
@@ -953,12 +958,13 @@ ItemFate fate_of(const World& world, const Item& item) {
         // Without room in the stash it stays in the bags; a follower's goes by the leader (share_gear).
         return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
     }
-    // The ring path above also checks future upgrades and magic find.
+    // Apply the same upgrade exception to graded armor and amulets, including stash cleanup.
     if (item.code != "rin" && item.location == place::kStored) {
         if (const auto grade = grade_of(world.game_data->rules, item)) {
-            if (item.panel == panel::kStash && grade->valuable()) return ItemFate::stash;
+            const bool wanted = grade->valuable() || worn_later(world, item);
+            if (item.panel == panel::kStash && wanted) return ItemFate::stash;
             if (item.panel == panel::kInventory) {
-                if (!grade->valuable()) return ItemFate::sell;
+                if (!wanted) return ItemFate::sell;
                 return world.actor != &world.lead() || shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
             }
         }

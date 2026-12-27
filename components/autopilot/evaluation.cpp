@@ -33,7 +33,7 @@ float points(int value, int half, int full) {
     return value >= full ? 1.f : value >= half ? 0.5f : 0.f;
 }
 
-float resistance(const stat::Item& item, RareFamily family, float poison_weight) {
+float resistance(const stat::Item& item, float poison_weight) {
     // A rare has at most three prefixes. At least one element has no individual bonus.
     const int fire = roll(item, stat::kFireResist), cold = roll(item, stat::kColdResist);
     const int lightning = roll(item, stat::kLightningResist), poison = roll(item, stat::kPoisonResist);
@@ -47,7 +47,7 @@ float resistance(const stat::Item& item, RareFamily family, float poison_weight)
 
 float rare_points(const stat::Item& item, RareFamily family, float poison_weight) {
     const auto tier = [&](int which, int half, int full) { return points(roll(item, which), half, full); };
-    float score = resistance(item, family, poison_weight);
+    float score = resistance(item, poison_weight);
     const bool circlet = family == RareFamily::circlet;
     if (family != RareFamily::boots) {
         // Different skill tabs aren't additive. Count the strongest skill bonus once.

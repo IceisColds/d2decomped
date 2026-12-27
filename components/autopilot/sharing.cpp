@@ -98,10 +98,8 @@ Hero* heir_to(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& 
 
 // A follower's graded spare, while the leader has a place for it.
 static bool graded_for_stash(d2d::game::World& world, const d2d::d2s::Item& item) {
-    if (!spare_ring_fate(item)) {
-        const auto grade = grade_of(world.game_data->rules, item);
-        if (!grade || !grade->valuable()) return false;
-    }
+    // Let the leader's fate check include future upgrades, even below the trade cutoff.
+    if (!spare_ring_fate(item) && !grade_of(world.game_data->rules, item)) return false;
     auto& before = *world.actor;
     world.act_as(world.lead());
     const bool kept = fate_of(world, item) == ItemFate::stash;
