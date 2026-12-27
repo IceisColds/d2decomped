@@ -1189,14 +1189,18 @@ bool Fighter::step_out(const World& world, std::vector<Command>& commands) {
     return true;
 }
 
-bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
-    const auto& lead = *world.actor;
-    if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
+void Fighter::tend_aura(World& world, std::vector<Command>& commands, bool fighting) {
     // The one that is on, not the one selected: a death ends it and leaves it selected, and a Paladin raised gave none.
-    if (const int aura = redeeming_ ? skill_named(world, "Redemption") : aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && lead.aura != aura) {
+    if (const int aura = redeeming_ ? skill_named(world, "Redemption") : aura_for(world, fighting); aura >= 0 && now_ - aura_at_ > 50 && world.actor->aura != aura) {
         aura_at_ = now_;
         commands.emplace_back(cmd::SelectSkill{ aura, false });
     }
+}
+
+bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
+    const auto& lead = *world.actor;
+    if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
+    tend_aura(world, commands, fighting);
     if (supports(world)) return rally(world, commands);
     // In a fight too: a Holy Shield that runs out among them is what kills.
     for (const auto& [name, seconds, till_gone] : buffs_of(lead.character.character_class)) {

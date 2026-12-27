@@ -580,6 +580,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
 
     if (snap.in_town) {
         if (going_home_) going_home_ = fleeing_ = town_done_ = false;
+        // He came home with the fight's aura on, and ran each errand without Vigor, a hundred trips and more.
+        fighter_.tend_aura(world, decision.commands, false);
         if (!town_done_) {
             phase_ = Phase::town;
             share_supplies(world);

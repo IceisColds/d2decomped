@@ -45,6 +45,8 @@ public:
     // Fights the nearest hostile within `radius` cells, `wanted` (a monster's
     // index, -1 none) first. Whether it took the tick.
     bool fight(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands, float radius, int wanted = -1, bool sweep = false, bool leveling = false);
+    // A Paladin's aura for a fight, or for the way (Vigor), in town too.
+    void tend_aura(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
     // Auras, armours, shouts: whether it cast one.
     bool buff(d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool fighting);
     // A summoning Necromancer's next skeleton from a corpse near him. Whether he raised one.

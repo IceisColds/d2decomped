@@ -25,6 +25,7 @@ bool waiting_for_rescue(const d2d::game::World& world) {
     });
 }
 
+constexpr float kFoesAbout = 14.f;             // cells: with a monster nearer a Paladin has his aura for a fight on
 constexpr float kFightLeash = 7.f;
 constexpr float kCrowdLeash = 4.f;             // cells from the leader a follower picks its fights in, a crowd about
 constexpr float kCrowdReach = 10.f;            // cells round the leader the crowd is counted in
@@ -253,6 +254,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     const auto finish = [&] {
         for (auto& command : commands) issue(std::move(command));
     };
+    // A following Paladin's Vigor is the whole party's pace.
+    const bool foes_about = !snap.in_town && fighter_.hostiles(world, kFoesAbout) > 0;
+    if (!foes_about && member.pmode < 0) fighter_.tend_aura(world, commands, false);
     const bool hurt = snap.max_life > 0 && snap.life * 2 < snap.max_life;
     const bool low_mana = snap.max_mana > 0 && snap.mana * 4 < snap.max_mana;
     if ((hurt || low_mana) && ticks_ - heal_at_ >= 35 && drink(snap, decision, hurt, !hurt && low_mana, hurt)) heal_at_ = ticks_;
@@ -320,7 +324,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     const bool shoots = (snap.level >= kEndgameLevel || style == AttackStyle::trap) && style != AttackStyle::melee && style != AttackStyle::around;
     fighter_.guard(leader.player.x, leader.player.y, !shoots && crowd_about(world) ? kCrowdLeash : kFightLeash);
     const float fight_reach = leader.player.walking ? 4.f : 2.f * kFightLeash;       // the guard's the limit while the leader stands
-    if (!snap.in_town && (fighter_.buff(world, commands, true) || fighter_.fight(world, walker_, commands, fight_reach))) {
+    if (!snap.in_town && (fighter_.buff(world, commands, foes_about) || fighter_.fight(world, walker_, commands, fight_reach))) {
         finish();
         return;
     }
