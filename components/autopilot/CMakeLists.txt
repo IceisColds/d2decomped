@@ -13,6 +13,7 @@ add_library(autopilot STATIC
     farm_stats.cpp
     fighter.cpp
     gear.cpp
+    gear_advisor.cpp
     items.cpp
     journey.cpp
     loot_filter.cpp

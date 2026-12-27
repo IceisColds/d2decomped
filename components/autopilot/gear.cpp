@@ -688,6 +688,10 @@ bool makes_kills(int character_class) {
     return character_class == kPaladin || character_class == kSorceress || character_class == kDruid || character_class == kAssassin;
 }
 
+float advisory_property(const World& world, const World::Player& hero, const d2d::d2s::ItemProp& prop) {
+    return prop_score(world, hero, prop, casts_spells(world, hero));
+}
+
 float gear_score(const World& world, const Item& item) { return gear_score(world, *world.actor, item); }
 
 float gear_score(const World& world, const World::Player& hero, const Item& item) {
