@@ -7,11 +7,14 @@
 #include "surplus.hpp"
 
 #include <gamedata.hpp>
+#include <inventory.hpp>
 #include <item_gen.hpp>
 #include <item_price.hpp>
+#include <item_text.hpp>
 #include <level.hpp>
 #include <merc.hpp>
 #include <quests.hpp>
+#include <wear.hpp>
 
 #include <algorithm>
 #include <array>
@@ -452,6 +455,17 @@ bool sockets_waiting(const World& world, int difficulty) {
         && d2d::rules::quest::bit(lead.character.header.quests[std::size_t(difficulty)], d2d::rules::SiegeQuest::kQuest, 1);
 }
 
+bool shield_base_short(const World& world) {
+    return std::ranges::any_of(claims(world), [&](const Claim& claim) {
+        const auto& [hero, word] = claim;
+        if ((word->role != Role::shield && word->role != Role::melee_shield) || prepared(world, *hero, *word)) return false;
+        const auto& character = hero->character;
+        const int cls = character.header.cls;
+        const auto made = sample_of(world, *word, word->role == Role::shield ? "lrg" : "sml");       // the lightest Fara sells
+        const auto worn_by = d2d::game::wearer(*world.game_data, cls, character.items, character.stats);
+        return made.runeword && d2d::rules::can_wear(world.game_data->rules, made, body::kLeftArm, worn_by, d2d::game::required_level(*world.game_data, made, cls)); });
+}
+
 int socketing_base(const World& world) {
     const Item* best = nullptr;
     for (const auto& item : world.lead().character.items)
@@ -548,8 +562,11 @@ int base_purchase(const World& world, const d2d::rules::Store& store, std::int64
     if (store.npc < 0 || store.gamble || world.actor->held) return -1;
     constexpr std::int64_t kAheadShare = 10;                      // of the budget, for a base without its runes yet
     const auto ready = claims(world);
+    // With the runes there, half of what the caller holds back for potions (eight times the level squared) may go too.
+    const auto level = world.actor->character.stats.get(d2d::d2s::kLevel);
+    const std::int64_t dearest = budget + level * level * 4;
     int best = -1;
-    std::int64_t best_price = budget + 1;
+    std::int64_t best_price = dearest + 1;
     for (const auto& word : kWords) {
         if (!due(world, *world.actor, word) || base_held(world, word)) continue;
         const bool whole = std::ranges::any_of(ready, [&](const Claim& claim) { return claim.hero == world.actor && claim.word == &word; });

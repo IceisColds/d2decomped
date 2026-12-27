@@ -16,6 +16,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace d2d::autopilot {
@@ -40,6 +41,7 @@ constexpr int kWornShare = 20;            // a boss down by this share of its li
 constexpr int kOverEdgeTicks = 250;       // so long a fight may lead off the level it's leveling on
 
 constexpr float kEliteReach = 14, kPackReach = 12;     // cells off, a champion or unique, or a pack of
+constexpr std::string_view kFara = "Fara's shields";      // shield_run's way there
 constexpr int kPackSize = 12;             // so many, that a party with Teleport goes past
 
 int percent(std::int64_t part, std::int64_t whole) { return int(part * 100 / std::max<std::int64_t>(whole, 1)); }
@@ -152,6 +154,8 @@ void Brain::new_game() {
     if (rune_run_) ++rune_runs_[rune_kind_];
     if (awaiting_sockets_) ++socket_games_;
     awaiting_sockets_ = false;
+    if (shield_game_) ++shield_games_;
+    shield_game_ = false;
     reset_town(town_);
     walker_.reset();
     fighter_.forget();
@@ -373,6 +377,30 @@ Errand Brain::socket_run(const Snapshot& snap, const Errand& story) {
     return story;
 }
 
+// Alex's: a shield's worth in Hell is its resistances, not its defense. Heroes there had Ral, Ort and Tal in the bags,
+// 100,000 gold, resistances under 0 and nothing with three sockets: from character level 20 only Normal's shops have
+// plain ones. Fara has a Large and a Kite Shield each game, new ones every time, the maps as they were.
+// Nothing when there's no need, or no way there.
+std::optional<Errand> Brain::shield_run(const Snapshot& snap, const Errand& story) {
+    constexpr int kShieldGames = 25;                             // nine seconds each; one in five has one with three
+    // Gold a hero, a level squared: base_purchase leaves four of it. There are shops in each town on the way.
+    constexpr std::int64_t kToSetOut = 6, kToGoOn = 5;
+    using Kind = Errand::Kind;
+    const auto& world = *snap.world;
+    const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
+    if (shield_games_ >= kShieldGames || rune_run_ || errand_in_hand || !snap.in_town || given_up_.contains(kFara)) return std::nullopt;
+    if (snap.difficulty == 0 && story.kind != Kind::next_difficulty) return std::nullopt;
+    const int gate = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kLutGholein);
+    if (gate < 0 || !world.lead().character.header.waypoint(0, gate)) return std::nullopt;
+    const bool under_way = std::exchange(shield_trip_, false);
+    if (gold_each(world) < std::int64_t(snap.level) * snap.level * (under_way ? kToGoOn : kToSetOut) || !shield_base_short(world)) return std::nullopt;
+    shield_trip_ = true;
+    if (snap.difficulty > 0) return Errand{ .kind = Kind::previous_difficulty, .label = "Back to Normal for a shield" };
+    if (snap.act != 1) return Errand{ .kind = Kind::reach, .label = kFara, .level = d2d::rules::level_ids::kLutGholein };
+    shield_game_ = true;
+    return Errand{};                                              // nothing there today: a new game
+}
+
 // Hell waits for level 70 and a full purse, in a party: two that went at 61 spent 270,000 gold and more in 100,000
 // ticks, and then died over a thousand times there with broken gear and no coin. One that's run dry goes back to earn
 // some where it wins. The levels come from Baal, again and again: that pays three times what the ground outside does.
@@ -491,6 +519,8 @@ Errand Brain::next(const Snapshot& snap) {
         return skip(run) ? Errand{} : run;
     }
     errand = socket_run(snap, errand);
+    if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none)
+        if (const auto shields = shield_run(snap, errand)) return *shields;
     if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
     if (errand.kind != Kind::none && errand.kind != Kind::previous_difficulty) errand = hell_run(snap, errand);
     if (errand.kind == Kind::none || errand.kind == Kind::previous_difficulty) return errand;
@@ -682,7 +712,7 @@ Decision Brain::tick(const Snapshot& snap) {
     if (snap.level_id != level_at_) {
         level_at_ = snap.level_id;
         // From one town to another by waypoint: this one's chores are still to do.
-        if (snap.in_town && errand_.label == "Akara: skills reset") { town_done_ = false; reset_town(town_); }
+        if (snap.in_town && (errand_.label == "Akara: skills reset" || errand_.label == kFara)) { town_done_ = false; reset_town(town_); }
         stage_ = 0;
         if (visited_.insert(snap.level_id).second) still_ = 0;
         // Back to town after a fight, the same way out again is no standstill: over two levels it had emptied a party

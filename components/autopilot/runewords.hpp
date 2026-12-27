@@ -38,6 +38,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool sol_sought(const d2d::game::World& world);
 // Whether Larzuk still owes the leader sockets in this difficulty (0..2), and its Insight has no polearm yet.
 [[nodiscard]] bool sockets_waiting(const d2d::game::World& world, int difficulty);
+// Whether someone has the runes for a shield's runeword, Ancients' Pledge or Rhyme, strength for a plain shield, and none.
+[[nodiscard]] bool shield_base_short(const d2d::game::World& world);
 // The best polearm in the leader's bags he'd put four sockets in, -1 none.
 [[nodiscard]] int socketing_base(const d2d::game::World& world);
 // Such a base in the open shop for `budget` gold at most, -1 none: once the party holds the hero's runes for it, or

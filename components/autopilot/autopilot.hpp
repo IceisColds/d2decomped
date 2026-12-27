@@ -218,6 +218,7 @@ private:
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
+    [[nodiscard]] std::optional<Errand> shield_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand muster(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
@@ -278,6 +279,9 @@ private:
     int socket_games_ = 0;                 // new games to take Larzuk a polearm, this character
     bool awaiting_sockets_ = false;        // this one's
     bool rune_run_ = false;                // one's on
+    int shield_games_ = 0;                 // new games to look over Fara's shields, this character
+    bool shield_game_ = false;             // this one's
+    bool shield_trip_ = false;             // on the way there, over the games between
     bool mustering_ = false;               // a summoner alone raises a new army before he goes on
     int muster_from_ = 0;                  // from there: not back by the portal he left it by
     float held_x_ = 0, held_y_ = 0;        // where the way home has kept him, and for how long
