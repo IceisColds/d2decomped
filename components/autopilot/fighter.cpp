@@ -179,6 +179,15 @@ int points_in(const World& world, std::string_view name) {
     return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
 }
 
+// Alone on lightning traps she walks past what's immune to them: her Fire Blast has a point in it, and in Hell it cost
+// her three quarters of the life she lost in fights. Eight pairs of an hour in Hell's Act 1 (2026-12-27): 769,000
+// experience a minute, not 585,000, with more flights.
+bool walks_past(const World& world, const Monster& monster) {
+    return monster.boss == d2d::rules::Boss::none && world.actor->character.character_class == d2d::d2s::kAssassin
+        && monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1
+        && world.level->id != d2d::rules::EveQuest::kThrone && std::ranges::none_of(world.players, &World::Player::offline_follower);
+}
+
 // Whether the monster's proof against every spell the hero has more than a point or two in. One with none has nothing to be proof against.
 bool shrugs_off(const World& world, const Monster& monster) {
     constexpr int kSpare = 2;
@@ -474,6 +483,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
         if (!hostile(world, monster) || ignores(monster.id)) continue;
         if (guard_reach_ > 0 && std::hypot(float(monster.unit.x) - guard_x_, float(monster.unit.y) - guard_y_) > guard_reach_) continue;
         if (!shoots(world, *world.actor) && about_to_blow(world, monster)) continue;
+        if (!sweep && int(index) != wanted && walks_past(world, monster)) continue;
         const float distance = off_player(world, monster);
         // Not the next level's, which walks its own ground.
         const bool elite = leveling && monster.boss != d2d::rules::Boss::none && world.level->inside(float(monster.unit.x), float(monster.unit.y));
