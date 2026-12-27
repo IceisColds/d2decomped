@@ -162,14 +162,26 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 }
 
 // As a player gives one, with shift and the belt's key. It heals him twice what it says (Fight::merc_drinks). He never
-// had one: in Act 4 heroes alone went without him for half the time, and quit or died three times as often then.
+// had one: in Act 4 heroes alone went without him for half the time, and quit or died three times as often then. With
+// none in the belt's front row, one from the bags or a box behind, set on him by hand: Vex carried eight healing potions
+// while hers died over ten seconds. In Hell, 27 games of 150 minutes a way: he died 139 times, not 164; experience the same.
 bool heal_guard(const Snapshot& snap, Decision& decision) {
     constexpr int kHeroKeeps = 2;
     if (!snap.world || snap.world->actor->companion.hired || !snap.world->actor->merc || potion_count(snap, true) <= kHeroKeeps) return false;
     const auto& guard = *snap.world->actor->merc;
     if (guard.hit_points <= 0 || guard.hit_points * 2 > snap.world->fight.merc_max_life()) return false;
     const int slot = belt_slot_for(snap, true, false, false);
-    if (slot < 0) return false;
+    if (slot < 0) {
+        const auto& hero = *snap.world->actor;
+        const auto potion = std::ranges::find_if(hero.character.items, [](const d2d::d2s::Item& item) {
+            const bool carried = item.location == d2d::d2s::item_location::kBelt
+                || (item.location == d2d::d2s::item_location::kStored && item.panel == d2d::d2s::item_panel::kInventory);
+            return carried && is_healing(item.code) && !is_rejuv(item.code); });
+        if (hero.held || potion == hero.character.items.end()) return false;
+        decision.commands.emplace_back(d2d::game::cmd::ToCursor{ potion->id });
+        decision.commands.emplace_back(d2d::game::cmd::MercItem{ 0 });
+        return true;
+    }
     decision.commands.emplace_back(d2d::game::cmd::UseBelt{ slot, true });
     return true;
 }
