@@ -1,0 +1,10 @@
+[
+  {"name":"vex-cages","check":"rescue","mode":"solo","args":["6","15","4660","level=35","act=5","at=111","build=2"]},
+  {"name":"lyra-cages","check":"rescue","mode":"solo","args":["1","15","4660","level=35","act=5","at=111"]},
+  {"name":"galen-cages","check":"rescue","mode":"solo","args":["3","15","4660","level=35","act=5","at=111"]},
+  {"name":"nox-seals","check":"seals","mode":"solo","args":["2","30","4660","level=32","act=4","at=108"]},
+  {"name":"party-rejoin","check":"party","mode":"party","args":["--extended"]},
+  {"name":"protected-gear","check":"by_hand","mode":"native","args":[]},
+  {"name":"future-upgrades","check":"ring_fates","mode":"native","args":[]},
+  {"name":"lyra-nightmare","check":"hell","mode":"solo","args":["1","330","4660","level=55","difficulty=1","act=3"]}
+]
