@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overnight tests · Debug Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101619;color:#e8efec;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1480px;margin:auto;padding:clamp(14px,3vw,44px)}header,.flex,.stats,nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-.045em;margin:4px 0}h2{font-size:20px;letter-spacing:-.025em;margin:6px 0}
+p{color:#a8babb;margin:7px 0 16px}small,label{font:600 11px/1.5 system-ui;letter-spacing:.1em;text-transform:uppercase;color:#a8babb}header small,b{color:#efbc75}
+a{color:#86dbcb;text-underline-offset:4px}nav a,select{padding:9px 13px;border-radius:8px;border:1px solid #415155;background:#1b282c;text-decoration:none}
+select{display:block;margin-top:5px;color:#f1f5ef;font:14px system-ui}.stats{margin:20px 0;gap:1px;background:#354448;border:1px solid #354448;border-radius:12px;overflow:hidden}
+.stats div{background:#192225;flex:1 1 125px;padding:15px}.stats strong{display:block;font-size:26px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:16px;margin:16px 0}
+.box,details{background:#172124;border:1px solid #334044;border-radius:12px;overflow:auto}.scroll,aside{max-height:61vh}aside,details{padding:18px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:14px}th,td{padding:12px;border-bottom:1px solid #2b393c}
+th{position:sticky;top:0;background:#223033;color:#c7d6d6;font-weight:500}button{background:none;border:0;color:inherit;cursor:pointer;font:600 14px system-ui;text-align:left;padding:4px}
+tbody tr{cursor:pointer}tr.selected,tr:hover{background:#25363a}tr.selected{box-shadow:inset 3px 0 #6cd7c1}
+.clear,.pass,.fixed{color:#7bddc8}.flagged,.regression,.fail,.incomplete,.bad{color:#ff9584}.review,summary,#issues{color:#f7c178}
+.line{display:flex;gap:12px;justify-content:space-between;margin:9px 0}.line span:last-child{color:#f5cd94;text-align:right}
+hr{border:0;border-top:1px solid #3a484a;margin:16px 0}summary{cursor:pointer}details{margin:12px 0}#issues{white-space:pre-line;overflow-wrap:anywhere}footer{color:#a9babc;font-size:13px;margin-top:18px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{max-height:none}.stats div{flex-basis:30%}}
+</style>
+<main><header><div><small>Autopilot &nbsp; / &nbsp; Debug Lab &nbsp; / &nbsp; 05</small><h1 id="title"></h1><small id="date"></small></div>
+<nav><a href="heatmap/index.html">Progression heatmap</a><a href="deaths/DEATHS.md">Death reports</a></nav></header>
+<p id="overall"></p><div id="issues"></div>
+<div class="flex"><label>Build<select id="side"><option>candidate</option><option>baseline</option></select></label>
+<label>Group<select id="group"><option value="">All recordings</option></select></label>
+<label>Class<select id="hero"><option value="">All classes</option></select></label>
+<label>Seed<select id="seed"><option value="">All seeds</option></select></label>
+<label>Result<select id="status"><option value="">All results</option><option>flagged</option><option>review</option><option>incomplete</option><option>clear</option></select></label>
+<label>Sort by<select id="sort"><option value="risk">Needs review</option><option value="deaths">Most deaths</option><option value="stalls">Most stalls</option><option value="level">Highest level</option><option value="hero">Class</option></select></label></div>
+<div id="stats" class="stats"></div>
+<div class="layout"><div class="box scroll"><table><thead><tr><th>Class</th><th>Seed</th><th>Result</th><th>Level</th><th>Deaths</th><th>Stalls</th><th>Most time</th></tr></thead><tbody id="rows"></tbody></table></div>
+<aside id="detail" class="box" aria-live="polite"></aside></div>
+<details id="checks" open><summary id="checktitle"></summary></details>
+<footer>Counts reflect the filtered recordings. Regression checks cover the full suite. Flagged comparisons are investigation leads. Review alerts can reflect intentional behavior. Time is simulated at 25 Hz.</footer></main>
+<script>
+const data=__REPORT__, $=id=>document.getElementById(id);
+function add(p,t,v){const e=document.createElement(t);if(v!=null)e.textContent=v;p.append(e);return e}
+function line(p,a,b){const d=add(p,'div');d.className='line';add(d,'span',a);add(d,'span',b)}
+const time=t=>Math.floor(t/1500)+'m '+Math.floor(t%1500/25)+'s';
+$('title').textContent=document.title=data.label;
+$('date').textContent=data.created+' · Offline report';
+$('overall').textContent=['Analysis complete','Failures or potential regressions','Incomplete coverage'][data.code]+' · '+data.runs.length+' recordings · '+data.issues.length+' coverage warnings';
+$('issues').textContent=data.issues.join('\n');
+for(const k of ['group','hero','seed'])for(const v of [...new Set(data.runs.map(r=>r[k]))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})))$(k).add(new Option(v,v));
+if(data.runs.some(r=>r.group==='matrix'))$('group').value='matrix';
+if(!data.runs.some(r=>r.side==='candidate'))$('side').value='baseline';
+$('checktitle').textContent='Regression checks · '+(data.checks.length||'none recorded');
+for(const c of data.checks){
+ const d=add($('checks'),'div');d.className='line';
+ add(d,'strong',c.name+' · '+c.verdict).className=['pass','fixed'].includes(c.verdict)?'pass':'bad';
+ add(d,'span',c.reason+(c.tick==null?'':' · tick '+c.tick));
+}
+function inspect(r,tr){
+ document.querySelectorAll('tr.selected').forEach(e=>e.classList.remove('selected'));tr.classList.add('selected');
+ const p=$('detail');p.replaceChildren();add(p,'small',r.side+' · '+r.seed);add(p,'h2',r.hero);add(p,'p',r.path);
+ line(p,'Observed',time(r.ticks));line(p,'Levels',r.start+' → '+r.level);line(p,r.hotspot,time(r.duration));
+ for(const w of r.warnings)add(p,'p',w).className='bad';
+ if(r.delta){
+  add(p,'hr');add(p,'small','Candidate − baseline');
+  for(const key of ['deaths','level','losses','exits'])line(p,key,(r.delta[key]>0?'+':'')+r.delta[key]);
+  if(r.first)line(p,'First difference','Tick '+r.first.tick);
+  if(r.regressions.length)add(p,'p',r.regressions.join(', ')).className='bad';
+ }
+ add(p,'hr');add(p,'small','Recorder alerts');
+ for(const [k,n] of Object.entries(r.alerts))line(p,k.replaceAll('_',' '),n);
+ if(!Object.keys(r.alerts).length)add(p,'p','No alert summary entries.');
+ for(const d of r.incidents){
+  add(p,'hr');add(p,'a','Replay death · tick '+d.tick+'').href=d.replay;
+  line(p,'Area',d.area);if(d.drop)line(p,'Largest HP decrease',d.drop.loss);
+ }
+}
+function draw(){
+ const sort=$('sort').value,priority=['incomplete','flagged','review','clear'];
+ const rows=data.runs.filter(r=>['hero','side','seed','status','group'].every(k=>!$(k).value||$(k).value===String(r[k])));
+ rows.sort((a,b)=>sort==='risk'?priority.indexOf(a.status)-priority.indexOf(b.status):sort==='hero'?a.hero.localeCompare(b.hero):b[sort]-a[sort]);
+ const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+ $('stats').replaceChildren();
+ for(const [k,v] of [['Runs',rows.length],['Classes',new Set(rows.map(r=>r.hero)).size],['Seeds',new Set(rows.map(r=>r.seed)).size],['Flagged',rows.filter(r=>r.status==='flagged').length],['Deaths',sum('deaths')],['Stalls',sum('stalls')]]){
+  const el=add($('stats'),'div');add(el,'small',k);add(el,'strong',v);
+ }
+ $('rows').replaceChildren();$('detail').replaceChildren();
+ for(const r of rows){
+  const tr=add($('rows'),'tr');add(add(tr,'td'),'button',r.hero);add(tr,'td',r.seed);add(tr,'td',r.status).className=r.status;
+  for(const v of [r.level,r.deaths,r.stalls,r.hotspot])add(tr,'td',v);
+  tr.onclick=()=>inspect(r,tr);
+ }
+ if(rows.length)$('rows').firstChild.click();else add($('detail'),'p','No recordings match the selection.');
+}
+document.querySelectorAll('select').forEach(s=>s.onchange=draw);draw();
+</script></html>
