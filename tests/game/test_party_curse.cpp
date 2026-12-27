@@ -102,6 +102,12 @@ int main() try {
         snap.difficulty = 0;
         assert(d2d::autopilot::misspent_points(snap) == 0);
     }
+    // Back in Normal, its Baal dead, he stays with bone: no reset to skeletons there.
+    auto& normal = world.lead().character.header.quests[0];
+    const auto before = normal;
+    d2d::rules::quest::set(normal, d2d::rules::EveQuest::kQuest, 0);
+    assert(spent(0).first == 20 && spent(0).second <= 1);
+    normal = before;
     Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
     std::ranges::fill(open.walk, std::uint16_t(0));
     world.level = &open;

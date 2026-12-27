@@ -10,6 +10,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <monster_ids.hpp>
+#include <quests.hpp>
 #include <rules.hpp>
 #include <skills.hpp>
 #include <uniques.hpp>
@@ -127,16 +128,20 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     }
 }
 
-// A Necromancer alone in Nightmare turns to bone: a Bone Spear goes through a pack and needs no corpse first. With
+// A Necromancer alone turns to bone for Nightmare: a Bone Spear goes through a pack and needs no corpse first. With
 // skeletons four of them were at the High Council or Mephisto for up to eight hours, often without one to raise; on the
-// same saves with this three were past Mephisto within the hour.
+// same saves with this three were past Mephisto within the hour. From the death of Normal's Baal on, wherever he is:
+// one went back to Normal for gold and Akara made him a summoner again there with his last reset, so he sat at
+// Nightmare's High Council for 150 minutes.
 const std::vector<SkillPlan>& endgame_plan(const Snapshot& snap) {
     static const std::vector<SkillPlan> kBone{
         { "Amplify Damage", 1 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Decrepify", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Prison", 20 },
         { "Bone Wall", 20 },
     };
-    const bool alone = snap.world && snap.world->players.size() < 2;
-    return snap.character_class == d2d::d2s::kNecromancer && alone && snap.difficulty > 0 ? kBone : endgame_plan(snap.character_class);
+    if (snap.character_class != d2d::d2s::kNecromancer || !snap.world || snap.world->players.size() > 1) return endgame_plan(snap.character_class);
+    const auto& normal = snap.world->lead().character.header.quests[0];
+    const bool past_normal = snap.difficulty > 0 || d2d::rules::quest::bit(normal, d2d::rules::EveQuest::kQuest, 0);
+    return past_normal ? kBone : endgame_plan(snap.character_class);
 }
 
 int saved_points(const Snapshot& snap, int index) {
