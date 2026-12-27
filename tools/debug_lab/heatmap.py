@@ -25,7 +25,7 @@ def area_names():
 
 def aggregate(rows, names):
     areas = {}
-    previous = None
+    previous = current = last_location = None
     lead = None
     for f in rows:
         t, area, diff, game = (f[k] for k in ("tick", "area", "difficulty", "game"))
