@@ -1,0 +1,5 @@
+[
+  {"name":"solo-paladin","mode":"solo","args":["3","12","4660"]},
+  {"name":"solo-sorceress","mode":"solo","args":["1","12","4660"]},
+  {"name":"party-short","mode":"party","args":[]}
+]

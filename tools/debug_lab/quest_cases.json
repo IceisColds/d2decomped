@@ -1,0 +1,5 @@
+[
+  {"name":"vex-highlands","mode":"solo","args":["6","15","4660","level=35","act=5","at=111","build=2"]},
+  {"name":"nox-sanctuary","mode":"solo","args":["2","15","4660","level=32","act=4","at=108"]},
+  {"name":"act5-party","mode":"act5","args":["1"]}
+]

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Debug Lab · Encounter playback</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#e7e8e6;font:15px system-ui,sans-serif}
+main{max-width:1240px;padding:28px;margin:auto}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:20px}h1{font:500 30px Georgia;margin:6px 0}h2,small{font:600 11px system-ui;letter-spacing:1.65px;color:#cbb388;text-transform:uppercase}
+h2{margin:0 0 12px}section,aside,nav{border:1px solid #333d46;background:#181e25;border-radius:10px;padding:18px}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px}canvas{width:100%;display:block;background:#11171e}
+button,select{font:inherit;background:#26313b;color:inherit;border:1px solid #475462;border-radius:6px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#e4bf80}button:disabled{opacity:.4}
+#play{background:#e3bf81;color:#11171e;min-width:80px}nav{margin-top:16px}
+input{width:100%;accent-color:#e3bf81}output,pre,.mono{font:13px/1.6 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+.row{justify-content:space-between;margin:8px 0}.muted{color:#9caeba;font-size:13px}
+#notice{color:#ffd393;margin:8px 0}hr{border:0;border-top:1px solid #34404c;margin:18px 0}
+details{margin-top:18px}summary{cursor:pointer}#legend{font-size:12px;margin-top:12px;display:flex;flex-wrap:wrap;gap:14px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}main{padding:12px}}
+</style>
+<main>
+<header><div><small>Autopilot &nbsp; / &nbsp; Debug Lab</small><h1>Encounter playback</h1>
+<div id="meta" class="muted"></div></div><select id="jump" aria-label="Jump to event"><option value="">Jump to event</option></select></header>
+<div class="grid"><section><div class="row"><h2>Positions · cells</h2><output id="tick"></output></div>
+<canvas id="map" width="980" height="600" aria-label="Relative entity positions centered on the leader"></canvas>
+<div id="legend"></div><p class="muted">Leader-centered view. Grid spacing is 5 cells. Only recorded entities are shown.</p></section>
+<aside><h2>Objective</h2><div id="objective"></div><div id="notice"></div><hr>
+<h2>Party</h2><div id="party"></div><hr><h2>Quest counters</h2><div class="mono" id="quests"></div><hr>
+<h2>Orders before simulation step</h2><pre id="orders"></pre></aside></div>
+<nav><input id="scrub" type="range" min="0" value="0" aria-label="Recorded frame">
+<button id="prev" aria-label="Previous frame">◀</button><button id="play">Play</button><button id="next" aria-label="Next frame">▶</button>
+<select id="speed" aria-label="Playback speed"><option value="0.25">¼×</option><option value="1" selected>1×</option><option value="4">4×</option></select>
+<output id="time"></output><span class="muted" id="gap"></span></nav>
+<details><summary>Raw observation</summary><pre id="raw"></pre></details>
+</main>
+<script>
+const frames=__FRAMES__, focusTick=__FOCUS__, el=id=>document.getElementById(id);
+const canvas=el('map'), ctx=canvas.getContext('2d'), slider=el('scrub');
+let i=frames.reduce((j,f,k)=>Math.abs(f.tick-focusTick)<Math.abs(frames[j].tick-focusTick)?k:j,0),timer=null;
+const colors={hero:'#77dbc5',enemy:'#fe827a',door:'#edc16f',prisoner:'#a9cfff',pet:'#c8a6ff',missile:'#fff'};
+for(const [label,color] of Object.entries(colors)){
+ const span=document.createElement('span');span.style.color=color;span.textContent='● '+label;el('legend').append(span)
+}
+slider.max=frames.length-1;
+frames.forEach((f,j)=>{if(f.flags.length||f.action)el('jump').add(new Option(f.tick+' · '+(f.flags.join(', ')||'game transition'),j))});
+function render(){
+ const f=frames[i],h=f.heroes[0],p=(x,y)=>[490+(x-h.x)*15,300+(y-h.y)*15];
+ slider.value=i;el('prev').disabled=!i;el('next').disabled=i===frames.length-1;
+ el('tick').textContent='Tick '+f.tick;el('time').textContent=(f.tick/25).toFixed(2)+' s · '+(i+1)+' / '+frames.length;
+ const gap=frames[i+1]?.tick-f.tick;
+ el('gap').textContent=gap>1?'Next sample skips '+(gap-1)+' ticks':'';
+ el('meta').textContent='Game '+(f.game+1)+'  /  Area '+f.area+'  /  '+['Normal','Nightmare','Hell'][f.difficulty]+'  /  '+f.phase;
+ el('objective').textContent=f.objective;el('notice').textContent=f.flags.join(' · ').replaceAll('_',' ');
+ el('party').replaceChildren();
+ for(const a of f.heroes){
+ const row=document.createElement('div');row.className='row';
+ for(const text of [a.name+' · L'+a.level, a.ghost?'Ghost':a.hp+'/'+a.max_hp+' HP · '+a.mana+' MP']){
+ const v=document.createElement('span');v.className='mono';v.textContent=text;row.append(v)}
+ el('party').append(row)}
+ el('quests').textContent='Freed '+f.rescue[1]+' · Lost '+f.rescue[2]+' · Seals '+f.seals+'/5 · Bosses '+f.bosses;
+ el('orders').textContent=f.commands.map(c=>Object.entries(c).map(([k,v])=>k+'='+v).join(' ')).join('\n')||'No orders';
+ el('raw').textContent=JSON.stringify(f,null,2);
+ ctx.clearRect(0,0,980,600);ctx.strokeStyle='#273440';ctx.lineWidth=1;
+ for(let x=p(0,0)[0]%75;x<980;x+=75){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,600);ctx.stroke()}
+ for(let y=p(0,0)[1]%75;y<600;y+=75){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(980,y);ctx.stroke()}
+ ctx.strokeStyle='#477d79';ctx.lineWidth=3;ctx.beginPath();
+ for(let j=i;j>=0&&frames[j].tick>=f.tick-100;j--){const q=frames[j];if(q.area!==f.area||q.game!==f.game)break;ctx.lineTo(...p(q.heroes[0].x,q.heroes[0].y))}ctx.stroke();
+ function dot(k,x,y,label='',r=7){const [u,v]=p(x,y);ctx.fillStyle=colors[k];ctx.beginPath();ctx.arc(u,v,r,0,Math.PI*2);ctx.fill();ctx.font='18px monospace';ctx.fillText(label,u+10,v-10)}
+ for(const [id,type,x,y] of f.enemies)dot('enemy',x,y,'',5);
+ for(const [kind,id,x,y,hp] of f.cage)dot(kind,x,y,'#'+id+(hp<=0?' down':''),8);
+ for(const [owner,id,skill,target,shots,x,y] of f.pets)dot('pet',x,y,'#'+id+' → '+target);
+ for(const [owner,pet,hit,x,y] of f.missiles)dot('missile',x,y,'',3);
+ for(const a of f.heroes)if(a.area===f.area)dot('hero',a.x,a.y,a.name,10);
+}
+function stop(){clearTimeout(timer);timer=null;el('play').textContent='Play'}
+function go(j){stop();i=Math.max(0,Math.min(frames.length-1,j));render()}
+function advance(){if(i===frames.length-1)return stop();timer=setTimeout(()=>{i++;render();advance()},40*(frames[i+1].tick-frames[i].tick)/Number(el('speed').value))}
+el('play').onclick=()=>{if(timer!==null)return stop();if(i===frames.length-1)go(0);el('play').textContent='Pause';advance()};
+el('prev').onclick=()=>go(i-1);el('next').onclick=()=>go(i+1);slider.oninput=()=>go(+slider.value);
+el('jump').onchange=e=>{if(e.target.value!=='')go(+e.target.value)};
+render();
+</script>
+</html>
