@@ -3,6 +3,7 @@
 
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "runewords.hpp"
 
 #include <d2s_items.hpp>
 #include <gamedata.hpp>
@@ -104,12 +105,13 @@ bool share_gear(d2d::game::World& world) {
         world.act_as(*owner);
         std::vector<int> spare;
         for (const auto& item : owner->character.items)
-            if (loose_gear(world, item))
+            if (owner.get() != &world.lead() && prize_base(world, item)) spare.push_back(item.id);
+            else if (loose_gear(world, item))
                 if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) spare.push_back(item.id);
         for (const int id : spare) {
             auto& items = owner->character.items;
             const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
-            auto* heir = item == items.end() ? nullptr : heir_to(world, *owner, *item);
+            auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead() : heir_to(world, *owner, *item);
             if (!heir) continue;
             world.act_as(*heir);
             const auto [column, row] = room_in(world, d2d::d2s::item_panel::kInventory, *item);

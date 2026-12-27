@@ -209,7 +209,7 @@ float gain_of(const World& world, const Item& item) {
     if (!info || !item.identified || is_quest_item(world, item) || !suits_class(world, item)) return 0.f;
     int slot = slot_for(world, item);
     if (slot == 0) return 0.f;
-    if (item.runeword && for_mercenary(world, item)) return 0.f;
+    if ((item.runeword && for_mercenary(world, item)) || prize_base(world, item)) return 0.f;
     const float score = gear_score(world, item);
     const auto score_at = [&](int worn_slot) {
         const auto* worn = worn_at(world, worn_slot);
@@ -898,6 +898,13 @@ ItemFate fate_of(const World& world, const Item& item) {
     // Insight, for his own hands once there's room for what's in them.
     if (world.actor == &world.lead() && meditates(item)) return ItemFate::keep;
     if (!item.identified && item.quality == 4 && unread_for_good(world)) return ItemFate::sell;
+    // Without room in the stash it stays in the bags while they have plenty; a follower's waits for town (share_gear).
+    if (prize_base(world, item)) {
+        constexpr int kPlenty = 16;                 // free cells
+        if (item.location == place::kStored && item.panel == panel::kStash) return ItemFate::stash;
+        if (world.actor == &world.lead() && room_in(world, panel::kStash, item).first >= 0) return ItemFate::stash;
+        if (free_cells(world) >= kPlenty) return ItemFate::keep;
+    }
     ItemView view;
     view.code = item.code;
     view.quality = item.quality;
@@ -1005,7 +1012,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
     if (polearm_part(world, item) || sol_gem(world, item)) return true;
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
-    if (base_wanted(world, item) || for_mercenary(world, item)) return true;
+    if (base_wanted(world, item) || for_mercenary(world, item) || prize_base(world, item)) return true;
     if (info->kind == 0 || !suits_class(world, item)) return false;
     if (throws_javelins(world, *world.actor) && is_type(world, item, "jave") && !spare_stack(world) && slot_for(world, item) != 0) return true;
     if (item.quality == 6) return true;

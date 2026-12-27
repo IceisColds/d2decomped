@@ -21,6 +21,9 @@ namespace d2d::autopilot {
 [[nodiscard]] bool polearm_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Whether `item` is an elite base people look for, better than any of its kind the leader keeps: an ethereal polearm or
+// one of four sockets, a light body armor (Archon Plate), a Monarch or a Paladin's shield, a Phase Blade or Berserker Axe.
+[[nodiscard]] bool prize_base(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How many Tal and Eth runes the party lacks to give everyone due one a Stealth.
 [[nodiscard]] int stealth_runes_short(const d2d::game::World& world);
 // Whether the leader's guard holds Insight, or the leader has it, or a polearm for it, for him to hold.

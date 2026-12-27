@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <utility>
@@ -244,10 +245,10 @@ const Hero* helm_for(const World& world, const Item& item) {
     return found == world.players.end() ? nullptr : found->get();
 }
 
-// The base's two-handed damage at most.
+// The base's two-handed damage at most, half more when it's ethereal: a mercenary's doesn't wear out.
 int strength_of(const World& world, const Item& weapon) {
     const auto base = world.game_data->rules.item_base.find(weapon.code);
-    return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h;
+    return base == world.game_data->rules.item_base.end() ? 0 : base->second.max_2h * (weapon.ethereal ? 3 : 2) / 2;
 }
 
 // Whether a guard of this hire id and experience could hold it, bare as it's hired.
@@ -339,11 +340,15 @@ bool fits(const World& world, const Item& item, const Word& word) {
     return guard_takes(world, hero, made);
 }
 
-// The base the acting hero has for it already, nullptr none.
+// The base the acting hero has for it already, for a mercenary the strongest; nullptr none.
 const Item* base_held(const World& world, const Word& word) {
-    const auto& items = world.actor->character.items;
-    const auto held = std::ranges::find_if(items, [&](const Item& item) { return stored(item) && fits(world, item, word); });
-    return held == items.end() ? nullptr : &*held;
+    const Item* best = nullptr;
+    for (const auto& item : world.actor->character.items) {
+        if (!stored(item) || !fits(world, item, word)) continue;
+        if (word.role != Role::mercenary) return &item;
+        if (!best || strength_of(world, item) > strength_of(world, *best)) best = &item;
+    }
+    return best;
 }
 
 // Whether the leader's Insight waits on its Sol alone, or on others too: the polearm's there.
@@ -489,7 +494,50 @@ bool base_wanted(const World& world, const Item& item) {
     return std::ranges::any_of(kWords, [&](const Word& word) {
         if (item.sockets != length(word) || !due(world, *world.actor, word) || !fits(world, item, word)) return false;
         const auto* held = base_held(world, word);
-        return !held || held->id == item.id; });
+        return !held || held->id == item.id || (word.role == Role::mercenary && strength_of(world, item) > strength_of(world, *held)); });
+}
+
+namespace {
+
+enum class Prize { none, polearm, armor, shield, weapon };
+
+Prize prize_kind(const World& world, const Item& item) {
+    const auto& tables = world.game_data->rules;
+    const auto* info = d2d::rules::info_of(tables, item);
+    const auto base = tables.item_base.find(item.code);
+    if (!info || info->kind == 0 || base == tables.item_base.end() || base->second.ultracode != item.code || base->second.normcode == item.code) return Prize::none;
+    if (!item.identified || item.runeword || !item.socketed_items.empty() || (item.quality != 2 && item.quality != 3)) return Prize::none;
+    const auto holes = [&](std::initializer_list<int> wanted) { return item.sockets == 0 || std::ranges::contains(wanted, item.sockets); };
+    if (d2d::rules::type_is(tables, info->type, "pole")) return item.sockets == 4 || (item.ethereal && item.sockets == 0) ? Prize::polearm : Prize::none;
+    constexpr int kLight = 103;                     // an Archon Plate's strength: the heavier plates want 118 to 232
+    if (d2d::rules::type_is(tables, info->type, "tors")) return info->req_str <= kLight && holes({ 3, 4 }) ? Prize::armor : Prize::none;
+    if (item.code == "uit" || d2d::rules::type_is(tables, info->type, "ashd")) return holes({ 4 }) ? Prize::shield : Prize::none;      // a Monarch
+    return (item.code == "7cr" || item.code == "7wa") && holes({ 5, 6 }) ? Prize::weapon : Prize::none;                   // Phase Blade, Berserker Axe
+}
+
+// Among those of a kind: holes it has already count a quarter more than ones Larzuk would have to make.
+int prize_worth(const World& world, const Item& item, Prize kind) {
+    const auto base = world.game_data->rules.item_base.find(item.code);
+    int worth = kind == Prize::polearm ? strength_of(world, item) : kind == Prize::weapon ? base->second.max_1h * (item.ethereal ? 3 : 2) / 2 : item.defense;
+    for (const auto& prop : item.props)             // a Paladin's shield has them unasked
+        if (prop.stat == d2d::d2s::kFireResist || prop.stat == d2d::d2s::kColdResist || prop.stat == d2d::d2s::kLightningResist || prop.stat == d2d::d2s::kPoisonResist) worth += prop.value * 2;
+    return item.sockets > 0 ? worth * 5 / 4 : worth;
+}
+
+}  // namespace
+
+// Runes for what they're wanted for (Infinity, Enigma, Fortitude) come once in hundreds of hours, but so do these, and
+// they went to a smith for the gold. One of each kind: a stash is 48 cells, a polearm 8.
+bool prize_base(const World& world, const Item& item) {
+    const auto& lead = world.lead();
+    if (!lead.autopiloted || !lead.character.expansion || item.location == place::kEquipped) return false;
+    const auto kind = prize_kind(world, item);
+    if (kind == Prize::none) return false;
+    const int worth = prize_worth(world, item, kind);
+    return std::ranges::none_of(lead.character.items, [&](const Item& other) {
+        if (other.id == item.id || !stored(other) || prize_kind(world, other) != kind) return false;
+        const int theirs = prize_worth(world, other, kind);
+        return theirs > worth || (theirs == worth && (item.location != place::kStored || other.id < item.id)); });
 }
 
 int base_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
@@ -539,8 +587,9 @@ std::vector<d2d::game::Command> make_word(World& world) {
     for (const auto& claim : claims(world)) {
         if (claim.hero != &hero) continue;
         const auto& word = *claim.word;
-        const auto base = std::ranges::find_if(hero.character.items, [&](const Item& item) { return stored(item) && fits(world, item, word); });
-        if (base == hero.character.items.end()) continue;
+        const auto* const chosen = base_held(world, word);
+        if (!chosen) continue;
+        const auto base = std::ranges::find(hero.character.items, chosen->id, &Item::id);
         if (base->panel != panel::kInventory) {
             const auto [column, row] = room_in(world, panel::kInventory, *base);
             if (column < 0) continue;
