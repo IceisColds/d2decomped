@@ -6,20 +6,21 @@
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <exception>
 #include <string>
 
 using namespace d2d::autopilot;
 
 GearOffer offer(int hero, int item, float gain, int releases = -1, bool merc = false) {
-    GearOffer o{ hero, item, releases, {} };
-    o.tip.hero = std::to_string(hero);
-    o.tip.candidate = std::to_string(item);
-    o.tip.gain = gain;
-    o.tip.merc = merc;
-    return o;
+    GearOffer made{ hero, item, releases, {} };
+    made.tip.hero = std::to_string(hero);
+    made.tip.candidate = std::to_string(item);
+    made.tip.gain = gain;
+    made.tip.merc = merc;
+    return made;
 }
 
-int main() {
+int main() try {
     auto plan = allocate_gear({ offer(0, 0, 10), offer(0, 1, 9), offer(1, 0, 8) }, 2, 2, 2);
     assert(plan.size() == 2 && plan[0].tip.candidate == "1" && plan[1].tip.candidate == "0");
     const std::vector choices{ offer(0, 0, 10), offer(1, 0, 8), offer(0, 0, 55, -1, true) };
@@ -64,4 +65,8 @@ int main() {
         assert(actual == expected);
     }
     std::puts("Party gear allocation passed");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_party_gear: %s\n", error.what());
+    return 1;
 }

@@ -5,9 +5,9 @@
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
+#include <evaluation.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
-#include <evaluation.hpp>
 #include <gear.hpp>
 #include <item_gen.hpp>
 #include <item_text.hpp>

@@ -4,20 +4,21 @@
 
 #include <cassert>
 #include <cstdio>
+#include <exception>
 
-int main() {
+int main() try {
     using namespace d2d::autopilot;
-    GearReading a, b;
-    a.ticks = b.ticks = { 9, 8, 12 };
-    a.speed[0] = 95;
-    b.speed[0] = 100;
-    assert(timing_gain(a, b, true) == 0);
-    b.ticks[0] = 8;
-    b.ticks[2] = 13;
-    assert(timing_gain(a, b, true) > 0);
-    assert(timing_gain(a, b, false) < 0);
-    b.ticks = { 0, 7, 0 };
-    assert(timing_gain(a, b, true) == 5);
+    GearReading was, then;
+    was.ticks = then.ticks = { 9, 8, 12 };
+    was.speed[0] = 95;
+    then.speed[0] = 100;
+    assert(timing_gain(was, then, true) == 0);
+    then.ticks[0] = 8;
+    then.ticks[2] = 13;
+    assert(timing_gain(was, then, true) > 0);
+    assert(timing_gain(was, then, false) < 0);
+    then.ticks = { 0, 7, 0 };
+    assert(timing_gain(was, then, true) == 5);
     GearTip ring;
     ring.hero = "Lyra";
     ring.slot = "Right ring";
@@ -45,4 +46,8 @@ int main() {
     assert(best[3].merc && best[4].required == 40);
     assert(rank_gear({}).empty());
     std::puts("Gear advisor checks passed");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_autopilot_advisor: %s\n", error.what());
+    return 1;
 }

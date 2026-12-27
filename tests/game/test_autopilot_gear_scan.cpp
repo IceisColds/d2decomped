@@ -8,11 +8,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <utility>
 
-int main() {
+int main() try {
     namespace fs = std::filesystem;
     namespace save = d2d::d2s;
     using namespace d2d::game;
@@ -23,15 +25,15 @@ int main() {
     assert(data);
     d2d::rules::Rng rng(4660);
     auto fresh = new_character(*data, save::kSorceress, "Lyra", false, true, rng);
-    Character ch;
-    ch.name = "Lyra";
-    ch.character_class = save::kSorceress;
-    ch.header = std::move(fresh.header);
-    ch.stats = fresh.stats;
-    ch.stats.values[save::kLevel] = 30;
-    ch.panel = panel_stats(*data, ch.header, ch.items, ch.stats);
+    Character own;
+    own.name = "Lyra";
+    own.character_class = save::kSorceress;
+    own.header = std::move(fresh.header);
+    own.stats = fresh.stats;
+    own.stats.values[save::kLevel] = 30;
+    own.panel = panel_stats(*data, own.header, own.items, own.stats);
     World world(&*data, -1, -1);
-    world.enter(std::move(ch));
+    world.enter(std::move(own));
     auto& hero = world.lead();
     world.act_as(hero);
     auto& items = hero.character.items;
@@ -67,4 +69,8 @@ int main() {
     items[1].durability = 0;
     items[1].max_durability = 20;
     assert(d2d::autopilot::advise_gear(world).empty());
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_autopilot_gear_scan: %s\n", error.what());
+    return 1;
 }

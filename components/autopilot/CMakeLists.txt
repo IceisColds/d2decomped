@@ -4,9 +4,9 @@
 add_library(autopilot STATIC
     assist.cpp
     brain.cpp
-    decision.cpp
     builds.cpp
     crafting.cpp
+    decision.cpp
     errands.cpp
     evaluation.cpp
     farm.cpp
@@ -14,12 +14,12 @@ add_library(autopilot STATIC
     fighter.cpp
     gear.cpp
     gear_advisor.cpp
-    party_gear.cpp
     items.cpp
     journey.cpp
     loot_filter.cpp
     mercenaries.cpp
     npcs.cpp
+    party_gear.cpp
     route.cpp
     runewords.cpp
     sharing.cpp

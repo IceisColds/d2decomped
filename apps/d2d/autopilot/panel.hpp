@@ -6,10 +6,9 @@
 #pragma once
 
 #include <autopilot.hpp>
-#include <loot_filter.hpp>
 #include <farm_stats.hpp>
+#include <loot_filter.hpp>
 #include <party_gear.hpp>
-#include <utility>
 
 #include <array>
 #include <cstdint>
@@ -17,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace d2d::client::autopilot_ui {

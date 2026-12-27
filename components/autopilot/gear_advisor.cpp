@@ -51,9 +51,9 @@ std::string label(const World& world, const Item* item) {
 
 void measure(const World& world, const Hero& hero, const Items& items, GearReading& out) {
     const auto& data = *world.game_data;
-    const auto& ch = hero.character;
-    const int cls = ch.header.cls;
-    const auto& gfx = ch.appearance ? *ch.appearance : data.starting_gear[std::size_t(cls)];
+    const auto& own = hero.character;
+    const int cls = own.header.cls;
+    const auto& gfx = own.appearance ? *own.appearance : data.starting_gear[std::size_t(cls)];
     int speed = 0, start = rules::attack_start_frame(cls, {});
     for (int slot : { body::kRightArm, body::kLeftArm }) {
         const auto* item = worn(items, slot);
@@ -175,15 +175,15 @@ bool replace(const game::GameData& data, int cls, Items& trial, const d2s::Stats
     return std::ranges::all_of(trial, game::gear_active);
 }
 
-std::string explain(const GearReading& a, const GearReading& b, bool caster) {
-    if (caster && b.ticks[0] && b.ticks[0] < a.ticks[0]) return "Faster standard cast";
-    if (!caster && b.ticks[2] && b.ticks[2] < a.ticks[2]) return "Faster basic attack";
-    if (b.ticks[1] && b.ticks[1] < a.ticks[1]) return "Faster hit recovery";
-    if (!caster && b.damage > a.damage) return "Higher weapon damage";
-    if (b.skills > a.skills) return "More class or all skills";
-    if (b.life > a.life) return "More life";
-    if (std::ranges::min(b.resist) > std::ranges::min(a.resist)) return "Stronger weakest resistance";
-    if (b.find > a.find) return "More magic find";
+std::string explain(const GearReading& was, const GearReading& then, bool caster) {
+    if (caster && then.ticks[0] && then.ticks[0] < was.ticks[0]) return "Faster standard cast";
+    if (!caster && then.ticks[2] && then.ticks[2] < was.ticks[2]) return "Faster basic attack";
+    if (then.ticks[1] && then.ticks[1] < was.ticks[1]) return "Faster hit recovery";
+    if (!caster && then.damage > was.damage) return "Higher weapon damage";
+    if (then.skills > was.skills) return "More class or all skills";
+    if (then.life > was.life) return "More life";
+    if (std::ranges::min(then.resist) > std::ranges::min(was.resist)) return "Stronger weakest resistance";
+    if (then.find > was.find) return "More magic find";
     return "Higher build score";
 }
 
@@ -191,64 +191,64 @@ void merc_options(const World& world, const Hero& hero, const std::vector<Spare>
     if (!hero.merc || hero.companion.hired) return;
     const auto& data = *world.game_data;
     const auto& header = hero.character.header;
-    const auto& st = hero.merc_st;
-    const auto* row = rules::hireling_row(data.rules, header.expansion(), int(header.merc_type), st.level);
+    const auto& state = hero.merc_st;
+    const auto* row = rules::hireling_row(data.rules, header.expansion(), int(header.merc_type), state.level);
     if (!row) return;
     // Conservative comparison with base requirements and a physical weapon estimate.
     const auto rating = [&](const Item* item) {
-        GearReading r;
-        if (!item) return r;
-        r.defense = std::max(0, item->defense);
+        GearReading sum;
+        if (!item) return sum;
+        sum.defense = std::max(0, item->defense);
         int enhanced = 0;
         const auto add = [&](const auto& props) {
-            for (const auto& p : props) {
-                if (p.stat == d2s::kMaxDamagePercent) enhanced += p.value;
-                if (p.stat == d2s::kLifeDrainMinDamage) r.score += 6.f * float(p.value);
-                if (p.stat == d2s::kFasterAttackRate) r.speed[2] += p.value;
-                if (p.stat == d2s::kMaxLife) r.life += p.value;
-                if (p.stat == d2s::kAllSkills) r.skills += p.value;
-                if (p.stat == d2s::kMagicFind) r.find += p.value;
-                if (p.stat == d2s::kFireResist) r.resist[0] += p.value;
-                if (p.stat == d2s::kColdResist) r.resist[1] += p.value;
-                if (p.stat == d2s::kLightningResist) r.resist[2] += p.value;
-                if (p.stat == d2s::kPoisonResist) r.resist[3] += p.value;
+            for (const auto& prop : props) {
+                if (prop.stat == d2s::kMaxDamagePercent) enhanced += prop.value;
+                if (prop.stat == d2s::kLifeDrainMinDamage) sum.score += 6.f * float(prop.value);
+                if (prop.stat == d2s::kFasterAttackRate) sum.speed[2] += prop.value;
+                if (prop.stat == d2s::kMaxLife) sum.life += prop.value;
+                if (prop.stat == d2s::kAllSkills) sum.skills += prop.value;
+                if (prop.stat == d2s::kMagicFind) sum.find += prop.value;
+                if (prop.stat == d2s::kFireResist) sum.resist[0] += prop.value;
+                if (prop.stat == d2s::kColdResist) sum.resist[1] += prop.value;
+                if (prop.stat == d2s::kLightningResist) sum.resist[2] += prop.value;
+                if (prop.stat == d2s::kPoisonResist) sum.resist[3] += prop.value;
             }
         };
         add(item->props);
         for (const auto& socket : item->socketed_items) add(rules::socket_props(data.rules, *item, socket));
         const auto base = data.rules.item_base.find(item->code);
         if (base != data.rules.item_base.end() && rules::info_of(data.rules, *item) && rules::info_of(data.rules, *item)->kind == 2)
-            r.damage = int(float(base->second.mindam + base->second.maxdam) * 0.5f * (1.f + float(enhanced) / 100.f) * (item->ethereal ? 1.5f : 1.f));
-        r.score += 2.f * float(r.damage);
-        for (int value : r.resist) r.score += float(value);
-        r.score += float(r.defense) / 10.f + float(r.life + r.speed[2] + 20 * r.skills);
-        return r;
+            sum.damage = int(float(base->second.mindam + base->second.maxdam) * 0.5f * (1.f + float(enhanced) / 100.f) * (item->ethereal ? 1.5f : 1.f));
+        sum.score += 2.f * float(sum.damage);
+        for (int value : sum.resist) sum.score += float(value);
+        sum.score += float(sum.defense) / 10.f + float(sum.life + sum.speed[2] + 20 * sum.skills);
+        return sum;
     };
     for (const auto& spare : pool) {
-        const int slot = rules::merc_slot(data.rules, *spare.item, row->cls, int(st.str), int(st.dex), st.level);
+        const int slot = rules::merc_slot(data.rules, *spare.item, row->cls, int(state.str), int(state.dex), state.level);
         if (slot <= 0 || slot > body::kLast) continue;
         const auto& equipped = hero.character.merc_items;
         const auto found = std::ranges::find(equipped, slot, &Item::slot);
         const auto* old = found == equipped.end() ? nullptr : &*found;
         if (old && old->runeword) continue;
-        const auto a = rating(old), b = rating(spare.item);
-        if (b.score > a.score + 1.f)
+        const auto was = rating(old), then = rating(spare.item);
+        if (then.score > was.score + 1.f)
             tips.push_back({ hero.character.name + " merc", slots[slot], label(world, old), label(world, spare.item),
-                             spare.source, "Compare item bonuses", a, b, b.score - a.score, 0, true, {}, spare.key, slot });
+                             spare.source, "Compare item bonuses", was, then, then.score - was.score, 0, true, {}, spare.key, slot });
     }
 }
 
 void hero_options(const World& world, const Hero& hero, const std::vector<Spare>& pool, std::vector<GearTip>& tips, bool singles = false) {
     const auto& data = *world.game_data;
-    const auto& ch = hero.character;
-    const int cls = ch.header.cls, level = int(ch.stats.get(d2s::kLevel));
+    const auto& own = hero.character;
+    const int cls = own.header.cls, level = int(own.stats.get(d2s::kLevel));
     if (cls < 0 || cls >= 7 || level <= 0) return;
     const bool caster = casts_spells(world, hero);
     Items active;
-    for (const auto& item : ch.items)
+    for (const auto& item : own.items)
         if (game::gear_active(item)) active.push_back(item);
-    const auto before = read_gear(world, hero, active, ch.stats);
-    const auto who = game::wearer(data, cls, active, ch.stats);
+    const auto before = read_gear(world, hero, active, own.stats);
+    const auto who = game::wearer(data, cls, active, own.stats);
     std::vector<const Spare*> rings;
     for (const auto& spare : pool) {
         const auto& item = *spare.item;
@@ -258,35 +258,35 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
         eligible.lvl = std::max(level, needed);
         for (int slot = body::kFirst; slot <= body::kLast; ++slot) {
             if (!rules::can_wear(data.rules, item, slot, eligible, needed)) continue;
-            auto stats = ch.stats;
+            auto stats = own.stats;
             stats.values[d2s::kLevel] = eligible.lvl;
             auto trial = active;
             if (!replace(data, cls, trial, stats, item, slot)) continue;
-            const auto a = needed > level ? read_gear(world, hero, active, stats) : before;
-            const auto b = read_gear(world, hero, trial, stats);
-            const float gain = b.score - a.score + timing_gain(a, b, caster);
+            const auto was = needed > level ? read_gear(world, hero, active, stats) : before;
+            const auto then = read_gear(world, hero, trial, stats);
+            const float gain = then.score - was.score + timing_gain(was, then, caster);
             if ((slot == body::kRightRing || slot == body::kLeftRing) && needed <= level &&
                 (rings.empty() || rings.back() != &spare)) rings.push_back(&spare);
             if (gain <= 1.f) continue;
-            tips.push_back({ ch.name, slots[slot], label(world, worn(active, slot)), label(world, &item),
-                             spare.source, explain(a, b, caster), a, b, gain, needed > level ? needed : 0, false, {}, spare.key, slot });
+            tips.push_back({ own.name, slots[slot], label(world, worn(active, slot)), label(world, &item),
+                             spare.source, explain(was, then, caster), was, then, gain, needed > level ? needed : 0, false, {}, spare.key, slot });
         }
     }
     if (singles) { merc_options(world, hero, pool, tips); return; }
     // Bound the pair search even for large shared stashes.
-    std::ranges::stable_sort(rings, std::greater{}, [&](const Spare* s) { return gear_score(world, hero, *s->item); });
+    std::ranges::stable_sort(rings, std::greater{}, [&](const Spare* spare) { return gear_score(world, hero, *spare->item); });
     if (rings.size() > 8) rings.resize(8);
     for (const auto* right : rings) for (const auto* left : rings) {
         if (right == left) continue;
         auto trial = active;
-        if (!replace(data, cls, trial, ch.stats, *right->item, body::kRightRing)
-            || !replace(data, cls, trial, ch.stats, *left->item, body::kLeftRing)) continue;
-        const auto b = read_gear(world, hero, trial, ch.stats);
-        const float gain = b.score - before.score + timing_gain(before, b, caster);
+        if (!replace(data, cls, trial, own.stats, *right->item, body::kRightRing)
+            || !replace(data, cls, trial, own.stats, *left->item, body::kLeftRing)) continue;
+        const auto then = read_gear(world, hero, trial, own.stats);
+        const float gain = then.score - before.score + timing_gain(before, then, caster);
         if (gain <= 1.f) continue;
-        tips.push_back({ ch.name, "Both rings", label(world, worn(active, body::kRightRing)) + " + " + label(world, worn(active, body::kLeftRing)),
+        tips.push_back({ own.name, "Both rings", label(world, worn(active, body::kRightRing)) + " + " + label(world, worn(active, body::kLeftRing)),
                          label(world, right->item) + " + " + label(world, left->item), right->source + " + " + left->source,
-                         explain(before, b, caster), before, b, gain });
+                         explain(before, then, caster), before, then, gain });
     }
     merc_options(world, hero, pool, tips);
 }
@@ -309,22 +309,22 @@ PartyPlan plan_party_gear(const World& world, std::string_view priority) {
     // Keep each original object distinct, including identical rolls in different grids.
     std::vector<std::array<int, body::kLast + 1>> releases;
     for (const auto& hero : world.players) {
-        const auto& ch = hero->character;
-        if (ch.name == priority && !priority.empty()) {
+        const auto& own = hero->character;
+        if (own.name == priority && !priority.empty()) {
             focus = int(plan.heroes.size());
-            plan.priority = ch.name;
+            plan.priority = own.name;
         }
-        plan.heroes.push_back(ch.name);
+        plan.heroes.push_back(own.name);
         auto& row = releases.emplace_back();
         row.fill(-1);
         for (int slot = body::kFirst; slot <= body::kLast; ++slot) {
-            const auto* item = worn(ch.items, slot);
+            const auto* item = worn(own.items, slot);
             if (!item || !game::gear_active(*item) || !item->identified || world.by_hand.has(*item)) continue;
             const auto& bases = world.game_data->rules.item_base;
             const auto base = bases.find(item->code);
             if (base == bases.end() || base->second.quest > 0) continue;
             row[std::size_t(slot)] = int(pool.size());
-            pool.push_back({ item, ch.name + " / " + slots[slot] });
+            pool.push_back({ item, own.name + " / " + slots[slot] });
         }
     }
     if (!initial) return plan;
@@ -358,7 +358,7 @@ std::vector<GearTip> advise_gear(const World& world) {
     auto best = rank_gear(std::move(tips));
     for (auto& tip : best) {
         if (tip.merc || tip.required || tip.slot == "Both rings" || world.players.size() < 2) continue;
-        const auto owner = std::ranges::find_if(world.players, [&](const auto& p) { return p->character.name == tip.hero; });
+        const auto owner = std::ranges::find_if(world.players, [&](const auto& player) { return player->character.name == tip.hero; });
         if (owner == world.players.end()) continue;
         const auto slot = std::ranges::find(slots, tip.slot);
         if (slot == std::end(slots)) continue;
@@ -374,10 +374,10 @@ std::vector<GearTip> advise_gear(const World& world) {
 }
 
 std::vector<GearTip> rank_gear(std::vector<GearTip> tips) {
-    std::ranges::stable_sort(tips, [](const GearTip& a, const GearTip& b) {
-        if (a.required != b.required) return a.required < b.required;
-        if (a.merc != b.merc) return !a.merc;
-        return a.gain > b.gain;
+    std::ranges::stable_sort(tips, [](const GearTip& was, const GearTip& then) {
+        if (was.required != then.required) return was.required < then.required;
+        if (was.merc != then.merc) return !was.merc;
+        return was.gain > then.gain;
     });
     // One best option per recipient, slot and time horizon.
     std::vector<GearTip> best;

@@ -869,52 +869,52 @@ Rect gear_button(int index) {
 }
 
 Rect party_switch() {
-    const auto a = content_rect();
-    return { a.x + 171, a.y, 142, 32 };
+    const auto area = content_rect();
+    return { area.x + 171, area.y, 142, 32 };
 }
 
 Rect priority_button() {
-    const auto a = content_rect();
-    return { a.x, a.y + 42, 215, 30 };
+    const auto area = content_rect();
+    return { area.x, area.y + 42, 215, 30 };
 }
 
 constexpr std::size_t kPlanRows = 5;
 Rect move_row(std::size_t row) {
-    const auto a = content_rect();
-    return { a.x, a.y + 100 + int(row) * 27, a.wide, 26 };
+    const auto area = content_rect();
+    return { area.x, area.y + 100 + int(row) * 27, area.wide, 26 };
 }
 
-void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t selected, int mx, int my) {
-    const auto a = content_rect();
+void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t selected, int mouse_x, int mouse_y) {
+    const auto area = content_rect();
     const auto count = plan.moves.size();
-    const auto control = [&](Rect r, std::string_view title, bool enabled = true) {
-        button(canvas, r, title, "", ButtonStyle::normal, { r.contains(mx, my), enabled });
+    const auto control = [&](Rect spot, std::string_view title, bool enabled = true) {
+        button(canvas, spot, title, "", ButtonStyle::normal, { spot.contains(mouse_x, mouse_y), enabled });
     };
-    canvas.text(a.x, a.y + 16, "PARTY GEAR", Face::body, kGold);
+    canvas.text(area.x, area.y + 16, "PARTY GEAR", Face::body, kGold);
     control(party_switch(), "Individual");
     control(gear_button(0), "Previous", selected > 0);
     control(gear_button(1), "Next", selected + 1 < count);
     control(gear_button(2), "Rescan");
     const auto focus = plan.priority.empty() ? "Priority: Equal" : "1.5x: " + plan.priority;
     control(priority_button(), fit(canvas, focus, Face::body, 195), !plan.heroes.empty());
-    canvas.text(a.x + 232, a.y + 57, plan.shared ? "Shared stash included" : "Personal storage only", Face::small, kMuted);
-    canvas.text(a.right(), a.y + 57, std::format("{} steps", count), Face::body, kGold, Align::right);
+    canvas.text(area.x + 232, area.y + 57, plan.shared ? "Shared stash included" : "Personal storage only", Face::small, kMuted);
+    canvas.text(area.right(), area.y + 57, std::format("{} steps", count), Face::body, kGold, Align::right);
     if (!count) {
-        canvas.text(a.mid_x(), a.y + 146, "No eligible party upgrades", Face::body, kParchment, Align::centre);
+        canvas.text(area.mid_x(), area.y + 146, "No eligible party upgrades", Face::body, kParchment, Align::centre);
     } else {
         const auto start = selected / kPlanRows * kPlanRows;
         constexpr int x[] = { 9, 64, 201, 416, 548 };
         constexpr const char* headings[] = { "STEP", "TO", "ITEM", "SLOT", "GAIN" };
-        for (int i = 0; i < 5; ++i) caption(canvas, a.x + x[i], a.y + 87, headings[i]);
+        for (int i = 0; i < 5; ++i) caption(canvas, area.x + x[i], area.y + 87, headings[i]);
         for (std::size_t i = start; i < std::min(count, start + kPlanRows); ++i) {
             const auto& tip = plan.moves[i].tip;
-            const auto r = move_row(i - start);
+            const auto spot = move_row(i - start);
             const bool active = i == selected;
-            canvas.fill(r, active || r.contains(mx, my) ? kRaised : kStone);
-            if (active) accent(canvas, r, kGold);
+            canvas.fill(spot, active || spot.contains(mouse_x, mouse_y) ? kRaised : kStone);
+            if (active) accent(canvas, spot, kGold);
             const auto cell = [&](int col, std::string_view text, Colour colour) {
-                const int width = (col == 4 ? a.wide : x[col + 1]) - x[col] - 9;
-                canvas.text(a.x + x[col], r.mid_y(), fit(canvas, text, Face::body, width), Face::body, colour);
+                const int width = (col == 4 ? area.wide : x[col + 1]) - x[col] - 9;
+                canvas.text(area.x + x[col], spot.mid_y(), fit(canvas, text, Face::body, width), Face::body, colour);
             };
             cell(0, std::to_string(i + 1), kMuted);
             cell(1, tip.hero, active ? kGold : kParchment);
@@ -925,24 +925,24 @@ void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t sel
         const auto& move = plan.moves[selected];
         const auto& tip = move.tip;
         const auto source = move.after ? std::format("After step {}  /  {}", move.after, tip.source) : "From " + tip.source;
-        box(canvas, { a.x, a.y + 241, a.wide, 63 }, kCardFill, kBronzeDim);
-        canvas.text(a.x + 12, a.y + 258, fit(canvas, source, Face::body, a.wide - 24), Face::body, kGold);
+        box(canvas, { area.x, area.y + 241, area.wide, 63 }, kCardFill, kBronzeDim);
+        canvas.text(area.x + 12, area.y + 258, fit(canvas, source, Face::body, area.wide - 24), Face::body, kGold);
         const auto reason = tip.reason + "   /   Replaces " + tip.current;
-        canvas.text(a.x + 12, a.y + 284, fit(canvas, reason, Face::body, a.wide - 24), Face::body, kParchment);
+        canvas.text(area.x + 12, area.y + 284, fit(canvas, reason, Face::body, area.wide - 24), Face::body, kParchment);
     }
-    canvas.text(a.x, a.y + 322, "Advisory only. Items are reserved within this plan. Rescan after changes.", Face::small, kMuted);
+    canvas.text(area.x, area.y + 322, "Advisory only. Items are reserved within this plan. Rescan after changes.", Face::small, kMuted);
 }
 
 void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autopilot::GearTip>>& report,
-               std::size_t page, int mx, int my) {
+               std::size_t page, int mouse_x, int mouse_y) {
     const Rect area = content_rect();
     const bool ready = local && report && !report->empty();
     canvas.text(area.x, area.y + 16, "GEAR INSPECTOR", Face::body, kGold);
     const auto control = [&](int index, std::string_view title, bool enabled) {
-        const auto r = gear_button(index);
-        button(canvas, r, title, "", index == 2 ? ButtonStyle::primary : ButtonStyle::normal, { r.contains(mx, my), enabled });
+        const auto spot = gear_button(index);
+        button(canvas, spot, title, "", index == 2 ? ButtonStyle::primary : ButtonStyle::normal, { spot.contains(mouse_x, mouse_y), enabled });
     };
-    button(canvas, party_switch(), "Party gear", "", ButtonStyle::normal, { party_switch().contains(mx, my), local });
+    button(canvas, party_switch(), "Party gear", "", ButtonStyle::normal, { party_switch().contains(mouse_x, mouse_y), local });
     control(0, "Previous", ready && page > 0);
     control(1, "Next", ready && page + 1 < report->size());
     control(2, report ? "Rescan" : "Scan gear", local);
@@ -954,8 +954,8 @@ void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autop
         return;
     }
     const auto& tip = (*report)[page];
-    const auto& a = tip.before;
-    const auto& b = tip.after;
+    const auto& before = tip.before;
+    const auto& after = tip.after;
     const auto title = std::format("{} / {}   {}   -   {}", page + 1, report->size(), tip.hero, tip.slot);
     canvas.text(area.x, area.y + 54, fit(canvas, title, Face::body, 390), Face::body, kParchment);
     const auto kind = tip.required ? std::format("Level {}", tip.required) : tip.merc ? "Merc estimate" : "Available now";
@@ -968,28 +968,28 @@ void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autop
     line(87, "WORN", tip.current, kMuted);
     line(110, "COMPARE", tip.candidate, kGold);
     line(133, "SOURCE", tip.source, kParchment);
-    const auto metric = [&](int i, std::string_view name, int old, int now, std::string_view suffix = "", int t = -1) {
-        const Rect r{ area.x + (i / 4) * 220, area.y + 159 + (i % 4) * 29, 212, 27 };
-        if (i % 2 == 0) canvas.fill(r, kStone);
-        canvas.text(r.x + 6, r.mid_y(), name, Face::small, kMuted);
+    const auto metric = [&](int cell, std::string_view name, int old, int now, std::string_view suffix = "", int rate = -1) {
+        const Rect spot{ area.x + (cell / 4) * 220, area.y + 159 + (cell % 4) * 29, 212, 27 };
+        if (cell % 2 == 0) canvas.fill(spot, kStone);
+        canvas.text(spot.x + 6, spot.mid_y(), name, Face::small, kMuted);
         std::string change = std::format("{} > {}{}", old, now, suffix);
         int delta = now - old;
-        if (t >= 0 && a.ticks[std::size_t(t)] && b.ticks[std::size_t(t)]) {
-            change += std::format("  {}>{}t", a.ticks[std::size_t(t)], b.ticks[std::size_t(t)]);
-            delta = a.ticks[std::size_t(t)] - b.ticks[std::size_t(t)];
+        if (rate >= 0 && before.ticks[std::size_t(rate)] && after.ticks[std::size_t(rate)]) {
+            change += std::format("  {}>{}t", before.ticks[std::size_t(rate)], after.ticks[std::size_t(rate)]);
+            delta = before.ticks[std::size_t(rate)] - after.ticks[std::size_t(rate)];
         }
-        canvas.text(r.right() - 6, r.mid_y(), fit(canvas, change, Face::small, r.wide - 18 - canvas.measure(name, Face::small)),
+        canvas.text(spot.right() - 6, spot.mid_y(), fit(canvas, change, Face::small, spot.wide - 18 - canvas.measure(name, Face::small)),
                     Face::small, delta > 0 ? kGreen : delta < 0 ? kRed : kParchment, Align::right);
     };
-    metric(0, "Life", a.life, b.life);
-    metric(1, "Defense", a.defense, b.defense);
-    metric(2, "Skills", a.skills, b.skills);
-    metric(3, "Magic find", a.find, b.find, "%");
+    metric(0, "Life", before.life, after.life);
+    metric(1, "Defense", before.defense, after.defense);
+    metric(2, "Skills", before.skills, after.skills);
+    metric(3, "Magic find", before.find, after.find, "%");
     constexpr const char* elements[] = { "Fire", "Cold", "Lightning", "Poison" };
-    for (std::size_t i = 0; i < 4; ++i) metric(4 + int(i), elements[i], a.resist[i], b.resist[i], "%");
+    for (std::size_t cell = 0; cell < 4; ++cell) metric(4 + int(cell), elements[cell], before.resist[cell], after.resist[cell], "%");
     constexpr const char* rates[] = { "FCR", "FHR", "IAS" };
-    for (std::size_t i = 0; i < 3; ++i) metric(8 + int(i), rates[i], a.speed[i], b.speed[i], "%", int(i));
-    metric(11, "Weapon avg", a.damage, b.damage);
+    for (std::size_t cell = 0; cell < 3; ++cell) metric(8 + int(cell), rates[cell], before.speed[cell], after.speed[cell], "%", int(cell));
+    metric(11, "Weapon avg", before.damage, after.damage);
     canvas.text(area.x, area.y + 293, tip.reason, Face::body, kGold);
     if (!tip.recipient.empty())
         canvas.text(area.right(), area.y + 293, fit(canvas, "Old item for " + tip.recipient, Face::body, 310), Face::body, kGreen, Align::right);
@@ -1026,14 +1026,14 @@ Colour severity_colour(Severity severity) {
 }
 
 // A state pill: a coloured dot and the state, in the state's colour.
-int state_pill(Canvas& canvas, int x, int y, std::string_view state, Tone tone, int h = 28) {
+int state_pill(Canvas& canvas, int x, int y, std::string_view state, Tone tone, int high = 28) {
     const Colour colour = tone_colour(tone);
-    const int w = canvas.measure(state, Face::body) + 34;
-    const Rect pill{ x, y, w, h };
+    const int wide = canvas.measure(state, Face::body) + 34;
+    const Rect pill{ x, y, wide, high };
     box(canvas, pill, kStone, colour);
     canvas.fill({ pill.x + 10, pill.mid_y() - 4, 8, 8 }, colour);
     canvas.text(pill.x + 24, pill.mid_y(), state, Face::body, colour);
-    return w;
+    return wide;
 }
 
 // The trace as shown: while the bot is off or paused the brain's own words say so.
@@ -1150,12 +1150,12 @@ void draw_inspector(Canvas& canvas, const Model& model, bool pinned, int mouse_x
     for (std::size_t index = first; index < history.size(); ++index) {
         const bool current = index + 1 == history.size();
         const std::string& state = history[index].state;
-        const int w = canvas.measure(state, Face::body) + 22;
-        if (x + w > parts.history.right() - 12) break;
-        const Rect chip{ x, parts.history.mid_y() - 13, w, 26 };
+        const int wide = canvas.measure(state, Face::body) + 22;
+        if (x + wide > parts.history.right() - 12) break;
+        const Rect chip{ x, parts.history.mid_y() - 13, wide, 26 };
         box(canvas, chip, current ? Colour{ 48, 40, 24 } : kCardFill, current ? kGoldEdge : kBronzeDim);
         canvas.text(chip.mid_x(), chip.mid_y(), state, Face::body, current ? kGold : kMuted, Align::centre);
-        x += w;
+        x += wide;
         if (!current) {
             canvas.text(x + 8, parts.history.mid_y(), ">", Face::body, kFaint);
             x += 8 + canvas.measure(">", Face::body) + 8;
@@ -1182,8 +1182,8 @@ Rect card_rect(const DecisionTrace& trace, int next_lines) {
     const int lines = std::clamp(next_lines, 1, 2);
     const int last_line = 113 + rows * kCardRowH + 8 + 18 + (lines - 1) * kCardNextLineH;   // centre of the last next-action line
     const int button_top = last_line + 7 + 10;
-    const int h = button_top + 24 + 8;
-    return { kInspectorCard.x, kInspectorCard.y, kInspectorCard.wide, h };
+    const int high = button_top + 24 + 8;
+    return { kInspectorCard.x, kInspectorCard.y, kInspectorCard.wide, high };
 }
 
 struct CardParts { Rect card, unpin, panel; };
@@ -1191,9 +1191,9 @@ struct CardParts { Rect card, unpin, panel; };
 CardParts card_parts(const DecisionTrace& trace, int next_lines) {
     CardParts parts;
     parts.card = card_rect(trace, next_lines);
-    const int bw = 78, bh = 24;
-    parts.panel = { parts.card.right() - 10 - bw, parts.card.bottom() - 6 - bh, bw, bh };
-    parts.unpin = { parts.panel.x - 8 - bw, parts.panel.y, bw, bh };
+    const int button_wide = 78, button_high = 24;
+    parts.panel = { parts.card.right() - 10 - button_wide, parts.card.bottom() - 6 - button_high, button_wide, button_high };
+    parts.unpin = { parts.panel.x - 8 - button_wide, parts.panel.y, button_wide, button_high };
     return parts;
 }
 
@@ -1360,10 +1360,10 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         if (plan_) {
             if (priority_button().contains(x, y) && !plan_->heroes.empty()) {
                 auto& heroes = plan_->heroes;
-                auto it = std::ranges::find(heroes, plan_->priority);
-                if (it == heroes.end()) it = heroes.begin();
-                else ++it;
-                plan_->priority = it == heroes.end() ? "" : *it;
+                auto chosen = std::ranges::find(heroes, plan_->priority);
+                if (chosen == heroes.end()) chosen = heroes.begin();
+                else ++chosen;
+                plan_->priority = chosen == heroes.end() ? "" : *chosen;
                 return Action::plan_gear;
             }
             if (gear_button(2).contains(x, y)) return Action::plan_gear;

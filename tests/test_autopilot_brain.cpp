@@ -107,8 +107,8 @@ int main() try {
     // The Decision Inspector: every tick writes the objective, state, reasons and next action from the live snapshot.
     {
         const auto reason = [](const DecisionTrace& trace, std::string_view label) -> const DecisionReason* {
-            for (const auto& r : trace.reasons)
-                if (r.label == label) return &r;
+            for (const auto& reason : trace.reasons)
+                if (reason.label == label) return &reason;
             return nullptr;
         };
         Brain watcher;
