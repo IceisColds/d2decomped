@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+function(d2d_save_reader)
+    add_executable(save_reader EXCLUDE_FROM_ALL "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/reader.cpp")
+    target_link_libraries(save_reader PRIVATE d2s mpq)
+    target_compile_definitions(save_reader PRIVATE SAVE_DIFF_MPQ=1)
+    add_executable(save_diff_fixture EXCLUDE_FROM_ALL "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/fixture.cpp")
+    target_link_libraries(save_diff_fixture PRIVATE d2s)
+    set_target_properties(save_reader save_diff_fixture PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<0:>")
+endfunction()
+cmake_language(DEFER CALL d2d_save_reader)
