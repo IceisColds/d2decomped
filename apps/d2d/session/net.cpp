@@ -188,7 +188,9 @@ void ClientSession::net_step_missiles() {
 auto ClientSession::drive_autopilot() -> void {
         const d2d::autopilot::Decision decision = offline_party.enabled ? autopilot.tick_party(world)
             : autopilot.tick(d2d::autopilot::snapshot_from(world));
+        by_autopilot = true;
         for (const auto& command : decision.commands) send(command);
+        by_autopilot = false;
         if (decision.action != d2d::autopilot::ClientAction::none) restart_autopilot(decision.action);
 }
 
@@ -209,6 +211,7 @@ auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> vo
 }
 
 auto ClientSession::send(const Command& command) -> void {
+        if (!by_autopilot && !lan_client && !net_game && world.actor) d2d::game::note_by_hand(world, hero.id, command);   // ponytail: the first player's; a co-op partner's go by their own queue
         // A pick-up asks for the hand while the inventory's open (C->S 0x16's third word,
         // FUN_00480930 0x480afd: FUN_004538d0(1)). game.exe's client reads it as it sends,
         // once up to the item; d2d's host walks the player there, so it's read at the click.

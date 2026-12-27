@@ -912,6 +912,7 @@ struct ClientSession {
     void send(const Command& command);    // to the World, and to a joined host
     bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client && !lan_host; }
     void restart_autopilot(d2d::autopilot::ClientAction action);
+    bool by_autopilot = false;            // send()'s commands are the autopilot's, not a person's
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
     AutopilotHud autopilot_hud;
     LootLog loot_log;

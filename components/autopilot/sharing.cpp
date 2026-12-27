@@ -107,13 +107,13 @@ bool share_gear(d2d::game::World& world) {
         for (const auto& item : owner->character.items)
             if (owner.get() != &world.lead() && prize_base(world, item)) spare.push_back(item.id);
             else if (loose_gear(world, item))
-                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash) spare.push_back(item.id);
+                if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash || (fate == ItemFate::keep && owner.get() != &world.lead() && world.by_hand.has(item))) spare.push_back(item.id);
         for (const int id : spare) {
             auto& items = owner->character.items;
             const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
             auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead() : heir_to(world, *owner, *item);
             // A follower has no stash: what nobody wears goes by the leader's bags into the shared one.
-            if (!heir && item != items.end() && owner.get() != &world.lead() && shares_out(world) && keepsake(*item)) heir = &world.lead();
+            if (!heir && item != items.end() && owner.get() != &world.lead() && (world.by_hand.has(*item) || (shares_out(world) && keepsake(*item)))) heir = &world.lead();
             if (!heir) continue;
             world.act_as(*heir);
             const auto [column, row] = room_in(world, d2d::d2s::item_panel::kInventory, *item);

@@ -518,7 +518,7 @@ int spear_to_sell(const World& world) {
     const auto* held = worn_at(world, body::kRightArm);
     const auto* spare = spare_stack(world);
     const auto* info = held ? info_of(world, *held) : nullptr;
-    return spare && info && info->kind == 2 && !keepsake(*held) && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
+    return spare && info && info->kind == 2 && !keepsake(*held) && !world.by_hand.has(*held) && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
 }
 
 int bag_junk(const World& world) {
@@ -889,11 +889,22 @@ bool unread_for_good(const World& world) {
         && std::ranges::none_of(world.actor->character.items, [](const Item& item) { return item.code == "isc" || (item.code == "ibk" && item.quantity > 0); });
 }
 
+// Gear a person picked up or stashed is theirs: worn if it's better, else put by, never sold.
+static ItemFate persons_fate(const World& world, const Item& item) {
+    if (item.identified && improves(world, item)) return ItemFate::wear;
+    if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
+    if (!item.identified && item.quality >= 4 && !(item.quality == 4 && unread_for_good(world))) return ItemFate::identify;
+    if (item.location == place::kStored && item.panel == panel::kStash) return ItemFate::stash;
+    if (is_type(world, item, "char") || world.actor != &world.lead()) return ItemFate::keep;           // a charm works from the bags
+    return shares_out(world) || room_in(world, panel::kStash, item).first >= 0 ? ItemFate::stash : ItemFate::keep;
+}
+
 ItemFate fate_of(const World& world, const Item& item) {
     const int level = int(world.actor->character.stats.get(d2d::d2s::kLevel));
     if (item.location == place::kEquipped) return ItemFate::wear;
     if (item.location == place::kBelt) return ItemFate::belt;
     if (is_quest_item(world, item) || item.code == "box") return ItemFate::keep;
+    if (world.by_hand.has(item)) return persons_fate(world, item);
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
     if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
     // Insight, for his own hands once there's room for what's in them.
@@ -1030,7 +1041,7 @@ RunewordPlan runeword_plan(const World& world) {
     if (!character.expansion) return best;
     float best_gain = 5.f;
     for (const auto& base : character.items) {
-        if (base.location != place::kStored || base.runeword || !base.socketed || base.sockets < 2 || !base.socketed_items.empty() || !base.identified) continue;
+        if (base.location != place::kStored || base.runeword || !base.socketed || base.sockets < 2 || !base.socketed_items.empty() || !base.identified || world.by_hand.has(base)) continue;
         if (!suits_class(world, base)) continue;
         for (const auto& row : tables.runewords) {
             if (!row.complete || (row.ladder && !tables.ladder_runewords) || int(row.runes.size()) != base.sockets) continue;

@@ -52,6 +52,7 @@ add_library(game STATIC
     replication.cpp
     roof_pops.cpp
     skill_text.cpp
+    world/by_hand.cpp
     world/clickables.cpp
     world/commands.cpp
     world/objects.cpp

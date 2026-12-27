@@ -9,6 +9,7 @@
 #pragma once
 
 #include "ai/units.hpp"
+#include "by_hand.hpp"
 #include "character.hpp"
 #include "character_store.hpp"
 #include "cues.hpp"
@@ -665,6 +666,7 @@ struct World {
     // The shared stash (a d2d addition; world/stash.cpp), none when it's off or couldn't be opened.
     std::optional<SharedStash> shared_stash;
     std::optional<StashLock> stash_lock;
+    ByHand by_hand;                               // what a person picked up, bought, wore or stashed (world/by_hand.hpp)
     d2d::rules::Grail grail_slots;                // the open stash's
     std::vector<PendingFile> leavers;             // with it open: characters who left as a save failed, for the next one
     // A leaver of this name still to be written: their file is the old one, so they can't come back yet.

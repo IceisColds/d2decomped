@@ -90,6 +90,7 @@ std::vector<std::string_view> parts_of(std::string_view code) {
 // What the leader never lays down: quest items, the Cube and the tomes, runes, and the potions it wants to carry.
 // For something to sell only some of the potions stay, those in the belt with them, and all that isn't for sale.
 bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale) {
+    if (world.by_hand.has(item)) return true;                  // a person's
     const auto base = world.game_data->rules.item_base.find(item.code);
     if ((base != world.game_data->rules.item_base.end() && base->second.quest > 0) || item.code == "box" || item.code == "tbk" || item.code == "ibk") return true;
     if (const auto* info = d2d::rules::info_of(world.game_data->rules, item); info && d2d::rules::type_is(world.game_data->rules, info->type, "rune"))
@@ -104,6 +105,22 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale
 }
 
 }  // namespace
+
+bool lay_down(const World& world, std::vector<d2d::game::Command>& commands) {
+    const auto& lead = world.lead();
+    if (!lead.held) return false;
+    if (!world.by_hand.has(*lead.held)) { commands.emplace_back(cmd::Drop{ lead.held->id }); return true; }
+    const auto& tables = world.game_data->rules;
+    const auto [width, height] = d2d::rules::item_size(tables, lead.held->code);
+    for (const auto& item : lead.character.items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory || never_dropped(world, item, false) || keepsake(item)) continue;
+        const auto [across, down] = d2d::rules::item_size(tables, item.code);
+        if (across < width || down < height) continue;
+        commands.emplace_back(cmd::ToGrid{ panel::kInventory, item.column, item.row });
+        return true;
+    }
+    return false;
+}
 
 // d2d's own: in full bags the cheapest things were laid down one by one, wherever they lay, till a Flail's two by three
 // cells happened to be free: every potion went, and with none left to go the quest began again. Of all the places of

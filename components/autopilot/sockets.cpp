@@ -32,8 +32,8 @@ constexpr std::array kResists{ d2d::d2s::kFireResist, d2d::d2s::kLightningResist
 
 bool stored(const Item& item) { return item.location == place::kStored && (item.panel == panel::kInventory || item.panel == panel::kStash); }
 
-bool open_socket(const Item& item) {
-    return item.location == place::kEquipped && item.identified && item.socketed && !item.runeword && int(item.socketed_items.size()) < item.sockets;
+bool open_socket(const World& world, const Item& item) {
+    return !world.by_hand.has(item) && item.location == place::kEquipped && item.identified && item.socketed && !item.runeword && int(item.socketed_items.size()) < item.sockets;
 }
 
 bool shares(const World& world, const Hero& hero) { return (hero.autopiloted || hero.offline_follower) && world.here(hero) && !hero.ghost && !hero.body && !hero.held; }
@@ -41,7 +41,7 @@ bool shares(const World& world, const Hero& hero) { return (hero.autopiloted || 
 // The runes that are worth a socket and turn up by the handful, Tal to Amn, once the runewords have theirs; the
 // jewels and the perfect gems the party picks up anyway.
 bool spare_filler(const World& world, const Item& item) {
-    if (!stored(item) || !item.identified) return false;
+    if (!stored(item) || !item.identified || world.by_hand.has(item)) return false;
     const auto& tables = world.game_data->rules;
     const auto info = tables.item_info.find(item.code);
     if (info == tables.item_info.end()) return false;
@@ -74,7 +74,7 @@ std::vector<d2d::game::Command> fill_socket(World& world) {
     namespace cmd = d2d::game::cmd;
     auto& hero = *world.actor;
     if (!d2d::game::in_town(world.level) || !shares(world, hero) || !hero.character.expansion || hero.character.header.active_difficulty() < 1) return {};
-    if (std::ranges::none_of(hero.character.items, open_socket)) return {};
+    if (std::ranges::none_of(hero.character.items, [&](const Item& item) { return open_socket(world, item); })) return {};
     constexpr float kWorthwhile = 8.f;
     constexpr float kPerPoint = 0.2f;                 // a resistance the hero has less of goes first
     const auto resists = worn_resists(world, hero);
@@ -87,7 +87,7 @@ std::vector<d2d::game::Command> fill_socket(World& world) {
         for (const auto& filler : other->character.items) {
             if (!spare_filler(world, filler)) continue;
             for (const auto& target : hero.character.items) {
-                if (!open_socket(target)) continue;
+                if (!open_socket(world, target)) continue;
                 Item made = target;
                 made.socketed_items.push_back(filler);
                 made.socketed_items.back().location = place::kSocketed;

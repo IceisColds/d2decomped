@@ -432,7 +432,11 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
         auto [column, row] = room_in(world, panel::kStash, *lead.held);
         const bool fits = column >= 0;
         if (!fits) std::tie(column, row) = room_in(world, panel::kInventory, *lead.held);
-        if (column < 0) { decision.commands.emplace_back(cmd::Drop{ lead.held->id }); return true; }
+        if (column < 0) {
+            if (lay_down(*snap.world, decision.commands)) return true;
+            town.stashed = true;                                   // a person's, and nothing may go for it
+            return false;
+        }
         decision.commands.emplace_back(cmd::ToGrid{ fits ? panel::kStash : panel::kInventory, column, row });
         if (fits) ++status.notable_stashed;
         else town.stashed = true;                                  // full
@@ -706,7 +710,7 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
     if (lead.held) {
         const auto [column, row] = room_in(world, panel::kInventory, *lead.held);
         if (column >= 0) commands.emplace_back(cmd::ToGrid{ panel::kInventory, column, row });
-        else commands.emplace_back(cmd::Drop{ lead.held->id });
+        else return lay_down(world, commands);
         return true;
     }
     const auto& items = lead.character.items;

@@ -259,6 +259,7 @@ auto ClientSession::enter() -> void {
         const auto places = d2d::d2s::take_places(character.header);
         if (lan_client) lan_places = places;
         loot_log.enter(world, character.name);
+        if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();

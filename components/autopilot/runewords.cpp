@@ -328,7 +328,7 @@ bool guard_weapon(const World& world, const Item& item) {
 
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
 bool fits(const World& world, const Item& item, const Word& word) {
-    if (!plain_base(item)) return false;
+    if (!plain_base(item) || world.by_hand.has(item)) return false;
     auto made = made_of(world, item, word);
     if (!made.runeword) return false;
     if (item.location == place::kStored && item.panel == panel::kStash) made.id = kElsewhere;       // only the bags' go on: as a shop's
@@ -360,7 +360,7 @@ bool on_the_way_to_sol(std::string_view code) { return code == "r09" || code == 
 
 // Whether Larzuk would make the leader's Insight polearm of it: four sockets, by its kind and item level.
 bool for_larzuk(const World& world, const Item& item) {
-    if (item.quality != 2 && item.quality != 3) return false;
+    if ((item.quality != 2 && item.quality != 3) || world.by_hand.has(item)) return false;
     if (!item.identified || item.runeword || !d2d::rules::socketable(world.game_data->rules, item)) return false;
     const auto made = d2d::rules::socket_item(world.game_data->rules, item);
     if (made.sockets != length(kInsight)) return false;
@@ -372,7 +372,7 @@ bool for_larzuk(const World& world, const Item& item) {
 bool four_sockets(const World& world) {
     const auto& lead = world.lead();
     return std::ranges::any_of(lead.character.items, [&](const Item& item) {
-        return stored(item) && plain_base(item) && item.sockets == length(kInsight) && guard_takes(world, lead, made_of(world, item, kInsight)); });
+        return stored(item) && plain_base(item) && !world.by_hand.has(item) && item.sockets == length(kInsight) && guard_takes(world, lead, made_of(world, item, kInsight)); });
 }
 
 // Whether the leader looks for a polearm to take to Larzuk: he owes it sockets, here or a difficulty down, or will soon.
@@ -665,6 +665,7 @@ bool holds_own_insight(const World& world) {
 }  // namespace
 
 bool for_mercenary(const World& world, const Item& item) {
+    if (world.by_hand.has(item)) return false;
     if (item.runeword) {
         const auto& lead = world.lead();
         if (lead.companion.hired || !lead.autopiloted || holds_own_insight(world)) return false;

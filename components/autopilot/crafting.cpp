@@ -89,6 +89,7 @@ Climb next_rune(const World& world, const std::string& code) {
 
 // Loot nobody wears nor keeps, runes the runewords want among it.
 bool expendable(World& world, Hero& hero, const Item& item) {
+    if (world.by_hand.has(item)) return false;
     if (item.location != place::kStored || (item.panel != panel::kInventory && item.panel != panel::kStash)) return false;
     if (!item.identified || item.runeword || !item.socketed_items.empty()) return false;
     if (is_type(world, item, "rune")) return rune_spare(world, item.code) > 0;
@@ -234,7 +235,7 @@ bool lacks_polearm(const World& world, const Hero& hero) {
 }
 
 bool plain_part(const World& world, const CubeInput& input, const Item& item) {
-    return item.quality <= 3 && !item.socketed && !item.runeword && takes(world, input, item);
+    return item.quality <= 3 && !item.socketed && !item.runeword && !world.by_hand.has(item) && takes(world, input, item);
 }
 
 // The party's first item for one of the row's inputs.

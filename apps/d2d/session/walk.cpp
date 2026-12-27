@@ -534,7 +534,10 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             if (driving_autopilot())
                 drive_autopilot();
             for (auto& command : net.receive()) orders.push_back({ focus_id(), std::move(command) });   // the screen's player's
-            for (auto& command : lead_orders) orders.push_back({ hero.id, std::move(command) });       // the first player's field play meanwhile
+            for (auto& command : lead_orders) {                       // the first player's field play meanwhile
+                if (!net_game) d2d::game::note_by_hand(world, hero.id, command);     // a controller's; send() has the mouse's
+                orders.push_back({ hero.id, std::move(command) });
+            }
             lead_orders.clear();
             if (offline_party.enabled && !lan_client && !lan_host && !net_game && !autopilot.paused())
                 offline_party.tick(world, orders);

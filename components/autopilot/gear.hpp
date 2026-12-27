@@ -104,6 +104,9 @@ bool make_way(const d2d::game::World& world, const d2d::d2s::Item& wanted, std::
 
 // A free place for `item` in one of the player's grids, {-1, -1} none.
 [[nodiscard]] std::pair<int, int> room_in(const d2d::game::World& world, int panel, const d2d::d2s::Item& item);
+// Lays down what the leader holds where nothing's free: a person's gear changes places with something in the bags that
+// may go instead. False when nothing may.
+bool lay_down(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Inventory cells nothing's in.
 [[nodiscard]] int free_cells(const d2d::game::World& world);
 
