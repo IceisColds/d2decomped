@@ -631,9 +631,11 @@ bool affords_revival(const Snapshot& snap, int short_lives) {
     if (!snap.world) return false;
     const auto& world = *snap.world;
     const std::int64_t price = revival_price(world);
-    // One who falls again within minutes, time after time, took all a party had in Hell, 28,000 gold a go.
+    // One who falls again within minutes, time after time, took all a party had in Hell, 28,000 gold a go. A hero alone
+    // has him back all the same: eight of ten in Nightmare had him a quarter of the time or less, most with Insight in his
+    // hand, on 100,000 gold.
     constexpr int kShortLives = 2, kPricesHeld = 8;
-    if (short_lives >= kShortLives && gold_each(world) * std::ssize(world.players) < price * kPricesHeld) return false;
+    if (world.players.size() > 1 && short_lives >= kShortLives && gold_each(world) * std::ssize(world.players) < price * kPricesHeld) return false;
     // Insight's mana is the whole party's: everyone pays to have that one back, as soon as it leaves a trip's potions.
     return price * 2 <= wealth(snap) || (guard_for_insight(world) && price + trip_cost(world.lead().character.stats) <= wealth(snap) + party_spare(world));
 }

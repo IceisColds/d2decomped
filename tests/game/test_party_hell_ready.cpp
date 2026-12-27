@@ -2,7 +2,7 @@
 // test-links: autopilot
 // Hell waits for a party's leader to reach level 70, killing Baal again and again, with a full purse; a party run dry there goes back to
 // Nightmare for gold. A hero alone does the same till 66, with less gold (Brain::hell_run). A mercenary who keeps falling within
-// minutes isn't bought back with the party's last gold (affords_revival).
+// minutes isn't bought back with a party's last gold, but a hero alone has him back while he can pay twice over (affords_revival).
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -116,6 +116,13 @@ int main() try {
     rich.header.merc_dead = true;
     world.enter(std::move(rich));
     assert(d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 0));
+    assert(d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 1));
+    assert(d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 2));
+    world.lead().character.stats.values[d2d::d2s::kGoldBank] = 40000;
+    assert(!d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 2));
+    world.lead().character.stats.values[d2d::d2s::kGoldBank] = 100000;
+    world.join(make(d2d::d2s::kBarbarian, "Guard", 2, 71, 0)).offline_follower = true;
+    world.act_as(world.lead());
     assert(d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 1));
     assert(!d2d::autopilot::affords_revival(d2d::autopilot::snapshot_from(world), 2));
     world.lead().character.stats.values[d2d::d2s::kGoldBank] = 2000000;
