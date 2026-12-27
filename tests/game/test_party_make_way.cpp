@@ -180,6 +180,26 @@ int main() try {
     assert(!restarted && world.carries("qf1") && std::ranges::count(items, "rvs", &d2d::d2s::Item::code) >= 4);
     std::puts("OK: rejuvenation potions make way too");
 
+    // Rich and alone, the bags full of potions she wants and runes: some of the potions go, a few stay.
+    std::erase_if(items, bagged);
+    lead.character.stats.values[d2d::d2s::kGoldBank] = 250000;
+    pack("box", 0, 0), pack("qey", 0, 2), pack("qbr", 1, 2), pack("qhr", 0, 3), pack("tbk", 2, 0), pack("ibk", 2, 2);
+    for (int column = layout.cols - 1; column >= 0; --column)
+        for (int row = 0; row < layout.rows; ++row) {
+            if (std::ranges::any_of(items, [&](const auto& item) {
+                    const auto [width, height] = d2d::rules::item_size(data->rules, item.code);
+                    return bagged(item) && column >= item.column && column < item.column + width && row >= item.row && row < item.row + height; })) continue;
+            const bool drink = count(true) < d2d::autopilot::potions_wanted(world, true), mana = count(false) < d2d::autopilot::potions_wanted(world, false);
+            pack(drink ? "hp3" : mana ? "mp3" : "r24", column, row);
+        }
+    const auto runes = std::ranges::count(items, "r24", &d2d::d2s::Item::code);
+    std::printf("%d healing, %d mana, %d runes\n", int(count(true)), int(count(false)), int(runes));
+    world.loot.put({ .code = "qf1", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
+    play(1500, [&] { return world.carries("qf1"); });
+    assert(!restarted && world.carries("qf1") && std::ranges::count(items, "r24", &d2d::d2s::Item::code) == runes);
+    assert(count(true) >= 8 && count(false) >= 4);
+    std::puts("OK: for a quest item even wanted potions make way");
+
     // Alone and short of gold, bags full of potions: a plate that sells for more than those in its place is taken, a cap isn't.
     lead.character.stats.values[d2d::d2s::kGoldBank] = 20000;
     std::erase_if(items, bagged);

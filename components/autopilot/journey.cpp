@@ -88,8 +88,9 @@ std::vector<std::string_view> parts_of(std::string_view code) {
 }
 
 // What the leader never lays down: quest items, the Cube and the tomes, runes, and the potions it wants to carry.
-// For something to sell only some of the potions stay, those in the belt with them, and all that isn't for sale.
-bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale) {
+// For something to sell only some of the potions stay, those in the belt with them, and all that isn't for sale. `pressed`
+// keeps as few of the potions, and what isn't for sale may go.
+bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale, bool pressed = false) {
     if (world.by_hand.has(item)) return true;                  // a person's
     const auto base = world.game_data->rules.item_base.find(item.code);
     if ((base != world.game_data->rules.item_base.end() && base->second.quest > 0) || item.code == "box" || item.code == "tbk" || item.code == "ibk") return true;
@@ -101,7 +102,7 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale
     const bool healing = is_healing(item.code);
     constexpr int kHealingHeld = 8, kManaHeld = 4;
     return std::ranges::count_if(world.lead().character.items, [&](const auto& had) {
-        return had.panel != panel::kStash && (healing ? is_healing(had.code) : is_mana(had.code)); }) <= (for_sale ? healing ? kHealingHeld : kManaHeld : potions_wanted(world, healing));
+        return had.panel != panel::kStash && (healing ? is_healing(had.code) : is_mana(had.code)); }) <= (for_sale || pressed ? healing ? kHealingHeld : kManaHeld : potions_wanted(world, healing));
 }
 
 }  // namespace
@@ -126,7 +127,9 @@ bool lay_down(const World& world, std::vector<d2d::game::Command>& commands) {
 // cells happened to be free: every potion went, and with none left to go the quest began again. Of all the places of
 // `wanted`'s size, the one that costs least is cleared, a thing a tick: moved to other free cells, or laid down.
 // False when nothing may go. For something to sell a potion counts at what it costs to buy again.
-bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands, int sale) {
+// `pressed` is the second try, for a quest item: a rich Druid's bags were full of potions he wanted, so Khalim's Flail
+// never fitted and he began the game again eight times over. Then all but a few of them may go.
+static bool clear_place(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands, int sale, bool pressed) {
     constexpr std::int64_t kMoved = 1, kDropped = 10, kDear = 1000000, kKeepsake = 100 * kDear;    // what isn't for sale goes last
     struct Packed { const d2d::d2s::Item* item; int width, height; bool stays; std::int64_t worth; };
     const auto& tables = world.game_data->rules;
@@ -140,7 +143,7 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
         const auto base = tables.item_base.find(item.code);
         const std::int64_t price = sale > 0 && is_potion(item.code) && base != tables.item_base.end() ? base->second.cost
                                                                                                       : std::max(d2d::rules::item_price(tables, item, "akara", true, character.header), 0);
-        bags.push_back({ &item, width, height, never_dropped(world, item, sale > 0), kDropped + price + (cheap ? 0 : keepsake(item) ? kKeepsake : kDear) });
+        bags.push_back({ &item, width, height, never_dropped(world, item, sale > 0, pressed), kDropped + price + (cheap ? 0 : keepsake(item) ? kKeepsake : kDear) });
     }
     std::ranges::stable_sort(bags, [](const Packed& one, const Packed& other) { return std::pair(one.stays, one.worth) > std::pair(other.stays, other.worth); });
     std::vector<bool> taken(std::size_t(layout.cols * layout.rows));
@@ -194,6 +197,12 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
         }
     commands.insert(commands.end(), std::make_move_iterator(first.begin()), std::make_move_iterator(first.end()));
     return !first.empty();
+}
+
+bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands, int sale) {
+    if (clear_place(world, wanted, commands, sale, false)) return true;
+    const auto base = world.game_data->rules.item_base.find(wanted.code);
+    return base != world.game_data->rules.item_base.end() && base->second.quest > 0 && clear_place(world, wanted, commands, sale, true);
 }
 
 bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach) { return std::hypot(spot_x - snap.x, spot_y - snap.y) > reach; }
