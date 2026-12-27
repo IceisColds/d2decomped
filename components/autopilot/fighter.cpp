@@ -151,8 +151,13 @@ int traps_on(const World& world, const Monster& monster, int only = -1) {
 // Whether another such trap is worth its cast: not a sixth, which takes away one that still shoots. A Death Sentry is
 // for a pack, for its corpses. By what stands, not by the casts made: a spent trap goes (Wake of Fire's in 3.4 seconds,
 // Lightning Sentry's in 12), and one the monster has left behind is no use.
+// None in reach of a cage's door whose prisoners aren't up: her Wakes of Fire took aim at three doors of five by themselves.
 bool lays(const World& world, const Monster& monster, int skill) {
     if (traps_on(world, monster) >= kTraps) return false;
+    constexpr float kLaidOff = 2.f;                             // cells from the monster, at most about that
+    const float reach = trap_reach(world, skill) + kLaidOff;
+    if (std::ranges::any_of(world.fight.monsters, [&](const Monster& door) {
+            return door.alive() && std::hypot(door.unit.x - monster.unit.x, door.unit.y - monster.unit.y) <= reach && cage_asleep(world, door); })) return false;
     if (skill != skill_named(world, "Death Sentry")) return true;
     const auto pack = std::ranges::count_if(world.fight.monsters, [&](const Monster& other) {
         return (hostile(world, other) || other.usable_corpse()) && std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) <= kTrapPack; });
