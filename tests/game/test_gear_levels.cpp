@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// test-links: autopilot
+// What the autopilot's gear_score makes of what grows with the hero: so much life, mana, damage or defense a level, a
+// percent more life or mana, and a percent more of the element the hero strikes with. A Harlequin Crest and a Stone of
+// Jordan counted for little more than their skills.
+
+#include <autopilot.hpp>
+#include <character_store.hpp>
+#include <gamedata.hpp>
+#include <gamedata_load.hpp>
+#include <gear.hpp>
+#include <level.hpp>
+#include <world.hpp>
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <utility>
+
+using namespace d2d::game;
+
+int main() try {
+    namespace fs = std::filesystem;
+    namespace stat = d2d::d2s;
+    const char* root = std::getenv("D2_MPQ_DIR");
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    const char* patch = std::getenv("D2_PATCH_INSTALLER");
+    constexpr int seed = 4660;
+    auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
+    assert(data);
+    d2d::rules::Rng rng(seed);
+    auto fresh = new_character(*data, stat::kSorceress, "Lyra", false, true, rng);
+    Character character;
+    character.name = "Lyra";
+    character.character_class = stat::kSorceress;
+    character.header = std::move(fresh.header);
+    character.stats = fresh.stats;
+    character.items = std::move(fresh.items);
+    character.panel = panel_stats(*data, character.header, character.items, character.stats);
+    character.fresh = true;
+    character.expansion = true;
+    set_map_seed(*data, seed, 0);
+    World world(&*data, -1, -1);
+    world.enter(std::move(character));
+    auto& stats = world.lead().character.stats;
+    stats.values[stat::kLevel] = 80;
+    stats.values[stat::kMaxLife] = 600 << 8;
+    stats.values[stat::kMaxMana] = 400 << 8;
+    const auto scored = [&](const char* code, int which, int value) {
+        d2d::d2s::Item item;
+        item.code = code;
+        item.quality = 7;
+        item.identified = true;
+        item.props.push_back({ .stat = which, .value = value });
+        return d2d::autopilot::gear_score(world, item);
+    };
+    const auto same = [&](int which, int value, int plain, int worth) {
+        return std::abs(scored("rin", which, value) - scored("rin", plain, worth)) < 0.01f && scored("rin", plain, worth) > scored("rin", plain, 0) + 1.f; };
+    constexpr int kLifePerLevel = 216, kManaPerLevel = 217, kFindPerLevel = 240;           // ItemStatCost.txt, in eighths
+    assert(same(kLifePerLevel, 12, stat::kMaxLife, 120) && same(kManaPerLevel, 12, stat::kMaxMana, 120) && same(kFindPerLevel, 10, stat::kMagicFind, 100));
+    assert(same(stat::kMaxLifePercent, 10, stat::kMaxLife, 60) && same(stat::kMaxManaPercent, 25, stat::kMaxMana, 100));
+    stats.values[stat::kLevel] = 40;
+    assert(same(kLifePerLevel, 12, stat::kMaxLife, 60));
+    std::puts("OK: life, mana and magic find by the level, and a percent of them");
+
+    // A weapon's damage and an armor's defense, by the level.
+    assert(scored("7gd", stat::kMaxDamagePerLevel, 20) > scored("7gd", stat::kMaxDamagePerLevel, 0) + 1.f);
+    assert(scored("7gd", stat::kMaxDamagePercentPerLevel, 16) > scored("7gd", stat::kMaxDamagePercentPerLevel, 0) + 1.f);
+    assert(scored("uit", stat::kArmorPerLevel, 30) > scored("uit", stat::kArmorPerLevel, 0) + 1.f);
+    std::puts("OK: damage and defense by the level");
+
+    // More fire damage while fire's her best, more cold once Frozen Orb is.
+    const auto learn = [&](const char* name) {
+        const auto& ids = data->skills.class_ids[stat::kSorceress];
+        stats.skills[std::size_t(std::ranges::find(ids, data->skills.by_name.at(name)) - ids.begin())] = 10;
+    };
+    const auto counts = [&](int which) { return scored("rin", which, 10) > scored("rin", which, 0) + 1.f; };
+    learn("Fire Ball");
+    assert(counts(stat::kPassiveFireMastery) && counts(stat::kPassiveFirePierce) && !counts(stat::kPassiveColdMastery) && !counts(stat::kPassiveLightningPierce));
+    learn("Frozen Orb");
+    assert(counts(stat::kPassiveColdMastery) && counts(stat::kPassiveColdPierce) && !counts(stat::kPassiveFireMastery));
+    std::puts("OK: a percent of her own element");
+    return 0;
+} catch (const std::exception& error) {
+    std::fprintf(stderr, "test_gear_levels: %s\n", error.what());
+    return 1;
+}

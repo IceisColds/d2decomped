@@ -60,6 +60,8 @@ bool supply_run(d2d::game::World& world);
 [[nodiscard]] bool penniless(const d2d::game::World& world);
 // The leader has a scroll or a charge of Town Portal.
 [[nodiscard]] bool has_portal(const d2d::game::World& world);
+// A set's or a unique, never sold: an ethereal Titan's Revenge or Sandstorm Trek mends itself.
+[[nodiscard]] bool keepsake(const d2d::d2s::Item& item);
 // The weapon in the hand of one who throws javelins and has them in the bags: a spear leaves no room there to be
 // swapped for them, so it's sold where it is. By its id, -1 none.
 [[nodiscard]] int spear_to_sell(const d2d::game::World& world);

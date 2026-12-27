@@ -91,11 +91,11 @@ int bag_item(const Snapshot& snap, ItemFate fate) {
     return -1;
 }
 
-// Half worn; with next to nothing to pay for it, three quarters.
+// Half worn; with next to nothing to pay for it, three quarters. No smith takes what's ethereal.
 bool gear_worn_down(const Snapshot& snap) {
     const int part = wealth(snap) < 100 ? 4 : 2;
     return std::ranges::any_of(snap.items, [part](const ItemView& item) {
-        return item.location == place::kEquipped && item.max_durability > 0 && item.durability * part < item.max_durability; });
+        return item.location == place::kEquipped && item.max_durability > 0 && !item.ethereal && item.durability * part < item.max_durability; });
 }
 
 // The best potion of a kind the purse runs to: the dearest whose price is a small part of it.

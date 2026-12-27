@@ -120,6 +120,34 @@ int main() try {
     }
     assert(world.actor == &lead && !d2d::autopilot::share_gear(world));
 
+    // Uniques in the bags, of use to her or not, room in the stash or none: an ethereal Titan's Revenge, a Sandstorm
+    // Trek and a charm that does little for her are never for sale.
+    for (auto* const holder : { &lead, &barbarian })
+        for (const bool full : { false, true }) {
+            world.act_as(*holder);
+            const auto before = holder->character.items;
+            d2d::d2s::Item filler;
+            filler.code = "gcv";
+            filler.location = d2d::d2s::item_location::kStored;
+            filler.panel = panel::kStash;
+            for (auto spot = d2d::autopilot::room_in(world, panel::kStash, filler); full && spot.first >= 0; spot = d2d::autopilot::room_in(world, panel::kStash, filler)) {
+                std::tie(filler.column, filler.row) = spot;
+                holder->character.items.push_back(filler);
+            }
+            for (const char* code : { "ama", "uvb", "cm1" }) {
+                d2d::d2s::Item piece;
+                piece.code = code;
+                piece.quality = 7;
+                piece.identified = piece.ethereal = true;
+                piece.quantity = piece.durability = piece.max_durability = 20;
+                piece.location = d2d::d2s::item_location::kStored;
+                piece.panel = panel::kInventory;
+                assert(d2d::autopilot::fate_of(world, piece) != d2d::autopilot::ItemFate::sell);
+            }
+            holder->character.items = before;
+        }
+    world.act_as(lead);
+
     // A visit to town: the club's sold, the rest stays.
     const auto purse = lead.character.stats.get(d2d::d2s::kGold);
     d2d::autopilot::Brain runner, helper;

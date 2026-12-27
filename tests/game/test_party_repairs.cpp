@@ -111,6 +111,9 @@ int main() try {
     assert(weapon != guard.character.items.end() && !d2d::autopilot::short_of_potions(world) && !d2d::autopilot::weapon_failing(world));
     weapon->durability = weapon->max_durability / 5;
     assert(d2d::autopilot::weapon_failing(world));
+    weapon->ethereal = true;                                   // no smith takes it
+    assert(!d2d::autopilot::weapon_failing(world));
+    weapon->ethereal = false;
     guard.character.stats.values[d2d::d2s::kGold] = 5000;
     assert(d2d::autopilot::supply_run(world) && !d2d::autopilot::weapon_failing(world));
 

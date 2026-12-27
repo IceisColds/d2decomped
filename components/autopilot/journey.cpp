@@ -110,7 +110,7 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale
 // `wanted`'s size, the one that costs least is cleared, a thing a tick: moved to other free cells, or laid down.
 // False when nothing may go. For something to sell a potion counts at what it costs to buy again.
 bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d::game::Command>& commands, int sale) {
-    constexpr std::int64_t kMoved = 1, kDropped = 10, kDear = 1000000;       // what isn't for sale goes last
+    constexpr std::int64_t kMoved = 1, kDropped = 10, kDear = 1000000, kKeepsake = 100 * kDear;    // what isn't for sale goes last
     struct Packed { const d2d::d2s::Item* item; int width, height; bool stays; std::int64_t worth; };
     const auto& tables = world.game_data->rules;
     const auto& character = world.lead().character;
@@ -123,7 +123,7 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
         const auto base = tables.item_base.find(item.code);
         const std::int64_t price = sale > 0 && is_potion(item.code) && base != tables.item_base.end() ? base->second.cost
                                                                                                       : std::max(d2d::rules::item_price(tables, item, "akara", true, character.header), 0);
-        bags.push_back({ &item, width, height, never_dropped(world, item, sale > 0), kDropped + price + (cheap ? 0 : kDear) });
+        bags.push_back({ &item, width, height, never_dropped(world, item, sale > 0), kDropped + price + (cheap ? 0 : keepsake(item) ? kKeepsake : kDear) });
     }
     std::ranges::stable_sort(bags, [](const Packed& one, const Packed& other) { return std::pair(one.stays, one.worth) > std::pair(other.stays, other.worth); });
     std::vector<bool> taken(std::size_t(layout.cols * layout.rows));

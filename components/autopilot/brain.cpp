@@ -248,7 +248,7 @@ unsigned Brain::needs_town(const Snapshot& snap) const {
     if (potion_count(snap, true) < 2 && wealth > 150) needs |= TownTrips::kHealing;
     if (casts_spells(world) && potion_count(snap, false) == 0 && percent(snap.mana, snap.max_mana) < 30 && wealth > 400) needs |= TownTrips::kMana;
     for (const auto& item : character.items)
-        if (item.location == place::kEquipped && item.max_durability > 0 && item.durability * 5 < item.max_durability && wealth > 100) needs |= TownTrips::kSmith;
+        if (item.location == place::kEquipped && item.max_durability > 0 && !item.ethereal && item.durability * 5 < item.max_durability && wealth > 100) needs |= TownTrips::kSmith;
     if (free_cells(world) < 8)
         for (const auto& item : character.items)
             if (item.location == place::kStored && item.panel == d2d::d2s::item_panel::kInventory)

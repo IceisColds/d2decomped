@@ -3,6 +3,7 @@
 
 #include "autopilot.hpp"
 #include "crafting.hpp"
+#include "fighter.hpp"
 #include "route.hpp"
 #include "runewords.hpp"
 
@@ -12,6 +13,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <monster_ids.hpp>
+#include <per_level.hpp>
 #include <quests.hpp>
 #include <wear.hpp>
 
@@ -102,8 +104,26 @@ float find_worth(const World& world, const World::Player& hero) {
     return makes_kills(character_class) ? 1.f : 0.1f;
 }
 
+// Whether the best attack he has learned is of that element: MonStats' resistances' order, fire 2 to poison 5.
+bool strikes_with(const World& world, const World::Player& hero, int resist) {
+    const int character_class = hero.character.character_class;
+    const auto& attacks = attacks_of(character_class);
+    const auto best = std::ranges::find_if(attacks, [&](const Attack& attack) { return has_point(world, hero, character_class, attack.name.data()); });
+    return best != attacks.end() && best->resist == resist;
+}
+
 float prop_score(const World& world, const World::Player& hero, const d2d::d2s::ItemProp& prop, bool caster) {
     const int cls = hero.character.character_class;
+    const auto& stats = hero.character.stats;
+    // So much a level is worth what it comes to at his. For nothing, a Harlequin Crest's 12 life and mana for every eight
+    // levels, and a Stone of Jordan's quarter more mana, ranked those among magic ones.
+    const auto rows = d2d::rules::per_level_rows();
+    if (const auto row = std::ranges::find(rows, prop.stat, &d2d::rules::PerLevelRow::source); row != rows.end())
+        return prop_score(world, hero, { .stat = row->target, .param = prop.param, .value = int(prop.value * stats.get(d2d::d2s::kLevel) >> row->shift) }, caster);
+    if (prop.stat == stat::kMaxLifePercent || prop.stat == stat::kMaxManaPercent) {
+        const int whole = prop.stat == stat::kMaxLifePercent ? stat::kMaxLife : stat::kMaxMana;
+        return prop_score(world, hero, { .stat = whole, .param = prop.param, .value = int(prop.value * (stats.get(whole) >> 8) / 100) }, caster);
+    }
     const float value = float(prop.value);
     // The penalty grows 40, then 60 more points with the difficulty, and the elements with it.
     // Acts 4 and 5 (Diablo's fire and lightning, Baal's) count as the next difficulty's: in
@@ -145,6 +165,13 @@ float prop_score(const World& world, const World::Player& hero, const d2d::d2s::
     case stat::kCrushingBlow: return caster ? 0.f : value * 1.2f;
     case stat::kDeadlyStrike: return caster ? 0.f : value;
     case d2d::rules::kStatItemAura: return caster && prop.param == kMeditation ? 75.f + value * 6.f : 0.f;       // 300% mana recovery and 25 a level
+    // Each percent more of his own element's damage, or off what resists it: a skill level, 35, is about a tenth more.
+    case stat::kPassiveFireMastery: case stat::kPassiveFirePierce: return strikes_with(world, hero, 2) ? value * 3.f : 0.f;
+    case stat::kPassiveLightningMastery: case stat::kPassiveLightningPierce: return strikes_with(world, hero, 3) ? value * 3.f : 0.f;
+    case stat::kPassiveColdMastery: case stat::kPassiveColdPierce: return strikes_with(world, hero, 4) ? value * 3.f : 0.f;
+    case stat::kPassivePoisonMastery: case stat::kPassivePoisonPierce: return strikes_with(world, hero, 5) ? value * 3.f : 0.f;
+    case stat::kAbsorbFirePercent: case stat::kAbsorbFire: case stat::kAbsorbLightningPercent: case stat::kAbsorbLightning:
+    case stat::kAbsorbColdPercent: case stat::kAbsorbCold: return value;
     case stat::kCannotBeFrozen: return caster ? 12.f : 50.f;                  // chilled among them it strikes at half speed
     default: return 0.f;
     }
@@ -478,17 +505,19 @@ bool weapon_failing(const World& world) {
     return std::ranges::any_of(world.actor->character.items, [&](const Item& item) {
         const auto* info = info_of(world, item);
         return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm && info && info->kind == 2
-            && ((item.max_durability > 0 && item.durability * 5 <= item.max_durability)
+            && ((item.max_durability > 0 && !item.ethereal && item.durability * 5 <= item.max_durability)
                 || (stack_low(world, item, 1) && item.quantity <= kJavelinsKept && (!spare_stack(world) || spare_stack(world)->quantity <= kJavelinsKept)));
     });
 }
+
+bool keepsake(const Item& item) { return item.quality == 5 || item.quality >= 7; }
 
 int spear_to_sell(const World& world) {
     if (!throws_javelins(world, *world.actor)) return -1;
     const auto* held = worn_at(world, body::kRightArm);
     const auto* spare = spare_stack(world);
     const auto* info = held ? info_of(world, *held) : nullptr;
-    return spare && info && info->kind == 2 && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
+    return spare && info && info->kind == 2 && !keepsake(*held) && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
 }
 
 int bag_junk(const World& world) {
@@ -663,12 +692,16 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
     const auto* info = info_of(world, item);
     if (!info) return 0.f;
     const bool caster = casts_spells(world, hero), striker = has_point(world, hero, d2d::d2s::kAmazon, "Power Strike"), thrower = info->kind == 2 && throws_javelins(world, hero);
+    const auto level = hero.character.stats.get(d2d::d2s::kLevel);
     float score = 0.5f;
-    int enhanced = 0;
+    int enhanced = 0, most = 0, defense = 0;        // the last two what a level adds to its damage and defense
     const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
         for (const auto& prop : props) {
             score += prop_score(world, hero, prop, caster);
             if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
+            if (prop.stat == stat::kMaxDamagePercentPerLevel) enhanced += int(prop.value * level >> 3);
+            if (prop.stat == stat::kMaxDamagePerLevel) most += int(prop.value * level >> 3);
+            if (prop.stat == stat::kArmorPerLevel) defense += int(prop.value * level >> 3);
             // Alex's: attack speed first. Plain javelins are quicker than a spear, but on an Amazon's 50 mana she jabs half
             // the time: 78 damage a second with a Trident, 45 with them, and Act 3 in one solo game of six, not four.
             if (striker && prop.stat == stat::kFasterAttackRate) score += float(prop.value) * 0.9f;
@@ -681,12 +714,12 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
     const auto& bases = world.game_data->rules.item_base;
     const auto base = bases.find(item.code);
     if (info->kind == 1) {
-        score += float(std::max(item.defense, 0)) * 0.12f;
+        score += float(std::max(item.defense, 0) + defense) * 0.12f;
         if (base != bases.end()) score += float(base->second.block) * 0.4f;
         if (info->belt >= 0 && info->belt < int(world.game_data->belts.size()))
             score += float(world.game_data->belts[std::size_t(info->belt)].boxes) * 1.5f;           // a belt's rows are potions at hand
     } else if (info->kind == 2 && base != bases.end()) {
-        const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f);
+        const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f) + float(most) / 2.f;
         score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
     }
     // His mastery is of these, 28% and 8 more a point.
@@ -877,7 +910,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (throws_javelins(world, *world.actor) && &item == spare_stack(world)) return ItemFate::keep;
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
         if (!item.identified) return ItemFate::identify;
-        return gear_score(world, item) >= 6.f && free_cells(world) >= 16 ? ItemFate::keep : gear_score(world, item) >= 12.f ? ItemFate::stash : ItemFate::sell;
+        return gear_score(world, item) >= 6.f && free_cells(world) >= 16 ? ItemFate::keep : gear_score(world, item) >= 12.f || keepsake(item) ? ItemFate::stash : ItemFate::sell;
     }
     const auto fate = item_fate(view, level);
     const auto* info = info_of(world, item);
@@ -905,7 +938,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     // Khalim's Flail had no place, and she began the game again and beat the Council thirty times over.
     // Alone and short of gold the middling ones go too, for up to 25,000 each.
     const bool needy = world.players.size() < 2 && level >= kLootForGoldLevel && world.actor->character.stats.get(d2d::d2s::kGold) + world.actor->character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(level) * kAlonePurse;
-    const bool dear = item.quality == 5 || item.quality >= 7 || (is_type(world, item, "rune") && (item.code >= (needy ? "r21" : "r15") || rune_kept(world, item.code)));
+    const bool dear = keepsake(item) || (is_type(world, item, "rune") && (item.code >= (needy ? "r21" : "r15") || rune_kept(world, item.code)));
     if (no_place && !dear) return ItemFate::sell;
     return fate;
 }
@@ -968,7 +1001,7 @@ bool worth_picking(const World& world, const Item& item) {
     if (level >= kLootForGoldLevel && short_of_gold(world) && free_cells(world) >= 12 && sale_price(world, item) >= level * 20) return true;
     if (level < kLootForGoldLevel && info->kind != 0 && penniless(world) && sale_price(world, item) >= std::max(level * 8, 40)) return true;
     if (is_type(world, item, "rune") || is_type(world, item, "char") || is_type(world, item, "jewl")) return true;
-    if (item.quality == 5 || item.quality >= 7) return true;                    // sets, uniques
+    if (keepsake(item)) return true;
     if (is_type(world, item, "ring") || is_type(world, item, "amul")) return item.quality >= 4;
     if (polearm_part(world, item) || sol_gem(world, item)) return true;
     if (is_type(world, item, "gem")) return item.code.starts_with("gp") || item.code == "skz";
