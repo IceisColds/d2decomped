@@ -99,7 +99,7 @@ class Native(unittest.TestCase):
     def run_tool(self,*options):
         proc = subprocess.run([sys.executable, "-B", Path(diff.__file__), self.before, self.after,
                                "--reader", os.environ["SAVE_DIFF_READER"], "--tables", self.folder,
-                               "--json", *options], capture_output=True)
+                               "--json", *options], capture_output=True, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr.decode())
         return json.loads(proc.stdout)
 
@@ -128,7 +128,7 @@ class Native(unittest.TestCase):
     def test_corrupt(self):
         data = self.after.read_bytes()
         for bad in (data[:52],data[:-1],data[:50]+bytes([data[50]^1])+data[51:]):
-            result = subprocess.run([os.environ["SAVE_DIFF_READER"]], input=bad, capture_output=True)
+            result = subprocess.run([os.environ["SAVE_DIFF_READER"]], input=bad, capture_output=True, check=False)
             self.assertEqual(result.returncode,2)
             self.assertFalse(result.stdout)
 

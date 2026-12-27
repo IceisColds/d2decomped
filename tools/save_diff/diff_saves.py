@@ -189,7 +189,7 @@ def snapshot(args, path):
     env = os.environ.copy()
     if args.tables:
         env["D2_SAVE_DIFF_TABLES"] = str(args.tables.resolve())
-    run = subprocess.run(cmd, input=path.read_bytes(), capture_output=True, env=env)
+    run = subprocess.run(cmd, input=path.read_bytes(), capture_output=True, env=env, check=False)
     if run.returncode:
         raise ValueError(f"{path.name} — {run.stderr.decode(errors='replace').strip() or 'reader failed'}")
     return json.loads(run.stdout)
