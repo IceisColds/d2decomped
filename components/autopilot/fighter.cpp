@@ -188,14 +188,14 @@ bool walks_past(const World& world, const Monster& monster) {
         && world.level->id != d2d::rules::EveQuest::kThrone && std::ranges::none_of(world.players, &World::Player::offline_follower);
 }
 
-// Whether the monster's proof against every spell the hero has more than a point or two in. One with none has nothing to be proof against.
+// Whether the monster's proof, or as good as, against every spell the hero has more than a point or two in. One with none has nothing to be proof against.
 bool shrugs_off(const World& world, const Monster& monster) {
-    constexpr int kSpare = 2;
+    constexpr int kSpare = 2, kProof = 90;
     const auto resists = monster.target(*world.game_data).res;
     bool any = false;
     for (const auto& attack : attacks_of(world.actor->character.character_class)) {
         if (points_in(world, attack.name) <= kSpare) continue;
-        if (resists[std::size_t(attack.resist)] < 100) return false;
+        if (resists[std::size_t(attack.resist)] < kProof) return false;
         any = true;
     }
     return any;
@@ -1037,7 +1037,8 @@ void Fighter::to_the_dead(World& world, Walker& walker, std::vector<Command>& co
 // over two fifths of its life, or an act's boss down to a twelfth (Diablo has 41,000, and killed whole parties that
 // had him at a fifth), and over the difficulty's floor (StaticFieldMin). It reaches a few cells from her: she steps
 // in for it with seven tenths of her own life. One her spells do next to nothing to, right down: alone with fire she
-// struck the Grand Vizier of Chaos with her staff, up to a hundred minutes a game.
+// struck the Grand Vizier of Chaos with her staff, up to a hundred minutes a game. In Baal's throne room, where all of
+// them have to die, any such one: a last Minion of Destruction, 95% fire and proof against cold, stood there till a new game.
 bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kSorceress || now_ - fielded_at_ <= kFieldTicks) return false;
@@ -1052,7 +1053,7 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
     for (const auto& monster : world.fight.monsters) {
         if (!hostile(world, monster)) continue;
         const bool big = monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique
-            || act_boss(world, monster);
+            || act_boss(world, monster) || (world.level->id == d2d::rules::EveQuest::kThrone && shrugs_off(world, monster));
         const int least = act_boss(world, monster) ? std::max(floor + 5, 8) : shrugs_off(world, monster) ? floor + 3 : std::max(floor + 10, 40);
         if (!big || std::int64_t(monster.hit_points) * 100 <= std::int64_t(monster.stats.hit_points) * least) continue;
         if (monster.target(*world.game_data).res[3] >= 75) continue;                      // lightning

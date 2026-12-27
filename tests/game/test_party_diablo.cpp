@@ -201,6 +201,28 @@ int main() try {
     lead.character.items.pop_back();
     assert(leaves(80) && leaves(30));
     std::puts("OK: alone too, with a potion left");
+
+    // An ordinary one fire hardly hurts, in Baal's throne room alone: every one of a wave has to die there.
+    world.fight.heroes.assign(1, &lead);              // the Paladin's gone
+    lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
+    const auto fields = [&](int area) {
+        send_to(area);
+        world.fight.monsters.clear();
+        auto last = make_monster(*data, data->monsters.row("baalminion1"), lead.player.x + 1.5f, lead.player.y, rng, 1, true, 1, world.level->id);
+        last.aware = true;
+        world.fight.add_monster(std::move(last), world.level);
+        world.act_as(lead);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        std::vector<Command> commands;
+        for (int tick = 0; tick < 20; ++tick) fighter.tick();
+        fighter.fight(world, walker, commands, 14.f);
+        return std::ranges::any_of(commands, [&](const Command& command) {
+            const auto* use = std::get_if<cmd::UseSkill>(&command);
+            return use && use->skill == field; });
+    };
+    assert(!fields(areas::kChaosSanctuary) && fields(areas::kThroneOfDestruction));
+    std::puts("OK: Static Field on the last of a wave");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_diablo: %s\n", error.what());
