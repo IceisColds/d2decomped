@@ -39,13 +39,14 @@ d2d::d2s::Item made(const char* code, int quality, std::uint32_t uid) {
 
 void rows(d2d::test::TestData& test) {
     auto& rules = test.data.rules;
+    rules.item_info["rin"] = { .width = 1, .height = 1, .type = "ring" };
     rules.item_info["cap"] = { .width = 2, .height = 2, .type = "helm", .kind = 1 };
     rules.item_info["r07"] = { .width = 1, .height = 1, .type = "rune" };
     rules.item_info["gcv"] = { .width = 1, .height = 1, .type = "gem" };
     rules.item_info["cm1"] = { .width = 1, .height = 1, .type = "char" };
     rules.item_info["leg"] = { .width = 1, .height = 2, .type = "helm" };
     rules.item_base["leg"].quest = 1;
-    for (const char* type : { "helm", "rune", "gem", "char" }) rules.types[type] = {};
+    for (const char* type : { "helm", "rune", "gem", "char", "ring" }) rules.types[type] = {};
 }
 
 void take(World& world, d2d::d2s::Item item, bool put_down = false) {
@@ -172,6 +173,15 @@ int main() try {
     std::erase_if(items, [](const auto& item) { return item.code == "gcv"; });
     log.look(world);
     assert(log.rows()[3].now == "Sold or used" && log.rows()[4].now == "Bags");
+
+    take(world, made("rin", 6, 19));
+    assert(!log.rows().back().name.starts_with("["));
+    const auto ring = std::ranges::find(items, "rin", &d2d::d2s::Item::code);
+    assert(ring != items.end());
+    ring->props.push_back(d2d::d2s::ItemProp{ d2d::d2s::kStr, 0, 12 });
+    ring->identified = true;
+    log.look(world);
+    assert(log.rows().back().name.starts_with("[0.5/6] "));
 
     // Another character starts a list of its own.
     log.enter(world, "Galen");

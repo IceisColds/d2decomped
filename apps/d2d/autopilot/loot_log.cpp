@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "autopilot/loot_log.hpp"
 
+#include <autopilot.hpp>
 #include <d2s_items.hpp>
+#include <evaluation.hpp>
 #include <item_text.hpp>
 #include <level.hpp>
 #include <rules.hpp>
@@ -30,6 +32,12 @@ void name_row(const World& world, const Item& item, LootRow& row) {
     const auto label = d2d::game::item_label(*world.game_data, item, world.lead().character.header.active_difficulty());
     const auto [red, green, blue] = d2d::game::text_rgb(label.colour);
     row.name = label.text.substr(std::min(label.text.find_first_not_of(' '), label.text.size()));     // one without a prefix starts with a space
+    if (const auto grade = autopilot::grade_of(world.game_data->rules, item)) {
+        const float highlight = autopilot::loot_filter().highlight;
+        const bool marked = highlight >= 0 && grade->points >= highlight;
+        row.name = std::format("{}[{:g}/{:g}] {}", marked ? "*" : "", grade->points, grade->maximum, row.name);
+    }
+    if (autopilot::magic_find_ring(item)) row.name.insert(0, "[MF] ");
     row.colour = { red, green, blue };
 }
 
