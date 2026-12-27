@@ -5,9 +5,11 @@
 #include "gear.hpp"
 
 #include <ai.hpp>
+#include <character.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <level.hpp>
+#include <per_level.hpp>
 #include <quests_act5.hpp>
 #include <uniques.hpp>
 
@@ -54,6 +56,9 @@ constexpr int kManaAtHand = 4;              // mana potions a leader casts freel
 constexpr int kThrowPack = 4;               // a pack worth a javelin
 constexpr int kPack = 3;                    // this many pressing is a pack
 constexpr int kNearDeath = 25;              // percent of its life: a boss with less may fall any moment
+constexpr int kFinishPart = 40, kFinishTicks = 100;     // one part in so many of a boss's life left, and how long he's left to another
+constexpr int kFinishFind = 5;              // for no less magic find than this more
+constexpr float kFinishSight = 15.f;        // cells: how far off he's looked for
 constexpr float kFinishReach = 10.f;        // cells: a hero who shoots, this near, finishes it off
 constexpr int kTraps = 5;                   // Skills.txt petmax, one list for every kind of trap
 constexpr float kTrapPack = 3.f;            // cells: a trap's pack is what lies or stands this near its target
@@ -239,6 +244,15 @@ bool act_boss(const World& world, const Monster& monster) {
     return world.game_data->monsters.types[std::size_t(monster.type)].boss_column;
 }
 
+// The magic find a drop of the hero's own kill rolls with (Loot::finds).
+int magic_find(const World& world, const World::Player& hero) {
+    d2d::rules::StatSum gear{};
+    for (const auto& prop : d2d::game::gear_props(*world.game_data, hero.character.items))
+        if (prop.stat >= 0 && std::size_t(prop.stat) < gear.size()) gear[std::size_t(prop.stat)] += prop.value;
+    d2d::rules::add_per_level(gear, hero.character.stats.get(d2d::d2s::kLevel));
+    return int(gear[d2d::d2s::kMagicFind]);
+}
+
 float off_player(const World& world, const Monster& monster) {
     const auto& player = world.actor->player;
     return float(std::hypot(monster.unit.x - player.x, monster.unit.y - player.y));
@@ -328,6 +342,32 @@ bool left_to_party(const World& world, const Monster& monster) {
 }
 
 }  // namespace
+
+// Drops roll with the magic find of whoever makes the kill. Hold back altogether: at what stood round Baal, a Paladin's
+// hammers killed him all the same. Over 20 fights with him for each, a Sorceress with the most magic find made the kill
+// in 11, not 5, and a Paladin in 16, not 11, as fast and with no more deaths. Left earlier, at a twentieth, it did less; left to a
+// Barbarian, a Necromancer or an Amazon he stood there for eight seconds and more.
+// ponytail: an act's bosses only: a unique dies in a few blows, whoever's.
+bool Fighter::leaves_kill(const World& world) {
+    if (world.players.size() < 2) return false;
+    const auto& hero = *world.actor;
+    const auto boss = std::ranges::find_if(world.fight.monsters, [&](const auto& monster) {
+        return hostile(world, monster) && act_boss(world, monster) && std::int64_t(monster.hit_points) * kFinishPart <= std::int64_t(monster.stats.hit_points)
+            && off_player(world, monster) <= kFinishSight; });
+    if (boss == world.fight.monsters.end()) return false;
+    if (boss->id != finish_on_) {
+        finish_on_ = boss->id;
+        finish_since_ = now_;
+    }
+    if (now_ - finish_since_ > kFinishTicks) return false;
+    const int own = magic_find(world, hero);
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return member.get() != &hero && world.here(*member) && !member->ghost && !member->body && makes_kills(member->character.character_class)
+            && !helpless(world, *member, *boss)
+            && std::hypot(member->player.x - boss->unit.x, member->player.y - boss->unit.y) <= (shoots(world, *member) ? kFinishReach : 5.f)
+            && magic_find(world, *member) >= own + kFinishFind;
+    });
+}
 
 void Fighter::forget() {
     target_ = -1;
@@ -516,6 +556,11 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
     if (leave_blast(world, commands) || leave_fire(world, commands)) return true;
+    if (leaves_kill(world)) {
+        approach_.reset();
+        if (world.actor->pmode < 0 && !raise(world, commands) && spent(world)) static_cast<void>(step_out(world, commands));
+        return true;
+    }
     int index = -1;
     if (commit_till_ > now_) {
         const auto kept = std::ranges::find(world.fight.monsters, target_, &Monster::id);

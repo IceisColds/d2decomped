@@ -89,6 +89,48 @@ int main() try {
     assert(worth(d2d::d2s::kPaladin) > worth(d2d::d2s::kAmazon) && worth(d2d::d2s::kAmazon) > worth(d2d::d2s::kBarbarian));
     assert(worth(d2d::d2s::kSorceress) == worth(d2d::d2s::kPaladin) && worth(d2d::d2s::kNecromancer) == worth(d2d::d2s::kBarbarian));
     std::puts("OK: magic find goes to those who kill");
+
+    // Diablo beside them both, the Sorceress in the ring.
+    const Level* sanctuary = data->level(areas::kChaosSanctuary);
+    assert(sanctuary);
+    world.act_as(lead);
+    const auto [spot_x, spot_y] = sanctuary->nearest_free(float(sanctuary->ds1.width()) / 2, float(sanctuary->ds1.height()) / 2);
+    world.arrive(sanctuary, spot_x, spot_y, "the test");
+    world.fight.monsters.clear();
+    const auto [beast_x, beast_y] = world.level->nearest_free(lead.player.x + 3.f, lead.player.y);
+    auto beast = make_monster(*data, d2d::rules::TerrorQuest::kDiablo, beast_x, beast_y, rng, 0, true, 1, world.level->id);
+    beast.aware = true;
+    world.fight.add_monster(std::move(beast), world.level);
+    auto& diablo = world.fight.monsters.back();
+    std::tie(guard.player.x, guard.player.y) = world.level->nearest_free(beast_x, beast_y + 1.5f);
+    ring.location = d2d::d2s::item_location::kEquipped;
+    ring.slot = d2d::d2s::body_location::kRightRing;
+    lead.character.items.push_back(ring);
+    // Whether the hero strikes him, `percent` of his life left, after `ticks` of him so.
+    const auto strikes = [&](World::Player& hero, int percent, int ticks) {
+        world.act_as(hero);
+        diablo.hit_points = std::max(1, diablo.stats.hit_points / 100 * percent);
+        d2d::autopilot::Fighter fighter;
+        d2d::autopilot::Walker walker;
+        bool struck = false;
+        for (int tick = 0; tick <= ticks; ++tick) {
+            std::vector<Command> commands;
+            fighter.tick();
+            assert(fighter.fight(world, walker, commands, 14.f));
+            struck = std::ranges::any_of(commands, [](const Command& command) { return std::holds_alternative<cmd::UseSkill>(command) || std::holds_alternative<cmd::Move>(command); });
+            if (struck) break;
+        }
+        world.act_as(lead);
+        return struck;
+    };
+    assert(strikes(guard, 10, 0) && !strikes(guard, 2, 90) && strikes(lead, 2, 0));
+    assert(strikes(guard, 2, 150));                              // it took too long
+    lead.ghost = true;
+    assert(strikes(guard, 2, 0));                                // nobody to leave him to
+    lead.ghost = false;
+    lead.character.items.back().props.front().value = 4;         // too little to wait for
+    assert(strikes(guard, 2, 0));
+    std::puts("OK: the boss is left to the one with more magic find");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_boss_finish: %s\n", error.what());

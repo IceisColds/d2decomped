@@ -72,6 +72,9 @@ private:
     // `saving`: a spell passed over to keep mana in reserve.
     [[nodiscard]] const Attack* attack_for(d2d::game::World& world, const d2d::game::Monster& monster, float distance, int& skill, bool& saving) const;
 
+    // An act's boss nearly dead is left to a hero with more magic find, for a few seconds.
+    bool leaves_kill(const d2d::game::World& world);
+    int finish_on_ = -1, finish_since_ = 0;      // that boss, and since when
     int now_ = 0;
     float guard_x_ = 0, guard_y_ = 0, guard_reach_ = 0;      // guard()'s, 0 anywhere
     int target_ = -1, target_life_ = 0;
