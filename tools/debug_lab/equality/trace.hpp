@@ -54,6 +54,11 @@ public:
                 for (const auto& command : decision.commands) commands.list("exit_command", game::encode(command));
         });
     }
+    // Every level under way is done before the tick that takes them in, or how busy the machine is would show.
+    static void settle(const game::World& world) {
+        if (const auto& builder = world.game_data->builder)
+            for (const auto& [number, job] : builder->jobs) job.wait();
+    }
     void finish() {
         output.close();
         std::filesystem::rename(folder / "state.part", folder / "state.csv");

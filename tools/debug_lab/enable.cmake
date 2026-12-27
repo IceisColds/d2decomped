@@ -5,8 +5,8 @@ function(d2d_lab_targets)
     set(gen "${CMAKE_BINARY_DIR}/debug-lab")
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${dir}/prepare.py" "${dir}/../../tests/game/test_autopilot_play.cpp"
-        "${dir}/../../tests/game/test_offline_act5.cpp" "${dir}/../../tests/game/test_offline_party.cpp")
+        "${PROJECT_SOURCE_DIR}/tools/debug_lab/prepare.py" "${PROJECT_SOURCE_DIR}/tests/game/test_autopilot_play.cpp"
+        "${PROJECT_SOURCE_DIR}/tests/game/test_offline_act5.cpp" "${PROJECT_SOURCE_DIR}/tests/game/test_offline_party.cpp")
     execute_process(COMMAND "${Python3_EXECUTABLE}" "${dir}/prepare.py" "${gen}" COMMAND_ERROR_IS_FATAL ANY)
     foreach(kind solo party act5)
         add_executable(lab_${kind} EXCLUDE_FROM_ALL "${gen}/lab_${kind}.cpp")

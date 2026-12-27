@@ -5,7 +5,7 @@ function(d2d_equality_targets)
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     set(probe "${PROJECT_SOURCE_DIR}/tools/save_trials/probe.cpp")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${dir}/generate.py" "${dir}/../prepare.py"
+        "${dir}/generate.py" "${PROJECT_SOURCE_DIR}/tools/debug_lab/prepare.py"
         "${PROJECT_SOURCE_DIR}/tests/game/test_autopilot_play.cpp"
         "${PROJECT_SOURCE_DIR}/tests/game/test_offline_party.cpp"
         "${PROJECT_SOURCE_DIR}/tests/game/test_offline_act5.cpp")

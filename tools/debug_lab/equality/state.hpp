@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <autopilot.hpp>
+#include <level.hpp>
 #include <level_order.hpp>
 #include <protocol.hpp>
 #include <world.hpp>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -15,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace d2d::test::equality {
 
@@ -60,9 +63,10 @@ struct Hash {
     }
 };
 
-inline int area(const game::Level* level) { return level ? level->id : -1; }
-
 struct Frame {
+    // The levels there are: another act's or difficulty's maps free the ones before.
+    std::vector<const game::Level*> installed;
+    int area(const game::Level* level) const { return std::ranges::contains(installed, level) ? level->id : -1; }
     Hash players{}, monsters{}, pets{}, missiles{}, ground{}, rooms{}, random{}, commands{}, loading{};
     std::array<Hash*, 9> groups{&players, &monsters, &pets, &missiles, &ground, &rooms, &random, &commands, &loading};
     static constexpr std::array<std::string_view, 9> names{
@@ -73,7 +77,9 @@ struct Frame {
             groups[index]->detail = detail;
         }
     }
-    void movement(Hash& group, const game::UnitState& state, int identity) {
+    // `here`: the level the unit is on. Its room_level can be a freed level's address, and a new level can get that
+    // address: the game only compares it with the level at hand, so that's what is recorded.
+    void movement(Hash& group, const game::UnitState& state, int identity, const game::Level* here) {
         group.unit(identity);
         group.fields("x.raw", state.x.raw);
         group.fields("y.raw", state.y.raw);
@@ -81,15 +87,15 @@ struct Frame {
         group.fields("path", state.path.size());
         for (const auto& point : state.path) group.fields("waypoint", point.first, point.second);
         rooms.unit(identity);
-        rooms.fields("room", area(state.room_level), state.room_seen);
+        rooms.fields("room", state.room_level == here, state.room_seen);
         rooms.fields("room_stamp", state.room_stamp);
         rooms.fields("made_stamp", state.made_stamp);
         random.unit(identity);
         random.fields("client_seeded", state.client_seeded);
         random.seed("client_seed", state.client_seed);
     }
-    void monster(Hash& group, const game::Monster& entry) {
-        movement(group, entry.unit, entry.id);
+    void monster(Hash& group, const game::Monster& entry, const game::Level* here = nullptr) {
+        movement(group, entry.unit, entry.id, here);
         group.fields("type", entry.type);
         group.fields("hit_points", entry.hit_points);
         group.fields("life_frac", entry.life_frac);
@@ -167,6 +173,9 @@ struct Frame {
         }
     }
     void capture(const game::World& world) {
+        installed.push_back(&world.game_data->town);
+        for (const auto& [number, level] : world.game_data->levels)
+            if (level) installed.push_back(level.get());
         const auto& fight = world.fight;
         const auto& spawn = fight.spawning;
         random.seed("world", world.rng);
@@ -179,7 +188,7 @@ struct Frame {
         for (const auto& chest : world.treasure) random.seed("treasure", chest.seed);
         players.fields("area", area(world.level), world.players.size());
         for (const auto& hero : world.players) {
-            movement(players, hero->player, hero->id);
+            movement(players, hero->player, hero->id, hero->on_level);
             random.seed("player", hero->seed);
             const auto& character = hero->character;
             players.fields("character", character.name, character.header.cls, character.header.active_difficulty(), area(hero->on_level));
@@ -198,22 +207,22 @@ struct Frame {
             for (const auto& held : character.items) item(players, held);
             pets.unit(hero->id);
             pets.fields("mercenary", bool(hero->merc), hero->merc_target, hero->merc_skill, hero->merc_aura);
-            if (hero->merc) monster(pets, *hero->merc);
+            if (hero->merc) monster(pets, *hero->merc, hero->on_level);
             pets.fields("gear", character.merc_items.size());
             for (const auto& held : character.merc_items) item(pets, held);
             pets.fields("pets", hero->pets.size());
             for (const auto& pet : hero->pets) {
-                monster(pets, pet.monster);
+                monster(pets, pet.monster, pet.where);
                 pets.fields("summon", area(pet.where), pet.skill, pet.level, pet.until, pet.unlisted);
                 pets.fields("target", pet.target, pet.target_hero);
                 pets.fields("cast", pet.cast, pet.shot_skill, pet.shots, pet.aura, pet.aura_next);
             }
         }
         monsters.fields("level", area(fight.mon_level), fight.monsters.size(), spawn.next_monster_id);
-        for (const auto& entry : fight.monsters) monster(monsters, entry);
+        for (const auto& entry : fight.monsters) monster(monsters, entry, fight.mon_level);
         for (const auto* stored : game::in_level_order(fight.kept)) {
             monsters.fields("stored", area(stored->first), stored->second.size());
-            for (const auto& entry : stored->second) monster(monsters, entry);
+            for (const auto& entry : stored->second) monster(monsters, entry, stored->first);
         }
         shots(fight.missiles);
         shots(fight.pending);

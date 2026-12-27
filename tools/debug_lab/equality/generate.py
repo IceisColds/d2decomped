@@ -34,6 +34,7 @@ def generate(source, kind):
     source = insert(source, start, "d2d::test::equality::Trace equalityTrace;", before=True)
     source = insert(source, leave, "    equalityTrace.record(world, tick, decision);" if kind == "save"
                     else "equalityTrace.record(world, tick, decision);")
+    source = insert(source, r"^ +world\.tick\(orders,.*\);.*", "equalityTrace.settle(world);", before=True)
     source = insert(source, r"^ +world\.tick\(orders,.*\);.*", "equalityTrace.record(world, tick, decision, orders);")
     if end is None:
         closing = source.index("\n    }\n", source.index("equalityTrace.record(world, tick, decision, orders);")) + 6

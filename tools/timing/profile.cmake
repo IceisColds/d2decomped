@@ -5,7 +5,7 @@ function(d2d_profile_targets)
     set(gen "${CMAKE_BINARY_DIR}/tick-profile")
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${dir}/profile_hooks.py" "${dir}/../debug_lab/prepare.py"
+        "${dir}/profile_hooks.py" "${PROJECT_SOURCE_DIR}/tools/debug_lab/prepare.py"
         "${PROJECT_SOURCE_DIR}/tests/game/test_autopilot_play.cpp"
         "${PROJECT_SOURCE_DIR}/tests/game/test_offline_party.cpp"
         "${PROJECT_SOURCE_DIR}/tests/game/test_offline_act5.cpp")
