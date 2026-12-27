@@ -474,19 +474,18 @@ bool keep_shut(const World& world, int level) {
 }
 
 int readiness_level(int difficulty, int act, bool alone) {
-    // The level each act's boss waits for: about the level of its monsters. Nightmare's Mephisto waited for 50:
-    // parties at 48 and 49 that had beaten the council went back to the jungle for it, where they gain little more than
-    // half the experience the Durance gives. Its Diablo and Baal sooner too: a level there takes the better part of an
-    // hour, and parties at 50 to 53 beat Diablo.
+    // The level each act's boss waits for: about the level of its monsters. Nightmare's sooner, for a
+    // party too: it went over from Normal at 35 and trained an hour in the first fields for 40, at 160,000 to 740,000
+    // experience a minute where the story gave 700,000 to 1,400,000.
     // Normal's Mephisto waited for 23: an Assassin alone who had beaten the council at 21 trained in the jungle for 25
     // minutes and more. At 21 she beat him in all of eight games, and was in Act 4 where none that waited was.
     // Its Diablo for 26: at 24 she beat him alone on four maps of six within 65 minutes of Act 4, where of four that
     // waited none did.
-    static constexpr int kReady[3][5] = { { 12, 18, 21, 24, 32 }, { 40, 45, 48, 50, 56 }, { 70, 75, 78, 81, 85 } };
+    static constexpr int kReady[3][5] = { { 12, 18, 21, 24, 32 }, { 36, 41, 44, 46, 52 }, { 70, 75, 78, 81, 85 } };
     // Alone the story pays two to three times what training does at nearly every level. 14 heroes from Act 4 on in Normal
     // for 250 minutes: 11 in Nightmare, not 7, 7 deaths, not 10. 14 in Nightmare for 200 minutes: a third more experience.
-    static constexpr int kAlone[2][5] = { { 12, 18, 21, 22, 28 }, { 36, 41, 44, 46, 52 } };
-    if (alone && difficulty < 2) return kAlone[std::max(difficulty, 0)][std::clamp(act, 0, 4)];
+    static constexpr int kAlone[5] = { 12, 18, 21, 22, 28 };
+    if (alone && difficulty <= 0) return kAlone[std::clamp(act, 0, 4)];
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
 

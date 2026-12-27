@@ -27,8 +27,8 @@ int main() try {
     assert(readiness_level(0, 0) == 12);
     assert(readiness_level(0, 2) == 21);                                    // Mephisto, about the level the council leaves her at
     assert(readiness_level(0, 3) == 24);                                    // Diablo, as the endgame builds begin
-    assert(readiness_level(1, 2) == 48);
-    assert(readiness_level(1, 3) == 50 && readiness_level(1, 4) == 56);     // Nightmare's Diablo and Baal
+    assert(readiness_level(1, 2) == 44);
+    assert(readiness_level(1, 3) == 46 && readiness_level(1, 4) == 52);     // Nightmare's Diablo and Baal
     assert(readiness_level(2, 4) == 85);
     assert(readiness_level(0, 3, true) == 22 && readiness_level(0, 4, true) == 28);     // alone, where the story pays best
     assert(readiness_level(1, 0, true) == 36 && readiness_level(1, 4, true) == 52);
