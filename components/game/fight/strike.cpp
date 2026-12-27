@@ -765,11 +765,13 @@ auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraF
         const std::function<int(int)> base = acting ? skill_base : std::function<int(int)>([this, &from](int id) { return skill_base_level(*game_data, from.character, id); });
         const std::function<int(int)> levels = acting ? skill_level
                                                       : std::function<int(int)>([this, &from](int id) { return hero_level ? hero_level(from, id) : skill_base_level(*game_data, from.character, id); });
+        const auto of_kind = [&](const d2d::rules::Skill* skill) {
+            return enemy ? skill && skill->aura && (skill->srvdofunc == ServerDoFunction::kEnemyAura || skill->srvdofunc == ServerDoFunction::kHolyFreeze)
+                         : skill && skill->srvdofunc == ServerDoFunction::kFriendlyAura;
+        };
         const auto add = [&](int skill_id, int lvl, d2d::rules::CalcEnv&& env, float from_x, float from_y, bool by_hero = false) {
             const auto* skill = game_data->skills.get(skill_id);
-            const bool kind = enemy ? skill && skill->aura && (skill->srvdofunc == ServerDoFunction::kEnemyAura || skill->srvdofunc == ServerDoFunction::kHolyFreeze)
-                                    : skill && skill->srvdofunc == ServerDoFunction::kFriendlyAura;
-            if (!kind || lvl < 1) return;
+            if (!of_kind(skill) || lvl < 1) return;
             const int radius = d2d::rules::eval_calc(game_data->skills, skill->aurarange, env, skill->id, lvl);
             const int target_x = int(std::floor(x * 5)), target_y = int(std::floor(y * 5));
             const int origin_x = int(std::floor(from_x * 5)), origin_y = int(std::floor(from_y * 5));
@@ -782,7 +784,8 @@ auto Fight::auras_of(const Hero& from, float x, float y, bool enemy, const AuraF
         const auto hero_env = [&]() -> d2d::rules::CalcEnv {
             return { base, levels, [&from](int id) { return id >= 0 && std::size_t(id) < from.psum.size() ? int(from.psum[std::size_t(id)]) : 0; }, int(from.character.stats.get(kLevel)), nullptr };
         };
-        add(from.aura, levels ? levels(from.aura) : 1, hero_env(), from.player.x, from.player.y, true);
+        // Its level adds up all its gear: only for an aura of the kind asked for, as each monster asks every tick.
+        if (of_kind(game_data->skills.get(from.aura))) add(from.aura, levels ? levels(from.aura) : 1, hero_env(), from.player.x, from.player.y, true);
         // Its gear's (stat 151, gear_auras_worn) at the stat's level, once cast and while their pulses run
         // (FUN_005bf510 casts only an `immediate` row; another's state comes with its first pulse, FUN_0056fe40):
         // the player's from the player, the merc's from the merc in the merc's env.
