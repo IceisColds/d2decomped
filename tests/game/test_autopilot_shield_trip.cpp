@@ -4,7 +4,8 @@
 // over Fara's plain ones, a new game each time, till one has three sockets, and comes back with the runeword on. The maps
 // stay as they were. No trip without the runes, without the gold, or once it has looked ten times.
 // Better still before Nightmare: one by Baal's body in Normal begins a new game for it, and with the only Ral kept for
-// the guard's Insight, goes to the Countess for another.
+// the guard's Insight, goes to the Countess for another. The word's worth is that of the furthest it
+// has been, in Normal too: two parties went to and fro between the two for ever, short of runes in Nightmare only.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -18,6 +19,7 @@
 #include <world.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -156,6 +158,46 @@ int main() try {
     const auto enough = trip(done, { "r08", "r09", "r07", "r08", "r07" }, 200000, true);
     assert(enough.leaves_with && enough.played.back() == 1);
     std::puts("OK: a shield before Nightmare, and a Ral for it first");
+
+    // A shield of much life: the runeword's resistances are worth more than it from Nightmare on.
+    auto torn = hero;
+    d2d::d2s::Item worn;
+    worn.id = 8000;
+    worn.code = "lrg";
+    worn.quality = 4;
+    worn.identified = true;
+    worn.location = d2d::d2s::item_location::kEquipped;
+    worn.slot = d2d::d2s::body_location::kLeftArm;
+    worn.props.push_back({ .stat = d2d::d2s::kMaxLife, .value = 170 });
+    std::erase_if(torn.items, [](const auto& item) { return item.location == d2d::d2s::item_location::kEquipped && item.slot == d2d::d2s::body_location::kLeftArm; });
+    torn.items.push_back(std::move(worn));
+    int next_id = 9500;
+    for (const char* code : { "r07", "r08", "r09" }) {
+        auto& rune = torn.items.emplace_back();
+        rune.id = ++next_id;
+        rune.code = code;
+        rune.quality = 2;
+        rune.identified = true;
+        rune.location = d2d::d2s::item_location::kStored;
+        rune.panel = d2d::d2s::item_panel::kStash;
+    }
+    torn.panel = panel_stats(*data, torn.header, torn.items, torn.stats);
+    const auto short_in = [&](std::array<std::uint8_t, 3> difficulty) {
+        auto there = torn;
+        there.header.difficulty = difficulty;
+        World world(&*data, -1, -1);
+        world.enter(std::move(there));
+        world.lead().autopiloted = true;
+        world.act_as(world.lead());
+        const bool low = d2d::autopilot::pledge_low_runes_short(world), shield = d2d::autopilot::shield_base_short(world);
+        std::printf("runes short %d, shield short %d\n", int(low), int(shield));
+        std::fflush(stdout);
+        return std::pair{ low, shield };
+    };
+    const auto in_nightmare = short_in({ 0x04, 0x84, 0x00 }), in_normal = short_in({ 0x84, 0x04, 0x00 });
+    assert(in_nightmare.first);
+    assert(in_nightmare == in_normal);
+    std::puts("OK: short of the same in Normal as in Nightmare");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_shield_trip: %s\n", error.what());

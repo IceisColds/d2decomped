@@ -12,6 +12,7 @@
 #include <gear.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <quests.hpp>
 #include <world.hpp>
 
 #include <cassert>
@@ -58,6 +59,16 @@ int main() try {
     const float act4 = d2d::autopilot::gear_score(world, ring);
     std::printf("fire ring: %.1f in Act 1, %.1f in Act 4\n", double(act1), double(act4));
     assert(std::abs((act4 - act1) - 30.f * (1.1f - 0.6f)) < 0.01f);
+    // Back in an easier place it's worth what it was: in Normal's Act 1 once its Baal is dead, and after Nightmare's Act 4.
+    world.level = data->level(d2d::rules::level_ids::kRogueEncampment);
+    auto& header = world.lead().character.header;
+    assert(std::abs(d2d::autopilot::gear_score(world, ring) - act1) < 0.01f);
+    d2d::rules::quest::set(header.quests[0], d2d::rules::EveQuest::kQuest, 0);
+    assert(std::abs(d2d::autopilot::gear_score(world, ring) - act4) < 0.01f);
+    header.difficulty[1] = 3;
+    const float later = d2d::autopilot::gear_score(world, ring);
+    std::printf("fire ring: %.1f in Act 1 again after Nightmare's Act 4\n", double(later));
+    assert(std::abs((later - act1) - 30.f * (1.8f - 0.6f)) < 0.01f);
     // A rune gives what it gives in that item: Ral in a shield, 35 fire resistance (gems.txt), though it has no
     // properties of its own.
     d2d::d2s::Item shield;

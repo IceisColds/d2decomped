@@ -114,6 +114,19 @@ bool strikes_with(const World& world, const World::Player& hero, int resist) {
     return best != attacks.end() && best->resist == resist;
 }
 
+// The difficulty whose elements the hero has met, or meets next: the one after a Baal it has killed, or after one it was
+// last in Act 4 or 5 of. Two parties in Nightmare went back to Normal for a shield's runes, found the shield worth less
+// there than what was worn, and went to and fro for the rest of the game.
+int furthest_harm(const World::Player& hero) {
+    const auto& header = hero.character.header;
+    int furthest = 0;
+    for (std::size_t done = 0; done < header.difficulty.size(); ++done) {
+        const int act = header.difficulty[done] & 0x7f;
+        if (act == 3 || act == 4 || d2d::rules::quest::bit(header.quests[done], d2d::rules::EveQuest::kQuest, 0)) furthest = int(done) + 1;
+    }
+    return furthest;
+}
+
 float prop_score(const World& world, const World::Player& hero, const d2d::d2s::ItemProp& prop, bool caster) {
     const int cls = hero.character.character_class;
     const auto& stats = hero.character.stats;
@@ -132,7 +145,7 @@ float prop_score(const World& world, const World::Player& hero, const d2d::d2s::
     // Normal's Act 4 the party went to Diablo with next to no resistance and died in seconds.
     static constexpr float kResistWorth[] = { 0.6f, 1.1f, 1.8f };
     const int late = world.level && d2d::rules::level_ids::act_of(world.level->id) >= 3 ? 1 : 0;
-    const float resist = kResistWorth[std::size_t(std::clamp(hero.character.header.active_difficulty() + late, 0, 2))];
+    const float resist = kResistWorth[std::size_t(std::clamp(std::max(hero.character.header.active_difficulty() + late, furthest_harm(hero)), 0, 2))];
     switch (prop.stat) {
     case stat::kStr: return value * 0.6f;
     case stat::kDex: return value * 0.6f;
