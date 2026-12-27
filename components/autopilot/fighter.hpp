@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace d2d::autopilot {
@@ -103,6 +104,17 @@ private:
     bool step_behind(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, const d2d::game::Monster& monster);
     // Away from a boss whose death blast would kill the hero. Whether it went.
     bool leave_blast(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    // Alone against the High Council and losing: back the way the hero came, to fight the one or two who follow. Whether
+    // that's what it's at.
+    bool draw_out(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    struct Draw {
+        int level = 0;                                   // where `came_by` is: the way in, a cell or so apart
+        std::vector<std::pair<float, float>> came_by;
+        float back_x = 0, back_y = 0;
+        int until = 0, waits_till = 0;                   // on the way back, then standing there
+        int times = 0, left = 0;                         // since one of them fell, and how many there were
+    };
+    Draw draw_;
     // Out of a monster's fire or gas that lies where the hero stands. Whether it went.
     bool leave_fire(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // A Necromancer's Amplify Damage on a pack or a boss.

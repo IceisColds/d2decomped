@@ -9,13 +9,19 @@
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <level.hpp>
+#include <monster_ids.hpp>
 #include <per_level.hpp>
 #include <quests_act5.hpp>
 #include <uniques.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <limits>
+#include <tuple>
+#include <utility>
 
 namespace d2d::autopilot {
 
@@ -583,9 +589,73 @@ bool Fighter::engaged_near(const World& world, float spot_x, float spot_y, float
         && std::hypot(fought->unit.x - spot_x, fought->unit.y - spot_y) <= reach;
 }
 
+// Alex's: some of a pack pulled away from the rest and killed apart, and only when it's needed. A Barbarian alone in
+// Nightmare fought nine at once, fled at 43% of his life and left the game at 25%. Over 40 fights of 20 minutes each
+// (2026-12-27) he left it 0.6 times, not 1.6, and went to town 3.3 times, not 6.1, for as many of them killed. Drawn out
+// each time they crowded him, well or not, he did no better, nor back eight cells, not fourteen.
+bool Fighter::draw_out(World& world, std::vector<Command>& commands) {
+    constexpr int kAtOnce = 2, kHurt = 70, kDraws = 8;               // percent of his life; and no more, till one falls
+    constexpr float kAbout = 6.f, kKnown = 32.f, kTouch = 3.f, kBack = 14.f, kLeast = 4.f;       // cells
+    constexpr int kWalkTicks = 200, kWaitTicks = 100;
+    if (world.players.size() > 1) return false;
+    const auto& hero = *world.actor;
+    const auto here_x = float(hero.player.x), here_y = float(hero.player.y);
+    const auto off_here = [&](const std::pair<float, float>& spot) { return std::hypot(spot.first - here_x, spot.second - here_y); };
+    if (draw_.level != world.level->id) draw_ = { .level = world.level->id };
+    auto& came_by = draw_.came_by;
+    if (came_by.empty() || off_here(came_by.back()) > 1.f) {
+        // Back where he's been, the way between is a loop.
+        const auto been = std::ranges::find_if(came_by, [&](const auto& spot) { return off_here(spot) < 1.5f; });
+        if (been != came_by.end()) came_by.erase(std::next(been), came_by.end());
+        else if (draw_.until <= now_) came_by.emplace_back(here_x, here_y);
+    }
+    int left = 0, about = 0;
+    float nearest = kKnown;
+    for (const auto& monster : world.fight.monsters) {
+        if (!hostile(world, monster) || !d2d::rules::monster_ids::is_council(monster.type)) continue;
+        const float off = off_player(world, monster);
+        if (off > kKnown) continue;
+        ++left;
+        nearest = std::min(nearest, off);
+        if (off <= kAbout) ++about;
+    }
+    if (left < draw_.left) draw_.times = 0;
+    draw_.left = left;
+    if (left <= kAtOnce) { draw_.until = draw_.waits_till = 0; return false; }
+    if (draw_.until > now_) {
+        if (hero.pmode >= 0 || approach_.to(world, commands, draw_.back_x, draw_.back_y, 1.f) == Walker::State::walking) return true;
+        draw_.until = 0;
+        draw_.waits_till = now_ + kWaitTicks;
+        approach_.reset();
+    }
+    if (draw_.waits_till > now_) {
+        if (nearest > kTouch && about <= kAtOnce) return true;
+        draw_.waits_till = 0;
+    }
+    if (about <= kAtOnce || draw_.times >= kDraws) return false;
+    const std::int64_t life = hero.character.stats.fixed(d2d::d2s::kLife), most = hero.character.stats.fixed(d2d::d2s::kMaxLife);
+    std::int64_t peak = life;
+    for (const auto& seen : lives_)
+        if (seen.tick > now_ - int(lives_.size())) peak = std::max(peak, seen.life);
+    if (life * 100 > most * kHurt && (peak - life) * 6 < most) return false;                 // or a sixth of it in a second
+    float gone = 0.f;
+    std::size_t spot = came_by.size();
+    while (spot > 1 && gone < kBack) {
+        --spot;
+        gone += std::hypot(came_by[spot].first - came_by[spot - 1].first, came_by[spot].second - came_by[spot - 1].second);
+    }
+    if (gone < kLeast) return false;                                 // no way back to speak of
+    std::tie(draw_.back_x, draw_.back_y) = came_by[spot - 1];
+    ++draw_.times;
+    draw_.until = now_ + kWalkTicks;
+    approach_.reset();
+    static_cast<void>(approach_.to(world, commands, draw_.back_x, draw_.back_y, 1.f));
+    return true;
+}
+
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
-    if (leave_blast(world, commands) || leave_fire(world, commands)) return true;
+    if (leave_blast(world, commands) || draw_out(world, commands) || leave_fire(world, commands)) return true;
     if (leaves_kill(world)) {
         approach_.reset();
         if (world.actor->pmode < 0 && !raise(world, commands) && spent(world)) static_cast<void>(step_out(world, commands));
