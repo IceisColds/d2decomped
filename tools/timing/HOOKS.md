@@ -41,3 +41,27 @@ For tests/game/test_autopilot_play.cpp, test_offline_party.cpp and test_offline_
 |level_load|game/gamedata/gamedata_load.cpp|set_map_seed|
 
 Only the innermost active region gets the time. For example, monster_update within World::tick is charged to monster_ai until a narrower scope takes over. Level loading measures synchronous work, submission and waiting on the simulation thread. Asynchronous worker CPU time is outside the measurement. Ordinary cached level lookups have no new instrumentation. Reconfigure the dedicated build and rebuild debug_profile before recording these fields.
+
+## World breakdown
+
+The three generated test harnesses count living entries in world.fight.monsters immediately before creating Tick. The counter scan is outside elapsed time and can warm the cache. These scopes only split existing world work. Nested timers temporarily take priority and restore the previous phase at scope exit. A phase change takes effect immediately before its anchor statement. See PHASES in profile_hooks.py for the exact ordered anchors. Missing, reordered or duplicate anchors stop generation.
+
+### Generated game/world/tick.cpp
+
+- World::tick times the sweep_rooms lambda as room_sweep. World::hand_out_announced and World::hand_statuses use messages.
+- World::tick_level begins in world_tick. The drop crowd, update_fighters, spring_traps and movement crowd start crowd, fighters, objects and crowd respectively. The in_moor declaration restores world_tick.
+- drop_wirt_gold starts players. Each player's walk_crowd uses crowd until command collection returns to players. The walking and turning branch uses collision through the end of that block. The level-change check continues players.
+- ActAlert starts npcs. before_fight restores world_tick around Fight::world. companion_turn starts players, fissure_frame starts objects and den_count starts players.
+- The kill loop starts quests. Quakes and cloak_dips use messages. The act update block returns to quests.
+- cross_level starts rooms, init_new_objects starts objects, ground_rooms_up resumes rooms, apply_regen starts states and raise_step restores world_tick.
+
+### Generated game/fight/tick.cpp
+
+- Fight::restamp, crowd, crowd_around, rooms_up and monster_auras have entry scopes for restamp, crowd, crowd, rooms and auras.
+- Fight::world begins with crowd_track for CrowdTrack::note and pointer bookkeeping. The live lambda also times its validation and any CrowdTrack::again work there.
+- spawning.each_unit starts death_rings through ring_deaths. The curse check starts states. The restamp call has its own timer and returns to foes for side and target construction.
+- The born vector starts monster_loop. The existing monster_update and pathfinding scopes remain exclusive. The monster_blows lambda starts combat. monster_dots and each side's monster_states start states. aura_pulse starts auras including the resistance pass.
+- The first pet slot loop starts pets. player_shots and missile_tick start missile_step. The original missiles timer still owns missile_tick and fire. monster_foes(true) uses foes until the mana refresh. The flying sound loop through monster_sounds uses messages. Moving pending shots resumes missile_step.
+- hurt_side starts combat. The second pet slot loop and pets_regen use a local pets scope. Reanimation through final pet and mercenary turns uses pets.
+
+The collision phase covers player movement including walk planning and follow_path. AI and projectile collision checks stay in their respective phases. Messages covers the named delivery and effect passes. Individual event writes inside other loops stay with their caller.

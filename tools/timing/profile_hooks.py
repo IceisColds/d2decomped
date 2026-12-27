@@ -16,12 +16,96 @@ HOOKS = {
     "autopilot/brain.cpp": [("Brain::loot", "loot"), ("Brain::tick", "brain")],
     "autopilot/snapshot.cpp": [("snapshot_from", "snapshot")],
     "autopilot/assist.cpp": [("Brain::tick_party", "party"), ("Brain::assist", "party")],
-    "game/world/tick.cpp": [("World::tick", "world_tick")],
+    "game/world/tick.cpp": [
+        ("World::tick", "world_tick"), ("World::tick_level", "world_tick"),
+        ("World::hand_out_announced", "messages"), ("World::hand_statuses", "messages"),
+    ],
+    "game/fight/tick.cpp": [
+        ("Fight::world", "crowd_track"), ("Fight::restamp", "restamp"),
+        ("Fight::crowd", "crowd"), ("Fight::crowd_around", "crowd"),
+        ("Fight::rooms_up", "rooms"), ("Fight::monster_auras", "auras"),
+    ],
     "game/gamedata/gamedata.cpp": [("finish_job", "level_load"), ("install_level", "level_load")],
     "game/gamedata/gamedata_load.cpp": [("set_map_seed", "level_load")],
     "game/ai.cpp": [("monster_update", "monster_ai"), ("path_to", "pathfinding")],
     "game/fight/missiles.cpp": [("Fight::missile_tick", "missiles"), ("Fight::fire", "missiles")],
 }
+
+
+# Anchors start complete statements. A phase lasts to the next anchor in
+# the same function. A named local scope ends at the enclosing block.
+PHASES = {
+    "game/world/tick.cpp": ("World::tick_level", [
+        ("Crowd drop_crowd;", "crowd"),
+        ("fight.update_fighters(", "fighters"),
+        ("spring_traps(", "objects"),
+        ("Crowd crowd;", "crowd"),
+        ("bool in_moor =", "world_tick"),
+        ("drop_wirt_gold(", "players"),
+        ("Crowd walk_crowd =", "crowd"),
+        ("std::vector<Command> cmds;", "players"),
+        ("if (actor->player.walking && (actor->pmode", "collision", "profileWalk"),
+        ("in_moor = !in_town(level);", "players"),
+        ("using ActAlert =", "npcs"),
+        ("std::vector<std::pair<float, float>> before_fight;", "world_tick"),
+        ("companion_turn(", "players"),
+        ("fissure_frame(*level,", "objects"),
+        ("den_count(", "players"),
+        ("for (const auto& kill : hosted_quests", "quests"),
+        ("for (const auto& quake :", "messages"),
+        ("credit_party([&] {\n            act1_update();", "quests"),
+        ("each_player([&](Player&) { cross_level();", "rooms"),
+        ("init_new_objects();", "objects"),
+        ("ground_rooms_up();", "rooms"),
+        ("each_player([&](Player&) { if (!fight.dead()) fight.apply_regen", "states"),
+        ("raise_step(", "world_tick"),
+    ]),
+    "game/fight/tick.cpp": ("Fight::world", [
+        ("bool same = monsters.data()", "crowd_track", "profileLive"),
+        ("spawning.each_unit =", "death_rings"),
+        ("if (now_ms >= acting.curses", "states"),
+        ("restamp();", "foes"),
+        ("std::vector<Monster> born;", "monster_loop"),
+        ("const auto monster_blows =", "combat"),
+        ("monster_dots(", "states"),
+        ("monster_states(", "states"),
+        ("aura_pulse(", "auras"),
+        ("for (std::size_t slot = side.pets;", "pets"),
+        ("player_shots(", "missile_step"),
+        ("missile_tick(", "missile_step"),
+        ("monster_foes(true);", "foes"),
+        ("for (const auto& side : sides) foes[side.at].mana", "missile_step"),
+        ("for (const auto& flown : flying)", "messages"),
+        ("std::ranges::move(pending,", "missile_step"),
+        ("hurt_side(std::span(foes)", "combat"),
+        ("for (std::size_t slot = side.pets;", "pets", "profilePetHits"),
+        ("if (in_moor) reanimate_rise(", "pets"),
+    ]),
+}
+
+
+def split_phases(text, function, markers):
+    if function == "World::tick_level":
+        hook = "        auto sweep_rooms = [&] {"
+        if text.count(hook) != 1:
+            raise ValueError("Check World::tick room sweep")
+        text = text.replace(hook, hook + "\n            ::d2d::timing::Scope profileSweep(::d2d::timing::room_sweep);")
+    start = text.index("auto " + function + "(")
+    end = text.index("\nauto ", start + 1)
+    body = text[start:end]
+    insertions = []
+    for anchor, category, *local in markers:
+        hits = list(re.finditer(r"^( +)" + re.escape(anchor), body, re.M))
+        candidates = [hit for hit in hits if not insertions or hit.start() > insertions[-1][0]]
+        expected = sum(item[0] == anchor for item in markers)
+        if len(hits) != expected or not candidates:
+            raise ValueError(f"Check {function} phase at {anchor!r} (expected {expected}, found {len(hits)})")
+        hit = candidates[0]
+        op = f"::d2d::timing::Scope {local[0]}" if local else "profileScope.phase"
+        insertions.append((hit.start(), f"{hit[1]}{op}(::d2d::timing::{category});\n"))
+    for pos, code in reversed(insertions):
+        body = body[:pos] + code + body[pos:]
+    return text[:start] + body + text[end:]
 
 
 def inject(text, func, category):
@@ -42,8 +126,11 @@ def harness(kind, source):
     if len(matches) != 1 or text.count("lab.observe(") != 2:
         raise ValueError(f"{kind} decision or observation hooks changed")
     pos = matches[0].start()
-    text = text[:pos] + """        ::d2d::timing::Tick profileTick(profileLog, tick, world.level->id,
-            int(world.lead().character.stats.get(d2d::d2s::kLevel)), world.fight.monsters.size());
+    text = text[:pos] + """        std::size_t profileLiving = 0;
+        for (const auto& entry : world.fight.monsters)
+            if (entry.alive()) ++profileLiving;
+        ::d2d::timing::Tick profileTick(profileLog, tick, world.level->id,
+            int(world.lead().character.stats.get(d2d::d2s::kLevel)), world.fight.monsters.size(), profileLiving);
 """ + text[pos:]
     text = text.replace("    d2d::test::lab::Recorder lab(", "    ::d2d::timing::Log profileLog;\n    d2d::test::lab::Recorder lab(")
     for args in ("world, tick, decision", "world, tick, decision, orders"):
@@ -60,6 +147,8 @@ def generate(root, out):
         text = (root/"components"/path).read_text(encoding="utf-8")
         for func, category in hooks:
             text = inject(text, func, category)
+        if path in PHASES:
+            text = split_phases(text, *PHASES[path])
         if path == "game/gamedata/gamedata.cpp":
             # Time only a real job submission, after the cache and eligibility checks.
             submit = "    builder->jobs.emplace(id, std::async("

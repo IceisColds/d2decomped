@@ -20,6 +20,21 @@ Pass either a single case/build directory or ticks.csv. Add a second path for ca
 
 Use identical build flags, cases, focus, data and machine conditions. Repeat comparisons. Timer overhead, test bookkeeping, console output and scheduling noise affect the result. Times are wall time on the simulation thread. Other covers everything outside the named scopes inside the tick, including restarts and test tracing. Recorder serialization and the timing CSV write are excluded. Child scopes take priority so e.g. monster pathfinding is charged once. No gameplay optimizations are made.
 
-Profiles include exclusive shares of total elapsed time in percent. Comparison share changes are percentage points. The slowest-tick list adds the largest category and its time. A legacy recording remains readable. Comparing an old recording with a new one excludes the redefined other bucket and all new categories from the deltas. Re-record both versions for a complete comparison.
+Profiles include exclusive shares of total elapsed time in percent. Comparison share changes are percentage points. The slowest-tick list adds the largest category and its time. A legacy recording remains readable. Comparisons keep only fields with matching definitions. Re-record both versions for a complete comparison.
 
 Use a finished run directory. When lab.py has created reproduce.json but has not finished performance.json, the event end marker is missing, or the CSV ends mid-line, the reader reports incomplete data. For a standalone CSV copied without metadata, a prefix ending at a complete row cannot be distinguished from a finished recording.
+
+## World phases and monster counts
+
+Rebuild debug_profile with the world hooks and record fresh runs. Use the existing report command or add population grouping.
+
+```powershell
+python tools/timing/report.py trial-world/vex-highlands/candidate --population 25
+python tools/timing/report.py trial-world/nox-sanctuary/candidate --population 25 --json
+```
+
+world_tick now contains only the residual. The report recombines it with the 20 new exclusive phases for the world mean and ranks the two largest named phases by cumulative time. The main table uses whole-tick shares. The descriptions give shares within world work. An unmeasured residual can still be larger than a named phase. Mixed comparisons skip any redefined fields.
+
+Living means Monster::alive() at the start of the decision. Dead counts every remaining entry, including gone entries. The two add up to monsters. These are the lead's current list, excluding separate pet, mercenary and stored level lists. A tick that crosses levels or processes split parties can do work on other levels. death_rings can visit stored monsters too.
+
+--population 25 groups ticks by starting area and bands of 25 living and 25 dead. Use 1 for exact counts. Compare rows within a single area and living range, checking sample sizes and repeating across games. Text shows the world mean and the two hottest named phases. JSON includes every phase mean per group. An association with dead counts can also reflect progress through an area, movement, combat or scheduling. It cannot prove cause.

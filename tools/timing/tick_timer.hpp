@@ -10,7 +10,8 @@
 #include <stdexcept>
 
 namespace d2d::timing {
-enum Category : std::size_t { pathfinding, targets, gear, monster_ai, missiles, loot, world_tick, snapshot, brain, party, level_load, other, excluded };
+enum Category : std::size_t { pathfinding, targets, gear, monster_ai, missiles, loot, world_tick, snapshot, brain, party, level_load,
+    restamp, crowd, crowd_track, collision, auras, states, death_rings, foes, monster_loop, combat, missile_step, rooms, room_sweep, objects, pets, messages, players, fighters, npcs, quests, other, excluded };
 using Clock = std::chrono::steady_clock;
 
 struct Meter {
@@ -33,7 +34,15 @@ class Scope {
     Meter* meter_ = active;
     Category previous_ = meter_ ? meter_->current : excluded;
 public:
-    explicit Scope(Category next) { if (meter_) meter_->change(next); }
+    explicit Scope(Category next) {
+        // Helpers such as rooms_up may also run during setup or another
+        // measured operation. Split only time owned by the world timers.
+        if (next >= restamp && next <= quests && previous_ != world_tick
+            && (previous_ < restamp || previous_ > quests))
+            meter_ = nullptr;
+        if (meter_) meter_->change(next);
+    }
+    void phase(Category next) { if (meter_) meter_->change(next); }
     ~Scope() { if (meter_) meter_->change(previous_); }
     Scope(const Scope&) = delete;
     Scope& operator=(const Scope&) = delete;
@@ -47,7 +56,7 @@ public:
         std::filesystem::create_directories(folder);
         output.open(folder / "ticks.csv");
         if (!output) throw std::runtime_error("Cannot create tick log");
-        output << "game,tick,area,level,monsters,total,pathfinding,targets,gear,monster_ai,missiles,loot,world_tick,snapshot,brain,party,level_load,other\n";
+        output << "game,tick,area,level,monsters,living,dead,total,pathfinding,targets,gear,monster_ai,missiles,loot,world_tick,snapshot,brain,party,level_load,restamp,crowd,crowd_track,collision,auras,states,death_rings,foes,monster_loop,combat,missile_step,rooms,room_sweep,objects,pets,messages,players,fighters,npcs,quests,other\n";
     }
     Log() : Log(folder()) {}
     static std::filesystem::path folder() {
@@ -64,12 +73,12 @@ public:
 class Tick {
     Log& log_;
     int tick_, area_, level_;
-    std::size_t monsters_;
+    std::size_t monsters_, living_;
     Meter meter_;
 public:
     bool leaving = false;
-    Tick(Log& log, int tick, int area, int level, std::size_t monsters)
-        : log_(log), tick_(tick), area_(area), level_(level), monsters_(monsters) {
+    Tick(Log& log, int tick, int area, int level, std::size_t monsters, std::size_t living)
+        : log_(log), tick_(tick), area_(area), level_(level), monsters_(monsters), living_(living) {
         if (active) throw std::logic_error("Nested tick timer");
         active = &meter_;
     }
@@ -81,7 +90,8 @@ public:
         std::int64_t total = 0;
         for (auto value : meter_.ns) total += value;
         auto& out = log_.output;
-        out << log_.game << ',' << tick_ << ',' << area_ << ',' << level_ << ',' << monsters_ << ',' << total;
+        out << log_.game << ',' << tick_ << ',' << area_ << ',' << level_ << ',' << monsters_
+            << ',' << living_ << ',' << (monsters_ - living_) << ',' << total;
         for (auto value : meter_.ns) out << ',' << value;
         out << '\n';
         if (leaving) ++log_.game;
