@@ -202,7 +202,24 @@ def validate(case):
         return
     if mode == "act5" and len(args) == 1 and args[0].isdecimal() and 1 <= int(args[0]) <= 24:
         return
+    if mode == "saved" and len(args) >= 3 and Path(args[0]).is_dir() and all(
+            a.isdecimal() and 1 <= int(a) <= hi for a, hi in zip(args[1:3], (6000, 1000000))) and all(
+            re.fullmatch(r"(lead|out)=.+", a) for a in args[3:]):
+        return
     raise ValueError(f"Invalid case {case['name']}")
+
+
+def saved_cases(folder, match, minutes, seeds):
+    """One case a seed for each folder of saves under `folder` whose name holds `match`."""
+    found = sorted({p.parent.resolve() for p in folder.rglob("*.d2s")})
+    found = [p for p in found if match in p.name]
+    cases = []
+    for number, path in enumerate(found, 1):
+        tail = re.sub(r"[^a-zA-Z0-9_-]", "-", path.name)[-44:]
+        cases.extend(dict(name=f"{number}-{tail}-{seed}", mode="saved", args=[str(path), str(minutes), str(seed)]) for seed in seeds)
+    for case in cases:
+        validate(case)
+    return cases
 
 
 def run_case(binary, case, folder, timeout, focus, inject_loss=False):
@@ -298,7 +315,20 @@ def main():
     run.add_argument("--out", type=Path, required=True)
     run.add_argument("--timeout", type=int, default=3600)
     run.add_argument("--focus", type=int)
+    keep = sub.add_parser("saves", help="write a matrix that starts from folders of saves")
+    keep.add_argument("folder", type=Path)
+    keep.add_argument("--match", default="", help="only folders whose name holds this")
+    keep.add_argument("--minutes", type=int, default=30)
+    keep.add_argument("--seeds", type=int, nargs="+", default=[4660])
+    keep.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "saves":
+        cases = saved_cases(args.folder, args.match, args.minutes, args.seeds)
+        if not cases or args.out.exists():
+            parser.error("No folder of saves matches, or the matrix is there already")
+        save(args.out, cases)
+        print(args.out, len(cases), "cases")
+        return 0
     if args.command == "view":
         if not viewer(args.folder, args.tick):
             parser.error("No recorded frames in that window")
