@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progression heatmap · Debug Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101619;color:#edf1ed;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1520px;margin:auto;padding:clamp(14px,3vw,46px)}header,.tools,.stats,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+header,.legend{justify-content:space-between}h1{font-size:clamp(27px,4vw,42px);letter-spacing:-.045em;margin:4px 0 0}
+h2{font-size:21px;letter-spacing:-.025em;margin:6px 0}p{margin:6px 0 14px;color:#afc1c5}
+small,label{font:600 11px/1.5 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#a9bbbe}header small,b{color:#efbc75}
+.stats{margin:22px 0;gap:1px;background:#344144;border:1px solid #344144;border-radius:12px;overflow:hidden}
+.stats div{background:#192225;flex:1 1 130px;padding:16px}.stats strong{display:block;font:600 24px/1.5 system-ui}
+.tools{gap:12px;margin:20px 0}select{display:block;margin-top:5px;padding:8px 12px;border-radius:6px;border:1px solid #455153;background:#192225;color:inherit;font:14px system-ui;max-width:240px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}.scroll,aside{border:1px solid #334044;border-radius:12px;background:#162023;overflow:auto;max-height:70vh}
+aside{padding:20px}.legend{font-size:12px;color:#adbec1;margin-bottom:10px}.scale{display:inline-block;width:90px;height:9px;margin:0 6px;background:linear-gradient(90deg,#232f33,#ffa64e)}
+table{width:100%;border-collapse:separate;border-spacing:3px;text-align:left;font-size:14px}th{padding:9px 11px;background:#162023;font-weight:500}thead th{position:sticky;top:0;z-index:2;max-width:190px;overflow-wrap:anywhere;min-width:104px;font-size:13px;white-space:pre-line;padding:8px}
+th:first-child{position:sticky;left:0;min-width:166px;z-index:1}thead th:first-child{z-index:3}th small{display:block;letter-spacing:.02em;font-size:10px;text-transform:none}td{padding:0;text-align:center;background:#1c2629;color:#788789;border-radius:5px}
+button{cursor:pointer;width:100%;border:none;border-radius:5px;min-height:54px;font:600 14px system-ui}button:hover,button[aria-pressed=true]{outline:2px solid white;outline-offset:-3px}
+aside div{overflow-wrap:anywhere}.line{display:flex;gap:8px;justify-content:space-between;margin:9px 0}.line span:last-child{white-space:nowrap;color:#ffcd88}hr{border:0;border-top:1px solid #384548;margin:16px 0}
+progress{width:100%;accent-color:#67cab9;height:8px}#issues{color:#ffd298;white-space:pre-line;overflow-wrap:anywhere}footer{margin-top:18px;max-width:850px;font-size:13px;color:#a7babb}
+@media(max-width:850px){.layout{grid-template-columns:1fr}aside{max-height:none}th:first-child{min-width:112px}.tools{align-items:end}.stats div{flex-basis:40%}}
+</style>
+<main>
+<header><div><small>Autopilot &nbsp; / &nbsp; Debug Lab &nbsp; / &nbsp; 04</small><h1>Progression heatmap</h1></div><small>Offline report · 25 Hz</small></header>
+<p>Find repeated stalls and long visits. Select a cell to inspect the recorded activity.</p>
+<div id="issues"></div><div class="stats" id="stats"></div>
+<div class="tools">
+<label>Measure<select id="metric"><option value="ticks">Time in area</option><option value="delta">Time vs baseline</option><option value="longest">Longest visit</option><option value="visits">Visits</option><option value="stalls">Stall alerts</option><option value="deaths">Deaths</option><option value="combat">Combat time</option><option value="travel">Travel time</option><option value="town">Town time</option><option value="recover">Recovery time</option></select></label>
+<label>Difficulty<select id="difficulty"><option value="">All difficulties</option><option>Normal</option><option>Nightmare</option><option>Hell</option></select></label>
+<label>Act<select id="act"><option value="">All acts</option></select></label>
+<label>Lead class<select id="hero"><option value="">All classes</option></select></label>
+<label>Runs<select id="side"><option value="">All recordings</option><option>candidate</option><option>baseline</option></select></label>
+</div>
+<div class="layout"><div><div class="legend"><span id="ranking"></span><span id="scale">Low <i class="scale"></i> High</span></div>
+<div class="scroll"><table id="grid" aria-label="Areas by recording"></table></div></div>
+<aside id="detail" aria-live="polite"></aside></div>
+<footer>Timing estimates use simulated game time. A longer visit can reflect farming or a different route. Dashes indicate missing observations or unavailable comparisons. Phase time uses the most recent sample for up to one second. Stall counts include combat, travel and objective alerts.</footer>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+const classes=['Amazon','Sorceress','Necromancer','Paladin','Barbarian','Druid','Assassin'];
+function add(parent,tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e}
+function time(t){const s=t/data.hz;return s<60?Number(s.toFixed(2))+'s':Math.floor(s/60)+'m '+Number((s%60).toFixed(2))+'s'}
+function line(p,a,b){const d=add(p,'div');d.className='line';add(d,'span',a);add(d,'span',b)}
+const runs=Object.entries(data.runs);
+for(let n=1;n<=5;n++)$('act').add(new Option('Act '+n,n));
+for(const id of new Set(runs.map(([,r])=>r.hero.class)))$('hero').add(new Option(classes[id]||id,id));
+$('issues').textContent=[...Object.entries(data.excluded).map(([n,e])=>'Excluded '+n+' — '+e),
+ ...runs.filter(([,r])=>r.missing).map(([n,r])=>n+' — '+time(r.missing)+' unassigned')].join('\n');
+function inspect(name,r,a,btn){
+ document.querySelectorAll('button[aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'));
+ btn.setAttribute('aria-pressed','true');
+ const p=$('detail');p.replaceChildren();add(p,'small','Act '+a.act+' · '+a.difficulty+' · #'+a.area);
+ add(p,'h2',a.name);add(p,'div',name);add(p,'p',r.hero.name+' · '+(classes[r.hero.class]||r.hero.class)+' · seed '+r.seed);
+ line(p,'Run levels',r.hero.level+' → '+r.end_level);line(p,'Area time',time(a.ticks));
+ if(a.delta!=null)line(p,'Candidate − baseline',(a.delta<0?'−':'+')+time(Math.abs(a.delta)));
+ line(p,'Visits',a.visits);line(p,'Longest visit',time(a.longest));
+ add(p,'p','Game '+a.game+' · ticks '+a.start+'–'+(a.start+a.longest-1));
+ for(const [title,obj] of [['Activity',a.phases],['Objectives',a.objectives]]){
+  add(p,'hr');add(p,'small',title);
+  for(const [key,v] of Object.entries(obj).sort((a,b)=>b[1]-a[1])){
+   line(p,key||'Unlabeled',time(v));const bar=add(p,'progress');bar.max=a.ticks;bar.value=v;
+  }
+ }
+ add(p,'hr');add(p,'small','Recorded incidents');line(p,'Deaths / stalls',a.deaths+' / '+a.stalls);
+ for(const e of a.alerts)line(p,e.signals.join(', ').replaceAll('_',' '),'G'+e.game+' · '+e.tick);
+}
+function draw(){
+ const m=$('metric').value,delta=m==='delta';
+ const cols=runs.filter(([n,r])=>(!$('hero').value||r.hero.class==$('hero').value)&&
+  (delta?r.baseline:(!$('side').value||n.split(/[\\/]/).pop()===$('side').value)));
+ $('side').disabled=delta;
+ const value=a=>!a?null:delta?a.delta:([ 'ticks','longest','stalls','visits','deaths'].includes(m)?a[m]:a.phases[m]||0);
+ const fmt=v=>delta?(v<0?'−':'+')+time(Math.abs(v)):['stalls','visits','deaths'].includes(m)?String(Number(v.toFixed(2))):time(v);
+ const rows=new Map();let max=0,ticks=0,lives=0,alerts=0;
+ for(const [,r] of cols)for(const [key,a] of Object.entries(r.areas)){
+  if(($('difficulty').value&&a.difficulty!==$('difficulty').value)||($('act').value&&a.act!=$('act').value))continue;
+  const v=value(a);if(v==null)continue;
+  if(!rows.has(key))rows.set(key,{a,key,sum:0,n:0});
+  const row=rows.get(key);row.sum+=v;row.n++;max=Math.max(max,Math.abs(v));ticks+=a.ticks;lives+=a.deaths;alerts+=a.stalls;
+ }
+ $('stats').replaceChildren();
+ for(const [label,val] of [['Recordings',cols.length],['Areas',rows.size],['Selected time',time(ticks)],['Stall alerts',alerts],['Deaths',lives]]){
+  const el=add($('stats'),'div');add(el,'small',label);add(el,'strong',val);
+ }
+ $('ranking').textContent=delta?'Matched candidates · mean time change':'Mean per recording that reached the area';
+ $('scale').textContent=delta?'Teal = shorter · Amber = longer':'Amber intensity · 0 to '+fmt(max);
+ const table=$('grid');table.replaceChildren();$('detail').replaceChildren();
+ if(!rows.size){add($('detail'),'p',delta?'No comparable areas. Check paired inputs and filters.':'No areas match this selection.');return}
+ const head=add(add(table,'thead'),'tr');add(head,'th','Area / mean');
+ for(const [name,r] of cols){const h=add(head,'th',name.replace(/[\\/]/g,'\n'));add(h,'small',(classes[r.hero.class]||r.hero.class)+' · '+r.seed)}
+ const body=add(table,'tbody');let first;
+ for(const {key,a,sum,n} of [...rows.values()].sort((x,y)=>y.sum/y.n-x.sum/x.n)){
+  const tr=add(body,'tr'),h=add(tr,'th',a.name);
+  add(h,'small',a.difficulty+' · '+fmt(sum/n)+' · '+n+(n===1?' run':' runs'));
+  for(const [name,r] of cols){
+   const td=add(tr,'td'),cell=r.areas[key],v=value(cell);
+   if(v==null){td.textContent='—';continue}
+   const b=add(td,'button',fmt(v)),ratio=Math.sqrt(Math.abs(v)/(max||1));
+   const color=v<0?[100,215,197]:[255,173,84];
+   b.style.background='rgb('+color.map((c,i)=>Math.round([34,47,51][i]*(1-ratio)+c*ratio)).join(',')+')';
+   b.style.color=ratio>.40?'#101719':'#fff';
+   b.setAttribute('aria-label',name+' '+a.name+' '+fmt(v));
+   b.onclick=()=>inspect(name,r,cell,b);first??=b;
+  }
+ }
+ first.click();
+}
+document.querySelectorAll('select').forEach(s=>s.onchange=draw);draw();
+</script></html>
