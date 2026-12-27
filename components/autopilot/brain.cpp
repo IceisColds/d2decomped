@@ -397,7 +397,8 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
 // all in his Sanctuary are dead and their corpses used, but with nothing else to bring him down he's left however
 // little life he has. Baal's throne has dead enough till the last wave, whose five leave none: there he goes once the
 // skeletons and the corpses in reach are spent and something still stands. Two lone Necromancers stood before one Minion of
-// Destruction for most of an hour. His portal's the short way to the Keep above, and back to that Minion: he went to and
+// Destruction for most of an hour. The same at Diablo's seals, where one stood for 90 minutes with none: with this he was
+// in Act 5 on four maps of four after 66 to 116 minutes, without it on none after 149. His portal's the short way to the Keep above, and back to that Minion: he went to and
 // fro by it till he takes the stairs' side (muster_from_). `story` else.
 Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
@@ -407,8 +408,9 @@ Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     const auto army = world.players.size() < 2 ? army_of(world) : Army{};
     const bool no_dead = story.level == d2d::rules::level_ids::kDurielsLair || story.level == d2d::rules::level_ids::kWorldstoneChamber
         || (story.level == d2d::rules::level_ids::kChaosSanctuary && story.monster == d2d::rules::TerrorQuest::kDiablo);
-    const bool throne = story.level == d2d::rules::level_ids::kThroneOfDestruction;
-    if (army.alive >= army.most || story.kind != Kind::kill || (!no_dead && !throne)) { mustering_ = false; return story; }
+    const bool seals = story.level == d2d::rules::level_ids::kChaosSanctuary && !no_dead;
+    const bool throne = story.level == d2d::rules::level_ids::kThroneOfDestruction || seals;
+    if (army.alive >= army.most || (story.kind != Kind::kill && !seals) || (!no_dead && !throne)) { mustering_ = false; return story; }
     muster_from_ = story.level;
     if (throne && world.level->id == story.level) {
         const bool corpses = std::ranges::any_of(world.fight.monsters, [&](const auto& corpse) {

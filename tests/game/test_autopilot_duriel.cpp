@@ -190,6 +190,37 @@ int main() try {
     assert(!leaves_diablo(5) && objective == "Diablo");
     assert(leaves_diablo(0));
     std::puts("OK: his skeletons gone, he leaves Diablo too");
+    // The seals still shut: with a corpse to raise from he stays, with none he goes for new ones there too.
+    const auto leaves_seals = [&](int army, bool corpse) {
+        brain = {};
+        brain.set_enabled(true);
+        world.portal[0] = world.portal[1] = {};
+        world.arrive(sanctuary, star->first, star->second + 8.f, "the test");
+        world.terror.seals.fill(false);
+        world.terror.bosses_dead = 0;
+        world.terror.released = world.terror.diablo_made = false;
+        world.fight.monsters.clear();
+        nox.pets.clear();
+        world.fight.add_monster(make_monster(*data, d2d::rules::monster_ids::kDuriel, star->first, star->second, rng, 0), sanctuary);
+        if (corpse) {
+            auto dead = make_monster(*data, 0, star->first, star->second + 5.f, rng, 0);
+            dead.hit_points = 0;
+            dead.mode = "DD";
+            world.fight.add_monster(std::move(dead), sanctuary);
+        }
+        for (int skeleton = 0; skeleton < army; ++skeleton)
+            world.fight.summon_one(row, data->monsters.row(row.summon), 20, world.fight.calc_env(), star->first + 0.3f * float(skeleton), star->second + 7.f, now);
+        objective.clear();
+        const bool left = run(5, [&] { return objective == "Back to town"; });
+        std::printf("the seals, %d of %d skeletons, corpse %d: %s\n", int(nox.pets.size()), army, int(corpse), objective.c_str());
+        std::fflush(stdout);
+        return left;
+    };
+    assert(!leaves_seals(5, false) && !leaves_seals(0, true));
+    assert(leaves_seals(0, false));
+    std::puts("OK: nor does he open the seals without skeletons");
+    assert(leaves_diablo(0));
+
     // Walls round him, as of a bone prison, and the portal he came by outside them.
     const auto portal_on = [&](const Level* level) { return std::ranges::find(world.portal.begin(), world.portal.begin() + 2, level, &World::Portal::level); };
     const bool cast = run(100, [&] { return portal_on(sanctuary) != world.portal.begin() + 2; });
