@@ -65,6 +65,29 @@ int main() try {
     assert(world.actor == &hero && items.size() == 2);
     assert(items[0].panel == save::item_panel::kInventory && items[1].panel == save::item_panel::kStash);
     assert(std::ranges::all_of(items, [](const auto& item) { return item.location == save::item_location::kStored; }));
+    // A shield isn't offered in place of the only weapon, a two-handed one, whatever its bonuses.
+    hero.character.stats.values[save::kStr] = 50;
+    save::Item staff = ring;
+    staff.id = 90110;
+    staff.uid = 110;
+    staff.code = "sst";
+    staff.props.clear();
+    staff.location = save::item_location::kEquipped;
+    staff.panel = 0;
+    staff.slot = save::body_location::kRightArm;
+    save::Item shield = ring;
+    shield.id = 90111;
+    shield.uid = 111;
+    shield.code = "buc";
+    shield.props = { { .stat = save::kMaxLife, .value = 200 } };
+    items.push_back(shield);
+    const auto offers_shield = [&] {
+        return std::ranges::any_of(d2d::autopilot::advise_gear(world), [](const auto& tip) { return tip.slot == "Left hand" || tip.slot == "Right hand"; });
+    };
+    assert(offers_shield());
+    items.push_back(staff);
+    assert(gear_active(items.back()) && !offers_shield());
+    items.resize(2);
     items[0].identified = false;
     items[1].durability = 0;
     items[1].max_durability = 20;

@@ -264,6 +264,8 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
             if (!replace(data, cls, trial, stats, item, slot)) continue;
             const auto was = needed > level ? read_gear(world, hero, active, stats) : before;
             const auto then = read_gear(world, hero, trial, stats);
+            // A shield where a Barbarian's only pike was: bare hands swing faster, and it topped the list.
+            if (was.damage > 0 && then.damage == 0) continue;
             const float gain = then.score - was.score + timing_gain(was, then, caster);
             if ((slot == body::kRightRing || slot == body::kLeftRing) && needed <= level &&
                 (rings.empty() || rings.back() != &spare)) rings.push_back(&spare);

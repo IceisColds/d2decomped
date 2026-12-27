@@ -898,7 +898,7 @@ void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t sel
     const auto focus = plan.priority.empty() ? "Priority: Equal" : "1.5x: " + plan.priority;
     control(priority_button(), fit(canvas, focus, Face::body, 195), !plan.heroes.empty());
     canvas.text(area.x + 232, area.y + 57, plan.shared ? "Shared stash included" : "Personal storage only", Face::small, kMuted);
-    canvas.text(area.right(), area.y + 57, std::format("{} steps", count), Face::body, kGold, Align::right);
+    canvas.text(area.right(), area.y + 57, std::format("{} step{}", count, count == 1 ? "" : "s"), Face::body, kGold, Align::right);
     if (!count) {
         canvas.text(area.mid_x(), area.y + 146, "No eligible party upgrades", Face::body, kParchment, Align::centre);
     } else {
