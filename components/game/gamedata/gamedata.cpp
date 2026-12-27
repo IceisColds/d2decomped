@@ -394,6 +394,19 @@ void sort_near(std::vector<NearRoom>& list) {
         }
 }
 
+// Read a valid room in room_rects order without materialising a vector for
+// every near list. Preset rooms at the right and bottom can be partial.
+RoomRect room_rect(const Level& level, std::size_t index) {
+    if (!level.rooms.empty()) {
+        const auto& room = level.rooms[index];
+        return { level.world_x + room.x, level.world_y + room.y, room.width, room.height };
+    }
+    const int width = level.ds1.width() - 1, height = level.ds1.height() - 1;
+    const auto columns = std::size_t((width + 7) / 8);
+    const int left = int(index % columns) * 8, top = int(index / columns) * 8;
+    return { level.world_x + left, level.world_y + top, std::min(8, width - left), std::min(8, height - top) };
+}
+
 // A room's near list (room2 +8, FUN_0066c370): its level's rooms close to
 // it in the level's list order (newest first), itself included, sorted;
 // then, for each vis slot n its flags hold (+0x28 & 0x10 << n, FUN_00667970:
@@ -408,11 +421,12 @@ void sort_near(std::vector<NearRoom>& list) {
 // The flags are every preset room's walk slots (walk_slot_flags), its walls'
 // slots, and a plain room's cell's contact slots (FUN_00675770).
 std::vector<NearRoom> near_list(const GameData& game_data, const Level& level, int room) {
-    const auto rects = room_rects(level);
-    const auto& self = rects[std::size_t(room)];
+    const auto self = room_rect(level, std::size_t(room));
     std::vector<NearRoom> list;
-    for (std::size_t i = rects.size(); i-- > 0;)
-        if (close(self, rects[i])) list.push_back({ &level, int(i), rects[i] });
+    for (std::size_t index = room_count(level); index-- > 0;) {
+        const auto rect = room_rect(level, index);
+        if (close(self, rect)) list.push_back({ &level, int(index), rect });
+    }
     sort_near(list);
     const auto flagged = [](const Level& other) { return other.room_flags.size() == room_count(other); };
     const auto flags = flagged(level) ? level.room_flags[std::size_t(room)] : 0;
@@ -423,14 +437,14 @@ std::vector<NearRoom> near_list(const GameData& game_data, const Level& level, i
             if (!(flags & (0x10u << slot)) || level.vis[slot] <= 0) continue;
             const Level* other = game_data.level(level.vis[slot]);
             if (!other || !flagged(*other)) continue;
-            const auto other_rects = room_rects(*other);
             // FUN_0066be80 on the other level's slot j.
             const auto take = [&](std::size_t back) {
                 bool found = false;
-                for (std::size_t i = other_rects.size(); i-- > 0;) {
-                    if (!(other->room_flags[i] & (0x10u << back))) continue;
-                    if (warp) { list.push_back({ other, int(i), other_rects[i] }); sort_near(list); return true; }
-                    if (close(self, other_rects[i])) { list.push_back({ other, int(i), other_rects[i] }); sort_near(list); found = true; }
+                for (std::size_t index = room_count(*other); index-- > 0;) {
+                    if (!(other->room_flags[index] & (0x10u << back))) continue;
+                    const auto rect = room_rect(*other, index);
+                    if (warp) { list.push_back({ other, int(index), rect }); sort_near(list); return true; }
+                    if (close(self, rect)) { list.push_back({ other, int(index), rect }); sort_near(list); found = true; }
                 }
                 return found;
             };
@@ -449,20 +463,20 @@ std::vector<NearRoom> near_list(const GameData& game_data, const Level& level, i
     for (const auto& neighbour : level.nearby) {
         // Two levels with flags: the slots' (above), a walk across too.
         if (flagged(level) && flagged(*neighbour.level)) continue;
-        const auto other = room_rects(*neighbour.level);
-        for (std::size_t i = other.size(); i-- > 0;)
-            if (close(self, other[i])) { list.push_back({ neighbour.level, int(i), other[i] }); sort_near(list); }
+        for (std::size_t index = room_count(*neighbour.level); index-- > 0;) {
+            const auto rect = room_rect(*neighbour.level, index);
+            if (close(self, rect)) { list.push_back({ neighbour.level, int(index), rect }); sort_near(list); }
+        }
     }
     for (const auto& warp : level.warps) {
-        if (room_holding(rects, level, warp.x, warp.y) != room) continue;
+        if (room_of(level, warp.x, warp.y) != room) continue;
         const Level* destination = game_data.level(warp.destination);
         if (!destination || destination->rooms.empty()) continue;
         if (flagged(level) && flagged(*destination)) continue;                // the flags' (above)
         const auto back = std::ranges::find(destination->warps, level.id, &Level::Warp::destination);
         if (back == destination->warps.end()) continue;
-        const auto other = room_rects(*destination);
-        if (const int there = room_holding(other, *destination, back->x, back->y); there >= 0) {
-            list.push_back({ destination, there, other[std::size_t(there)] });
+        if (const int there = room_of(*destination, back->x, back->y); there >= 0) {
+            list.push_back({ destination, there, room_rect(*destination, std::size_t(there)) });
             sort_near(list);
         }
     }
@@ -882,7 +896,7 @@ void step_client_ring(const GameData& game_data, Spawning& spawning, std::span<c
     std::array<std::vector<NearRoom>, 5> depth1;
     for (const auto& player : players) {
         if (!player.level) continue;
-        const int room = room_holding(room_rects(*player.level), *player.level, player.cell_x, player.cell_y);
+        const int room = room_of(*player.level, player.cell_x, player.cell_y);
         if (room < 0) continue;
         const auto act = std::size_t(std::clamp(d2d::rules::level_ids::act_of(player.level->id), 0, 4));
         active[act] = true;
@@ -921,7 +935,7 @@ std::vector<std::pair<const Level*, std::size_t>> sweep_idle_rooms(const GameDat
     std::vector<std::pair<const Level*, std::size_t>> held;
     for (const auto& player : players) {
         if (!player.level) continue;
-        const int room = room_holding(room_rects(*player.level), *player.level, player.cell_x, player.cell_y);
+        const int room = room_of(*player.level, player.cell_x, player.cell_y);
         if (room < 0) continue;
         for (const auto& near_room : near_list(game_data, *player.level, room)) {
             const std::pair key{ near_room.level, std::size_t(near_room.room) };
@@ -937,6 +951,7 @@ std::vector<std::pair<const Level*, std::size_t>> sweep_idle_rooms(const GameDat
         if (!level || state.live.empty()) continue;
         bool changed = false;
         for (std::size_t room = 0; room < state.live.size(); ++room) {
+            if (!state.live[room]) continue;
             if (age_live_room(state, room, std::ranges::contains(held, std::pair{ level, room }))) {
                 released.push_back({ level, room });
                 std::erase(spawning.room_order, std::pair{ level, room });
