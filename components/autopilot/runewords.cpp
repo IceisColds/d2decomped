@@ -555,7 +555,7 @@ int base_purchase(const World& world, const d2d::rules::Store& store, std::int64
         const bool whole = std::ranges::any_of(ready, [&](const Claim& claim) { return claim.hero == world.actor && claim.word == &word; });
         for (const auto& tab : store.tabs)
             for (const auto& item : tab) {
-                if (item.sockets != length(word) || !fits(world, item, word) || room_in(world, panel::kInventory, item).first < 0) continue;
+                if (item.sockets != length(word) || !fits(world, item, word) || !potions_in_way(world, item)) continue;
                 const std::int64_t price = d2d::rules::item_price(world.game_data->rules, item, store.npc_id, false, store.header, store.reduced);
                 if (price <= 0 || price >= best_price || (!whole && price * kAheadShare > budget)) continue;
                 best = item.id;

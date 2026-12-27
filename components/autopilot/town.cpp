@@ -185,7 +185,7 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
     for (const auto& tab : store.tabs)
         for (const auto& good : tab) {
             const auto* info = d2d::rules::info_of(snap.game_data->rules, good);
-            if (!info || info->kind == 0 || !improves(*snap.world, good) || room_in(*snap.world, panel::kInventory, good).first < 0) continue;
+            if (!info || info->kind == 0 || !improves(*snap.world, good)) continue;
             const int price = d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced);
             if (price > (info->kind == 2 ? rearm : budget)) continue;
             const float worth = gear_score(*snap.world, good);
@@ -312,9 +312,10 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             town.last_item_count = -1;
             return;
         }
-        if (snap.world && may_buy)
+        const bool gears_up = may_buy && !town.refilling;
+        if (snap.world && gears_up)
             if (const int base = base_purchase(*snap.world, snap.world->actor->store, wealth(snap) - std::int64_t(snap.level) * snap.level * 8); base >= 0) {
-                commands.emplace_back(cmd::Buy{ base, false });
+                town.sold_potions |= buy_with_room(*snap.world, snap.world->actor->store, base, commands);
                 return;
             }
         if (snap.world && may_buy)
@@ -327,11 +328,11 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
                 commands.emplace_back(cmd::Buy{ weapon, false });
                 return;
             }
-        if (may_buy && town.pieces < kMaxPieces)
+        if (gears_up && town.pieces < kMaxPieces)
             if (const int want = gear_want(snap, town.gear_gold); want >= 0) {
                 town.bought_gear = true;
                 ++town.pieces;
-                commands.emplace_back(cmd::Buy{ want, false });
+                town.sold_potions |= buy_with_room(*snap.world, snap.world->actor->store, want, commands);
                 return;
             }
     }
@@ -359,12 +360,13 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
         trade(town, snap, current ? *current : Shop{}, status, decision);
         return true;
     }
+    if (std::size_t(town.vendor) >= shops.size() && town.sold_potions && !std::exchange(town.refilling, true)) town.vendor = 0;
     while (std::size_t(town.vendor) < shops.size()) {
         const auto& shop = shops[std::size_t(town.vendor)];
         const bool supplies = (snap.world && party_short_of_potions(*snap.world)) || (snap.world && stamina_needed(*snap.world) > 0) || potion_count(snap, true) < want_healing(snap) - 2 || potion_count(snap, false) < want_mana(snap) - 2
             || short_of(snap, "tbk", "tsc") || short_of(snap, "ibk", "isc");
         const auto spot = whereabouts(snap, shop.npc);
-        if (!spot || (!town.opened && !worth_a_visit(town, snap, shop, supplies))) { next_shop(town); continue; }
+        if (!spot || (town.refilling && (shop.smith || shop.gambles)) || (!town.opened && !worth_a_visit(town, snap, shop, supplies))) { next_shop(town); continue; }
         if (town.bought_gear) {                              // still in the bags: no more of that
             town.bought_gear = false;
             if (bag_item(snap, ItemFate::wear) >= 0) { next_shop(town); continue; }

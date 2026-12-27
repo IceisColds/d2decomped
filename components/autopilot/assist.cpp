@@ -216,10 +216,15 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         int potion = stamina_purchase(world, leader.store);
         if (potion < 0) potion = potion_purchase(world, leader.store);
         if (potion < 0) potion = ward_purchase(world, leader.store);
-        if (potion < 0 && !leader.store.gamble) potion = party_gear_want(snapshot_from(world));
+        std::vector<d2d::game::Command> purchase;
+        if (potion < 0 && !leader.store.gamble) {
+            potion = party_gear_want(snapshot_from(world));
+            if (potion >= 0) buy_with_room(world, leader.store, potion, purchase);
+        }
         if (potion >= 0) {
             issue(cmd::OpenTrade{ leader.store.npc, false });
-            issue(cmd::Buy{ potion, false });
+            if (purchase.empty()) purchase.emplace_back(cmd::Buy{ potion, false });
+            for (const auto& command : purchase) issue(command);
             issue(cmd::CloseTrade{});
             ++town_.wait_ticks;
         }
