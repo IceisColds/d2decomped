@@ -25,6 +25,11 @@ int main() try {
     assert(spare_ring_fate(ring) == ItemFate::stash);
     ring.props.pop_back();
     assert(rare_ring_points(ring) == 3.5f);
+    ring.props.pop_back();
+    assert(rare_ring_points(ring) == 3.f);
+    assert(spare_ring_fate(ring) == ItemFate::stash);
+    ring.props.back().value = 12;
+    assert(rare_ring_points(ring) == 2.5f);
     assert(spare_ring_fate(ring) == ItemFate::sell);
 
     ring.identified = false;

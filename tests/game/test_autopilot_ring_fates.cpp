@@ -145,7 +145,7 @@ int main() try {
     const auto needs = [&](const d2d::d2s::Item& ring) { return required_level(*data, ring, lead.character.header.cls); };
 
     // Poor, and for level 34 to 40: kept for a leader of 30 who'd be better off with it then, not once her rings beat it.
-    const auto later = roll([&](const auto& ring) { return rare_ring_points(ring) < 4.f && needs(ring) > 33 && needs(ring) <= 40 && d2d::autopilot::gear_score(world, ring) > 30.f; });
+    const auto later = roll([&](const auto& ring) { return rare_ring_points(ring) < 3.f && needs(ring) > 33 && needs(ring) <= 40 && d2d::autopilot::gear_score(world, ring) > 30.f; });
     pack(world, lead, later, panel::kInventory);
     const auto fate = [&](int id) { return fate_of(world, *std::ranges::find(lead.character.items, id, &d2d::d2s::Item::id)); };
     assert(fate(later.id) == ItemFate::stash);
@@ -162,7 +162,7 @@ int main() try {
     auto& follower = world.join(make(d2d::d2s::kNecromancer, "Second"));
     follower.offline_follower = true;
     wear(follower, 9);
-    const auto good = roll([](const auto& ring) { return rare_ring_points(ring) >= 4.f; });
+    const auto good = roll([](const auto& ring) { return rare_ring_points(ring) >= 3.f; });
     pack(world, follower, good, panel::kInventory);
     world.act_as(lead);
     Party party;
@@ -179,7 +179,7 @@ int main() try {
     key.identified = true;
     key.location = place::kStored;
     for (key.id = ++next_id; d2d::autopilot::room_in(world, panel::kStash, key).first >= 0; key.id = ++next_id) pack(world, lead, key, panel::kStash);
-    const auto another = roll([](const auto& ring) { return rare_ring_points(ring) >= 4.f; });
+    const auto another = roll([](const auto& ring) { return rare_ring_points(ring) >= 3.f; });
     pack(world, lead, another, panel::kInventory);
     assert(fate(another.id) == ItemFate::keep);
     const auto why = world.open_stash();
