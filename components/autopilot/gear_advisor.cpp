@@ -2,6 +2,7 @@
 #include "gear_advisor.hpp"
 
 #include "gear.hpp"
+#include "party_gear.hpp"
 
 #include <combat.hpp>
 #include <hand_pick.hpp>
@@ -121,7 +122,7 @@ GearReading read_gear(const World& world, const Hero& hero, const Items& items, 
     return out;
 }
 
-struct Spare { const Item* item; std::string source; };
+struct Spare { const Item* item; std::string source; int key = -1; };
 
 std::vector<Spare> spares(const World& world) {
     std::vector<Spare> result;
@@ -233,11 +234,11 @@ void merc_options(const World& world, const Hero& hero, const std::vector<Spare>
         const auto a = rating(old), b = rating(spare.item);
         if (b.score > a.score + 1.f)
             tips.push_back({ hero.character.name + " merc", slots[slot], label(world, old), label(world, spare.item),
-                             spare.source, "Compare item bonuses", a, b, b.score - a.score, 0, true });
+                             spare.source, "Compare item bonuses", a, b, b.score - a.score, 0, true, {}, spare.key, slot });
     }
 }
 
-void hero_options(const World& world, const Hero& hero, const std::vector<Spare>& pool, std::vector<GearTip>& tips) {
+void hero_options(const World& world, const Hero& hero, const std::vector<Spare>& pool, std::vector<GearTip>& tips, bool singles = false) {
     const auto& data = *world.game_data;
     const auto& ch = hero.character;
     const int cls = ch.header.cls, level = int(ch.stats.get(d2s::kLevel));
@@ -252,7 +253,7 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
     for (const auto& spare : pool) {
         const auto& item = *spare.item;
         const int needed = game::required_level(data, item, cls);
-        if (needed > level + 10 || needed > 99) continue;
+        if (needed > level + (singles ? 0 : 10) || needed > 99) continue;
         auto eligible = who;
         eligible.lvl = std::max(level, needed);
         for (int slot = body::kFirst; slot <= body::kLast; ++slot) {
@@ -268,9 +269,10 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
                 (rings.empty() || rings.back() != &spare)) rings.push_back(&spare);
             if (gain <= 1.f) continue;
             tips.push_back({ ch.name, slots[slot], label(world, worn(active, slot)), label(world, &item),
-                             spare.source, explain(a, b, caster), a, b, gain, needed > level ? needed : 0 });
+                             spare.source, explain(a, b, caster), a, b, gain, needed > level ? needed : 0, false, {}, spare.key, slot });
         }
     }
+    if (singles) { merc_options(world, hero, pool, tips); return; }
     // Bound the pair search even for large shared stashes.
     std::ranges::stable_sort(rings, std::greater{}, [&](const Spare* s) { return gear_score(world, hero, *s->item); });
     if (rings.size() > 8) rings.resize(8);
@@ -289,6 +291,63 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
     merc_options(world, hero, pool, tips);
 }
 }  // namespace
+
+PartyPlan plan_party_gear(const World& world, std::string_view priority) {
+    PartyPlan plan;
+    if (!world.game_data || world.players.empty()) return plan;
+    plan.shared = world.shared_stash && world.shares_stash(world.lead());
+    auto pool = spares(world);
+    std::erase_if(pool, [&](const Spare& spare) {
+        const auto* info = rules::info_of(world.game_data->rules, *spare.item);
+        const auto& types = world.game_data->rules.types;
+        const auto type = types.find(info->type);
+        return world.by_hand.has(*spare.item) || type == types.end() || type->second.body[0] <= 0;
+    });
+    const int initial = int(pool.size());
+    int focus = -1;
+    // An equipped piece is only released by an actual earlier recommendation.
+    // Keep each original object distinct, including identical rolls in different grids.
+    std::vector<std::array<int, body::kLast + 1>> releases;
+    for (const auto& hero : world.players) {
+        const auto& ch = hero->character;
+        if (ch.name == priority && !priority.empty()) {
+            focus = int(plan.heroes.size());
+            plan.priority = ch.name;
+        }
+        plan.heroes.push_back(ch.name);
+        auto& row = releases.emplace_back();
+        row.fill(-1);
+        for (int slot = body::kFirst; slot <= body::kLast; ++slot) {
+            const auto* item = worn(ch.items, slot);
+            if (!item || !game::gear_active(*item) || !item->identified || world.by_hand.has(*item)) continue;
+            const auto& bases = world.game_data->rules.item_base;
+            const auto base = bases.find(item->code);
+            if (base == bases.end() || base->second.quest > 0) continue;
+            row[std::size_t(slot)] = int(pool.size());
+            pool.push_back({ item, ch.name + " / " + slots[slot] });
+        }
+    }
+    if (!initial) return plan;
+    for (std::size_t i = 0; i < pool.size(); ++i) pool[i].key = int(i);
+    std::vector<GearOffer> offers;
+    for (std::size_t i = 0; i < world.players.size(); ++i) {
+        const auto& hero = *world.players[i];
+        std::vector<GearTip> tips;
+        hero_options(world, hero, pool, tips, true);
+        for (auto& tip : tips) {
+            if (tip.required || tip.key < 0) continue;
+            const auto slot = std::size_t(tip.body_slot);
+            if (slot == 0 || slot > body::kLast) continue;
+            if (!tip.merc && std::ranges::contains(releases[i], tip.key)) continue;
+            const auto& items = tip.merc ? hero.character.merc_items : hero.character.items;
+            const auto* current = worn(items, tip.body_slot);
+            if (current && (world.by_hand.has(*current) || !game::gear_active(*current))) continue;
+            offers.push_back({ int(i), tip.key, tip.merc ? -1 : releases[i][slot], std::move(tip) });
+        }
+    }
+    plan.moves = allocate_gear(offers, initial, int(pool.size()), int(plan.heroes.size()), focus);
+    return plan;
+}
 
 std::vector<GearTip> advise_gear(const World& world) {
     if (!world.game_data || world.players.empty()) return {};

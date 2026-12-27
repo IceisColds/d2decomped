@@ -24,6 +24,7 @@ struct GearTip {
     int required = 0; // future level, or zero for a current option
     bool merc = false;
     std::string recipient;
+    int key = -1, body_slot = 0; // scan-local identity for single-item comparisons
 };
 
 [[nodiscard]] float timing_gain(const GearReading& before, const GearReading& after, bool caster);

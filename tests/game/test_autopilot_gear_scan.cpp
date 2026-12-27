@@ -3,6 +3,7 @@
 #include <character_store.hpp>
 #include <gamedata_load.hpp>
 #include <gear_advisor.hpp>
+#include <party_gear.hpp>
 #include <world.hpp>
 
 #include <algorithm>
@@ -37,6 +38,7 @@ int main() {
     items.clear();
     save::Item ring;
     ring.id = 90100;
+    ring.uid = 101;
     ring.code = "rin";
     ring.identified = true;
     ring.location = save::item_location::kStored;
@@ -46,7 +48,14 @@ int main() {
     const auto single = d2d::autopilot::advise_gear(world);
     assert(single.size() == 1 && single.front().after.find == 25);
     assert(single.front().after.life - single.front().before.life == 20);
+    const auto plan = d2d::autopilot::plan_party_gear(world, "Lyra");
+    assert(plan.moves.size() == 1 && plan.moves.front().tip.hero == "Lyra");
+    assert(plan.priority == "Lyra" && plan.moves.front().after == 0);
+    world.by_hand.gear.insert(ring.uid);
+    assert(d2d::autopilot::plan_party_gear(world).moves.empty());
+    world.by_hand.gear.clear();
     ring.id++;
+    ring.uid++;
     ring.panel = save::item_panel::kStash;
     items.push_back(ring);
     const auto pair = d2d::autopilot::advise_gear(world);
