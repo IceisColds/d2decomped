@@ -100,17 +100,21 @@ float rare_ring_points(const d2d::d2s::Item& ring) {
     return std::min(score, 6.f);
 }
 
-std::optional<ItemFate> spare_ring_fate(const d2d::d2s::Item& item) {
-    constexpr float kStashPoints = 3.f;
-    if (!item.identified || item.quality != 6 || item.code != "rin" || item.location != d2d::d2s::item_location::kStored
-        || item.panel != d2d::d2s::item_panel::kInventory) return std::nullopt;
-    // A prefix's 10% and a suffix's 15% at the most: one with nearly both is kept for a finder, whatever else it has.
-    // Of 40,000 rare rings rolled at item level 85 one in 24 had 3 points, one in 270 four.
-    constexpr int kFinds = 20;
+bool magic_find_ring(const d2d::d2s::Item& item) {
+    if (!item.identified || item.code != "rin") return false;
     int find = 0;
     for (const auto& prop : item.props)
-        if (prop.stat == d2d::d2s::kMagicFind) find += int(prop.value);
-    return find >= kFinds || rare_ring_points(item) >= kStashPoints ? ItemFate::stash : ItemFate::sell;
+        if (prop.stat == d2d::d2s::kMagicFind) find += prop.value;
+    return find >= 20;
+}
+
+std::optional<ItemFate> spare_ring_fate(const d2d::d2s::Item& item) {
+    constexpr float kStashPoints = 3.f;
+    if (!item.identified || item.code != "rin" || item.location != d2d::d2s::item_location::kStored
+        || item.panel != d2d::d2s::item_panel::kInventory) return std::nullopt;
+    if (magic_find_ring(item)) return ItemFate::stash;
+    if (item.quality != 6) return std::nullopt;
+    return rare_ring_points(item) >= kStashPoints ? ItemFate::stash : ItemFate::sell;
 }
 
 ItemFate item_fate(const ItemView& item, int character_level) {

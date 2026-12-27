@@ -66,7 +66,9 @@ inline constexpr int kMisspent = 8;   // this many are worth a reset
 
 // Trade points for an identified rare ring, independent of the wearer's build.
 [[nodiscard]] float rare_ring_points(const d2d::d2s::Item& ring);
-// After upgrades, grade only spare rare rings in the bag. Other items follow the usual rules.
+// Any identified ring with at least 20% magic find belongs to the finder.
+[[nodiscard]] bool magic_find_ring(const d2d::d2s::Item& item);
+// Spare rare rings and magic find rings in the bag, after upgrades.
 [[nodiscard]] std::optional<ItemFate> spare_ring_fate(const d2d::d2s::Item& item);
 [[nodiscard]] ItemFate item_fate(const ItemView& item, int character_level);
 [[nodiscard]] bool is_potion(std::string_view code);

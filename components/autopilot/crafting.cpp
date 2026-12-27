@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "crafting.hpp"
 
+#include "autopilot.hpp"
+
 #include "gear.hpp"
 #include "runewords.hpp"
 #include "sharing.hpp"
@@ -89,7 +91,7 @@ Climb next_rune(const World& world, const std::string& code) {
 
 // Loot nobody wears nor keeps, runes the runewords want among it.
 bool expendable(World& world, Hero& hero, const Item& item) {
-    if (world.by_hand.has(item)) return false;
+    if (world.by_hand.has(item) || magic_find_ring(item)) return false;
     if (item.location != place::kStored || (item.panel != panel::kInventory && item.panel != panel::kStash)) return false;
     if (!item.identified || item.runeword || !item.socketed_items.empty()) return false;
     if (is_type(world, item, "rune")) return rune_spare(world, item.code) > 0;

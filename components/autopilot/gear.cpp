@@ -941,6 +941,7 @@ ItemFate fate_of(const World& world, const Item& item) {
     view.socketed = item.socketed;
     view.ilvl = item.ilvl;
     if (item.identified && improves(world, item)) return ItemFate::wear;
+    if (item.panel == panel::kStash && magic_find_ring(item)) return ItemFate::stash;
     if (const auto fate = spare_ring_fate(item)) {
         if (*fate == ItemFate::sell && !worn_later(world, item)) return *fate;
         // Without room in the stash it stays in the bags; a follower's goes by the leader (share_gear).

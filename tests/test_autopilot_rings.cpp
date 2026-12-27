@@ -48,6 +48,21 @@ int main() try {
     assert(!spare_ring_fate(ring));
     ring.quality = 6;
 
+    ring.props = { ItemProp{ kMagicFind, 0, 10 }, ItemProp{ kMagicFind, 0, 10 } };
+    for (const int quality : { 4, 5, 6, 7, 8 }) {
+        ring.quality = quality;
+        assert(magic_find_ring(ring));
+        assert(spare_ring_fate(ring) == ItemFate::stash);
+    }
+    ring.quality = 4;
+    ring.props.back().value = 9;
+    assert(!magic_find_ring(ring) && !spare_ring_fate(ring));
+    ring.props.back().value = 10;
+    ring.identified = false;
+    assert(!magic_find_ring(ring));
+    ring.identified = true;
+    ring.quality = 6;
+
     const auto check = [&](int stat, int half, int full) {
         ring.props = { ItemProp{ stat, 0, half - 1 } };
         assert(rare_ring_points(ring) == 0.f);
