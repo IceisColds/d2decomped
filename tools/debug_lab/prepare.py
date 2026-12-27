@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Create instrumented copies in the build tree. Reject ambiguous hooks."""
-from pathlib import Path
 import argparse
+from pathlib import Path
 
 SOURCES = {"solo": "autopilot_play", "act5": "offline_act5", "party": "offline_party"}
 

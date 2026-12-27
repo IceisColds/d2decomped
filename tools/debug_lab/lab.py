@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Local runner and postprocessor for the optional D2D debug harnesses."""
 import argparse
-from collections import Counter, deque
-from itertools import zip_longest
-from pathlib import Path
 import hashlib
 import json
 import math
@@ -11,6 +8,9 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter, deque
+from itertools import zip_longest
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXE = ".exe" if os.name == "nt" else ""
@@ -20,6 +20,8 @@ NOTES = {
     "objective_stall": "Objective unchanged for three minutes. Check progress before treating this as a stall.",
     "navigation_loop": "Repeated short route with little net progress. Check nearby warps and movement goals.",
     "party_split": "Active party member distant for 30s. Check town trips and level transitions.",
+    "flight": "Left the game at low life. Everything on the way is alive again after it.",
+    "stuck_restart": "Two minutes with nothing gained, then a new game.",
     "death_loop": "At least three leader deaths in the same area within two minutes.",
     "prisoner_loss": "Caged death counter rose. Compare door HP, freed count, pets and missile last-hit IDs.",
     "protected_sale_order": "Sell order targeting a hand-added item. Inspect whether the sale was accepted.",

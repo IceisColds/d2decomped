@@ -24,11 +24,11 @@ namespace d2d::test::lab {
 
 inline std::string quote(std::string_view value) {
     std::string out = "\"";
-    for (unsigned char c : value) {
-        if (c < 32) out += std::format("\\u{:04x}", c);
+    for (unsigned char letter : value) {
+        if (letter < 32) out += std::format("\\u{:04x}", letter);
         else {
-            if (c == '"' || c == '\\') out += '\\';
-            out += char(c);
+            if (letter == '"' || letter == '\\') out += '\\';
+            out += char(letter);
         }
     }
     return out + '"';
@@ -50,6 +50,7 @@ class Recorder {
     std::map<int, std::vector<int>> disabled_;
     std::string objective_;
     int area_ = -1, freed_ = 0, lost_ = 0, deaths_ = 0, seals_ = -1, restarts_ = 0;
+    int flights_ = 0;
     int written_ = -1, until_ = -1, since_ = 0, focus_ = -1;
     bool entering_ = true;
     int target_ = -1, hp_ = -1, attacking_ = 0, attempts_ = 0, walking_ = 0;
@@ -76,10 +77,10 @@ public:
     }
 
     template<class World>
-    void observe(const World& w, int tick, const autopilot::Decision& decision, const std::vector<game::Order>& orders = {}) {
+    void observe(const World& world, int tick, const autopilot::Decision& decision, const std::vector<game::Order>& orders = {}) {
         if (!events_.is_open()) return;
         const auto& status = decision.status;
-        const int area = w.level->id;
+        const int area = world.level->id;
         const bool changed = entering_ || area != area_;
         const bool milestone = changed || objective_ != status.objective;
         if (milestone) since_ = tick;
@@ -88,67 +89,69 @@ public:
         Array flags, heroes, commands, pets, missiles, cage, gear, enemies;
         bool incident = false;
         const auto flag = [&](std::string_view name) { flags.add(quote(name)); incident = true; };
-        if (!entering_ && w.rescue.dead > lost_) flag("prisoner_loss");
-        if (!entering_ && w.rescue.freed > freed_) flag("prisoner_freed");
+        if (!entering_ && world.rescue.dead > lost_) flag("prisoner_loss");
+        if (!entering_ && world.rescue.freed > freed_) flag("prisoner_freed");
         if (status.deaths > deaths_) flag("death");
+        if (status.chickens > flights_) flag("flight");
+        if (leaving && status.objective.starts_with("Stuck")) flag("stuck_restart");
         if (tick - since_ == 25 * 180) flag("objective_stall");
-        const int seals = int(std::ranges::count(w.terror.seals, true));
+        const int seals = int(std::ranges::count(world.terror.seals, true));
         if (!entering_ && seals > seals_) flag("seal_opened");
         if (changed) doors_.clear();
         if (entering_) disabled_.clear();
         const bool highlands = area == rules::level_ids::kFrigidHighlands;
-        for (const auto& p : w.players) {
-            const auto& ch = p->character;
+        for (const auto& member : world.players) {
+            const auto& hero = member->character;
             heroes.add(std::format(R"({{"id":{},"name":{},"class":{},"x":{:.2f},"y":{:.2f},"area":{},"hp":{},"max_hp":{},"mana":{},"level":{},"ghost":{}}})",
-                p->id, quote(ch.name), ch.header.cls, p->player.x, p->player.y, p->on_level ? p->on_level->id : area,
-                ch.stats.fixed(d2s::kLife), ch.stats.fixed(d2s::kMaxLife), ch.stats.fixed(d2s::kMana), ch.stats.get(d2s::kLevel), bool(p->ghost)));
+                member->id, quote(hero.name), hero.header.cls, member->player.x, member->player.y, member->on_level ? member->on_level->id : area,
+                hero.stats.fixed(d2s::kLife), hero.stats.fixed(d2s::kMaxLife), hero.stats.fixed(d2s::kMana), hero.stats.get(d2s::kLevel), bool(member->ghost)));
             if (sample || tick == focus_) {
                 std::vector<int> inactive;
-                for (const auto& item : ch.items) {
+                for (const auto& item : hero.items) {
                     if (item.location != d2s::item_location::kEquipped || item.slot > d2s::body_location::kLast) continue;
                     const bool active = game::gear_active(item);
                     if (!active) inactive.push_back(item.id);
-                    gear.add(std::format(R"([{}, {}, {}, {}, {}])", p->id, item.slot, item.id, quote(item.code), active));
+                    gear.add(std::format(R"([{}, {}, {}, {}, {}])", member->id, item.slot, item.id, quote(item.code), active));
                 }
-                const auto old = disabled_.find(p->id);
+                const auto old = disabled_.find(member->id);
                 if (old != disabled_.end() && std::ranges::any_of(inactive, [&](int id) { return !std::ranges::contains(old->second, id); }))
                     flag("gear_inactive");
-                disabled_[p->id] = std::move(inactive);
+                disabled_[member->id] = std::move(inactive);
             }
-            for (const auto& pet : p->pets) {
+            for (const auto& pet : member->pets) {
                 if (!pet.monster.alive()) continue;
-                pets.add(std::format(R"([{}, {}, {}, {}, {}, {:.2f}, {:.2f}])", p->id, pet.monster.id, pet.skill, pet.target,
+                pets.add(std::format(R"([{}, {}, {}, {}, {}, {:.2f}, {:.2f}])", member->id, pet.monster.id, pet.skill, pet.target,
                                      pet.shots, pet.monster.unit.x, pet.monster.unit.y));
             }
         }
         if (sample || tick == focus_ || incident) {
             int nearby = 0;
-            for (const auto& m : w.fight.monsters) {
-                if (!m.alive() || m.align != 0 || std::hypot(m.unit.x - w.lead().player.x, m.unit.y - w.lead().player.y) > 24.f) continue;
+            for (const auto& monster : world.fight.monsters) {
+                if (!monster.alive() || monster.align != 0 || std::hypot(monster.unit.x - world.lead().player.x, monster.unit.y - world.lead().player.y) > 24.f) continue;
                 if (++nearby > 48) break;
-                enemies.add(std::format(R"([{}, {}, {:.2f}, {:.2f}, {}])", m.id, m.type, m.unit.x, m.unit.y, m.hit_points));
+                enemies.add(std::format(R"([{}, {}, {:.2f}, {:.2f}, {}])", monster.id, monster.type, monster.unit.x, monster.unit.y, monster.hit_points));
             }
         }
         if (highlands) {
-            for (const auto& m : w.fight.monsters) {
-                if (std::size_t(m.type) >= w.game_data->monsters.types.size()) continue;
-                const int base = w.game_data->monsters.types[std::size_t(m.type)].base;
+            for (const auto& monster : world.fight.monsters) {
+                if (std::size_t(monster.type) >= world.game_data->monsters.types.size()) continue;
+                const int base = world.game_data->monsters.types[std::size_t(monster.type)].base;
                 const bool door = base == rules::RescueQuest::kDoor;
                 if (!door && base != rules::RescueQuest::kPrisoner) continue;
                 if (door) {
-                    if (doors_[m.id] > 0 && !m.alive()) flag("door_broken");
-                    doors_[m.id] = m.alive() ? 1 : 0;
+                    if (doors_[monster.id] > 0 && !monster.alive()) flag("door_broken");
+                    doors_[monster.id] = monster.alive() ? 1 : 0;
                 }
-                cage.add(std::format(R"([{}, {}, {:.2f}, {:.2f}, {}])", quote(door ? "door" : "prisoner"), m.id, m.unit.x, m.unit.y, m.hit_points));
+                cage.add(std::format(R"([{}, {}, {:.2f}, {:.2f}, {}])", quote(door ? "door" : "prisoner"), monster.id, monster.unit.x, monster.unit.y, monster.hit_points));
             }
             int count = 0;
-            for (const auto& shot : w.fight.missiles) {
+            for (const auto& shot : world.fight.missiles) {
                 if (!shot.friendly || shot.visual_only) continue;
                 if (++count > 64) break;
                 missiles.add(std::format(R"([{}, {}, {}, {:.2f}, {:.2f}])", shot.caster, shot.pet, shot.last_hit, shot.x, shot.y));
             }
         }
-        const auto& leader = w.lead();
+        const auto& leader = world.lead();
         if (changed || status.phase != autopilot::Phase::combat) {
             target_ = -1;
             attempts_ = 0;
@@ -166,12 +169,12 @@ public:
         }
         for (const auto& order : orders) {
             namespace cmd = game::cmd;
-            const auto& c = order.command;
-            std::string fields = std::format(R"("op":{})", c.index());
-            if (auto* move = std::get_if<cmd::Move>(&c)) fields = std::format(R"("op":"move","x":{:.2f},"y":{:.2f})", move->x, move->y);
-            if (auto* use = std::get_if<cmd::UseSkill>(&c)) {
-                const auto target = std::ranges::find_if(w.fight.monsters, [&](const auto& m) { return use->unit_type == 1 && m.id == use->unit; });
-                if (order.player == leader.id && status.phase == autopilot::Phase::combat && target != w.fight.monsters.end() && target->alive()) {
+            const auto& command = order.command;
+            std::string fields = std::format(R"("op":{})", command.index());
+            if (auto* move = std::get_if<cmd::Move>(&command)) fields = std::format(R"("op":"move","x":{:.2f},"y":{:.2f})", move->x, move->y);
+            if (auto* use = std::get_if<cmd::UseSkill>(&command)) {
+                const auto target = std::ranges::find_if(world.fight.monsters, [&](const auto& monster) { return use->unit_type == 1 && monster.id == use->unit; });
+                if (order.player == leader.id && status.phase == autopilot::Phase::combat && target != world.fight.monsters.end() && target->alive()) {
                     if (target_ != target->id || hp_ != target->hit_points) {
                         target_ = target->id;
                         hp_ = target->hit_points;
@@ -185,25 +188,25 @@ public:
                     }
                 }
                 fields = std::format(R"("op":"skill","skill":{},"target":{},"hp":{},"x":{:.2f},"y":{:.2f})",
-                    use->skill, use->unit, target == w.fight.monsters.end() ? -1 : target->hit_points, use->x, use->y);
+                    use->skill, use->unit, target == world.fight.monsters.end() ? -1 : target->hit_points, use->x, use->y);
             }
-            if (auto* use = std::get_if<cmd::Interact>(&c)) {
-                const int fn = std::size_t(use->npc) < w.level->npcs.size() ? w.level->npcs[std::size_t(use->npc)].operate_fn : -1;
+            if (auto* use = std::get_if<cmd::Interact>(&command)) {
+                const int fn = std::size_t(use->npc) < world.level->npcs.size() ? world.level->npcs[std::size_t(use->npc)].operate_fn : -1;
                 fields = std::format(R"("op":"interact","npc":{},"fn":{})", use->npc, fn);
             }
-            if (auto* sell = std::get_if<cmd::Sell>(&c)) {
+            if (auto* sell = std::get_if<cmd::Sell>(&command)) {
                 fields = std::format(R"("op":"sell","item":{})", sell->item);
-                for (const auto& p : w.players) if (p->id == order.player)
-                    for (const auto& item : p->character.items)
-                        if (item.id == sell->item && w.by_hand.has(item)) flag("protected_sale_order");
+                for (const auto& member : world.players) if (member->id == order.player)
+                    for (const auto& item : member->character.items)
+                        if (item.id == sell->item && world.by_hand.has(item)) flag("protected_sale_order");
             }
             commands.add(std::format(R"({{"player":{},{}}})", order.player, fields));
         }
         const auto line = std::format(
             R"({{"tick":{},"game":{},"area":{},"difficulty":{},"objective":{},"phase":{},"action":{},"deaths":{},"exits":{},"rescue":[{},{},{}],"seals":{},"bosses":{},"flags":{},"heroes":{},"commands":{},"gear":{},"pets":{},"cage":{},"missiles":{},"enemies":{}}})",
-            tick, restarts_, area, w.lead().character.header.active_difficulty(), quote(status.objective),
+            tick, restarts_, area, world.lead().character.header.active_difficulty(), quote(status.objective),
             quote(autopilot::phase_label(status.phase)), int(decision.action), status.deaths, status.chickens,
-            w.rescue.state, w.rescue.freed, w.rescue.dead, seals, w.terror.bosses_dead, flags.end(),
+            world.rescue.state, world.rescue.freed, world.rescue.dead, seals, world.terror.bosses_dead, flags.end(),
             heroes.end(), commands.end(), gear.end(), pets.end(), cage.end(), missiles.end(), enemies.end());
         buffer_.emplace_back(tick, line);
         if (buffer_.size() > 1500) buffer_.pop_front();
@@ -221,9 +224,10 @@ public:
         if (!events_ || !detail_) throw std::runtime_error("Debug Lab write failed");
         area_ = area;
         objective_ = status.objective;
-        freed_ = w.rescue.freed;
-        lost_ = w.rescue.dead;
+        freed_ = world.rescue.freed;
+        lost_ = world.rescue.dead;
         deaths_ = status.deaths;
+        flights_ = status.chickens;
         seals_ = seals;
         entering_ = leaving;
         if (leaving) ++restarts_;
