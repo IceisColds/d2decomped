@@ -438,7 +438,7 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
     }
     if (alone) {
         constexpr int kOwnPurse = 200;
-        // And the price of the guard who holds Insight: without his mana an Amazon spent 100,000 gold an hour on potions,
+        // And the price of the guard who holds Insight: without his mana an Amazon spent 80,000 gold an hour on potions,
         // and never had the 39,000 he costs. With both, over 14 games of 150 minutes a way from Hell: a third more
         // experience, two trips down, not ten, and as many emergency exits.
         const bool fallen = snap.difficulty == 1 && snap.merc_hired && snap.merc_dead && guard_for_insight(world);
