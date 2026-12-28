@@ -485,6 +485,9 @@ int readiness_level(int difficulty, int act, bool alone) {
     // Alone the story pays two to three times what training does at nearly every level. 14 heroes from Act 4 on in Normal
     // for 250 minutes: 11 in Nightmare, not 7, 7 deaths, not 10. 14 in Nightmare for 200 minutes: a third more experience.
     static constexpr int kAlone[5] = { 12, 18, 21, 22, 28 };
+    // Four parties past Hell's Ancients at 82 and 83 trained for 85 without reaching it in 100 minutes. Sent on at once all
+    // four had killed Baal within 28.
+    if (!alone && difficulty >= 2 && act >= 4) return 82;
     if (alone && difficulty <= 0) return kAlone[std::clamp(act, 0, 4)];
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
