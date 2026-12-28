@@ -185,15 +185,18 @@ void Brain::new_game() {
 }
 
 // The Grand Vizier fled over the Chaos Sanctuary's lava, ten cells off, and healed: a party of five in Hell stood there
-// for an hour, one of them throwing, none reaching him.
-bool Stalemate::over(int monster, std::int64_t life, bool apart) {
+// for an hour, one of them throwing, none reaching him. Only near him: a Sorceress still on her way to the Summoner over
+// his pads was called back up to eleven times in three hours. On eight maps of 100 minutes (2026-12-28) she was past him
+// on seven, not five.
+bool Stalemate::over(int monster, std::int64_t life, bool apart, float off) {
     constexpr int kStalemateTicks = 4500;
+    constexpr float kStandoff = 14.f;                             // cells
     if (monster != monster_ || life < lowest_) {
         monster_ = monster;
         lowest_ = life;
         ticks_ = 0;
     }
-    return apart && ++ticks_ > kStalemateTicks;
+    return apart && off <= kStandoff && ++ticks_ > kStalemateTicks;
 }
 
 void Brain::restart(Decision& decision, std::string_view why) {
@@ -679,7 +682,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     if (!leaving && wanted >= 0) {
         const auto& boss = world.fight.monsters[std::size_t(wanted)];
         const bool apart = !clear_line(*world.level, snap.x, snap.y, float(boss.unit.x), float(boss.unit.y), kWalkMask);
-        if (stalemate_.over(boss.id, boss.hit_points, apart)) { restart(decision, "Out of everyone's reach: a new game"); return; }
+        const float off = std::hypot(float(boss.unit.x) - snap.x, float(boss.unit.y) - snap.y);
+        if (stalemate_.over(boss.id, boss.hit_points, apart, off)) { restart(decision, "Out of everyone's reach: a new game"); return; }
     }
     if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }

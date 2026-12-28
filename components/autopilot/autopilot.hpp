@@ -185,8 +185,9 @@ bool tidy_bags(const Snapshot& snap, Decision& decision);
 // A boss an errand is after, over lava or the void, whom nothing thrown from this side brings lower any more.
 class Stalemate {
 public:
-    // Once a tick; `apart` is whether no straight walk leads to him. True after three minutes without a new low.
-    [[nodiscard]] bool over(int monster, std::int64_t life, bool apart);
+    // Once a tick; `apart` is whether no straight walk leads to him, `off` how many cells he is off. True after three
+    // minutes near him without a new low.
+    [[nodiscard]] bool over(int monster, std::int64_t life, bool apart, float off);
 
 private:
     int monster_ = -1, ticks_ = 0;
