@@ -14,10 +14,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 
@@ -192,6 +195,55 @@ int main() try {
     // Another character starts a list of its own.
     log.enter(world, "Galen");
     assert(log.rows().empty() && log.gold() == 0);
+
+    // A separate history across leaders, with delayed identification and two copies of one unique.
+    auto& tables = test.data.rules;
+    tables.item_base["cap"].quest = 0;
+    tables.uniques.push_back({ .code = "cap", .index = "Bright Cap" });
+    tables.sets.push_back({ .code = "cap", .index = "Dark Cap" });
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("d2d-grail-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (!std::filesystem::create_directory(folder)) return 1;
+    const auto history = folder / "stats.cfg";
+    lead.character.header.status = 0;
+    LootLog journal;
+    journal.enter(world, "Lyra", history);
+    assert(journal.collection.size() == 2 && journal.grail_persistent());
+    auto unique = made("cap", 7, 301);
+    unique.unique_id = 0;
+    unique.ethereal = true;
+    take(world, std::move(unique));
+    assert(!journal.collection.front().copies);
+    carried(301)->identified = true;
+    open.name = "Town";
+    journal.look(world);
+    journal.look(world);
+    assert(journal.collection.front().copies == 1 && journal.collection.front().ethereal == 1);
+    assert(journal.collection.front().first.area == "Blood Moor");
+    auto second = made("cap", 7, 302);
+    second.unique_id = 0;
+    second.identified = true;
+    take(world, std::move(second));
+    auto member = made("cap", 5, 303);
+    member.set_id = 0;
+    member.identified = true;
+    take(world, std::move(member));
+    journal.enter(world, "Galen", history);
+    assert(!journal.grail_warning && journal.collection.front().copies == 2 && journal.collection.back().copies == 1);
+    assert(journal.collection.front().first_ethereal.hero == "Lyra" && journal.collection.front().ethereal == 1);
+    assert(journal.collection.front().first.area == "Blood Moor" && journal.collection.back().first.area == "Town");
+    // Reusing a name in another mode must never mix histories.
+    lead.character.header.status |= 0x04;
+    journal.enter(world, "Galen", history);
+    assert(journal.collection.front().copies == 0);
+    lead.character.header.status = 0;
+    {
+        std::ofstream broken(folder / "grail-classic-sc.log", std::ios::app);
+        broken << "incomplete record";
+    }
+    journal.enter(world, "Galen", history);
+    assert(journal.grail_warning && journal.collection.front().copies == 2);
+    std::filesystem::remove_all(folder);
 
     std::puts("test_loot_log: ok");
     return 0;

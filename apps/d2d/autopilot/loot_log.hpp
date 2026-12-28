@@ -3,8 +3,10 @@
 // entered, and what became of it. docs/autopilot.md "Panel".
 #pragma once
 
+#include "autopilot/grail_history.hpp"
 #include "autopilot/panel.hpp"
 
+#include <grail.hpp>
 #include <world.hpp>
 
 #include <array>
@@ -28,6 +30,9 @@ public:
     // A game begins: the same character's list goes on, another's starts afresh.
     void enter(d2d::game::World& world, std::string_view character, const std::filesystem::path& history = {});
     autopilot::FarmStats statistics;
+    std::vector<GrailEntry> collection;
+    bool grail_warning = false;
+    [[nodiscard]] bool grail_persistent() const { return !grail_path_.empty(); }
     // Where each find is now, a few times a second.
     void follow(const d2d::game::World& world);
     // The same, at once.
@@ -42,6 +47,13 @@ private:
 
     void take(const d2d::game::World& world, const d2d::game::Loot::Taken& taken);
 
+    void open_grail(const d2d::game::World& world, const std::filesystem::path& history);
+    void identify(const d2d::d2s::Item& item, std::size_t row);
+    d2d::rules::Grail grail_;
+    std::vector<std::string> grail_keys_;            // each of the collection's rows in the tables, which the file is matched by
+    std::filesystem::path grail_path_;
+    bool expansion_ = false, hardcore_ = false;
+    std::unordered_map<std::size_t, GrailFind> pending_;
     std::string character_;
     std::vector<autopilot_ui::LootRow> rows_;
     std::vector<Followed> followed_;

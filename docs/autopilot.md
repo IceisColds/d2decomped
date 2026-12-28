@@ -150,9 +150,16 @@ The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row 
 | Loot | What the heroes took off the floor: uniques, sets, rares (and crafted), runes, gems, charms and jewels, the newest first, with who found it, where, and where it is now; how many of each, and the gold | A tile lists its own kind alone, and once more all; **Newer** / **Older** |
 | Statistics | Active farming time, runs and drops | Session and lifetime totals |
 | Gear | Offline upgrade comparisons across joined heroes | **Scan gear**, **Rescan**, **Previous**, **Next** |
+| Grail | Every unique and set item in the shared stash's categories: how many were picked up, how many of them ethereal, and who found the first, when and where | Category, **Missing**, **Ethereal**, letters to search by, **Reset**, **Previous**, **Next** |
 | Inspector | The Decision Inspector: objective, state, the reasons behind the decision, the next action, and recent states | **Pin Overlay** / **Unpin Overlay** |
 
 The hotkeys F9, F10, F11 and F12 work as before.
+
+### Grail
+
+It counts the uniques and set items taken off the floor and identified, by any hero and with the autopilot off too. It doesn't look at old saves, the stash, or what was bought, gambled or made in the Cube. One sold before it was seen identified is missed.
+
+The finds are kept in `grail-expansion-sc.log` and its like (`classic`, `hc`) beside `d2d.cfg`, shared by every hero of that kind. No save changes. With the no-save option they last until the leader changes.
 
 ### Gear Inspector
 

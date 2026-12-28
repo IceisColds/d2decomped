@@ -162,7 +162,7 @@ int main() try {
         model.party_available = true;
         model.party = { { "Lyra", "Sorceress", "42", "Frozen Orb", true, true } };
         const Rect rect = panel_rect();
-        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics, Tab::inspector, Tab::gear }) {
+        for (const Tab tab : { Tab::overview, Tab::farming, Tab::builds, Tab::party, Tab::loot, Tab::statistics, Tab::inspector, Tab::gear, Tab::grail }) {
             panel.show(tab);
             Recorder seen;
             draw(seen, panel, model);
@@ -243,10 +243,10 @@ int main() try {
         assert(seen.has("Lyra") && seen.has("1 / 1"));
     }
 
-    // Tabs: eight, evenly sized, with the same generous gap between neighbours, inside the panel.
+    // Tabs: nine, evenly sized, with the same generous gap between neighbours, inside the panel.
     {
         const Rect panel = panel_rect();
-        for (int index = 0; index < 8; ++index) {
+        for (int index = 0; index < 9; ++index) {
             const Rect tab = tab_rect(index);
             assert(tab.x >= panel.x && tab.right() <= panel.right());
             assert(tab.wide == tab_rect(0).wide && tab.high >= 36);
@@ -255,13 +255,46 @@ int main() try {
         assert(panel.bottom() < 552);   // above the bottom control bar
     }
 
+    // Grail filters leave the category total alone. Ethereal shows its own first find.
+    {
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::grail);
+        Model model = running_model();
+        std::vector<d2d::client::GrailEntry> entries{
+            { "Bright Cap", "Helms", 3, 1, { 1000, 0, "Lyra", "Moor" }, { 86400000, 2, "Kira", "Tower" } },
+            { "Dark Cap", "Helms" }, { "Ruby", "Sets" },
+        };
+        model.collection = entries;
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("1 / 3 found  (33%)") && seen.has("Lyra") && seen.has("3 / 1"));
+        static_cast<void>(click_text(panel, model, brain, "All categories >"));
+        static_cast<void>(click_text(panel, model, brain, "Missing"));
+        draw(seen, panel, model);
+        assert(seen.has("1 / 2 found  (50%)") && seen.has("Dark Cap") && !seen.has("Bright Cap") && !seen.has("Ruby"));
+        static_cast<void>(click_text(panel, model, brain, "Ethereal"));
+        draw(seen, panel, model);
+        assert(seen.has("Kira") && seen.has("1970-01-02") && seen.has("Hell / Tower") && !seen.has("Dark Cap"));
+        static_cast<void>(click_text(panel, model, brain, "Reset"));
+        static_cast<void>(click_text(panel, model, brain, "U"));
+        draw(seen, panel, model);
+        assert(seen.has("Ruby") && !seen.has("Bright Cap"));
+        static_cast<void>(click_text(panel, model, brain, "Reset"));
+        entries.resize(8, { "Last", "Sets" });
+        model.collection = entries;
+        static_cast<void>(click_text(panel, model, brain, "Next"));
+        draw(seen, panel, model);
+        assert(seen.has("Page 2 / 2") && !seen.has("Ruby") && seen.has("Last"));
+    }
+
     // Tab switching by clicking the tab labels.
     {
         Panel panel;
         Brain brain;
         panel.expand();
         const Model model = running_model();
-        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Inspector", "Gear", "Overview" }) {
+        for (const std::string_view label : { "Farming", "Builds", "Party", "Loot", "Statistics", "Inspector", "Gear", "Grail", "Overview" }) {
             Click switched = click_text(panel, model, brain, label);
             assert(switched.taken && panel.expanded());
         }

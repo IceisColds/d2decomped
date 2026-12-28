@@ -101,6 +101,9 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.loot = session.loot_log.rows();
     model.loot_counts = session.loot_log.counts();
     model.loot_gold = session.loot_log.gold();
+    model.collection = session.loot_log.collection;
+    model.grail_warning = session.loot_log.grail_warning;
+    model.grail_persistent = session.loot_log.grail_persistent();
     model.statistics = &session.loot_log.statistics;
     if (model.party_available) {
         constexpr std::string_view classes[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };

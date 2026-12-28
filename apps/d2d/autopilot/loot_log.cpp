@@ -9,7 +9,11 @@
 #include <rules.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <format>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,6 +56,27 @@ std::string_view place_of(const Item& item) {
     return "Bags";
 }
 
+// A slot's item as the game names it, which often isn't what its table row says; `key` when the strings have none.
+std::string shown_name(const World& world, const d2d::rules::GrailSlot& slot, const std::string& key) {
+    Item item;
+    item.code = slot.code;
+    item.identified = true;
+    const bool unique = slot.kind == d2d::rules::GrailKind::kUnique;
+    item.quality = unique ? 7 : 5;
+    (unique ? item.unique_id : item.set_id) = slot.row;
+    const auto text = d2d::game::item_label(*world.game_data, item, 0).text;
+    const auto start = text.find_first_not_of(' ');
+    return start == std::string::npos ? key : text.substr(start);
+}
+
+void add_find(GrailEntry& entry, const GrailFind& find, bool ethereal) {
+    if (!entry.copies || find.millis < entry.first.millis) entry.first = find;
+    ++entry.copies;
+    if (!ethereal) return;
+    if (!entry.ethereal || find.millis < entry.first_ethereal.millis) entry.first_ethereal = find;
+    ++entry.ethereal;
+}
+
 }  // namespace
 
 std::optional<LootKind> loot_kind(const d2d::game::GameData& game_data, const Item& item) {
@@ -69,14 +94,85 @@ std::optional<LootKind> loot_kind(const d2d::game::GameData& game_data, const It
     return std::nullopt;
 }
 
+// Keep history independent of the physical stash. Store table keys, never the
+// category's display position, which moves when another slot becomes available.
+void LootLog::open_grail(const World& world, const std::filesystem::path& history) {
+    const auto& tables = world.game_data->rules;
+    grail_ = d2d::rules::grail_of(tables, expansion_);
+    for (const auto& slot : grail_.slots) {
+        // The stash catalog ends with runes. Keep the unique and set slot indices.
+        if (slot.kind == d2d::rules::GrailKind::kRune) break;
+        const auto& rows = slot.kind == d2d::rules::GrailKind::kUnique ? tables.uniques : tables.sets;
+        const auto& name = rows[std::size_t(slot.row)].index;
+        grail_keys_.push_back(name.empty() ? slot.code : name);
+        collection.push_back({ shown_name(world, slot, grail_keys_.back()), std::string(grail_.categories[std::size_t(slot.category)]) });
+    }
+    if (history.empty()) return;
+    grail_path_ = history.parent_path() / std::format("grail-{}-{}.log", expansion_ ? "expansion" : "classic",
+                                                      hardcore_ ? "hc" : "sc");
+    std::ifstream input(grail_path_);
+    if (!input) {
+        std::error_code error;
+        grail_warning = std::filesystem::exists(grail_path_, error) || error;
+        return;
+    }
+    std::string line;
+    while (std::getline(input, line)) {
+        if (line.empty()) continue;
+        std::istringstream record(line);
+        int quality = 0, number = 0;
+        bool ethereal = false;
+        std::string code, name;
+        GrailFind find;
+        if (!(record >> quality >> number >> code >> std::quoted(name) >> ethereal >> find.millis >> find.difficulty
+                     >> std::quoted(find.hero) >> std::quoted(find.area)) || !(record >> std::ws).eof() ||
+            (quality != 5 && quality != 7) || find.difficulty < 0 || find.difficulty > 2 || find.millis <= 0) {
+            grail_warning = true;
+            continue;
+        }
+        const auto kind = quality == 7 ? d2d::rules::GrailKind::kUnique : d2d::rules::GrailKind::kSet;
+        const auto match = grail_.by_row.find({ kind, number });
+        if (match == grail_.by_row.end()) { grail_warning = true; continue; }
+        const auto index = std::size_t(match->second);
+        if (grail_.slots[index].code == code && grail_keys_[index] == name) add_find(collection[index], find, ethereal);
+        else grail_warning = true;
+    }
+    if (input.bad()) grail_warning = true;
+}
+
+void LootLog::identify(const Item& item, std::size_t row) {
+    const auto pending = pending_.find(row);
+    if (pending == pending_.end() || !item.identified) return;
+    GrailFind find = std::move(pending->second);
+    pending_.erase(pending);
+    const int index = d2d::rules::grail_slot(grail_, item);
+    if (index < 0 || std::size_t(index) >= collection.size()) return;
+    const auto& slot = grail_.slots[std::size_t(index)];
+    if (item.code != slot.code) return;
+    auto& entry = collection[std::size_t(index)];
+    add_find(entry, find, item.ethereal);
+    if (grail_path_.empty()) return;
+    // A leading newline isolates a previous interrupted write.
+    std::ofstream output(grail_path_, std::ios::app);
+    output << '\n' << item.quality << ' ' << slot.row << ' ' << item.code << ' ' << std::quoted(grail_keys_[std::size_t(index)]) << ' '
+           << item.ethereal << ' ' << find.millis << ' ' << find.difficulty << ' ' << std::quoted(find.hero) << ' '
+           << std::quoted(find.area) << '\n';
+    output.close();
+    if (!output) grail_warning = true;
+}
+
 // Unit ids start over with each game, so what's left of the last one's finds is met again by seed and code
 // (look). The seed alone won't do: a game's seeds start from its map's, so the same map gives them again.
 void LootLog::enter(World& world, std::string_view character, const std::filesystem::path& history) {
-    if (character != character_) {
+    const auto& header = world.lead().character.header;
+    if (character != character_ || header.expansion() != expansion_ || header.hardcore() != hardcore_) {
         statistics.save();
         *this = {};
         character_ = character;
+        expansion_ = header.expansion();
+        hardcore_ = header.hardcore();
         statistics.open(character, history);
+        open_grail(world, history);
     }
     statistics.new_game();
     found_.clear();
@@ -95,6 +191,11 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
     const auto [found, first] = found_.try_emplace(item.id, rows_.size());
     if (first) {
         LootRow row{ .kind = *kind, .finder = finder, .area = world.level ? world.level->name : std::string(), .now = "Bags" };
+        if (*kind == LootKind::unique || *kind == LootKind::set) {
+            const auto now = std::chrono::system_clock::now().time_since_epoch();
+            pending_[rows_.size()] = { std::chrono::duration_cast<std::chrono::milliseconds>(now).count(),
+                                       world.lead().character.header.active_difficulty(), finder, row.area };
+        }
         row.target = statistics.active_target();
         statistics.pickup(finder, item.quality, item.code);
         if (item.identified && item.quality == 6 && item.code == "rin")
@@ -103,6 +204,7 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
         rows_.push_back(std::move(row));
         ++counts_[std::size_t(*kind)];
     }
+    if (item.identified) identify(item, found->second);
     if (std::ranges::find(followed_, item.id, &Followed::id) == followed_.end())
         followed_.push_back({ found->second, item.id, item.uid, item.code, finder, item.identified });
 }
@@ -166,6 +268,7 @@ void LootLog::look(const World& world) {
             return true;
         }
         if (met->item->identified && !had.identified) {
+            identify(*met->item, had.row);
             had.identified = true;
             if (met->item->quality == 6 && met->item->code == "rin")
                 statistics.ring(row.target, row.finder, autopilot::rare_ring_points(*met->item));

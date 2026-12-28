@@ -5,6 +5,8 @@
 // preview or test can draw the same panel. docs/autopilot.md "Panel".
 #pragma once
 
+#include "autopilot/grail_history.hpp"
+
 #include <autopilot.hpp>
 #include <farm_stats.hpp>
 #include <loot_filter.hpp>
@@ -84,10 +86,18 @@ struct Model {
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};
     std::int64_t loot_gold = 0;
+    std::span<const GrailEntry> collection;
+    bool grail_warning = false, grail_persistent = false;
     const autopilot::FarmStats* statistics = nullptr;
 };
 
-enum class Tab { overview, farming, builds, party, loot, statistics, inspector, gear };
+enum class Tab { overview, farming, builds, party, loot, statistics, inspector, gear, grail };
+
+struct GrailFilter {
+    int category = 0, page = 0;
+    bool missing = false, ethereal = false;
+    std::string query;
+};
 
 // What a click asks the session to do.
 enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear };
@@ -120,6 +130,7 @@ private:
     std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile
     std::optional<autopilot::LootFilter> filter_draft_;
     bool filter_failed_ = false;
+    GrailFilter grail_;
     int stats_view_ = 0, stats_page_ = 0;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;

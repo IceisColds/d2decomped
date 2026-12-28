@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <format>
 #include <iterator>
 #include <optional>
@@ -51,6 +52,7 @@ constexpr TabInfo kTabs[] = {
     { Tab::statistics, "Statistics" },
     { Tab::inspector, "Inspector" },
     { Tab::gear, "Gear" },
+    { Tab::grail, "Grail" },
 };
 constexpr int kTabCount = int(std::size(kTabs));
 
@@ -807,6 +809,127 @@ int stats_pages(const autopilot::FarmStats& stats, int view) {
     return std::max(1, (int(count) + kRows - 1) / kRows);
 }
 
+// The checklist follows the shared stash's category order. Filter after counting
+// so that searching for one item never changes the category's completion rate.
+constexpr int kGrailRows = 7;
+constexpr std::string_view kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+Rect grail_control(int index) {
+    const Rect area = content_rect();
+    constexpr int edges[] = { 0, 184, 294, 404, 484, 568, 660 };
+    return { area.x + edges[index], area.y, edges[index + 1] - edges[index] - 8, 32 };
+}
+
+Rect grail_letter(int index) {
+    const Rect area = content_rect();
+    return { area.x + index * 25, area.bottom() - 26, 23, 26 };
+}
+
+struct Checklist {
+    int categories = 0, total = 0, found = 0, page = 0, pages = 1;
+    std::string_view label = "All categories";
+    std::vector<const GrailEntry*> rows;
+};
+
+Checklist checklist(const Model& model, const GrailFilter& filter) {
+    Checklist list;
+    std::string_view previous;
+    for (const auto& entry : model.collection) {
+        if (entry.category != previous) {
+            previous = entry.category;
+            ++list.categories;
+        }
+        if (filter.category && filter.category != list.categories) continue;
+        if (filter.category) list.label = entry.category;
+        ++list.total;
+        list.found += entry.copies > 0;
+        if (filter.missing && entry.copies) continue;
+        if (filter.ethereal && !entry.ethereal) continue;
+        const auto matches = [](char letter, char key) {
+            return letter == key || (letter >= 'a' && letter <= 'z' && letter - 'a' == key - 'A');
+        };
+        if (!filter.query.empty() && !std::ranges::contains_subrange(entry.name, filter.query, matches)) continue;
+        list.rows.push_back(&entry);
+    }
+    list.pages = std::max(1, (int(list.rows.size()) + kGrailRows - 1) / kGrailRows);
+    list.page = std::min(filter.page, list.pages - 1);
+    return list;
+}
+
+void press_grail(int x, int y, const Model& model, GrailFilter& filter) {
+    const auto list = checklist(model, filter);
+    for (int index = 0; index < 6; ++index) {
+        if (!grail_control(index).contains(x, y)) continue;
+        filter.page = 0;
+        switch (index) {
+        case 0: filter.category = (filter.category + 1) % (list.categories + 1); break;
+        case 1: filter.missing = !filter.missing; filter.ethereal = false; break;
+        case 2: filter.ethereal = !filter.ethereal; filter.missing = false; break;
+        case 3: filter = {}; break;
+        case 4: filter.page = std::max(0, list.page - 1); break;
+        case 5: filter.page = std::min(list.pages - 1, list.page + 1); break;
+        }
+        return;
+    }
+    for (int index = 0; index < int(kLetters.size()); ++index) {
+        if (grail_letter(index).contains(x, y) && filter.query.size() < 16) {
+            filter.query.push_back(kLetters[std::size_t(index)]);
+            filter.page = 0;
+        }
+    }
+}
+
+void draw_grail(Canvas& canvas, const Model& model, const GrailFilter& filter, int mouse_x, int mouse_y) {
+    const auto list = checklist(model, filter);
+    const Rect area = content_rect();
+    const auto control = [&](Rect rect, std::string_view label, bool active, bool enabled) {
+        const bool hover = enabled && rect.contains(mouse_x, mouse_y);
+        box(canvas, rect, hover ? kHover : kRaised, active ? kGoldEdge : kBronzeDim);
+        canvas.text(rect.mid_x(), rect.mid_y(), fit(canvas, label, Face::small, rect.wide - 4), Face::small,
+                    active ? kGold : enabled ? kParchment : kFaint, Align::centre);
+    };
+    control(grail_control(0), std::format("{} >", list.label), filter.category != 0, true);
+    control(grail_control(1), "Missing", filter.missing, true);
+    control(grail_control(2), "Ethereal", filter.ethereal, true);
+    control(grail_control(3), "Reset", false, true);
+    control(grail_control(4), "Previous", false, list.page > 0);
+    control(grail_control(5), "Next", false, list.page + 1 < list.pages);
+    const auto progress = std::format("{} / {} found  ({}%)", list.found, list.total, 100 * list.found / std::max(1, list.total));
+    canvas.text(area.x, area.y + 49, progress, Face::body, kGold);
+    canvas.text(area.right(), area.y + 49, std::format("Page {} / {}", list.page + 1, list.pages), Face::small, kMuted, Align::right);
+    const auto line = [&](int index, const std::array<std::string, 5>& cells, Colour colour) {
+        constexpr int edges[] = { 0, 212, 294, 384, 482, 652 };
+        const int middle = area.y + 75 + index * 28;
+        if (index % 2) canvas.fill({ area.x, middle - 13, area.wide, 26 }, kCardFill);
+        for (int col = 0; col < 5; ++col)
+            canvas.text(area.x + edges[col] + 3, middle, fit(canvas, cells[std::size_t(col)], Face::small, edges[col + 1] - edges[col] - 6),
+                        Face::small, col == 0 ? colour : kMuted);
+    };
+    line(0, { "Item", "Total / Eth", "First UTC", "Finder", "Difficulty / Area" }, kMuted);
+    for (int index = 0; index < kGrailRows; ++index) {
+        const auto offset = std::size_t(list.page * kGrailRows + index);
+        if (offset >= list.rows.size()) break;
+        const auto& entry = *list.rows[offset];
+        if (!entry.copies) {
+            line(index + 1, { entry.name, "Missing", "", "", "" }, kFaint);
+            continue;
+        }
+        const auto& find = filter.ethereal ? entry.first_ethereal : entry.first;
+        constexpr std::string_view levels[] = { "Normal", "NM", "Hell" };
+        const auto day = std::chrono::floor<std::chrono::days>(std::chrono::milliseconds(find.millis));
+        line(index + 1, { entry.name, std::format("{} / {}", entry.copies, entry.ethereal),
+                          std::format("{}", std::chrono::year_month_day(std::chrono::sys_days(day))), find.hero,
+                          std::format("{} / {}", levels[find.difficulty], find.area) }, kGold);
+    }
+    if (list.rows.empty()) canvas.text(area.mid_x(), area.mid_y(), "No matching items", Face::body, kMuted, Align::centre);
+    canvas.text(area.x, area.bottom() - 43, std::format("Search: {}", filter.query), Face::small, kGold);
+    const auto note = model.grail_warning ? "History incomplete - check file" :
+                      model.grail_persistent ? "Identified pickups across heroes" : "Session only";
+    canvas.text(area.right(), area.bottom() - 43, note, Face::small, model.grail_warning ? kRed : kMuted, Align::right);
+    for (int index = 0; index < int(kLetters.size()); ++index)
+        control(grail_letter(index), kLetters.substr(std::size_t(index), 1), false, filter.query.size() < 16);
+}
+
 void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y) {
     const auto area = content_rect();
     const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
@@ -1286,6 +1409,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
+    case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
     case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_); break;
     case Tab::loot:
         if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
@@ -1344,6 +1468,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::farming: press_farming(x, y, model, brain); break;
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party: return press_party(x, y, model);
+    case Tab::grail: press_grail(x, y, model, grail_); break;
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
             if (view_button(index).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
