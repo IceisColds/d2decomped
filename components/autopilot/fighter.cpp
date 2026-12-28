@@ -1112,7 +1112,7 @@ bool Fighter::explode(World& world, std::vector<Command>& commands, const Monste
     const int percent = (d2d::rules::eval_calc(tables, row.calc[0], {}, skill, level) + d2d::rules::eval_calc(tables, row.calc[1], {}, skill, level)) / 2;
     const Monster* best = nullptr;
     for (const auto& corpse : world.fight.monsters) {
-        if (!corpse.usable_corpse() || off_player(world, corpse) > kCorpseReach) continue;
+        if (!corpse.usable_corpse() || off_player(world, corpse) > kCorpseReach || !world.fight.corpse_takes(row.srvstfunc, corpse)) continue;
         const float blast = float(d2d::rules::corpse_life_fine(world.game_data->monsters, corpse.type, corpse.difficulty, corpse.stats.level)) / 256.f * float(percent) / 100.f;
         float worth = 0.f;
         for (const auto& other : world.fight.monsters) {

@@ -184,6 +184,14 @@ int main() try {
     nox.character.stats.values[d2d::d2s::kLevel] = 10;                                // as soon as he has it
     assert(casts(fighting(), blast, 1001));
     nox.character.stats.values[d2d::d2s::kLevel] = 70;
+    // Never one the skill refuses, as what Baal leaves of his copy: he'd try it again and again, and shoot nothing.
+    assert(!data->monsters.types[std::size_t(data->monsters.by_id.at("baalclone"))].corpse_sel);
+    put(1002, 45.f, 41.5f, false, "baalclone");
+    assert(casts(fighting(), blast, 1001));
+    world.fight.monsters[1].corpse_used = true;
+    assert(!casts(fighting(), blast));
+    world.fight.monsters.pop_back();
+    world.fight.monsters[1].corpse_used = false;
     put(1002, 40.f, 44.f, false);
     assert(casts(between(), raise, 1002));
     // With less than half of them he doesn't keep it back, once the blast isn't to be had.
