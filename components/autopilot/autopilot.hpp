@@ -176,6 +176,17 @@ bool tidy_bags(const Snapshot& snap, Decision& decision);
 [[nodiscard]] int quarry(const d2d::game::World& world, int monster);
 [[nodiscard]] bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach);
 
+// A boss an errand is after, over lava or the void, whom nothing thrown from this side brings lower any more.
+class Stalemate {
+public:
+    // Once a tick; `apart` is whether no straight walk leads to him. True after three minutes without a new low.
+    [[nodiscard]] bool over(int monster, std::int64_t life, bool apart);
+
+private:
+    int monster_ = -1, ticks_ = 0;
+    std::int64_t lowest_ = 0;
+};
+
 class Brain {
 public:
     void set_enabled(bool enabled);
@@ -257,6 +268,7 @@ private:
     Fighter fighter_;
     LevelGraph graph_;
     Errand errand_{};
+    Stalemate stalemate_;
     int rescue_wait_ = 0;
     int supply_at_ = 0;                            // no supply run before this tick (assist)
     int behind_ticks_ = 0;                         // a follower's time without a cell's headway (assist)

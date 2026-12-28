@@ -156,6 +156,7 @@ void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_
 
 void Brain::new_game() {
     rescue_wait_ = behind_ticks_ = 0;
+    stalemate_ = {};
     if (rune_run_) ++rune_runs_[rune_kind_];
     if (awaiting_sockets_) ++socket_games_;
     awaiting_sockets_ = false;
@@ -180,6 +181,18 @@ void Brain::new_game() {
     explored_.clear();
     visited_.clear();
     trail_.clear();
+}
+
+// The Grand Vizier fled over the Chaos Sanctuary's lava, ten cells off, and healed: a party of five in Hell stood there
+// for an hour, one of them throwing, none reaching him.
+bool Stalemate::over(int monster, std::int64_t life, bool apart) {
+    constexpr int kStalemateTicks = 4500;
+    if (monster != monster_ || life < lowest_) {
+        monster_ = monster;
+        lowest_ = life;
+        ticks_ = 0;
+    }
+    return apart && ++ticks_ > kStalemateTicks;
 }
 
 void Brain::restart(Decision& decision, std::string_view why) {
@@ -660,6 +673,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         fighter_.to_the_dead(world, walker_, decision.commands);
         phase_ = Phase::combat;
         return;
+    }
+    if (!leaving && wanted >= 0) {
+        const auto& boss = world.fight.monsters[std::size_t(wanted)];
+        const bool apart = !clear_line(*world.level, snap.x, snap.y, float(boss.unit.x), float(boss.unit.y), kWalkMask);
+        if (stalemate_.over(boss.id, boss.hit_points, apart)) { restart(decision, "Out of everyone's reach: a new game"); return; }
     }
     if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }

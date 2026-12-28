@@ -5,6 +5,7 @@
 #include <protocol.hpp>
 
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <string_view>
@@ -12,6 +13,22 @@
 #include <variant>
 
 int main() try {
+    // A boss across the lava is given up once he has lost no more life for three minutes, however often he heals.
+    {
+        d2d::autopilot::Stalemate stalemate;
+        const auto lasts = [&](int monster, std::int64_t life, bool apart, int ticks) {
+            for (int tick = 0; tick < ticks; ++tick)
+                if (stalemate.over(monster, life, apart)) return false;
+            return true;
+        };
+        assert(lasts(7, 1000, true, 4000));
+        assert(lasts(7, 900, true, 4000));          // lower: worth going on
+        assert(lasts(7, 1000, true, 400));          // healed: that's no new low
+        assert(!lasts(7, 950, true, 400));
+        assert(lasts(8, 1000, true, 4000));         // another one
+        assert(lasts(8, 1000, false, 20000));       // where he can be walked up to it doesn't count
+    }
+
     using namespace d2d::autopilot;
     Brain brain;
     Snapshot snap;
