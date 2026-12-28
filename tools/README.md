@@ -26,6 +26,7 @@ the command to run first.
 | [tools/mpq-cat](mpq-cat/README.md) | Prints a file from the game's archives | `build/tools/mpq-cat/mpq-cat ~/Workspace/private/diablo2 'data\global\excel\Levels.txt'` |
 | [tools/net-join](net-join/README.md) | Joins a game.exe host, logs the packets, leaves | `build/tools/net-join/net-join save.d2s 192.168.50.68` |
 | [tools/iso-dump](iso-dump/README.md) | Lists or extracts a Diablo II disc image | `build/tools/iso-dump/iso-dump list disc.iso` |
+| [tools/weapon-dps](weapon-dps/README.md) | Measures what a hero deals a second with each weapon a sheet lists, in d2d's own fight | `build/tools/weapon-dps/weapon-dps tools/weapon-dps/frenzy.txt ~/Workspace/private/diablo2` |
 
 ## Scripts
 

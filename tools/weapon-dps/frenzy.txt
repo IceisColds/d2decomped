@@ -1,0 +1,35 @@
+# A level 90 Frenzy Barbarian: README.md says what each line is.
+hero|barbarian|90|138|70
+skill|Frenzy|20
+skill|Double Swing|20
+skill|Axe Mastery|20
+skill|Sword Mastery|20
+skill|Mace Mastery|20
+use|Frenzy
+target|sandleaper4|2
+unique|Arreat's Face|1
+unique|Highlord's Wrath|2
+word|Fortitude|Archon Plate|3
+unique|Dracul's Grasp|10
+try|Grief + Breath of the Dying (axes)
+word|Grief|Berserker Axe|4
+word|Breath of the Dying|Berserker Axe|5
+try|Two Griefs (axes)
+word|Grief|Berserker Axe|4
+word|Grief|Berserker Axe|5
+try|Two Griefs (Phase Blades, 136 dexterity)
+stats|138|136
+word|Grief|Phase Blade|4
+word|Grief|Phase Blade|5
+try|Two Breath of the Dyings (axes)
+word|Breath of the Dying|Berserker Axe|4
+word|Breath of the Dying|Berserker Axe|5
+try|Two Oaths, ethereal (axes)
+word|Oath|Berserker Axe|4|eth
+word|Oath|Berserker Axe|5|eth
+try|Two Deaths, ethereal (axes)
+word|Death|Berserker Axe|4|eth
+word|Death|Berserker Axe|5|eth
+try|Two plain Berserker Axes
+base|Berserker Axe|4
+base|Berserker Axe|5
