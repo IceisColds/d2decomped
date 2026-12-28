@@ -91,6 +91,13 @@ int main() try {
     }
     assert(d2d::autopilot::room_with_object(*highlands, d2d::rules::RescueQuest::kCage, seen, 46.f, 40.f) == -1);
     std::puts("OK: the map's three cages, one after the other");
+    auto snap = d2d::autopilot::snapshot_from(world);
+    const d2d::autopilot::Errand cages{ .kind = d2d::autopilot::Errand::Kind::clear, .quest = d2d::rules::RescueQuest::kQuest };
+    snap.difficulty = 2;
+    assert(d2d::autopilot::straight_to_cages(snap, cages));
+    snap.difficulty = 1;
+    assert(!d2d::autopilot::straight_to_cages(snap, cages));
+    std::puts("OK: alone she goes straight to them in Hell only");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_cage_door: %s\n", error.what());

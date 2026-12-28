@@ -207,9 +207,10 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
 
 // Hell's Frigid Highlands cleared room by room till the cages turned up took parties 29 minutes a game. This way it took 15,
 // over seven pairs of games, and they were left more experience in five.
-// ponytail: a hero alone, and the lower difficulties, still clear it; not tried there.
+// A Necromancer alone, six pairs: less time there in five, and past the prisoners within three hours in five, not three.
+// ponytail: the lower difficulties still clear it; not tried there.
 bool straight_to_cages(const Snapshot& snap, const Errand& errand) {
-    return errand.quest == d2d::rules::RescueQuest::kQuest && errand.kind == Errand::Kind::clear && snap.difficulty >= 2 && snap.world->players.size() > 1;
+    return errand.quest == d2d::rules::RescueQuest::kQuest && errand.kind == Errand::Kind::clear && snap.difficulty >= 2;
 }
 
 bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach) { return std::hypot(spot_x - snap.x, spot_y - snap.y) > reach; }
