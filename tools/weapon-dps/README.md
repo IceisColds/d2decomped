@@ -24,6 +24,7 @@ One line each, cells split by `|`; `#` starts a comment.
 | `word\|Grief\|Phase Blade\|4\|eth` | a runeword, its base, the slot; `eth` for ethereal |
 | `unique\|Arreat's Face\|1` | a unique item and its slot |
 | `base\|Berserker Axe\|5` | a plain item and its slot |
+| `base\|Bone Wand\|5\|50:1\|51:432` | the same with magic on it: ItemStatCost.txt's row and the value |
 | `try\|Two Griefs` | starts a row of the answer: the items below it go on for that row only |
 | `stats\|138\|136` | after a `try`: its own strength and dexterity |
 

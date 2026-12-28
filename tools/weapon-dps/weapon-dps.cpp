@@ -132,7 +132,7 @@ template <class Make> Item best_of(const Make& make) {
     return best;
 }
 
-// unique|name|slot[|eth], word|name|base|slot[|eth], base|base|slot[|eth].
+// unique|name|slot[|eth], word|name|base|slot[|eth], base|base|slot[|eth][|stat:value...].
 Item made_item(const GameData& data, const Row& row) {
     namespace rules = d2d::rules;
     constexpr int kItemLevel = 99;
@@ -144,7 +144,15 @@ Item made_item(const GameData& data, const Row& row) {
     const auto plain_base = [&](const std::string& code) {
         return rules::generate_item(data.rules, code, kItemLevel, kNormalQuality, rng, &unit, nullptr, false, 2, 0, false, flags | rules::kNoSockets); };
     Item item;
-    if (row[0] == "base") item = plain_base(base_code(data, row[1]));
+    if (row[0] == "base") {
+        item = plain_base(base_code(data, row[1]));
+        for (std::size_t cell = slot_cell + 1; cell < row.size(); ++cell) {
+            const auto colon = row[cell].find(':');
+            if (colon == std::string::npos) continue;                          // eth
+            const Row mod{ row[cell].substr(0, colon), row[cell].substr(colon + 1) };
+            item.props.push_back({ .stat = number(mod, 0, 0, 358), .value = number(mod, 1, 0, 100000) });
+        }
+    }
     else if (row[0] == "unique") {
         const auto& uniques = data.rules.uniques;
         const auto found = std::ranges::find_if(uniques, [&](const auto& unique) {
