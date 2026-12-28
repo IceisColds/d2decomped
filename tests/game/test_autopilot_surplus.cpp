@@ -11,6 +11,7 @@
 #include <gear.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <runewords.hpp>
 #include <surplus.hpp>
 #include <world.hpp>
 
@@ -157,7 +158,7 @@ int main() try {
     auto& stash = *world.shared_stash;
     stash.tabs.front().name = "Mine";
     auto& lead = world.lead();
-    // The leader's stash full of keys; a unique, two archon plates and a rune in the bags.
+    // The leader's stash full of keys; a unique, two archon plates and a rune in the bags, and a Tal for her Stealth.
     for (auto key = find(*data, "key", 2); d2d::autopilot::room_in(world, panel::kStash, key).first >= 0; key = find(*data, "key", 2)) pack(world, lead, key, panel::kStash);
     const auto bagged = [&](const d2d::d2s::Item& item) { return item.location == place::kStored && item.panel == panel::kInventory && (item.code == "uap" || item.code == "utp" || item.code == "r20"); };
     std::erase_if(lead.character.items, [](const auto& item) { return item.location == place::kStored && item.panel == panel::kInventory; });
@@ -165,12 +166,16 @@ int main() try {
     pack(world, lead, find(*data, "utp", 2), panel::kInventory);
     pack(world, lead, find(*data, "utp", 2), panel::kInventory);
     pack(world, lead, find(*data, "r20", 2), panel::kInventory);
+    pack(world, lead, find(*data, "r07", 2), panel::kInventory);
+    world.act_as(lead);
+    assert(d2d::autopilot::rune_kept(world, "r07") && d2d::autopilot::fate_of(world, lead.character.items.back()) == d2d::autopilot::ItemFate::keep);
     Party party;
     party.runner.set_enabled(true);
     party.visit(world, [&] { return std::ranges::none_of(lead.character.items, bagged); });
     assert(std::ranges::none_of(lead.character.items, bagged));
     assert(stash.tabs.size() == 2 && stash.tabs[0].items.empty() && stash.tabs[1].name == d2d::autopilot::kSurplusTab);
     assert(held(stash.tabs[1].items, "uap") == 1 && held(stash.tabs[1].items, "utp") == 2 && stash.materials["r20"].size() == 1);
+    assert(held(lead.character.items, "r07") == 1 && stash.materials["r07"].empty());
     std::puts("OK: on, a tab of its own and the rune's pile");
 
     // Eight plates to a tab at most: more tabs as they come.

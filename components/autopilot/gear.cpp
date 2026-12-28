@@ -1101,6 +1101,10 @@ ItemFate fate_of(const World& world, const Item& item) {
         return world.actor == &world.lead() && (shares_out(world) || room_in(world, panel::kStash, item).first >= 0)
             ? ItemFate::stash : ItemFate::keep;
     }
+    // With the hero's stash full the shared one took these, and nobody counts nor fetches the runes in there: a Barbarian
+    // killed the Countess 36 times for an Amn and a Sol, and each went to the shared stash as he came home.
+    if (world.actor == &world.lead() && item.location == place::kStored && item.panel == panel::kInventory && shares_out(world)
+        && is_type(world, item, "rune") && rune_kept(world, item.code) && room_in(world, panel::kStash, item).first < 0) return ItemFate::keep;
     if (item.code == "key" || is_type(world, item, "bowq") || is_type(world, item, "xboq")) return ItemFate::sell;
     if (base_wanted(world, item) || for_mercenary(world, item) || polearm_part(world, item) || sol_gem(world, item)) return ItemFate::keep;
     // Insight, for his own hands once there's room for what's in them.
