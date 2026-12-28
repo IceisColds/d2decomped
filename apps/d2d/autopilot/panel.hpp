@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -100,7 +101,7 @@ struct GrailFilter {
 };
 
 // What a click asks the session to do.
-enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear };
+enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear };
 
 class Panel {
 public:
@@ -115,7 +116,9 @@ public:
     [[nodiscard]] bool expanded() const { return expanded_; }
     void expand() { expanded_ = true; }
     void set_gear(std::vector<autopilot::GearTip> tips) { gear_ = std::move(tips); gear_page_ = 0; }
-    void set_plan(autopilot::PartyPlan plan) { plan_ = std::move(plan); selected_ = 0; }
+    void set_plan(autopilot::PartyPlan plan) { plan_ = std::move(plan); selected_ = 0; comparison_.clear(); }
+    // Compare complete plans against a fresh equal-priority scan of the same party.
+    void optimize_gear(const std::function<autopilot::PartyPlan(std::string_view)>& scan);
     [[nodiscard]] std::string_view priority() const { return plan_ ? std::string_view(plan_->priority) : std::string_view{}; }
     void collapse() { plan_.reset(); gear_.reset(); filter_draft_.reset(); expanded_ = false; }
     [[nodiscard]] Tab tab() const { return tab_; }
@@ -137,6 +140,7 @@ private:
     std::optional<std::vector<autopilot::GearTip>> gear_;
     std::size_t gear_page_ = 0;
     std::optional<autopilot::PartyPlan> plan_;
+    std::string comparison_;
     std::size_t selected_ = 0;
     bool pinned_ = false;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn

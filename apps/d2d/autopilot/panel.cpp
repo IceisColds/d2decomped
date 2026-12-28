@@ -1021,13 +1021,19 @@ Rect priority_button() {
     return { area.x, area.y + 42, 215, 30 };
 }
 
+Rect optimize_button() {
+    const auto area = content_rect();
+    return { area.right() - 126, area.y + 42, 126, 30 };
+}
+
 constexpr std::size_t kPlanRows = 5;
 Rect move_row(std::size_t row) {
     const auto area = content_rect();
     return { area.x, area.y + 100 + int(row) * 27, area.wide, 26 };
 }
 
-void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t selected, int mouse_x, int mouse_y) {
+void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t selected, std::string_view comparison,
+               int mouse_x, int mouse_y) {
     const auto area = content_rect();
     const auto count = plan.moves.size();
     const auto control = [&](Rect spot, std::string_view title, bool enabled = true) {
@@ -1041,7 +1047,8 @@ void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t sel
     const auto focus = plan.priority.empty() ? "Priority: Equal" : "1.5x: " + plan.priority;
     control(priority_button(), fit(canvas, focus, Face::body, 195), !plan.heroes.empty());
     canvas.text(area.x + 232, area.y + 57, plan.shared ? "Shared stash included" : "Personal storage only", Face::small, kMuted);
-    canvas.text(area.right(), area.y + 57, std::format("{} step{}", count, count == 1 ? "" : "s"), Face::body, kGold, Align::right);
+    canvas.text(optimize_button().x - 12, area.y + 57, std::format("{} step{}", count, count == 1 ? "" : "s"), Face::small, kGold, Align::right);
+    control(optimize_button(), "Optimize", plan.heroes.size() > 1);
     if (!count) {
         canvas.text(area.mid_x(), area.y + 146, "No eligible party upgrades", Face::body, kParchment, Align::centre);
     } else {
@@ -1073,7 +1080,8 @@ void draw_plan(Canvas& canvas, const autopilot::PartyPlan& plan, std::size_t sel
         const auto reason = tip.reason + "   /   Replaces " + tip.current;
         canvas.text(area.x + 12, area.y + 284, fit(canvas, reason, Face::body, area.wide - 24), Face::body, kParchment);
     }
-    canvas.text(area.x, area.y + 322, "Advisory only. Items are reserved within this plan. Rescan after changes.", Face::small, kMuted);
+    if (comparison.empty()) comparison = "Advisory only. Optimize compares equal priority with each hero in turn.";
+    canvas.text(area.x, area.y + 322, fit(canvas, comparison, Face::small, area.wide), Face::small, kMuted);
 }
 
 void draw_gear(Canvas& canvas, bool local, const std::optional<std::vector<autopilot::GearTip>>& report,
@@ -1394,6 +1402,40 @@ Rect farm_rect(int index, int count) {
     return { list.x + inset + column * (width + gap_x), list.y + inset + row * pitch, width, pitch - gap_y };
 }
 
+void Panel::optimize_gear(const std::function<autopilot::PartyPlan(std::string_view)>& scan) {
+    // Hero and hireling scores use different scales. Compare the unweighted hero
+    // total first, breaking ties with hireling gain. Exact ties keep the first plan.
+    const auto score = [](const autopilot::PartyPlan& plan) {
+        std::pair<double, double> totals{};
+        for (const auto& move : plan.moves) {
+            if (move.tip.merc) totals.second += move.tip.gain;
+            else totals.first += move.tip.gain;
+        }
+        return totals;
+    };
+    auto equal = scan({});
+    if (equal.heroes.size() < 2 || equal.moves.empty()) {
+        set_plan(std::move(equal));
+        return;
+    }
+    const auto baseline = score(equal);
+    auto best = baseline;
+    // Keep the equal roster stable while replacing the winner. Never splice steps
+    // across scans: a displaced item's prerequisite belongs to its original plan.
+    std::optional<autopilot::PartyPlan> winner;
+    for (const auto& hero : equal.heroes) {
+        auto candidate = scan(hero);
+        const auto gains = score(candidate);
+        if (gains > best) {
+            best = gains;
+            winner = std::move(candidate);
+        }
+    }
+    set_plan(winner ? std::move(*winner) : std::move(equal));
+    comparison_ = std::format("Advisory   /   Equal vs best   /   Heroes {:.1f} to {:.1f}   /   Mercs {:.1f} to {:.1f}",
+                              baseline.first, best.first, baseline.second, best.second);
+}
+
 Rect compact_rect(const Model& model) {
     if (model.status.enabled) return kStatus;
     return { model.party_available ? kPartyEnd : kLeftEdge, 46, 120, 23 };
@@ -1436,7 +1478,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
         break;
     case Tab::gear:
-        if (model.local_game && plan_) draw_plan(canvas, *plan_, selected_, mouse_x_, mouse_y_);
+        if (model.local_game && plan_) draw_plan(canvas, *plan_, selected_, comparison_, mouse_x_, mouse_y_);
         else draw_gear(canvas, model.local_game, gear_, gear_page_, mouse_x_, mouse_y_);
         break;
     case Tab::inspector: draw_inspector(canvas, model, pinned_, mouse_x_, mouse_y_); break;
@@ -1514,6 +1556,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
             break;
         }
         if (plan_) {
+            if (optimize_button().contains(x, y) && plan_->heroes.size() > 1) return Action::optimize_gear;
             if (priority_button().contains(x, y) && !plan_->heroes.empty()) {
                 auto& heroes = plan_->heroes;
                 auto chosen = std::ranges::find(heroes, plan_->priority);

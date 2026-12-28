@@ -558,6 +558,72 @@ int main() try {
         assert(click_text(panel, model, brain, "Party gear").action == Action::none);
     }
 
+    // The smaller immediate gain frees a much better hand-me-down. Use the
+    // production allocator so a higher score cannot reuse the shared spare.
+    {
+        using d2d::autopilot::GearOffer;
+        using d2d::autopilot::PartyPlan;
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::gear);
+        const auto model = running_model();
+        const auto offer = [](int seat, int item, int releases, float gain) {
+            GearOffer made{ seat, item, releases, {} };
+            made.tip.hero = seat == 0 ? "Lyra" : "Nox";
+            made.tip.source = item == 0 ? "Shared tab 2" : "Nox / Helm";
+            made.tip.candidate = item == 0 ? "Crown" : "Cap";
+            made.tip.gain = gain;
+            return made;
+        };
+        const std::vector offers{ offer(0, 0, -1, 10), offer(1, 0, 1, 8), offer(0, 1, -1, 12) };
+        std::vector<std::string> calls;
+        const auto scan = [&](std::string_view priority) {
+            calls.emplace_back(priority);
+            PartyPlan plan;
+            plan.heroes = { "Lyra", "Nox" };
+            plan.shared = true;
+            plan.priority = priority;
+            const int focus = priority.empty() ? -1 : priority == "Lyra" ? 0 : 1;
+            plan.moves = d2d::autopilot::allocate_gear(offers, 1, 2, 2, focus);
+            return plan;
+        };
+        panel.set_plan(scan("Lyra"));
+        calls.clear();
+        assert(click_text(panel, model, brain, "Optimize").action == Action::optimize_gear);
+        panel.optimize_gear(scan);
+        assert((calls == std::vector<std::string>{ "", "Lyra", "Nox" }));
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(panel.priority() == "Nox" && seen.has("2 steps") && seen.has("From Shared tab 2"));
+        assert(seen.has("Advisory   /   Equal vs best   /   Heroes 10.0 to 20.0   /   Mercs 0.0 to 0.0"));
+        static_cast<void>(click_text(panel, model, brain, "Next"));
+        draw(seen, panel, model);
+        assert(seen.has("After step 1  /  Nox / Helm"));
+        assert(calls.size() == 3);
+        // Mercenary points break a tie but cannot outweigh even one lost hero point.
+        panel.optimize_gear([](std::string_view priority) {
+            PartyPlan plan;
+            plan.heroes = { "Lyra", "Nox" };
+            plan.priority = priority;
+            plan.moves.resize(2);
+            plan.moves[0].tip.gain = priority == "Lyra" ? 9.f : 10.f;
+            plan.moves[1].tip.merc = true;
+            plan.moves[1].tip.gain = priority == "Lyra" ? 100.f : priority == "Nox" ? 7.f : 5.f;
+            return plan;
+        });
+        assert(panel.priority() == "Nox");
+        panel.optimize_gear([&](std::string_view priority) {
+            auto plan = scan({});
+            plan.priority = priority;
+            return plan;
+        });
+        assert(panel.priority().empty());
+        PartyPlan solo;
+        solo.heroes = { "Lyra" };
+        panel.set_plan(std::move(solo));
+        assert(click_text(panel, model, brain, "Optimize").action == Action::none);
+    }
+
     // Inspector tab: shows the brain's decision, and Pin Overlay keeps the card up once the panel closes.
     {
         using d2d::autopilot::DecisionReason;

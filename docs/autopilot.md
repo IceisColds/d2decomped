@@ -178,6 +178,7 @@ Mercenary estimates use base requirements and compare individual item bonuses. T
 Open **Gear → Party gear** in an offline game. The planner scans the joined heroes, their bags and personal stashes, and shared tabs available to the leader. It leaves manually added equipment in place. Each row names a recipient, item, slot and estimated gain. Click a row to see its source, the item being replaced and the reason. Grid coordinates use column then row, starting at one.
 
 - **Priority: Equal** cycles through the roster. A selected hero's gains and their mercenary's gains get a 1.5× weight within their respective rounds. Displayed gains stay unweighted. Cycling past the last name restores equal priority.
+- **Optimize** compares a fresh equal-priority plan with a plan for each joined hero as priority. It chooses the highest total unweighted hero gain across all steps, including hand-me-downs. Mercenary gain breaks ties. An exact tie keeps the first plan, starting with Equal. The footer shows equal and winning scores. This is a comparison of the planner's available priorities, not an exhaustive search. It can take one scan per hero plus the baseline, especially noticeable with a large stash. Only the button runs the comparison. Rescan repeats the displayed priority.
 - **Previous** and **Next** select steps across pages. **After step** identifies which earlier swap releases a hand-me-down.
 - **Rescan** rebuilds the plan from the current game. **Individual** returns to the independent comparisons. Closing the panel clears the plan.
 
