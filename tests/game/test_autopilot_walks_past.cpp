@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // Alone, an Assassin with lightning traps walks past the ordinary monsters that are immune to lightning (d2d's own rule):
-// not past a unique, not where all are to be killed or that one is the errand, and not with a party. Needs the game data.
+// not past a unique, not where all are to be killed or that one is the errand, and not with a party. With a full Fire Blast
+// and a Death Sentry she fights them too, the weakest of a pack first. Needs the game data.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -97,6 +98,34 @@ int main() try {
     learn("Lightning Sentry", 1);
     assert(fights(-1, false, Boss::none));
     learn("Lightning Sentry", 20);
+    assert(!fights(-1, false, Boss::none));
+    learn("Fire Trauma", 19);
+    learn("Death Sentry", 20);
+    assert(!fights(-1, false, Boss::none));
+    learn("Fire Trauma", 20);
+    assert(fights(-1, false, Boss::none));
+    // Three of them, the furthest nearly dead: whether that's the one she goes for.
+    const auto goes_for_weak = [&](int resist) {
+        lightning = resist;
+        world.fight.monsters.clear();
+        for (int i = 0; i < 3; ++i) {
+            auto& foe = world.fight.monsters.emplace_back(make_monster(*data, type, 43.f + float(i), 40.f, rng, 2));
+            foe.id = 1000 + i;
+            if (i == 2) foe.hit_points /= 20;
+        }
+        d2d::autopilot::Walker walker;
+        d2d::autopilot::Fighter fighter;
+        std::vector<Command> commands;
+        fighter.tick();
+        const bool fought = fighter.fight(world, walker, commands, 10.f);
+        assert(fought);
+        return fighter.engaged_near(world, 45.f, 40.f, 0.5f);
+    };
+    assert(goes_for_weak(100));
+    assert(!goes_for_weak(50));
+    learn("Death Sentry", 0);
+    learn("Fire Trauma", 1);
+    lightning = 100;
     assert(!fights(-1, false, Boss::none));
     world.join(make(d2d::d2s::kPaladin, "Galen")).offline_follower = true;
     world.act_as(world.lead());

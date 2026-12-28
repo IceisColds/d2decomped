@@ -117,8 +117,10 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
     static const std::vector<SkillPlan> kAssassin{
         // Lightning Sentry with Death Sentry, each 12% more to the other a point. Till they have points enough
         // the Charged Bolt Sentries, which add as much to Lightning Sentry, do the work.
-        { "Lightning Sentry", 20 }, { "Death Sentry", 20 }, { "Fade", 1 }, { "Charged Bolt Sentry", 20 }, { "Shock Field", 20 },
-        { "Fire Trauma", 20 }, { "Shadow Master", 1 },
+        // Fire Blast before Shock Field: each trap skill adds 9% a point to it, and every third point in it gives a
+        // Death Sentry a shot more (Fighter::choose, for what's immune to lightning).
+        { "Lightning Sentry", 20 }, { "Death Sentry", 20 }, { "Fade", 1 }, { "Charged Bolt Sentry", 20 }, { "Fire Trauma", 20 },
+        { "Shock Field", 20 }, { "Shadow Master", 1 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;

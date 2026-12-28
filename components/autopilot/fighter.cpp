@@ -185,12 +185,37 @@ int points_in(const World& world, std::string_view name) {
     return found >= 0 && learned(world, found) ? d2d::game::skill_level(*world.game_data, world.actor->character, found, {}) : 0;
 }
 
+// Alex's: with a full Fire Blast an Assassin takes on what's immune to lightning, and one of them dead is a corpse for
+// her Death Sentry, half fire and half physical. On two saves in Hell, 12 pairs of 150 minutes (2026-12-27) with its
+// points in Shock Field till then: 576,000 experience a minute, not 474,000, and the weakest first 648,000; she left
+// the game 5.4 times an hour, not 6.7.
+bool blasts_immunes(const World& world) {
+    constexpr int kFull = 20;
+    return world.actor->character.character_class == d2d::d2s::kAssassin && points_in(world, "Fire Trauma") >= kFull
+        && points_in(world, "Death Sentry") > 1 && std::ranges::none_of(world.players, &World::Player::offline_follower);
+}
+
+// How much later its turn comes than the weakest's of its pack, in cells: the first corpse of those immune to lightning.
+float after_weakest(const World& world, const Monster& monster, float distance) {
+    constexpr float kNear = 10.f, kAbout = 5.f, kMost = 6.f;             // cells
+    constexpr int kFew = 3;
+    if (distance > kNear || monster.target(*world.game_data).res[3] < 100 || blasts(world, monster)) return 0.f;
+    int least = monster.hit_points, pack = 0;
+    for (const auto& other : world.fight.monsters) {
+        if (!hostile(world, other) || std::hypot(other.unit.x - monster.unit.x, other.unit.y - monster.unit.y) > kAbout) continue;
+        ++pack;
+        least = std::min(least, other.hit_points);
+    }
+    if (pack < kFew) return 0.f;
+    return std::min(kMost, 2.f * std::log2(float(std::max(monster.hit_points, 1)) / float(std::max(least, 1))));
+}
+
 // Alone on lightning traps she walks past what's immune to them: her Fire Blast has a point in it, and in Hell it cost
 // her three quarters of the life she lost in fights. Eight pairs of an hour in Hell's Act 1 (2026-12-27): 769,000
-// experience a minute, not 585,000, with more flights.
+// experience a minute, not 585,000, with more flights. Till her Fire Blast is full (blasts_immunes).
 bool walks_past(const World& world, const Monster& monster) {
     return monster.boss == d2d::rules::Boss::none && world.actor->character.character_class == d2d::d2s::kAssassin
-        && monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1
+        && monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1 && !blasts_immunes(world)
         && world.level->id != d2d::rules::EveQuest::kThrone && std::ranges::none_of(world.players, &World::Player::offline_follower);
 }
 
@@ -482,6 +507,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     // Not in the Throne, where a wave comes all at once: 24 runs there lost 208 heroes going for its raisers, 177 without.
     const int character_class = world.actor->character.character_class;
     const bool wades_in = character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kDruid;
+    const bool corpse_first = !sweep && blasts_immunes(world);
     const bool hunts_raisers = world.level->id != d2d::rules::EveQuest::kThrone
         && (!sweep || wades_in || std::ranges::any_of(world.players, &World::Player::offline_follower));
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
@@ -507,6 +533,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
         }
         const bool others = left_to_party(world, monster);
         if (others) score += 10.f;
+        if (corpse_first) score += after_weakest(world, monster, distance);
         // Killed first, its dead stay dead: in Act 1 the party fought the same Fallen over and over.
         if (hunts_raisers && !others && distance <= kRaiserReach && raises_dead(world, monster)
             && clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) score -= 6.f;
