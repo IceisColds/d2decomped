@@ -257,10 +257,20 @@ int main() try {
         panel.show(Tab::loot);
         Model model = running_model();
         int scans = 0;
-        model.scan_crafts = [&scans] {
+        model.scan_crafts = [&scans](bool words) {
             ++scans;
             CraftReport report;
             report.shared = true;
+            report.words = words;
+            if (words) {
+                CraftOption word;
+                word.name = "Example";
+                word.parts = { { "El", "Materials", 1, 1 }, { "El", "", 0, 1 } };
+                word.missing = 1;
+                word.bases = { { "Cap", "Lyra +5.0", 5 }, { "Crown", "", 0 } };
+                report.options.push_back(std::move(word));
+                return report;
+            }
             report.ready = 1;
             report.options.push_back({ "Ring", { { "Jewel", "Shared tab 2", 1, 1 } }, 0, true });
             report.options.push_back({ "Rune", { { "El", "Materials", 1, 3 } }, 2, false });
@@ -276,12 +286,23 @@ int main() try {
         click_text(panel, model, brain, "Rescan");
         draw(seen, panel, model);
         assert(scans == 2 && seen.has("Supplied"));
+        click_text(panel, model, brain, "Runewords");
+        draw(seen, panel, model);
+        assert(seen.has("1.  El") && seen.has("2.  El") && seen.has("Missing 1"));
+        assert(seen.has("Estimated upgrades   /   Lyra +5.0") && !seen.has("Leader needs Cube"));
+        click_text(panel, model, brain, "Next base");
+        draw(seen, panel, model);
+        assert(scans == 3 && seen.has("Base 2 / 2   Crown"));
+        click_text(panel, model, brain, "Rescan");
+        draw(seen, panel, model);
+        assert(seen.has("Base 1 / 2   Cap"));
+        click_text(panel, model, brain, "Cube recipes");
         click_text(panel, model, brain, "Back");
         draw(seen, panel, model);
         assert(seen.has("Filters"));
         model.local_game = false;
         click_text(panel, model, brain, "Crafting");
-        assert(scans == 2);
+        assert(scans == 5);
     }
 
     // A completed run, the finder and the target are visible on their own pages.

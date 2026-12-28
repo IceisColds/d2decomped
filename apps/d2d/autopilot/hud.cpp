@@ -96,7 +96,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.status.difficulty = session.hero.character.header.active_difficulty();
     if (session.level) model.area = session.level->name;
     model.local_game = !session.net_game && !session.lan_client && !session.lan_host;
-    if (model.local_game) model.scan_crafts = [&session] { return autopilot_ui::scan_crafts(session.world); };
+    if (model.local_game) model.scan_crafts = [&session](bool words) { return autopilot_ui::scan_crafts(session.world, words); };
     model.party_available = session.offline_party.available && model.local_game;
     model.party_active = session.offline_party.enabled;
     model.loot = session.loot_log.rows();

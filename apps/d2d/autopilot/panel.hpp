@@ -131,7 +131,7 @@ public:
 
 private:
     std::optional<CraftReport> crafts_;
-    std::size_t recipe_ = 0;
+    std::size_t recipe_ = 0, rune_base_ = 0;
     bool expanded_ = false;
     Tab tab_ = Tab::overview;
     std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile

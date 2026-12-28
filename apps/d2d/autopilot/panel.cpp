@@ -652,14 +652,26 @@ Rect craft_control(int index) {
     return { area.right() - 392 + 100 * index, area.y, 92, 32 };
 }
 
-void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected, int mouse_x, int mouse_y) {
+Rect recipe_switch() {
+    const auto area = content_rect();
+    return { area.x + 104, area.y, 146, 32 };
+}
+
+Rect base_button() {
+    const auto area = content_rect();
+    return { area.right() - 118, area.bottom() - 56, 118, 30 };
+}
+
+void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected, std::size_t choice, int mouse_x, int mouse_y) {
     const auto area = content_rect();
     const auto count = report.options.size();
     const auto control = [&](int index, std::string_view label, bool enabled) {
         const auto spot = craft_control(index);
         button(canvas, spot, label, "", ButtonStyle::normal, { spot.contains(mouse_x, mouse_y), enabled });
     };
-    canvas.text(area.x, area.y + 16, "CUBE RECIPES", Face::body, kGold);
+    canvas.text(area.x, area.y + 16, report.words ? "RUNES" : "CUBE", Face::body, kGold);
+    button(canvas, recipe_switch(), report.words ? "Cube recipes" : "Runewords", "", ButtonStyle::normal,
+           { recipe_switch().contains(mouse_x, mouse_y), true });
     control(0, "Previous", selected > 0);
     control(1, "Next", selected + 1 < count);
     control(2, "Rescan", true);
@@ -667,7 +679,7 @@ void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected
     const auto summary = std::format("{} of {} recipes supplied   /   {}", report.ready, count,
                                      report.shared ? "Party and shared storage" : "Party storage only");
     canvas.text(area.x, area.y + 51, summary, Face::small, kMuted);
-    if (!report.cube) canvas.text(area.right(), area.y + 51, "Leader needs Cube", Face::small, kRed, Align::right);
+    if (!report.words && !report.cube) canvas.text(area.right(), area.y + 51, "Leader needs Cube", Face::small, kRed, Align::right);
     if (selected >= count) {
         canvas.text(area.mid_x(), area.mid_y(), "No eligible recipes", Face::body, kMuted, Align::centre);
         return;
@@ -675,7 +687,8 @@ void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected
     const auto& option = report.options[selected];
     const auto title = std::format("{} / {}   {}", selected + 1, count, option.name);
     canvas.text(area.x, area.y + 79, fit(canvas, title, Face::body, area.wide - 160), Face::body, kGold);
-    const auto status = option.verified ? "Supplied" : option.missing ? std::format("Missing {}", option.missing) : "Recipe conflict";
+    const auto status = option.verified ? "Supplied" : option.missing ? std::format("Missing {}", option.missing) :
+                        report.words ? "Need base" : "Recipe conflict";
     canvas.text(area.right(), area.y + 79, status, Face::body, option.verified ? kGreen : kRed, Align::right);
     const auto line = [&](int row, std::string_view name, std::string_view quantity, std::string_view source, Colour colour) {
         const int middle = area.y + 109 + row * 26;
@@ -684,11 +697,33 @@ void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected
         canvas.text(area.x + 248, middle, fit(canvas, quantity, Face::small, 100), Face::small, colour);
         canvas.text(area.x + 360, middle, fit(canvas, source, Face::small, 284), Face::small, kMuted);
     };
-    line(0, "INGREDIENT", "HAVE / NEED", "FIRST SOURCE", kGold);
+    if (report.words) line(0, "SOCKET ORDER", "STATUS", "SOURCE", kGold);
+    else line(0, "INGREDIENT", "HAVE / NEED", "FIRST SOURCE", kGold);
     int row = 0;
     for (const auto& part : option.parts) {
+        if (report.words) {
+            ++row;
+            line(row, std::format("{}.  {}", row, part.name), part.have ? "Held" : "Missing", part.source, part.have ? kGreen : kRed);
+            continue;
+        }
         const auto quantity = std::format("{} / {}", part.have, part.need);
         line(++row, part.name, quantity, part.have ? part.source : "--", part.have >= part.need ? kGreen : kRed);
+    }
+    if (report.words) {
+        if (choice >= option.bases.size()) {
+            canvas.text(area.x, area.bottom() - 42, fit(canvas, "Need empty base / " + option.types, Face::body, area.wide), Face::body, kRed);
+        } else {
+            const auto& base = option.bases[choice];
+            const auto label = std::format("Base {} / {}   {}", choice + 1, option.bases.size(), base.label);
+            canvas.text(area.x, area.bottom() - 41, fit(canvas, label, Face::small, area.wide - 130), Face::small, kGold);
+            button(canvas, base_button(), "Next base", "", ButtonStyle::normal,
+                   { base_button().contains(mouse_x, mouse_y), option.bases.size() > 1 });
+        }
+        const auto note = option.bases.empty() ? "Type codes above. A minus sign excludes a type." :
+                          option.bases[choice].heroes.empty() ? std::string("No estimated hero upgrade at current levels") :
+                          "Estimated upgrades   /   " + option.bases[choice].heroes;
+        canvas.text(area.x, area.bottom() - 12, fit(canvas, note, Face::small, area.wide), Face::small, kMuted);
+        return;
     }
     canvas.text(area.x, area.bottom() - 15, "Alternatives share stock. Check valuable items before crafting. No items moved.", Face::small, kMuted);
 }
@@ -1527,7 +1562,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
     case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_); break;
     case Tab::loot:
-        if (crafts_ && model.local_game) draw_crafts(canvas, *crafts_, recipe_, mouse_x_, mouse_y_);
+        if (crafts_ && model.local_game) draw_crafts(canvas, *crafts_, recipe_, rune_base_, mouse_x_, mouse_y_);
         else if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
         else draw_loot(canvas, model, loot_only_, loot_page_, mouse_x_, mouse_y_);
         break;
@@ -1597,13 +1632,23 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         break;
     case Tab::loot:
         if (crafts_ && model.local_game) {
+            const auto previous = recipe_;
+            const bool toggle = recipe_switch().contains(x, y);
             if (craft_control(0).contains(x, y) && recipe_ > 0) --recipe_;
             if (craft_control(1).contains(x, y) && recipe_ + 1 < crafts_->options.size()) ++recipe_;
-            if (craft_control(2).contains(x, y) && model.scan_crafts) { crafts_ = model.scan_crafts(); recipe_ = 0; }
+            if (previous != recipe_) rune_base_ = 0;
+            if ((toggle || craft_control(2).contains(x, y)) && model.scan_crafts) {
+                crafts_ = model.scan_crafts(toggle ? !crafts_->words : crafts_->words);
+                recipe_ = rune_base_ = 0;
+            }
+            if (crafts_->words && recipe_ < crafts_->options.size() && base_button().contains(x, y)) {
+                const auto count = crafts_->options[recipe_].bases.size();
+                if (count) rune_base_ = (rune_base_ + 1) % count;
+            }
             if (craft_control(3).contains(x, y)) crafts_.reset();
         } else if (crafts_button().contains(x, y) && model.local_game && model.scan_crafts && !filter_draft_) {
-            crafts_ = model.scan_crafts();
-            recipe_ = 0;
+            crafts_ = model.scan_crafts(false);
+            recipe_ = rune_base_ = 0;
         } else if (filter_draft_) press_filter(x, y, filter_draft_, filter_failed_);
         else if (filter_button().contains(x, y)) {
             filter_draft_ = autopilot::loot_filter();

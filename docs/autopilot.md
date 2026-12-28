@@ -169,6 +169,14 @@ The snapshot counts joined heroes' bags, personal stashes and Cube contents, plu
 
 **Supplied** means one sample of the available ingredients matches that exact recipe in the game's Cube matcher. **Recipe conflict** means the selected sample did not resolve to that row. The snapshot lists alternatives, so two recipes can count the same rune. It does not check runeword plans, equipment value, inventory space or transfer feasibility. Review ingredients before using them. Nothing is moved, rolled, reserved or consumed.
 
+### Runeword Assistant
+
+Open **Loot → Crafting → Runewords** in an offline expansion game. **Previous** and **Next** cycle through enabled words. Supplied words appear first. The rest sort by missing pieces, counting an absent base once. Read the runes from top to bottom. Each socket needs a separate copy. **Next base** cycles through held alternatives, beginning with the strongest estimated improvement. **Rescan** refreshes storage and equipment. **Cube recipes** switches back.
+
+The scan uses the same storage and protection checks as Crafting. It includes only empty, usable normal or superior socketed bases. Without a matching base, the display lists the socket count and allowed item type codes. A minus sign indicates an excluded type. The game's matcher checks each proposed sequence against the ladder setting and other recipes.
+
+Estimated gains compare the hero's current item with a simulated result on a copy of the base, even when some runes are missing. Only gains over one gear point are shown. The scan checks level, stats and hand compatibility and skips manually protected replacements. Scores are estimates, not guarantees of improved performance. They omit set bonus valuation, timing breakpoints and mercenaries. Alternatives can use the same resources. No items are moved, reserved or socketed.
+
 ### Gear Inspector
 
 In an offline game, open **Gear** and choose **Scan gear**. **Previous** and **Next** step through alternatives. Closing the panel clears the report. Use **Rescan** after changing equipment, moving items or gaining a level. Scanning issues no commands and changes no items. The existing Autopilot continues to play if enabled.
