@@ -214,6 +214,10 @@ Open **Statistics** in the offline Autopilot panel. Collection starts automatica
 - **Targets** compares lifetime time, completed runs, average duration and rates by selected farming target and difficulty. Leveling gets its own row. Time includes town visits, progression detours and failed attempts. These are target selections, not individual monster kill locations.
 - **Heroes** attributes tracked session finds to the original picker. The final column shows three-point-or-better rare rings against all rare rings graded. An item passed between heroes is still one find.
 
+- **Rates** compares the leader's targets by the hour: runs, uniques, sets, runes from Vex up, and deaths beside emergency exits.
+
+`python tools/farming/analytics.py <autopilot-stats.cfg> --out farming.html` makes a page of the same file to open in a browser: targets, leaders and difficulties side by side. It connects to nothing, and holds your heroes' names.
+
 Run count follows the brain's completion signal. Only completed attempts contribute to average and fastest times. Restarting a failed attempt or changing target discards its partial run timer. Starting partway through a game measures only active time from that point. Rates use all active time, including failed attempts. XP is the leader's net change and can be negative. Gold counts floor pickups across the party, excluding sales and player-dropped piles. Deaths and chickens (emergency exits) use the leader's counters.
 
 Loot counts follow the Loot tab's first pickups. Vex through Zod count as high runes. A rare ring counts when its identified rolls are observed, under its original finder and pickup target. The 3+, 4+ and 5+ buckets overlap. Six points means maximum ring grade, regardless of individual roll perfection. Manual pickups do not enter these totals.

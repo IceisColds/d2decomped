@@ -1,0 +1,116 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Farming analytics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131517;color:#ebe8dc;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1540px;margin:auto;padding:4vw}h1{font:normal 40px Georgia,serif;margin:6px 0 22px}
+header,section,.controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+header{justify-content:space-between}strong,small,label{color:#deb881;font-weight:500}strong{letter-spacing:3px;font-size:12px}
+select,button{font:inherit;color:inherit;cursor:pointer}select{display:block;color:#eee9dd;background:#202427;border:1px solid #494945;padding:8px;border-radius:4px;min-width:142px}
+section{margin:26px 0;align-items:stretch;gap:1px;background:#343633;border:1px solid #343633}
+article{flex:1 1 145px;background:#202324;padding:18px}article div{font:normal 27px Georgia,serif;margin-top:7px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{text-align:right;border-bottom:1px solid #383b3b;padding:13px 10px}
+th{color:#dfba85;font-weight:500}button{border:none;padding:0;background:none}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;background:#191c1d;z-index:1}
+td:first-child{border-left:3px solid #867354}tr:hover td{background-color:#282b2c}
+td[data-main]{color:#a6e1ce;background:linear-gradient(90deg,#24433e var(--bar),transparent var(--bar))}
+p,footer{color:#b5b8b5;font-size:14px}#warnings{color:#f5c189}footer{margin-top:22px}
+</style>
+<main>
+<header><div><strong>AUTOPILOT &nbsp; / &nbsp; LIFETIME</strong><h1>Farming analytics</h1></div>
+<div class="controls"><label>Leader<select id="hero"></select></label><label>Difficulty<select id="difficulty"></select></label>
+<label>Route<select id="target"></select></label><label>Compare by<select id="group">
+<option value="target">Target</option><option value="hero">Leader</option><option value="difficulty">Difficulty</option>
+<option value="detail">Leader + difficulty + target</option></select></label></div></header>
+<section id="summary"></section>
+<p id="scope"></p><div style="overflow:auto"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p id="warnings"></p>
+<footer>Click a heading to sort. Bars show relative positive values in the sorted column. An asterisk marks less than 30 minutes of active time.
+Rates use all active simulation time, including interrupted attempts. Average seconds use completed runs only.
+XP and deaths follow the leader. Loot and gross gold pickups include the party. Vex+ counts runes 26–33.
+New Grail counts first pickups with recorded leader and route, once per item per stash mode. Earlier untagged finds cannot be credited.
+Regenerate the report to refresh saved data.</footer>
+</main>
+<script>
+"use strict";
+const data = /*REPORT_DATA*/;
+function aggregate(rows) {
+    const sum = field => rows.reduce((total,row) => total + row[field],0);
+    const active = sum("active_ms"), runs = sum("runs");
+    const hourly = field => active ? sum(field)*3600000/active : null;
+    return [active/3600000,runs,hourly("runs"),runs ? sum("completed_ms")/runs/1000 : null,
+            hourly("xp"),hourly("uniques"),hourly("sets"),hourly("high_runes"),
+            hourly("deaths"),hourly("exits"),hourly("gold"),sum("gold"),
+            rows.some(row => row.grail !== null) ? sum("grail") : null,sum("deaths"),sum("exits")];
+}
+const get = id => document.getElementById(id);
+const labels = ["Hours","Runs","Runs/h","Avg sec","XP/h","Unique/h","Set/h","Vex+/h","Deaths/h","Exits/h","Gold/h","Gold","New Grail","Deaths","Exits"];
+const fields = ["hero","difficulty","target"];
+const format = value => value === null ? "—" : value.toLocaleString("en-US",{maximumFractionDigits:2});
+function add(parent,tag,text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+}
+let order = 2, ascending = false;
+function draw() {
+    const rows = data.rows.filter(row => fields.every(field => !get(field).value || row[field] === get(field).value));
+    const grouping = get("group").value;
+    const buckets = new Map();
+    for (const row of rows) {
+        const name = grouping === "detail" ? fields.map(field => row[field]).join(" / ") : row[grouping];
+        if (!buckets.has(name)) buckets.set(name,[]);
+        buckets.get(name).push(row);
+    }
+    const results = Array.from(buckets, ([name,items]) => ({name,values:aggregate(items)}));
+    results.sort((left,right) => {
+        const first = left.values[order], second = right.values[order];
+        if ((first === null) !== (second === null)) return first === null ? 1 : -1;
+        return (ascending ? first-second : second-first) || left.name.localeCompare(right.name);
+    });
+    const summary = get("summary"), head = get("head"), body = get("body");
+    for (const node of [summary,head,body]) node.replaceChildren();
+    const totals = aggregate(rows);
+    for (const index of [0,1,2,4,7,9,12]) {
+        const card = add(summary,"article","");
+        add(card,"small",labels[index]);
+        add(card,"div",format(totals[index]));
+    }
+    const levels = new Set(rows.map(row=>row.difficulty));
+    get("scope").textContent = !rows.length ? "No matching history." :
+        (levels.size > 1 ? "Multiple difficulties selected. " : "") +
+        (rows.some(row=>row.key==="leveling") ? "Includes Leveling. " : "") +
+        "Comparing " + results.length + " groups by " + labels[order] + ".";
+    const header = add(head,"tr","");
+    add(header,"th",get("group").selectedOptions[0].textContent);
+    labels.forEach((label,index) => {
+        const button = add(add(header,"th",""),"button",label+(index===order ? (ascending?" ↑":" ↓"):""));
+        button.onclick = () => {ascending = index===order ? !ascending : [3,8,9].includes(index); order=index; draw();};
+    });
+    const peak = results.reduce((best,row)=>Math.max(best,row.values[order]),0);
+    for (const result of results) {
+        const line = add(body,"tr","");
+        add(line,"td",result.name + (result.values[0]<0.5 ? " *":""));
+        result.values.forEach((value,index)=>{
+            const cell = add(line,"td",format(value));
+            if (index===order) {
+                cell.dataset.main = "";
+                cell.style.setProperty("--bar",(peak ? Math.max(0,value)*100/peak : 0)+"%");
+            }
+        });
+    }
+}
+for (const field of fields) {
+    const select = get(field);
+    select.add(new Option("All",""));
+    for (const name of [...new Set(data.rows.map(row=>row[field]))].sort()) select.add(new Option(name,name));
+    select.onchange = draw;
+}
+get("group").onchange = draw;
+get("warnings").textContent = data.warnings.join(" ");
+draw();
+</script></html>
