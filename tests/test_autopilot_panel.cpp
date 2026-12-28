@@ -319,6 +319,10 @@ int main() try {
         draw(seen, panel, model);
         assert(seen.has("Ruby") && !seen.has("Bright Cap"));
         static_cast<void>(click_text(panel, model, brain, "Reset"));
+        entries.back().copies = 1;
+        entries.back().first = { 1000, 0, "", "Stash" };
+        draw(seen, panel, model);
+        assert(seen.has("Stash import") && !seen.has("Normal / Stash"));
         entries.resize(8, { "Last", "Sets" });
         model.collection = entries;
         static_cast<void>(click_text(panel, model, brain, "Next"));

@@ -152,9 +152,44 @@ void LootLog::identify(const Item& item, std::size_t row) {
     pending_.erase(pending);
     const int index = d2d::rules::grail_slot(grail_, item);
     if (index < 0 || std::size_t(index) >= collection.size()) return;
-    const auto& slot = grail_.slots[std::size_t(index)];
+    record_find(item, find, std::size_t(index));
+}
+
+void LootLog::import_stash(const World& world) {
+    const auto& character = world.lead().character;
+    if (character.header.expansion() != expansion_ || character.header.hardcore() != hardcore_) return;
+
+    // History has no stable item IDs. Each variant's simultaneous stash count is
+    // a lower bound, never a delta. Moving or removing an item cannot erase credit.
+    struct Count { int regular = 0, ethereal = 0; };
+    std::vector<Count> seen(collection.size());
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    // Empty finder marks an import. The time records observation, not acquisition.
+    const GrailFind source{ std::chrono::duration_cast<std::chrono::milliseconds>(now).count(), 0, "", "Stash" };
+    const auto scan = [&](const Item& item) {
+        if (item.quality != 5 && item.quality != 7) return;
+        const int slot = d2d::rules::grail_slot(grail_, item);
+        if (slot < 0 || std::size_t(slot) >= collection.size()) return;
+        const auto index = std::size_t(slot);
+        if (grail_.slots[index].code != item.code) return;
+        const auto& entry = collection[index];
+        const int known = item.ethereal ? entry.ethereal : entry.copies - entry.ethereal;
+        auto& count = item.ethereal ? seen[index].ethereal : seen[index].regular;
+        if (++count > known) record_find(item, source, index);
+    };
+    for (const auto& item : character.items)
+        if (item.location == d2d::d2s::item_location::kStored && item.panel == d2d::d2s::item_panel::kStash) scan(item);
+    if (const auto& stash = world.shared_stash; stash && stash->kind.expansion == expansion_ && stash->kind.hardcore == hardcore_) {
+        for (const auto& tab : stash->tabs)
+            for (const auto& item : tab.items) scan(item);
+        for (const auto& item : stash->grail) scan(item);
+    }
+}
+
+void LootLog::record_find(const Item& item, const GrailFind& find, std::size_t index) {
+    const auto& slot = grail_.slots[index];
     if (item.code != slot.code) return;
-    auto& entry = collection[std::size_t(index)];
+    auto& entry = collection[index];
     add_find(entry, find, item.ethereal);
     if (grail_path_.empty()) return;
     // A leading newline isolates a previous interrupted write.

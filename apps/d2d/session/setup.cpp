@@ -261,6 +261,7 @@ auto ClientSession::enter() -> void {
         loot_log.enter(world, character.name, cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "autopilot-stats.cfg");
         if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
+        if (!net_game && !lan_client && !lan_host && stash_shut.empty()) loot_log.import_stash(world);
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle

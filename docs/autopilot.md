@@ -157,7 +157,7 @@ The hotkeys F9, F10, F11 and F12 work as before.
 
 ### Grail
 
-It counts the uniques and set items taken off the floor and identified, by any hero and with the autopilot off too. It doesn't look at old saves, the stash, or what was bought, gambled or made in the Cube. One sold before it was seen identified is missed.
+It counts the uniques and set items taken off the floor and identified, by any hero and with the autopilot off too. When a game starts offline it also adds what the leader's own stash and the shared stash hold beyond the finds it knows, as **Stash import**: a hero's own stash counts once that hero has led. What was bought, gambled or made in the Cube counts only that way. One sold before it was seen identified is missed.
 
 The finds are kept in `grail-expansion-sc.log` and its like (`classic`, `hc`) beside `d2d.cfg`, shared by every hero of that kind. No save changes. With the no-save option they last until the leader changes.
 

@@ -245,7 +245,47 @@ int main() try {
     lead.character.header.status |= 0x04;
     journal.enter(world, "Galen", history);
     assert(journal.collection.front().copies == 0);
+
+    // Only identified, matching stash items count. No attribution to this game or hero.
+    auto& stash = world.shared_stash.emplace();
+    stash.kind = { .hardcore = true, .expansion = false };
+    stash.tabs.resize(2);
+    stash.tabs.front().items.push_back(*carried(301)); // ethereal
+    stash.grail.push_back(*carried(303));              // set
+    auto personal = *carried(302);
+    personal.panel = d2d::d2s::item_panel::kStash;
+    personal.location = d2d::d2s::item_location::kStored;
+    items.push_back(std::move(personal));
+    auto hidden = *carried(302);
+    hidden.identified = false;
+    stash.tabs.back().items.push_back(std::move(hidden));
+    auto wrong = *carried(302);
+    wrong.code = "rin";
+    stash.tabs.back().items.push_back(std::move(wrong));
+    journal.import_stash(world);
+    assert(journal.collection.front().copies == 2 && journal.collection.front().ethereal == 1);
+    assert(journal.collection.back().copies == 1 && journal.collection.back().first.hero.empty());
+    assert(journal.collection.back().first.area == "Stash" && journal.rows().empty());
+    assert(journal.statistics.session().uniques == 0 && journal.statistics.session().sets == 0);
+    const auto file = folder / "grail-classic-hc.log";
+    const auto size = std::filesystem::file_size(file);
+    stash.tabs.front().items.swap(stash.tabs.back().items);
+    journal.import_stash(world);
+    assert(std::filesystem::file_size(file) == size);
+    stash.tabs.back().items.push_back(*carried(301));
+    journal.import_stash(world);
+    assert(journal.collection.front().copies == 3 && journal.collection.front().ethereal == 2);
+    stash.tabs.clear();
+    stash.grail.clear();
+    journal.enter(world, "Lyra", history);
+    journal.import_stash(world);
+    assert(!journal.grail_warning && journal.collection.front().copies == 3 && journal.collection.back().copies == 1);
+    stash.grail.push_back(*carried(301));
+    stash.grail.push_back(*carried(301));
     lead.character.header.status = 0;
+    journal.enter(world, "Lyra", history);
+    journal.import_stash(world);
+    assert(journal.collection.front().copies == 2 && journal.collection.front().first.hero == "Lyra");
     {
         std::ofstream broken(folder / "grail-classic-sc.log", std::ios::app);
         broken << "incomplete record";

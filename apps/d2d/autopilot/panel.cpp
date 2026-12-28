@@ -916,6 +916,10 @@ void draw_grail(Canvas& canvas, const Model& model, const GrailFilter& filter, i
             continue;
         }
         const auto& find = filter.ethereal ? entry.first_ethereal : entry.first;
+        if (find.hero.empty() && find.area == "Stash") {
+            line(index + 1, { entry.name, std::format("{} / {}", entry.copies, entry.ethereal), "--", "--", "Stash import" }, kGold);
+            continue;
+        }
         constexpr std::string_view levels[] = { "Normal", "NM", "Hell" };
         const auto day = std::chrono::floor<std::chrono::days>(std::chrono::milliseconds(find.millis));
         line(index + 1, { entry.name, std::format("{} / {}", entry.copies, entry.ethereal),
@@ -925,7 +929,7 @@ void draw_grail(Canvas& canvas, const Model& model, const GrailFilter& filter, i
     if (list.rows.empty()) canvas.text(area.mid_x(), area.mid_y(), "No matching items", Face::body, kMuted, Align::centre);
     canvas.text(area.x, area.bottom() - 43, std::format("Search: {}", filter.query), Face::small, kGold);
     const auto note = model.grail_warning ? "History incomplete - check file" :
-                      model.grail_persistent ? "Identified pickups across heroes" : "Session only";
+                      model.grail_persistent ? "Identified pickups and stash imports" : "Session only";
     canvas.text(area.right(), area.bottom() - 43, note, Face::small, model.grail_warning ? kRed : kMuted, Align::right);
     for (int index = 0; index < int(kLetters.size()); ++index)
         control(grail_letter(index), kLetters.substr(std::size_t(index), 1), false, filter.query.size() < 16);

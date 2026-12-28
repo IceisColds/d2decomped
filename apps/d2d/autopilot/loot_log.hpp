@@ -29,6 +29,8 @@ class LootLog {
 public:
     // A game begins: the same character's list goes on, another's starts afresh.
     void enter(d2d::game::World& world, std::string_view character, const std::filesystem::path& history = {});
+    // At offline entry, reconcile identified stash copies with existing pickup history.
+    void import_stash(const d2d::game::World& world);
     autopilot::FarmStats statistics;
     std::vector<GrailEntry> collection;
     bool grail_warning = false;
@@ -49,6 +51,7 @@ private:
 
     void open_grail(const d2d::game::World& world, const std::filesystem::path& history);
     void identify(const d2d::d2s::Item& item, std::size_t row);
+    void record_find(const d2d::d2s::Item& item, const GrailFind& find, std::size_t index);
     d2d::rules::Grail grail_;
     std::vector<std::string> grail_keys_;            // each of the collection's rows in the tables, which the file is matched by
     std::filesystem::path grail_path_;
