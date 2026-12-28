@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -117,6 +118,7 @@ private:
     Draw draw_;
     // Out of a monster's fire or gas that lies where the hero stands. Whether it went.
     bool leave_fire(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    bool cage(d2d::game::World& world, std::vector<d2d::game::Command>& commands);     // a lone Necromancer's Bone Prison round a boss
     // A Necromancer's Amplify Damage on a pack or a boss.
     bool curse(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     // A Necromancer's Corpse Explosion, where it does more than the attack would to the monster.
@@ -130,6 +132,7 @@ private:
     int cried_at_ = -100;
     // His shouts, for everyone in reach who hasn't them or soon won't.
     bool rally(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    std::map<int, int> caged_;                  // whom a Bone Prison went round, and when
     int cursed_ = -1, cursed_at_ = -100;         // the monster it was cast at, and when
     int raised_at_ = -100;
     bool redeeming_ = false;

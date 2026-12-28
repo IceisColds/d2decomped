@@ -50,6 +50,8 @@ constexpr float kSkeletonRange = 4.5f;      // cells: his skeletons turn back to
 constexpr float kBehindReach = 5.f;         // cells: the skeletons he steps back behind
 constexpr float kCorpseReach = 8.f;         // cells
 constexpr float kCurseSpan = 1.2f;          // cells round its spot a curse of a few points takes
+constexpr int kCageTicks = 250;             // between two Bone Prisons round one monster: 24 seconds each at most, fewer when struck
+constexpr float kCageReach = 8.f;           // cells
 constexpr int kCurseTicks = 25;             // between two curses
 constexpr int kRaiseTicks = 10;             // between two skeletons, each a cast
 constexpr int kCutOffTicks = 50;            // his skeletons at nothing for so long: they can't get there
@@ -467,8 +469,32 @@ void Fighter::forget() {
     no_progress_ = retreat_ = turns_ = commit_till_ = 0;
     lives_ = {};
     ignored_.clear();
+    caged_.clear();
     approach_.reset();
     perch_ = {};
+}
+
+// A Necromancer alone shuts a boss or a unique in a Bone Prison and shoots over it: they strike at the bones. Hell's
+// Ancients beat him in ten seconds, 16 fights of 16; shut in, he won 14 of 16. In ten games of three hours each way
+// (2026-12-28) he died 10 times, not 42, and went to town 413 times, not 624. For the Ancients only: 11 and 554.
+bool Fighter::cage(World& world, std::vector<Command>& commands) {
+    const auto& lead = *world.actor;
+    if (lead.character.character_class != d2d::d2s::kNecromancer || world.players.size() > 1 || lead.pmode >= 0) return false;
+    const int skill = skill_named(world, "Bone Prison");
+    if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
+    const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
+    if (d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level) > lead.character.stats.get(d2d::d2s::kMana)) return false;
+    for (const auto& monster : world.fight.monsters) {
+        const bool big = act_boss(world, monster) || monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique
+            || std::ranges::contains(d2d::rules::RiteQuest::kAncients, monster.type);
+        if (!big || !hostile(world, monster) || off_player(world, monster) > kCageReach) continue;
+        if (const auto last = caged_.find(monster.id); last != caged_.end() && now_ - last->second <= kCageTicks) continue;
+        if (!clear_line(*world.level, float(lead.player.x), float(lead.player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) continue;
+        caged_[monster.id] = now_;
+        commands.emplace_back(cmd::UseSkill{ skill, float(monster.unit.x), float(monster.unit.y), monster.id, true });
+        return true;
+    }
+    return false;
 }
 
 bool Fighter::ignores(int monster) const {
@@ -719,7 +745,7 @@ bool Fighter::draw_out(World& world, std::vector<Command>& commands) {
 
 bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands, float radius, int wanted, bool sweep, bool leveling) {
     if (d2d::game::in_town(world.level)) return false;
-    if (leave_blast(world, commands) || draw_out(world, commands) || leave_fire(world, commands)) return true;
+    if (leave_blast(world, commands) || draw_out(world, commands) || leave_fire(world, commands) || cage(world, commands)) return true;
     if (leaves_kill(world)) {
         approach_.reset();
         if (world.actor->pmode < 0 && !raise(world, commands) && spent(world)) static_cast<void>(step_out(world, commands));
