@@ -125,8 +125,13 @@ void LootLog::open_grail(const World& world, const std::filesystem::path& histor
         std::string code, name;
         GrailFind find;
         if (!(record >> quality >> number >> code >> std::quoted(name) >> ethereal >> find.millis >> find.difficulty
-                     >> std::quoted(find.hero) >> std::quoted(find.area)) || !(record >> std::ws).eof() ||
+                     >> std::quoted(find.hero) >> std::quoted(find.area)) ||
             (quality != 5 && quality != 7) || find.difficulty < 0 || find.difficulty > 2 || find.millis <= 0) {
+            grail_warning = true;
+            continue;
+        }
+        if (!(record >> std::ws).eof() &&
+            (!(record >> std::quoted(find.leader) >> std::quoted(find.target)) || !(record >> std::ws).eof())) {
             grail_warning = true;
             continue;
         }
@@ -156,7 +161,7 @@ void LootLog::identify(const Item& item, std::size_t row) {
     std::ofstream output(grail_path_, std::ios::app);
     output << '\n' << item.quality << ' ' << slot.row << ' ' << item.code << ' ' << std::quoted(grail_keys_[std::size_t(index)]) << ' '
            << item.ethereal << ' ' << find.millis << ' ' << find.difficulty << ' ' << std::quoted(find.hero) << ' '
-           << std::quoted(find.area) << '\n';
+           << std::quoted(find.area) << ' ' << std::quoted(find.leader) << ' ' << std::quoted(find.target) << '\n';
     output.close();
     if (!output) grail_warning = true;
 }
@@ -194,7 +199,7 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
         if (*kind == LootKind::unique || *kind == LootKind::set) {
             const auto now = std::chrono::system_clock::now().time_since_epoch();
             pending_[rows_.size()] = { std::chrono::duration_cast<std::chrono::milliseconds>(now).count(),
-                                       world.lead().character.header.active_difficulty(), finder, row.area };
+                                       world.lead().character.header.active_difficulty(), finder, row.area, character_, statistics.active_target() };
         }
         row.target = statistics.active_target();
         statistics.pickup(finder, item.quality, item.code);

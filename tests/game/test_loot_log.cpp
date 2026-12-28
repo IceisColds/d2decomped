@@ -209,11 +209,18 @@ int main() try {
     LootLog journal;
     journal.enter(world, "Lyra", history);
     assert(journal.collection.size() == 2 && journal.grail_persistent());
+    d2d::autopilot::Status route_status;
+    route_status.enabled = true;
+    route_status.paused = false;
+    route_status.mode = d2d::autopilot::Mode::farming;
+    route_status.farm_target = "chaosbaal";
+    journal.statistics.begin(route_status, 0, 0);
     auto unique = made("cap", 7, 301);
     unique.unique_id = 0;
     unique.ethereal = true;
     take(world, std::move(unique));
     assert(!journal.collection.front().copies);
+    journal.statistics.finish(route_status, 0, 40);
     carried(301)->identified = true;
     open.name = "Town";
     journal.look(world);
@@ -230,6 +237,8 @@ int main() try {
     take(world, std::move(member));
     journal.enter(world, "Galen", history);
     assert(!journal.grail_warning && journal.collection.front().copies == 2 && journal.collection.back().copies == 1);
+    assert(journal.collection.front().first.leader == "Lyra" && journal.collection.front().first.target == "0.chaosbaal");
+    assert(journal.collection.back().first.target.empty());
     assert(journal.collection.front().first_ethereal.hero == "Lyra" && journal.collection.front().ethereal == 1);
     assert(journal.collection.front().first.area == "Blood Moor" && journal.collection.back().first.area == "Town");
     // Reusing a name in another mode must never mix histories.

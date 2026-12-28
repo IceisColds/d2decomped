@@ -10,6 +10,7 @@ struct GrailFind {
     std::int64_t millis = 0; // UTC pickup time, even if identified later
     int difficulty = 0;
     std::string hero, area;
+    std::string leader, target; // selected at pickup, empty on older records
 };
 
 struct GrailEntry {
