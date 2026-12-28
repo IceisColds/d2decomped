@@ -44,11 +44,13 @@ enum class Role { anyone, shield, melee_shield, caster, mercenary, both_hands };
 // In the order the runes go: Stealth while the party levels, the mercenary's Meditation for everyone, Spirit for the
 // casters, Rhyme's Cannot Be Frozen for whoever strikes from close by, Ancients' Pledge for the shields left, Steel for
 // each hand of a Barbarian with two weapons: at level 18 two flails of it do 156 damage a second, two scepters 45.
+// Honor is that Barbarian's alone in Hell, where only damage gets him on: over 150 minutes in its first act 47 million
+// experience with his own weapons, 57 with one Divine Scepter of it, 69 with two; a flail of it did nothing (44).
 struct Word {
     Role role;
     const char* sample;                          // a base to weigh it on
     int slot;
-    std::array<std::string_view, 4> runes;
+    std::array<std::string_view, 5> runes;
 };
 constexpr std::array kWords{
     Word{ Role::anyone, "qui", body::kTorso, { "r07", "r05" } },                     // Stealth: Tal Eth
@@ -57,10 +59,12 @@ constexpr std::array kWords{
     Word{ Role::melee_shield, "bsh", body::kLeftArm, { "r13", "r05" } },             // Rhyme: Shael Eth
     Word{ Role::shield, "kit", body::kLeftArm, { "r08", "r09", "r07" } },            // Ancients' Pledge: Ral Ort Tal
     Word{ Role::both_hands, "fla", body::kRightArm, { "r03", "r01" } },              // Steel: Tir El
+    Word{ Role::both_hands, "9ws", body::kRightArm, { "r11", "r01", "r06", "r03", "r12" } },    // Honor: Amn El Ith Tir Sol
 };
 constexpr const Word& kInsight = kWords[1];
 constexpr const Word& kPledge = kWords[4];
 constexpr const Word& kSteel = kWords[5];
+constexpr const Word& kHonor = kWords[6];
 
 // How many of it one hero has use for.
 int copies(const Word& word) { return word.role == Role::both_hands ? 2 : 1; }
@@ -69,6 +73,13 @@ int length(const Word& word) { return int(std::ranges::count_if(word.runes, [](s
 
 bool plain_base(const Item& item) {
     return item.identified && item.socketed && !item.runeword && item.socketed_items.empty() && (item.quality == 2 || item.quality == 3);
+}
+
+// Whether a base is worth Honor's five runes: from a Divine Scepter's or a Knout's blow, twice a flail's.
+bool heavy_enough(const World& world, const Item& item) {
+    constexpr int kLeast = 40;                      // its least and most damage together
+    const auto base = world.game_data->rules.item_base.find(item.code);
+    return base != world.game_data->rules.item_base.end() && base->second.min_1h + base->second.max_1h >= kLeast;
 }
 
 // `base` with the word's runes in it; no runeword (the ladder's, a wrong kind of base): as it was.
@@ -125,6 +136,9 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     const auto* worn = worn_at(hero, slot);
     if (word.role == Role::both_hands) {
         if (!swings_both(world, hero)) return false;
+        // In a party he shouts, and the runes are others'. Alone not before he could wear it: Steel wants the same two.
+        if (&word == &kHonor && (world.players.size() > 1 || !hero.autopiloted
+            || hero.character.stats.get(d2d::d2s::kLevel) < d2d::game::required_level(*world.game_data, made, hero.character.header.cls))) return false;
         const auto* other = worn_at(hero, body::kLeftArm);                        // in place of the weaker
         if (!worn || !other || is_shield(world, *other)) return true;
         if (gear_score(world, hero, *other) < gear_score(world, hero, *worn)) worn = other;
@@ -388,7 +402,7 @@ bool guard_armour(const World& world, const Item& item) {
 
 // Whether the item, filled, is a runeword the acting hero would put on, or its mercenary could.
 bool fits(const World& world, const Item& item, const Word& word) {
-    if (!plain_base(item) || world.by_hand.has(item)) return false;
+    if (!plain_base(item) || world.by_hand.has(item) || (&word == &kHonor && !heavy_enough(world, item))) return false;
     auto made = made_of(world, item, word);
     if (!made.runeword) return false;
     if (item.location == place::kStored && item.panel == panel::kStash) made.id = kElsewhere;       // only the bags' go on: as a shop's
@@ -418,14 +432,11 @@ bool polearm_ready(const World& world) { return due(world, world.lead(), kInsigh
 // Ort, Thul and Amn: three of each make the next, and three Amn a Sol.
 bool on_the_way_to_sol(std::string_view code) { return code == "r09" || code == "r10" || code == "r11"; }
 
-// Whether Larzuk would make the leader's Insight polearm of it: four sockets, by its kind and item level.
-bool for_larzuk(const World& world, const Item& item) {
-    if ((item.quality != 2 && item.quality != 3) || world.by_hand.has(item)) return false;
-    if (!item.identified || item.runeword || !d2d::rules::socketable(world.game_data->rules, item)) return false;
-    const auto made = d2d::rules::socket_item(world.game_data->rules, item);
-    if (made.sockets != length(kInsight)) return false;
-    const auto word = made_of(world, made, kInsight);
-    return word.runeword && guard_takes(world, world.lead(), word);
+// `item` with the sockets Larzuk would give it, by its kind and item level, and the word's runes in those; no runeword
+// when it isn't for him or they aren't as many.
+Item larzuks(const World& world, const Item& item, const Word& word) {
+    if ((item.quality != 2 && item.quality != 3) || world.by_hand.has(item) || !item.identified || item.runeword || !d2d::rules::socketable(world.game_data->rules, item)) return {};
+    return made_of(world, d2d::rules::socket_item(world.game_data->rules, item), word);
 }
 
 // Whether the leader has a polearm of four empty sockets, for the guard it has or will hire.
@@ -433,6 +444,33 @@ bool four_sockets(const World& world) {
     const auto& lead = world.lead();
     return std::ranges::any_of(lead.character.items, [&](const Item& item) {
         return stored(item) && plain_base(item) && !world.by_hand.has(item) && item.sockets == length(kInsight) && guard_takes(world, lead, made_of(world, item, kInsight)); });
+}
+
+// Whether the leader has a weapon of five empty sockets for Honor, and it's due one.
+bool honor_ready(const World& world) { return world.actor == &world.lead() && due(world, world.lead(), kHonor) && base_held(world, kHonor); }
+
+// What the leader wants Larzuk's sockets for: Insight's polearm first, everyone's mana; nullptr nothing.
+const Word* larzuk_word(const World& world) {
+    const auto& lead = world.lead();
+    if (!lead.autopiloted) return nullptr;
+    if (due(world, lead, kInsight) && !four_sockets(world)) return &kInsight;
+    return world.actor == &lead && due(world, lead, kHonor) && !base_held(world, kHonor) ? &kHonor : nullptr;
+}
+
+// Whether Larzuk would make the base the leader wants of it. Not a weapon for its own hands that no smith can mend.
+bool for_larzuk(const World& world, const Item& item) {
+    const auto* const word = larzuk_word(world);
+    if (!word || (word == &kHonor && (item.ethereal || !heavy_enough(world, item)))) return false;
+    auto made = larzuks(world, item, *word);
+    if (!made.runeword) return false;
+    if (word == &kInsight) return guard_takes(world, world.lead(), made);
+    if (item.location != place::kStored || item.panel != panel::kInventory) made.id = kElsewhere;
+    return improves(world, made);
+}
+
+// Which of two for_larzuk takes is the better.
+float larzuks_worth(const World& world, const Item& item) {
+    return larzuk_word(world) == &kHonor ? gear_score(world, world.lead(), larzuks(world, item, kHonor)) : float(strength_of(world, item));
 }
 
 // Whether the leader looks for a polearm to take to Larzuk: he owes it sockets, here or a difficulty down, or will soon.
@@ -496,13 +534,23 @@ bool polearm_lacks_guard(const World& world) {
 bool insight_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);
-    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return held.at(rune) == 0; });
+    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return !rune.empty() && held.at(rune) == 0; });
 }
 
 bool insight_low_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);
-    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return rune != "r12" && held.at(rune) == 0; });
+    return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return !rune.empty() && rune != "r12" && held.at(rune) == 0; });
+}
+
+int honor_runes_short(const World& world, bool low) {
+    if (!honor_ready(world)) return 0;
+    // Whole already (the Insight it leaves its Sol to has one), or how many aren't there.
+    const auto held = held_runes(world);
+    const bool insight = due(world, world.lead(), kInsight);
+    return int(std::ranges::count_if(kHonor.runes, [&](std::string_view rune) {
+        const int kept = insight ? int(std::ranges::count(kInsight.runes, rune)) : 0;
+        return (rune < "r07") == low && held.at(rune) <= kept; }));
 }
 
 // Qual-Kehk gives a Ral, an Ort and a Tal for the prisoners. Heroes alone had just those, the Ral and the Tal put by for
@@ -520,7 +568,7 @@ bool pledge_low_runes_short(const World& world) {
 
 bool sockets_waiting(const World& world, int difficulty) {
     const auto& lead = world.lead();
-    return difficulty >= 0 && difficulty <= 2 && lead.autopiloted && due(world, lead, kInsight) && !four_sockets(world)
+    return difficulty >= 0 && difficulty <= 2 && larzuk_word(world)
         && d2d::rules::quest::bit(lead.character.header.quests[std::size_t(difficulty)], d2d::rules::SiegeQuest::kQuest, 1);
 }
 
@@ -538,7 +586,7 @@ bool shield_base_short(const World& world) {
 int socketing_base(const World& world) {
     const Item* best = nullptr;
     for (const auto& item : world.lead().character.items)
-        if (item.location == place::kStored && item.panel == panel::kInventory && for_larzuk(world, item) && (!best || strength_of(world, item) > strength_of(world, *best))) best = &item;
+        if (item.location == place::kStored && item.panel == panel::kInventory && for_larzuk(world, item) && (!best || larzuks_worth(world, item) > larzuks_worth(world, *best))) best = &item;
     return best ? best->id : -1;
 }
 
@@ -566,7 +614,14 @@ int stealth_runes_short(const World& world) {
     return std::max(0, wanted - held.at(stealth.runes[0])) + std::max(0, wanted - held.at(stealth.runes[1]));
 }
 
+bool waits_for_honor(const World& world, const Item& item) {
+    if (world.actor != &world.lead() || !due(world, world.lead(), kHonor)) return false;
+    if (const auto* held = base_held(world, kHonor)) return held->id == item.id;
+    return larzuk_word(world) == &kHonor && polearm_sought(world) && for_larzuk(world, item);
+}
+
 bool polearm_wanted(const World& world, const Item& item) {
+    if (larzuk_word(world) == &kHonor && for_larzuk(world, item) && base_wanted(world, item)) return true;
     return world.actor == &world.lead() && !polearm_ready(world) && (for_larzuk(world, item) || (item.sockets == length(kInsight) && fits(world, item, kInsight))) && base_wanted(world, item);
 }
 
@@ -574,7 +629,7 @@ bool base_wanted(const World& world, const Item& item) {
     if (world.actor == &world.lead() && for_larzuk(world, item) && polearm_sought(world)) {
         const int held = socketing_base(world);
         const auto best = std::ranges::find(world.lead().character.items, held, &Item::id);
-        return held < 0 || held == item.id || strength_of(world, item) > strength_of(world, *best);
+        return held < 0 || held == item.id || larzuks_worth(world, item) > larzuks_worth(world, *best);
     }
     if (!plain_base(item)) return false;
     return std::ranges::any_of(kWords, [&](const Word& word) {

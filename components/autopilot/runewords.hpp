@@ -17,7 +17,9 @@ namespace d2d::autopilot {
 [[nodiscard]] bool rune_kept(const d2d::game::World& world, std::string_view code);
 // How many runes of this code the party holds over what its runewords want; under 0, how many it's short.
 [[nodiscard]] int rune_spare(const d2d::game::World& world, std::string_view code);
-// Whether it's a polearm for the leader's Insight, which full bags make room for.
+// Whether it's a lone Barbarian's weapon for Honor, waiting for its sockets or runes: not one to wear plain meanwhile.
+[[nodiscard]] bool waits_for_honor(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Whether it's a polearm for the leader's Insight, or a weapon for Larzuk to make Honor's, which full bags make room for.
 [[nodiscard]] bool polearm_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Whether `item` is an empty base for a runeword the acting hero is due and could wear, and it has none for it yet.
 [[nodiscard]] bool base_wanted(const d2d::game::World& world, const d2d::d2s::Item& item);
@@ -34,15 +36,19 @@ namespace d2d::autopilot {
 [[nodiscard]] bool insight_runes_short(const d2d::game::World& world);
 // Whether one of those is a low one, Ral, Tir or Tal: Normal's Countess has them far more often than Nightmare's.
 [[nodiscard]] bool insight_low_runes_short(const d2d::game::World& world);
+// How many of Honor's runes a lone Barbarian with a weapon of five sockets ready for it lacks: the low ones (El, Ith,
+// Tir), which Normal's Countess has, or the others (Amn, Sol), Nightmare's.
+[[nodiscard]] int honor_runes_short(const d2d::game::World& world, bool low);
 // Whether someone due Ancients' Pledge has its Ort, but not a Ral or a Tal besides the ones kept for Insight.
 [[nodiscard]] bool pledge_low_runes_short(const d2d::game::World& world);
 // Whether, from Nightmare on, that polearm waits for a Sol: lesser runes are cubed up to one.
 [[nodiscard]] bool sol_sought(const d2d::game::World& world);
-// Whether Larzuk still owes the leader sockets in this difficulty (0..2), and its Insight has no polearm yet.
+// Whether Larzuk still owes the leader sockets in this difficulty (0..2), and its Insight has no polearm yet, or a lone
+// Barbarian's Honor no weapon.
 [[nodiscard]] bool sockets_waiting(const d2d::game::World& world, int difficulty);
 // Whether someone has the runes for a shield's runeword, Ancients' Pledge or Rhyme, strength for a plain shield, and none.
 [[nodiscard]] bool shield_base_short(const d2d::game::World& world);
-// The best polearm in the leader's bags he'd put four sockets in, -1 none.
+// The best in the leader's bags for that, -1 none.
 [[nodiscard]] int socketing_base(const d2d::game::World& world);
 // Such a base in the open shop for `budget` gold at most, -1 none: once the party holds the hero's runes for it, or
 // ahead of them while it's cheap (vendors have none from character level 20 but in Normal's Acts 1 and 2).

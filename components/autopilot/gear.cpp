@@ -921,7 +921,7 @@ bool equip_upgrade(const World& world, std::vector<d2d::game::Command>& commands
     for (const auto& item : items) {
         if (item.location != place::kStored || item.panel != panel::kInventory) continue;
         const float gain = gain_of(world, item);
-        if (gain <= best_gain || !goes_on(world, items, item.id)) continue;
+        if (gain <= best_gain || waits_for_honor(world, item) || !goes_on(world, items, item.id)) continue;
         best_gain = gain;
         best = item.id;
     }
