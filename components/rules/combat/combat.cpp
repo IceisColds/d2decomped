@@ -222,8 +222,7 @@ Fighter make_fighter(const Tables& tables, const d2d::d2s::Item* weapon, const d
     if (shield) if (const auto found = tables.item_base.find(shield->code); found != tables.item_base.end()) {
         fighter.smite_lo = found->second.mindam + int(stat(kNormalDamage));      // FUN_0057b420 adds stat 111 to both ends (0x57b4c3..0x57b4d6)
         fighter.smite_hi = found->second.maxdam + int(stat(kNormalDamage));
-        fighter.smite_pct = int(std::max<std::int64_t>(str * found->second.str_bonus / 100 + dex * found->second.dex_bonus / 100 + stat(kDamagePercent), -90)
-                          + stat(kMaxDamagePercent) - weapon_stat(kMaxDamagePercent));
+        fighter.smite_pct = int(str * found->second.str_bonus / 100 + dex * found->second.dex_bonus / 100 + stat(kDamagePercent));   // stats 18 / 17 join in melee_physical
     }
     if (shield) if (const auto found = tables.item_base.find(shield->code); found != tables.item_base.end() && found->second.block > 0)
         fighter.block = int(std::clamp<std::int64_t>((found->second.block + gains.block + stat(kToBlock)) * (dex - 15) / (clvl * 2), 0, 75));
@@ -972,7 +971,7 @@ int melee_record_pct(const Fighter& fighter, const Target& target, const Swing& 
 // FUN_0057b420's percents: the record's, stat 25, strength and dexterity and the mastery in one sum, at least -90
 // (0x57b5a8); then stat 18 joins it for the low end and stat 17 for the high one (0x57b504..0x57b5da), after that
 // floor. A weapon's own two stay on the weapon (op 13), so these are the rest of the gear's: Fortitude's in armor.
-// The same for Smite, on the shield. tools/emu/melee_build.py.
+// Smite's on the shield too. tools/emu/melee_build.py.
 std::pair<std::int64_t, std::int64_t> melee_physical(std::int64_t low, std::int64_t high, std::int64_t pct, int min_pct, int max_pct) {
     const std::int64_t whole = std::max<std::int64_t>(pct, -90);
     return { low + low * (whole + min_pct) / 100, high + high * (whole + max_pct) / 100 };
