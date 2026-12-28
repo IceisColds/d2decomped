@@ -36,6 +36,8 @@ namespace d2d::autopilot {
 
 // The character level an act's boss is left alone until.
 [[nodiscard]] int readiness_level(int difficulty, int act, bool alone = false);
+// How long three close calls send the leader off to train, unless a level comes first.
+[[nodiscard]] int training_ticks(int difficulty, bool alone);
 
 // Skills.txt names and the points each is to get, in order. builds.cpp
 struct SkillPlan {

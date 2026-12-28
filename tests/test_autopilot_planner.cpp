@@ -34,6 +34,7 @@ int main() try {
     assert(readiness_level(0, 3, true) == 22 && readiness_level(0, 4, true) == 28);     // alone, where the story pays best
     assert(readiness_level(1, 0, true) == 36 && readiness_level(1, 4, true) == 52);
     assert(readiness_level(2, 0, true) == 70);
+    assert(training_ticks(2, true) == 12000 && training_ticks(2, false) == 45000 && training_ticks(1, true) == 45000);     // eight minutes alone in Hell
     std::printf("autopilot planner: ok\n");
     return 0;
 } catch (const std::exception& error) {

@@ -37,7 +37,6 @@ constexpr int kDangerTicks = 20 * 60 * 25;
 // to the Ancient Tunnels past it. Ten heroes alone in Hell, 20 games of 150 minutes each way: 8.7 emergency exits an
 // hour, not 10.6, the experience no less.
 constexpr int kLongest = 3;
-constexpr int kGrindTicks = 30 * 60 * 25;
 constexpr int kShortLife = 7500;          // five minutes: a guard who fell sooner wasn't worth his price
 constexpr int kGearGoldTicks = 45000;      // half an hour: one budget for gear
 constexpr int kStillTicks = 3000;         // two minutes with nothing to show for them: a new game
@@ -563,7 +562,7 @@ Errand Brain::next(const Snapshot& snap) {
     // Not a Nightmare party on its last two acts: a level took it 50,000 ticks and more back in Act 3.
     // Nor a hero alone on Normal's: 13 of 14 were in Act 5 after 250 minutes with that level, all of them without it.
     if (grind_to_ > 0 || (snap.act >= 3 && snap.difficulty == (world.players.size() > 1 ? 1 : 0))) setbacks_ = 0;
-    if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + kGrindTicks; }
+    if (setbacks_ >= 3) { setbacks_ = 0; grind_to_ = snap.level + 1; grind_till_ = ticks_ + training_ticks(snap.difficulty, world.players.size() < 2); }
     if (grind_to_ > 0 && errand.kind != Kind::level_up && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Level up", .count = grind_to_ };
     // Broke and out of potions it only dies again, and stays broke: gold from somewhere it's strong first.

@@ -473,6 +473,14 @@ bool keep_shut(const World& world, int level) {
     return !rules::quest::bit(header.quests[std::size_t(header.active_difficulty())], rules::RiteQuest::kQuest, 0);
 }
 
+// Half an hour, but for a hero alone in Hell eight minutes. At level 80 half an hour seldom gives a level: a Paladin
+// trained two hours of three. 13 heroes, 24 games of three hours each way: with eight minutes 12 deaths, not 23, and 6%
+// more experience. With no training some went an act further and others fell back: 4% less.
+int training_ticks(int difficulty, bool alone) {
+    constexpr int kMinute = 60 * 25;
+    return alone && difficulty >= 2 ? 8 * kMinute : 30 * kMinute;
+}
+
 int readiness_level(int difficulty, int act, bool alone) {
     // The level each act's boss waits for: about the level of its monsters. Nightmare's sooner, for a
     // party too: it went over from Normal at 35 and trained an hour in the first fields for 40, at 160,000 to 740,000
