@@ -195,6 +195,7 @@ std::string_view farm_where(std::string_view key) {
     if (key == "eldritch") return "Act 5 Highlands";
     if (key == "pindle") return "Act 5 Temple";
     if (key == "baal") return "Act 5 Throne";
+    if (key == "chaosbaal") return "Acts 4 and 5";
     if (key == "cows") return "Act 1 Portal";
     return "";
 }

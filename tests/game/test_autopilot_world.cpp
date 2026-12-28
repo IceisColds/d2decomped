@@ -398,6 +398,11 @@ int main() try {
             enemy.unit.x = float(route.lead().player.x) + distance;
             return farmer.tick(snapshot_from(route)).status.phase;
         };
+        // Chaos and Baal: Diablo's seals first, then the Throne in the same game, then a new one.
+        namespace places = d2d::rules::level_ids;
+        assert(farm_errand(route, "chaosbaal", {}, {}).level == places::kChaosSanctuary);
+        assert(farm_errand(route, "chaosbaal", { d2d::rules::TerrorQuest::kDiablo }, {}).level == places::kThroneOfDestruction);
+        assert(farm_errand(route, "chaosbaal", { d2d::rules::TerrorQuest::kDiablo, d2d::rules::EveQuest::kBaal }, {}).kind == Errand::Kind::none);
         const auto adjacent = phase(1.f);
         assert(adjacent == Phase::combat);
         const auto distant = phase(4.f);

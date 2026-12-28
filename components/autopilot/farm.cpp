@@ -36,6 +36,7 @@ inline constexpr FarmSpot kFarms[] = {
     { "eldritch", "Eldritch / Shenk", ids::kFrigidHighlands },
     { "pindle", "Pindleskin", ids::kNihlathaksTemple },
     { "baal", "Baal", ids::kThroneOfDestruction },
+    { "chaosbaal", "Chaos and Baal", ids::kThroneOfDestruction },
     { "cows", "Secret Cow Level", ids::kMooMooFarm },
 };
 
@@ -83,6 +84,10 @@ Errand farm_errand(const d2d::game::World& world, std::string_view key, const st
     if (spot.key == "andariel") return boss(who::kAndariel, spot.level_id);
     if (spot.key == "mephisto") return boss(who::kMephisto, spot.level_id);
     if (spot.key == "chaos") return slain.contains(d2d::rules::TerrorQuest::kDiablo) ? Errand{} : diablo_errand(world);
+    if (spot.key == "chaosbaal") {
+        if (!slain.contains(d2d::rules::TerrorQuest::kDiablo)) return diablo_errand(world);
+        return slain.contains(d2d::rules::EveQuest::kBaal) ? Errand{} : baal_errand(world);
+    }
     if (spot.key == "baal") return slain.contains(d2d::rules::EveQuest::kBaal) ? Errand{} : baal_errand(world);
     if (spot.key == "pindle") {
         const auto pindle = boss(super_unique(world, "Pindleskin"), spot.level_id);

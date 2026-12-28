@@ -124,7 +124,7 @@ In a local single-player game, press F10 to toggle the bot or launch with `--aut
 | F11 | Pause or resume decisions |
 | F12 | Cycle the farm target |
 
-Use **Target +** to pick a destination directly. Selecting one switches the bot to Farming. The list includes Countess, Andariel, Ancient Tunnels, Lower Kurast, Mephisto, Chaos Sanctuary, Eldritch / Shenk, Pindleskin, Baal and Secret Cow Level.
+Use **Target +** to pick a destination directly. Selecting one switches the bot to Farming. The list includes Countess, Andariel, Ancient Tunnels, Lower Kurast, Mephisto, Chaos Sanctuary, Eldritch / Shenk, Pindleskin, Baal, Chaos and Baal (both in one game) and Secret Cow Level.
 
 Use **Build +** to choose how the bot spends new skill points. The menu shows the two plans for your class. For example, Paladins can choose Holy Fire / Zeal or Blessed Hammer, and Sorceresses can choose Fire Bolt or Frozen Orb.
 
