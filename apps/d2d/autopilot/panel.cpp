@@ -416,16 +416,6 @@ FarmingParts farming_parts() {
     return parts;
 }
 
-// Target rows: two columns, five rows, generous height.
-Rect farm_rect(int index) {
-    const FarmingParts parts = farming_parts();
-    const int gap_x = 14, inset = 12, row_h = 38;
-    const int row_w = (parts.list.wide - 2 * inset - gap_x) / 2;
-    const int gap_y = std::max(6, (parts.list.high - 2 * inset - 5 * row_h) / 4);
-    const int column = index / 5, row = index % 5;
-    return { parts.list.x + inset + column * (row_w + gap_x), parts.list.y + inset + row * (row_h + gap_y), row_w, row_h };
-}
-
 void mode_card(Canvas& canvas, const Rect& rect, std::string_view title, std::string_view detail, bool selected, bool hover, bool enabled) {
     box(canvas, rect, selected ? Colour{ 48, 40, 24 } : hover && enabled ? kHover : kCardFill, selected ? kGoldEdge : kBronzeDim);
     if (selected) accent(canvas, rect, kGoldEdge);
@@ -447,8 +437,9 @@ void draw_farming(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) 
     canvas.text(parts.list.right(), parts.list.y - 16, "Choosing a target switches to Farming    -    F12 picks the next", Face::small, kFaint, Align::right);
     box(canvas, parts.list, kStone, kBronzeDim);
     const auto targets = d2d::autopilot::farm_targets();
-    for (int index = 0; index < int(targets.size()) && index < 10; ++index) {
-        const Rect rect = farm_rect(index);
+    const int count = int(targets.size());
+    for (int index = 0; index < count; ++index) {
+        const Rect rect = farm_rect(index, count);
         const bool selected = status.farm_target == targets[std::size_t(index)];
         const bool hover = rect.contains(mouse_x, mouse_y) && status.enabled;
         box(canvas, rect, selected ? Colour{ 48, 40, 24 } : hover ? kHover : kCardFill, selected ? kGoldEdge : kBronzeDim);
@@ -457,11 +448,18 @@ void draw_farming(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) 
         const std::string_view name = d2d::autopilot::farm_name(targets[std::size_t(index)]);
         canvas.text(text_x, rect.mid_y(), name, Face::body, selected ? kGold : status.enabled ? kParchment : kMuted);
         const int name_w = canvas.measure(name, Face::body);
-        const int tag_w = selected ? canvas.measure("Target", Face::small) + 14 : 0;
-        const std::string_view where = farm_where(targets[std::size_t(index)]);
-        canvas.text(rect.right() - 14 - tag_w, rect.mid_y(), fit(canvas, where, Face::small, rect.wide - 30 - name_w - 16 - tag_w), Face::small, kMuted,
-                    Align::right);
-        if (selected) canvas.text(rect.right() - 14, rect.mid_y(), status.mode == Mode::farming ? "Target" : "Chosen", Face::small, kGold, Align::right);
+        const std::string_view tag = status.mode == Mode::farming ? "Target" : "Chosen";
+        const int space = rect.wide - 30 - name_w - 16;
+        // Preserve the original tag spacing for the five-row layout.
+        const int tag_width = selected ? canvas.measure(count <= 10 ? "Target" : tag, Face::small) : 0;
+        const bool show_tag = selected && tag_width <= space;
+        const int offset = show_tag ? tag_width + 14 : 0;
+        const auto where = farm_where(targets[std::size_t(index)]);
+        const int available = space - offset;
+        if (available >= canvas.measure("...", Face::small)) {
+            canvas.text(rect.right() - 14 - offset, rect.mid_y(), fit(canvas, where, Face::small, available), Face::small, kMuted, Align::right);
+        }
+        if (show_tag) canvas.text(rect.right() - 14, rect.mid_y(), tag, Face::small, kGold, Align::right);
     }
 }
 
@@ -471,8 +469,9 @@ void press_farming(int x, int y, const Model& model, d2d::autopilot::Brain& brai
     if (parts.leveling.contains(x, y)) brain.set_mode(Mode::leveling);
     if (parts.farming.contains(x, y)) brain.set_mode(Mode::farming);
     const auto targets = d2d::autopilot::farm_targets();
-    for (int index = 0; index < int(targets.size()) && index < 10; ++index) {
-        if (!farm_rect(index).contains(x, y)) continue;
+    const int count = int(targets.size());
+    for (int index = 0; index < count; ++index) {
+        if (!farm_rect(index, count).contains(x, y)) continue;
         brain.set_farm_target(targets[std::size_t(index)]);
         brain.set_mode(Mode::farming);
     }
@@ -1239,6 +1238,17 @@ void draw_card(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
 }
 
 }  // namespace
+
+Rect farm_rect(int index, int count) {
+    const Rect list = farming_parts().list;
+    constexpr int inset = 12, gap_x = 14, gap_y = 6;
+    const int rows = std::max(5, count / 2 + count % 2);
+    const int column = index / rows, row = index % rows;
+    const int width = (list.wide - 2 * inset - gap_x) / 2;
+    // Keep the original five-row spacing. Denser lists share the inset height evenly.
+    const int pitch = rows == 5 ? 44 : (list.high - 2 * inset + gap_y) / rows;
+    return { list.x + inset + column * (width + gap_x), list.y + inset + row * pitch, width, pitch - gap_y };
+}
 
 Rect compact_rect(const Model& model) {
     if (model.status.enabled) return kStatus;

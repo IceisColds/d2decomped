@@ -321,6 +321,24 @@ int main() try {
         assert(close.taken && !panel.expanded());
     }
 
+    // The original card and its ten boxes are fixed landmarks in the 800x600 UI.
+    for (const int count : { 10, 11, 12, 14 }) {
+        constexpr Rect card{ 74, 268, 652, 230 };
+        for (int index = 0; index < count; ++index) {
+            const Rect box = farm_rect(index, count);
+            assert(box.wide > 0 && box.high >= 16);
+            assert(box.x >= card.x && box.y >= card.y && box.right() <= card.right() && box.bottom() <= card.bottom());
+            if (count == 10) {
+                assert(box.x == (index < 5 ? 86 : 407) && box.y == 280 + 44 * (index % 5));
+                assert(box.wide == 307 && box.high == 38);
+            }
+            for (int prior = 0; prior < index; ++prior) {
+                const Rect other = farm_rect(prior, count);
+                assert(box.right() <= other.x || other.right() <= box.x || box.bottom() <= other.y || other.bottom() <= box.y);
+            }
+        }
+    }
+
     // Farming: a target switches to Farming; the mode cards switch back.
     {
         Panel panel;
@@ -330,7 +348,12 @@ int main() try {
         Model model = running_model();
         Recorder drawn;
         draw(drawn, panel, model);
-        for (const auto key : d2d::autopilot::farm_targets()) assert(drawn.has(d2d::autopilot::farm_name(key)));
+        for (const auto key : d2d::autopilot::farm_targets()) {
+            const auto name = d2d::autopilot::farm_name(key);
+            assert(drawn.has(name));
+            static_cast<void>(click_text(panel, model, brain, name));
+            assert(brain.status().farm_target == key);
+        }
         static_cast<void>(click_text(panel, model, brain, "Pindleskin"));
         assert(brain.status().farm_target == "pindle");
         assert(brain.status().mode == Mode::farming);

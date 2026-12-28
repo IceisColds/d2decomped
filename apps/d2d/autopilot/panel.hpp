@@ -30,6 +30,9 @@ struct Rect {
     [[nodiscard]] constexpr int mid_y() const { return y + high / 2; }
 };
 
+// Zero-based target in the Farming card, ordered down the left column first.
+[[nodiscard]] Rect farm_rect(int index, int count);
+
 struct Colour { std::uint8_t red = 0, green = 0, blue = 0; };
 
 enum class Face { small, body };   // font6, font16
