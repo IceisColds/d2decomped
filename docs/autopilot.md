@@ -161,6 +161,14 @@ It counts the uniques and set items taken off the floor and identified, by any h
 
 The finds are kept in `grail-expansion-sc.log` and its like (`classic`, `hc`) beside `d2d.cfg`, shared by every hero of that kind. No save changes. With the no-save option they last until the leader changes.
 
+### Crafting assistant
+
+Open **Loot → Crafting** in an offline game. The leader's eligible Cube recipes for crafted equipment, magic ring and amulet conversions, rune upgrades and gem upgrades are listed with supplied recipes first, then the smallest ingredient shortages. Use **Previous**, **Next**, **Rescan** and **Back**. Coordinates are column and row starting at one.
+
+The snapshot counts joined heroes' bags, personal stashes and Cube contents, plus accessible shared tabs and Materials. It skips equipped gear, items marked as manually acquired, unidentified items, runewords, filled sockets, set and unique items, crafted items, rare items other than jewels, and rings with 20% or more magic find.
+
+**Supplied** means one sample of the available ingredients matches that exact recipe in the game's Cube matcher. **Recipe conflict** means the selected sample did not resolve to that row. The snapshot lists alternatives, so two recipes can count the same rune. It does not check runeword plans, equipment value, inventory space or transfer feasibility. Review ingredients before using them. Nothing is moved, rolled, reserved or consumed.
+
 ### Gear Inspector
 
 In an offline game, open **Gear** and choose **Scan gear**. **Previous** and **Next** step through alternatives. Closing the panel clears the report. Use **Rescan** after changing equipment, moving items or gaining a level. Scanning issues no commands and changes no items. The existing Autopilot continues to play if enabled.

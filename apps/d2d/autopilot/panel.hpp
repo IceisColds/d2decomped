@@ -5,6 +5,7 @@
 // preview or test can draw the same panel. docs/autopilot.md "Panel".
 #pragma once
 
+#include "autopilot/craft_report.hpp"
 #include "autopilot/grail_history.hpp"
 
 #include <autopilot.hpp>
@@ -84,6 +85,7 @@ struct Model {
     bool party_available = false;      // the offline party roster can open
     bool party_active = false;         // a hero has joined
     std::vector<PartyRow> party;
+    CraftScan scan_crafts;
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};
     std::int64_t loot_gold = 0;
@@ -120,14 +122,16 @@ public:
     // Compare complete plans against a fresh equal-priority scan of the same party.
     void optimize_gear(const std::function<autopilot::PartyPlan(std::string_view)>& scan);
     [[nodiscard]] std::string_view priority() const { return plan_ ? std::string_view(plan_->priority) : std::string_view{}; }
-    void collapse() { plan_.reset(); gear_.reset(); filter_draft_.reset(); expanded_ = false; }
+    void collapse() { crafts_.reset(); plan_.reset(); gear_.reset(); filter_draft_.reset(); expanded_ = false; }
     [[nodiscard]] Tab tab() const { return tab_; }
-    void show(Tab tab) { filter_draft_.reset(); tab_ = tab; expanded_ = true; }
+    void show(Tab tab) { crafts_.reset(); filter_draft_.reset(); tab_ = tab; expanded_ = true; }
     // The pinned Decision Inspector card, shown while the panel is closed.
     [[nodiscard]] bool inspector_pinned() const { return pinned_; }
     void pin_inspector(bool pinned) { pinned_ = pinned; }
 
 private:
+    std::optional<CraftReport> crafts_;
+    std::size_t recipe_ = 0;
     bool expanded_ = false;
     Tab tab_ = Tab::overview;
     std::optional<LootKind> loot_only_;     // the Loot tab's chosen tile

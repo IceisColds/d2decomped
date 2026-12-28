@@ -250,6 +250,40 @@ int main() try {
         assert(seen.has("Hell / Ancient Tunnels") && !seen.has("Nightmare / Countess"));
     }
 
+    // Crafting scans on demand. Reading and paging the snapshot do not touch the world.
+    {
+        Panel panel;
+        Brain brain;
+        panel.show(Tab::loot);
+        Model model = running_model();
+        int scans = 0;
+        model.scan_crafts = [&scans] {
+            ++scans;
+            CraftReport report;
+            report.shared = true;
+            report.ready = 1;
+            report.options.push_back({ "Ring", { { "Jewel", "Shared tab 2", 1, 1 } }, 0, true });
+            report.options.push_back({ "Rune", { { "El", "Materials", 1, 3 } }, 2, false });
+            return report;
+        };
+        Recorder seen;
+        click_text(panel, model, brain, "Crafting");
+        draw(seen, panel, model);
+        assert(seen.has("Supplied") && seen.has("Shared tab 2") && seen.has("Leader needs Cube"));
+        click_text(panel, model, brain, "Next");
+        draw(seen, panel, model);
+        assert(scans == 1 && seen.has("Missing 2") && seen.has("Materials") && seen.has("1 / 3"));
+        click_text(panel, model, brain, "Rescan");
+        draw(seen, panel, model);
+        assert(scans == 2 && seen.has("Supplied"));
+        click_text(panel, model, brain, "Back");
+        draw(seen, panel, model);
+        assert(seen.has("Filters"));
+        model.local_game = false;
+        click_text(panel, model, brain, "Crafting");
+        assert(scans == 2);
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;
