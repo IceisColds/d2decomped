@@ -9,6 +9,8 @@
 #include "runewords.hpp"
 #include "surplus.hpp"
 
+#include <character.hpp>
+#include <combat.hpp>
 #include <inventory.hpp>
 #include <item_events.hpp>
 #include <item_price.hpp>
@@ -62,14 +64,16 @@ bool is_quest_item(const World& world, const Item& item) {
 }
 
 // Weapons the class's attacks (attacks_of) go with.
-bool has_point(const World& world, const World::Player& hero, int character_class, const char* name) {
-    if (hero.character.character_class != character_class) return false;
+int points_in(const World& world, const World::Player& hero, int character_class, const char* name) {
+    if (hero.character.character_class != character_class) return 0;
     const auto& skills = world.game_data->skills;
     const auto& ids = skills.class_ids[std::size_t(character_class)];
     const auto row = skills.by_name.find(name);
     const auto index = row == skills.by_name.end() ? ids.end() : std::ranges::find(ids, row->second);
-    return index != ids.end() && hero.character.stats.skills[std::size_t(index - ids.begin())] > 0;
+    return index == ids.end() ? 0 : int(hero.character.stats.skills[std::size_t(index - ids.begin())]);
 }
+
+bool has_point(const World& world, const World::Player& hero, int character_class, const char* name) { return points_in(world, hero, character_class, name) > 0; }
 
 constexpr int kMeditation = 120;                 // Skills.txt's row
 
@@ -707,6 +711,49 @@ float advisory_property(const World& world, const World::Player& hero, const d2d
     return prop_score(world, hero, prop, casts_spells(world, hero));
 }
 
+namespace {
+
+// What a weapon's own lines do to its blows, for one who lives by them.
+struct Blows {
+    int low = 0, high = 0, both = 0;                // flat damage: stats 21, 22 and 111
+    int speed = 0, deadly = 0;                      // attack speed and deadly strike, percent
+};
+
+// Takes the line into `blows`; false for one that isn't about them.
+bool joins_blows(Blows& blows, const d2d::d2s::ItemProp& prop, int level) {
+    int which = prop.stat, value = int(prop.value);
+    const auto rows = d2d::rules::per_level_rows();
+    if (const auto row = std::ranges::find(rows, which, &d2d::rules::PerLevelRow::source); row != rows.end()) {
+        which = row->target;
+        value = value * level >> row->shift;
+    }
+    switch (which) {
+    case stat::kMinDamage: blows.low += value; return true;
+    case stat::kMaxDamage: blows.high += value; return true;
+    case stat::kNormalDamage: blows.both += value; return true;
+    case stat::kFasterAttackRate: blows.speed += value; return true;
+    case stat::kDeadlyStrike: blows.deadly += value; return true;
+    default: return false;
+    }
+}
+
+// How fast he swings with this much attack speed on a weapon and the rest of what he wears, a hundred for a plain one
+// (rules::attack_speed: diminished, less the weapon's own, the skill's as it is, -85 to 75 in all).
+int swing_rate(const World& world, const World::Player& hero, int speed, int weapon_speed) {
+    int worn = 0;
+    for (const auto& item : hero.character.items) {
+        const auto* info = info_of(world, item);
+        if (item.location != place::kEquipped || !info || info->kind == 2 || !d2d::game::gear_active(item)) continue;
+        for (const auto& prop : item.props) worn += prop.stat == stat::kFasterAttackRate ? int(prop.value) : 0;
+    }
+    int skill = 0;                                  // Frenzy's at its most: Skills.txt row 147, Param5 and 6, 0 to 50
+    if (const int points = points_in(world, hero, d2d::d2s::kBarbarian, "Frenzy"); points > 0)
+        skill = 50 * 110 * points / (100 * (points + 6)) - d2d::rules::kSequenceRatePenalty;
+    return d2d::rules::attack_speed(100, worn + speed, weapon_speed, skill);
+}
+
+}  // namespace
+
 float gear_score(const World& world, const Item& item) { return gear_score(world, *world.actor, item); }
 
 float gear_score(const World& world, const World::Player& hero, const Item& item) {
@@ -716,8 +763,13 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
     const auto level = hero.character.stats.get(d2d::d2s::kLevel);
     float score = 0.5f;
     int enhanced = 0, most = 0, defense = 0;        // the last two what a level adds to its damage and defense
+    // A fighter's weapon: its speed and deadly strike multiply its damage, so they're worth more on a hard one. By the
+    // point, 60% attack speed was 12 damage on a club and on Grief. An Amazon's mana, not her speed, holds her Jab.
+    const bool fights = info->kind == 2 && !caster && hero.character.character_class != d2d::d2s::kAmazon;
+    Blows blows;
     const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
         for (const auto& prop : props) {
+            if (fights && joins_blows(blows, prop, int(level))) continue;
             score += prop_score(world, hero, prop, caster);
             if (prop.stat == stat::kMaxDamagePercent) enhanced += prop.value;
             if (prop.stat == stat::kMaxDamagePercentPerLevel) enhanced += int(prop.value * level >> 3);
@@ -741,7 +793,12 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
             score += float(world.game_data->belts[std::size_t(info->belt)].boxes) * 1.5f;           // a belt's rows are potions at hand
     } else if (info->kind == 2 && base != bases.end()) {
         const float damage = float(base->second.mindam + base->second.maxdam) / 2.f * (1.f + float(enhanced) / 100.f) * (item.ethereal ? 1.5f : 1.f) + float(most) / 2.f;
-        score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
+        if (fights) {
+            constexpr float kDeadlyShare = 0.75f;   // the rest are blows his mastery doubled already
+            const float whole = damage + float(blows.low + blows.high) / 2.f + float(blows.both);
+            const float hard = 1.f + float(std::clamp(blows.deadly, 0, 100)) / 100.f * kDeadlyShare;
+            score += whole * 3.f * hard * float(swing_rate(world, hero, blows.speed, base->second.speed)) / float(swing_rate(world, hero, 0, 0));
+        } else score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
     }
     // His mastery is of these, 28% and 8 more a point.
     if (info->kind == 2 && swings_both(world, hero) && !is_type(world, item, "blun")) score *= 0.75f;

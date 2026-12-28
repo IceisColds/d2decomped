@@ -6,6 +6,7 @@
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
+#include <d2s_items.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <initializer_list>
 #include <utility>
 
 using namespace d2d::game;
@@ -93,6 +95,32 @@ int main() try {
     assert(same(stat::kNormalDamage, 370, stat::kMinDamage, 740) && same(stat::kNormalDamage, 370, stat::kMaxDamage, 740));
     assert(scored("7wa", stat::kNormalDamage, 370) > scored("7wa", stat::kLightningMaxDamage, 370) + 100.f);
     std::puts("OK: a fighter's flat damage");
+
+    // His weapon's speed and deadly strike multiply its damage: tools/weapon-dps measured Grief far ahead of the rest.
+    const auto weapon = [&](const char* code, std::initializer_list<d2d::d2s::ItemProp> props) {
+        d2d::d2s::Item item;
+        item.code = code;
+        item.quality = 2;
+        item.identified = true;
+        item.props = props;
+        return d2d::autopilot::gear_score(world, item);
+    };
+    using Prop = d2d::d2s::ItemProp;
+    const Prop quick{ .stat = stat::kFasterAttackRate, .value = 40 }, deadly{ .stat = stat::kDeadlyStrike, .value = 20 };
+    const Prop hard{ .stat = stat::kNormalDamage, .value = 370 }, more{ .stat = stat::kMaxDamagePercent, .value = 380 };
+    const float plain = weapon("7wa", {});
+    assert(weapon("7wa", { hard, quick }) - weapon("7wa", { hard }) > (weapon("7wa", { quick }) - plain) * 5.f);
+    assert(weapon("7wa", { hard, deadly }) - weapon("7wa", { hard }) > (weapon("7wa", { deadly }) - plain) * 5.f);
+    assert(weapon("7wa", { hard, quick, deadly }) > weapon("7wa", { more, quick }) * 1.5f && weapon("7wa", { more, quick }) > plain * 3.f);
+    // The rate stops at 175: with this much on his gloves more on the weapon adds nothing.
+    auto& items = world.lead().character.items;
+    d2d::d2s::Item gloves{ .code = "lgl", .location = d2d::d2s::item_location::kEquipped, .slot = d2d::d2s::body_location::kGloves, .identified = true };
+    gloves.durability = gloves.max_durability = 12;
+    gloves.props.push_back({ .stat = stat::kFasterAttackRate, .value = 400 });
+    items.push_back(std::move(gloves));
+    assert(std::abs(weapon("7cr", { hard, quick }) - weapon("7cr", { hard })) < 0.01f);
+    items.pop_back();
+    std::puts("OK: a fighter's weapon by its damage and speed");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_gear_levels: %s\n", error.what());
