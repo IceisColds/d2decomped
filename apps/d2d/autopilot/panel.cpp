@@ -260,12 +260,14 @@ void draw_header(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) {
 }
 
 void draw_tabs(Canvas& canvas, Tab current, int mouse_x, int mouse_y) {
+    // One face for the whole row: the small one when any label needs it.
+    const bool roomy = std::ranges::all_of(kTabs, [&](const TabInfo& info) { return canvas.measure(info.label, Face::body) + 12 <= tab_rect(0).wide; });
+    const Face face = roomy ? Face::body : Face::small;
     for (int index = 0; index < kTabCount; ++index) {
         const Rect rect = tab_rect(index);
         const bool selected = kTabs[index].tab == current;
         const bool hover = rect.contains(mouse_x, mouse_y);
         box(canvas, rect, selected ? Colour{ 48, 40, 24 } : hover ? kHover : kStone, selected ? kGoldEdge : kBronzeDim);
-        const Face face = canvas.measure(kTabs[index].label, Face::body) + 12 <= rect.wide ? Face::body : Face::small;
         canvas.text(rect.mid_x(), rect.mid_y(), kTabs[index].label, face, selected ? kGold : hover ? kParchment : kMuted, Align::centre);
         if (selected) canvas.fill({ rect.x + 10, rect.bottom() - 3, rect.wide - 20, 2 }, kGoldEdge);
     }
