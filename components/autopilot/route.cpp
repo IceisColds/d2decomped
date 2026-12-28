@@ -208,6 +208,23 @@ std::optional<Spot> placed_object(const Level& level, int object_id) {
     return std::nullopt;
 }
 
+int room_with_object(const Level& level, int object_id, const std::vector<bool>& seen, float near_x, float near_y) {
+    int nearest = -1;
+    float nearest_off = std::numeric_limits<float>::max();
+    for (const auto& unit : level.units) {
+        if (unit.type != 2 || unit.id != object_id) continue;
+        const float spot_x = (float(unit.x) + 0.5f) / 5, spot_y = (float(unit.y) + 0.5f) / 5;
+        const float off = std::hypot(spot_x - near_x, spot_y - near_y);
+        if (off >= nearest_off) continue;
+        const auto room = std::ranges::find_if(level.rooms, [&](const auto& area) {
+            return spot_x >= float(area.x) && spot_y >= float(area.y) && spot_x < float(area.x + area.width) && spot_y < float(area.y + area.height); });
+        if (room == level.rooms.end() || seen[std::size_t(room - level.rooms.begin())]) continue;
+        nearest = int(room - level.rooms.begin());
+        nearest_off = off;
+    }
+    return nearest;
+}
+
 std::optional<Spot> placed_monster(const d2d::game::GameData& game_data, const Level& level, int monster) {
     const int wanted = monster >= kSuperUnique ? int(game_data.monsters.types.size()) + monster - kSuperUnique : monster;
     for (const auto& unit : level.units)

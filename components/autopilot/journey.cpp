@@ -205,6 +205,13 @@ bool make_way(const World& world, const d2d::d2s::Item& wanted, std::vector<d2d:
     return base != world.game_data->rules.item_base.end() && base->second.quest > 0 && clear_place(world, wanted, commands, sale, true);
 }
 
+// Hell's Frigid Highlands cleared room by room till the cages turned up took parties 29 minutes a game. This way it took 15,
+// over seven pairs of games, and they were left more experience in five.
+// ponytail: a hero alone, and the lower difficulties, still clear it; not tried there.
+bool straight_to_cages(const Snapshot& snap, const Errand& errand) {
+    return errand.quest == d2d::rules::RescueQuest::kQuest && errand.kind == Errand::Kind::clear && snap.difficulty >= 2 && snap.world->players.size() > 1;
+}
+
 bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach) { return std::hypot(spot_x - snap.x, spot_y - snap.y) > reach; }
 
 int quarry(const World& world, int monster) {
@@ -442,7 +449,7 @@ void Brain::failed(const Errand& errand, Decision& decision) {
 
 // Walks every room of the level; true when it has seen them all. On a sweep, which goes for all
 // that's alive however far, a room whose monsters are up needs no visit.
-bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep) {
+bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep, int object) {
     auto& world = *snap.world;
     const auto& rooms = world.level->rooms;
     auto& seen = explored_[world.level->id];
@@ -465,7 +472,8 @@ bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep) {
     }
     if (seen.target < 0) {
         if (next < 0) return true;
-        seen.target = next;
+        const int holds = object >= 0 ? room_with_object(*world.level, object, seen.rooms, snap.x, snap.y) : -1;
+        seen.target = holds >= 0 ? holds : next;
         walker_.reset();
     }
     const auto [goal_x, goal_y] = middle(std::size_t(seen.target));
@@ -678,7 +686,8 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
     case Kind::orb: case Kind::forge: wield_and_strike(snap, decision, errand); return;
     case Kind::clear:
         // Its waypoint first: a party back from town crossed the Bloody Foothills again and again for the Highlands' cages.
-        if (!travel(snap, decision, errand.level) || light_waypoint(snap, decision) || meet_freed(snap, decision) || !explore(snap, decision, true)) return;
+        if (!travel(snap, decision, errand.level) || light_waypoint(snap, decision) || meet_freed(snap, decision)
+            || !explore(snap, decision, true, straight_to_cages(snap, errand) ? d2d::rules::RescueQuest::kCage : -1)) return;
         if (status_.mode == Mode::farming && !farm_locked_) { cleared_.insert(errand.level); return; }
         explored_.erase(errand.level);                          // some are left: once more
         fighter_.forget();

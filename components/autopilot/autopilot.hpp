@@ -176,6 +176,8 @@ bool tidy_bags(const Snapshot& snap, Decision& decision);
 
 // The index in fight.monsters of the nearest live one an errand's after, -1 none.
 [[nodiscard]] int quarry(const d2d::game::World& world, int monster);
+// Whether a party goes from cage to cage for the barbarians, and fights only who is near the way.
+[[nodiscard]] bool straight_to_cages(const Snapshot& snap, const Errand& errand);
 [[nodiscard]] bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach);
 
 // A boss an errand is after, over lava or the void, whom nothing thrown from this side brings lower any more.
@@ -250,7 +252,8 @@ private:
     void cube(const Snapshot& snap, Decision& decision, const Errand& errand);
     void wield_and_strike(const Snapshot& snap, Decision& decision, const Errand& errand);
     // Walks every room of the level; true when it has seen them all.
-    [[nodiscard]] bool explore(const Snapshot& snap, Decision& decision, bool sweep = false);
+    // `object`, if any: the rooms the map has one in come first.
+    [[nodiscard]] bool explore(const Snapshot& snap, Decision& decision, bool sweep = false, int object = -1);
     void failed(const Errand& errand, Decision& decision);
     // The level to gain experience on now: the hardest suited one there's a way to, 0 none.
     [[nodiscard]] int grind_spot(const Snapshot& snap);

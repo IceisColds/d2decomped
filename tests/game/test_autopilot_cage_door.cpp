@@ -13,15 +13,18 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <quests_act5.hpp>
+#include <route.hpp>
 #include <world.hpp>
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace d2d::game;
@@ -78,6 +81,16 @@ int main() try {
     prisoner.unit.x = 52.f;                                     // another cage's
     assert(foes(6.f) == 0);
     std::puts("OK: with them up she breaks it from where she stands");
+
+    // From cage to cage: each room that holds one, once.
+    std::vector<bool> seen(highlands->rooms.size(), false);
+    for (int cage = 0; cage < d2d::rules::RescueQuest::kCages; ++cage) {
+        const int room = d2d::autopilot::room_with_object(*highlands, d2d::rules::RescueQuest::kCage, seen, 46.f, 40.f);
+        assert(room >= 0 && !seen[std::size_t(room)]);
+        seen[std::size_t(room)] = true;
+    }
+    assert(d2d::autopilot::room_with_object(*highlands, d2d::rules::RescueQuest::kCage, seen, 46.f, 40.f) == -1);
+    std::puts("OK: the map's three cages, one after the other");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_cage_door: %s\n", error.what());

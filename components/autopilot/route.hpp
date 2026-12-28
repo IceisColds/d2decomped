@@ -74,6 +74,8 @@ private:
 // rooms round it come up.
 inline constexpr int kSuperUnique = 100000;
 [[nodiscard]] std::optional<Spot> placed_object(const d2d::game::Level& level, int object_id);
+// The room with the nearest of the level's placed objects of that id, of those not in `seen` yet; -1 none.
+[[nodiscard]] int room_with_object(const d2d::game::Level& level, int object_id, const std::vector<bool>& seen, float near_x, float near_y);
 [[nodiscard]] std::optional<Spot> placed_monster(const d2d::game::GameData& game_data, const d2d::game::Level& level, int monster);
 [[nodiscard]] std::optional<Spot> placed_operate(const d2d::game::GameData& game_data, const d2d::game::Level& level, int operate_fn, float near_x, float near_y);
 

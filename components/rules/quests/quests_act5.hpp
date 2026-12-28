@@ -134,7 +134,7 @@ struct SiegeQuest {
 // with some still to free, 3 done, 12 failed, 13 rewarded.
 struct RescueQuest {
     static constexpr int kQuest = 0x24, kQualKehk = act5_detail::kQualKehk, kPrisoner = act5_detail::kPrisoner, kDoor = act5_detail::kPrisonDoor;
-    static constexpr int kTold = 20096, kReward = 20110, kCages = 3, kPerCage = 5, kFreeReach = 15, kFail = 5;
+    static constexpr int kTold = 20096, kReward = 20110, kCages = 3, kCage = 473, kPerCage = 5, kFreeReach = 15, kFail = 5;
     // A caged prisoner's cry: S->C 0x8a {1, its id} to the nearest player
     // (0x5ee579), whose client plays wussie_help_me on it (FUN_004b3380,
     // class 0x216; 0x11fb, wussie_cheer_1, only for a unit whose 0xac named
