@@ -487,7 +487,9 @@ int readiness_level(int difficulty, int act, bool alone) {
     static constexpr int kAlone[5] = { 12, 18, 21, 22, 28 };
     // Four parties past Hell's Ancients at 82 and 83 trained for 85 without reaching it in 100 minutes. Sent on at once all
     // four had killed Baal within 28.
-    if (!alone && difficulty >= 2 && act >= 4) return 82;
+    // Its Diablo at 78, not 81: of twelve games from Acts 3 and 4, eleven were out on Act 5's foothills within 41
+    // minutes, where of twelve that trained four were within 133.
+    if (!alone && difficulty >= 2 && act >= 3) return act == 3 ? 78 : 82;
     if (alone && difficulty <= 0) return kAlone[std::clamp(act, 0, 4)];
     return kReady[std::clamp(difficulty, 0, 2)][std::clamp(act, 0, 4)];
 }
