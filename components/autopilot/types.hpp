@@ -108,6 +108,7 @@ struct Status {
     int notable_stashed = 0;
     std::string objective = "Off";
     std::string farm_target = "countess";
+    bool farm_picked = false;        // the player chose farm_target
     DecisionTrace decision;          // the Decision Inspector's, filled every tick
 };
 

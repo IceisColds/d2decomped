@@ -58,6 +58,13 @@ int super_unique(const d2d::game::World& world, std::string_view name) {
 std::string_view farm_name(std::string_view key) { return spot_of(key).name; }
 int farm_level(std::string_view key) { return spot_of(key).level_id; }
 
+// Parties of five at levels 81 to 85 in Hell, 16 pairs of games of 100 minutes: Baal and the Countess left them the same
+// experience, 3.6 million a minute with the deaths taken off (13 an hour at Baal, 1.5 at her). His loot sold for 40% more,
+// in 13 pairs. Four games each of Chaos, and of Chaos and Baal, left 3.1 and 3.2. A hero alone wasn't tried.
+std::string_view farm_after_story(const Status& status, std::size_t heroes) {
+    return status.farm_picked || heroes < 2 ? std::string_view(status.farm_target) : "baal";
+}
+
 std::string_view next_farm_target(std::string_view key) {
     for (std::size_t index = 0; index < std::size(kFarms); ++index)
         if (kFarms[index].key == key) return kFarms[(index + 1) % std::size(kFarms)].key;

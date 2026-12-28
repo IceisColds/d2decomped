@@ -100,6 +100,8 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 // farm.cpp
 [[nodiscard]] std::string_view farm_name(std::string_view key);
 [[nodiscard]] int farm_level(std::string_view key);
+// What a party of `heroes` runs once Hell's story is done: the player's own pick, else what pays best.
+[[nodiscard]] std::string_view farm_after_story(const Status& status, std::size_t heroes);
 [[nodiscard]] std::string_view next_farm_target(std::string_view key);
 [[nodiscard]] std::vector<std::string_view> farm_targets();
 // The run's next errand; Kind::none once it's done. `slain`: the bosses dead

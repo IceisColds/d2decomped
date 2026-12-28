@@ -112,6 +112,7 @@ void Brain::set_enabled(bool enabled) {
     status_.build = kept.build;
     status_.mode = kept.mode;
     status_.farm_target = kept.farm_target;
+    status_.farm_picked = kept.farm_picked;
     status_.runs = kept.runs;
     status_.deaths = kept.deaths;
     status_.chickens = kept.chickens;
@@ -145,6 +146,7 @@ void Brain::set_farm_target(std::string_view key) {
     const auto known = farm_targets();
     const auto found = std::ranges::find(known, key);
     status_.farm_target = std::string(found == known.end() ? known.front() : *found);
+    status_.farm_picked = true;
     errand_ = {};
     farm_locked_ = false;
     gear_up_till_ = setbacks_ = 0;
@@ -542,6 +544,7 @@ Errand Brain::next(const Snapshot& snap) {
     auto errand = next_errand(world, skip);
     if (errand.kind == Kind::finished || (errand.kind == Kind::next_difficulty && snap.difficulty >= 2)) {
         status_.mode = Mode::farming;
+        status_.farm_target = std::string(farm_after_story(status_, world.players.size()));
         farm_locked_ = false;
         const auto run = farm_errand(world, status_.farm_target, slain_, cleared_);
         return skip(run) ? Errand{} : run;

@@ -62,8 +62,12 @@ int main() try {
 
     brain.set_paused(false);
     brain.set_mode(Mode::farming);
+    // Hell's story done, a party goes on with Baal unless the player picked something, and a hero alone with the Countess.
+    assert(d2d::autopilot::farm_after_story(brain.status(), 5) == "baal");
+    assert(d2d::autopilot::farm_after_story(brain.status(), 1) == "countess");
     brain.set_farm_target("mephisto");
     assert(brain.status().farm_target == "mephisto");
+    assert(d2d::autopilot::farm_after_story(brain.status(), 5) == "mephisto");
     brain.cycle_farm_target();
     assert(brain.status().farm_target != "mephisto");
 

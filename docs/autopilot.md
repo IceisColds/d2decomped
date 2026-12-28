@@ -196,7 +196,7 @@ In leveling mode, errands select quest steps and leveling areas. In early Normal
 
 The game only counts the Den of Evil as cleared at a kill made once every room has its monsters. Kill the last one before that and the quest can't be finished until the next game, so the bot leaves the last one alive until it has been near every room.
 
-In farming mode, the selected target determines the destination and completion condition. A locked target can send the bot back to progression. After three close calls it spends 15 minutes gearing up, one difficulty down if there is one, then goes back to the farm. If you turn the bot off during that time, your character is in the lower difficulty. A restart rejoins with the current character, including saved corpse data. Changing difficulty rebuilds the map for that difficulty. A stuck restart or emergency exit does not itself count as a completed run.
+In farming mode, the selected target determines the destination and completion condition. After Hell's Baal a party repeats him until you pick another target; a hero alone repeats the Countess. A locked target can send the bot back to progression. After three close calls it spends 15 minutes gearing up, one difficulty down if there is one, then goes back to the farm. If you turn the bot off during that time, your character is in the lower difficulty. A restart rejoins with the current character, including saved corpse data. Changing difficulty rebuilds the map for that difficulty. A stuck restart or emergency exit does not itself count as a completed run.
 
 ## Autopilot statistics
 
