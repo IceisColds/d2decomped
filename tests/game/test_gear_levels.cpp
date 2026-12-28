@@ -2,7 +2,7 @@
 // test-links: autopilot
 // What the autopilot's gear_score makes of what grows with the hero: so much life, mana, damage or defense a level, a
 // percent more life or mana, and a percent more of the element the hero strikes with. A Harlequin Crest and a Stone of
-// Jordan counted for little more than their skills.
+// Jordan counted for little more than their skills. And Grief's damage, for who fights with it.
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
@@ -84,6 +84,15 @@ int main() try {
     learn("Frozen Orb");
     assert(counts(stat::kPassiveColdMastery) && counts(stat::kPassiveColdPierce) && !counts(stat::kPassiveFireMastery));
     std::puts("OK: a percent of her own element");
+
+    // Grief's damage goes on both ends of the blow; to a Sorceress it's nothing.
+    assert(!counts(stat::kNormalDamage));
+    world.lead().character.character_class = stat::kBarbarian;
+    world.lead().character.header.cls = stat::kBarbarian;
+    stats.skills.fill(0);
+    assert(same(stat::kNormalDamage, 370, stat::kMinDamage, 740) && same(stat::kNormalDamage, 370, stat::kMaxDamage, 740));
+    assert(scored("7wa", stat::kNormalDamage, 370) > scored("7wa", stat::kLightningMaxDamage, 370) + 100.f);
+    std::puts("OK: a fighter's flat damage");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_gear_levels: %s\n", error.what());

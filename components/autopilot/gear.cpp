@@ -158,6 +158,8 @@ float prop_score(const World& world, const World::Player& hero, const d2d::d2s::
     case stat::kToHit: return caster ? 0.f : value * 0.08f;
     case stat::kToBlock: return value * 0.4f;
     case stat::kMinDamage: case stat::kMaxDamage: return caster ? 0.f : value * 1.5f;
+    // Grief's: on both ends of the blow. For nothing, a level 90 Barbarian put a wand of lightning in its place (2026-12-28).
+    case stat::kNormalDamage: return caster ? 0.f : value * 3.f;
     case stat::kNormalDamageReduction: return value;
     case stat::kMagicDamageReduction: return value;
     case stat::kDamageResist: return value * 2.f;
