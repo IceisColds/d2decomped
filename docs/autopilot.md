@@ -173,7 +173,7 @@ The snapshot counts joined heroes' bags, personal stashes and Cube contents, plu
 
 Open **Loot → Crafting → Runewords** in an offline expansion game. **Previous** and **Next** cycle through enabled words. Supplied words appear first. The rest sort by missing pieces, counting an absent base once. Read the runes from top to bottom. Each socket needs a separate copy. **Next base** cycles through held alternatives, beginning with the strongest estimated improvement. **Rescan** refreshes storage and equipment. **Cube recipes** switches back.
 
-The scan uses the same storage and protection checks as Crafting. It includes only empty, usable normal or superior socketed bases. Without a matching base, the display lists the socket count and allowed item type codes. A minus sign indicates an excluded type. The game's matcher checks each proposed sequence against the ladder setting and other recipes.
+The scan uses the same storage and protection checks as Crafting. It includes only empty, usable normal or superior socketed bases. Without a matching base, the display lists the socket count and the kinds of base it can go in. The game's matcher checks each proposed sequence against the ladder setting and other recipes.
 
 Estimated gains compare the hero's current item with a simulated result on a copy of the base, even when some runes are missing. Only gains over one gear point are shown. The scan checks level, stats and hand compatibility and skips manually protected replacements. Scores are estimates, not guarantees of improved performance. They omit set bonus valuation, timing breakpoints and mercenaries. Alternatives can use the same resources. No items are moved, reserved or socketed.
 

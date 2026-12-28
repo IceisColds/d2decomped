@@ -34,7 +34,7 @@ int main() try {
     rune.outputs[0] = { .kind = rules::cube_out::kCode, .code = "r02" };
     rules::CubeRecipe craft;
     craft.enabled = true;
-    craft.description = "Sample ring";
+    craft.description = "magic ring + jewel -> sample ring";
     craft.numinputs = 4;
     craft.inputs[0] = { rules::cube_in::kItem, "rin", 0, 4 };
     craft.inputs[1] = { rules::cube_in::kItem, "r01" };
@@ -157,7 +157,7 @@ int main() try {
     assert(sample.name == "Sample" && sample.missing == 1 && sample.bases.size() == 1);
     assert(sample.parts[0].have == 1 && sample.parts[1].source.starts_with("Nox") && sample.parts[2].have == 0);
     assert(sample.bases[0].heroes.starts_with("Vex +") && !sample.bases[0].heroes.contains("Nox"));
-    assert(shortfall.options.back().bases.empty());
+    assert(shortfall.options.back().bases.empty() && shortfall.options.back().types == "3 sockets, helm, no helm");
     stash.materials["r01"].push_back(make("r01"));
     const auto ready_words = scan_crafts(world, true);
     assert(ready_words.ready == 1 && ready_words.options.front().verified);

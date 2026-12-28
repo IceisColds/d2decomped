@@ -14,7 +14,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <iterator>
 #include <map>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace d2d::client::autopilot_ui {
@@ -45,10 +48,31 @@ std::string ingredient_name(const game::GameData& data, const rules::CubeInput& 
     return name;
 }
 
+// A runeword's base type in plain words; its code for one a mod adds.
+std::string type_name(const std::string& code) {
+    constexpr std::pair<std::string_view, std::string_view> kNames[] = {
+        { "axe", "axe" }, { "club", "club" }, { "h2h", "claw" }, { "hamm", "hammer" }, { "helm", "helm" }, { "mace", "mace" },
+        { "mele", "melee weapon" }, { "miss", "bow or crossbow" }, { "pala", "Paladin shield" }, { "pole", "polearm" }, { "scep", "scepter" },
+        { "shld", "shield" }, { "staf", "staff" }, { "swor", "sword" }, { "tors", "body armor" }, { "wand", "wand" }, { "weap", "any weapon" },
+    };
+    const auto* const named = std::ranges::find(kNames, code, &std::pair<std::string_view, std::string_view>::first);
+    return named == std::end(kNames) ? code : std::string(named->second);
+}
+
+// Cubemain describes a craft as "magic boots + jewel + ... -> caster boots": what comes out.
+std::string craft_name(const std::string& description) {
+    constexpr std::string_view kArrow = "-> ";
+    const auto arrow = description.rfind(kArrow);
+    auto name = arrow == std::string::npos ? description : description.substr(arrow + kArrow.size());
+    if (name.empty()) return "Crafted gear";
+    if (name.front() >= 'a' && name.front() <= 'z') name.front() = char(name.front() - 'a' + 'A');
+    return name;
+}
+
 std::string recipe_name(const game::GameData& data, const rules::CubeRecipe& recipe) {
     const auto& result = recipe.outputs.front();
     if (result.flags & output::kMod) return {};
-    if (result.quality == 8) return recipe.description.empty() ? "Crafted gear" : recipe.description;
+    if (result.quality == 8) return craft_name(recipe.description);
     if (result.kind != output::kCode) return {};
     if (result.quality == 4 && (result.code == "amu" || result.code == "rin")) return "Magic " + base_name(data, result.code);
     if (rules::item_of_type(data.rules, result.code, "rune") || rules::item_of_type(data.rules, result.code, "gem"))
@@ -120,8 +144,8 @@ void runewords(const game::World& world, const std::vector<Stock>& stock, CraftR
         const auto name = game::lookup_string(data, word.name);
         option.name = name ? game::u16_to_utf8(*name) : word.name;
         option.types = std::format("{} sockets", word.runes.size());
-        for (const auto& code : word.itypes) option.types += " " + code;
-        for (const auto& code : word.etypes) option.types += " -" + code;
+        for (const auto& code : word.itypes) option.types += ", " + type_name(code);
+        for (const auto& code : word.etypes) option.types += ", no " + type_name(code);
         std::map<std::string, std::size_t> used;
         for (const auto& code : word.runes) {
             const auto& copies = runes[code];

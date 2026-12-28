@@ -711,7 +711,7 @@ void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected
     }
     if (report.words) {
         if (choice >= option.bases.size()) {
-            canvas.text(area.x, area.bottom() - 42, fit(canvas, "Need empty base / " + option.types, Face::body, area.wide), Face::body, kRed);
+            canvas.text(area.x, area.bottom() - 42, fit(canvas, "Needs a base:  " + option.types, Face::body, area.wide), Face::body, kRed);
         } else {
             const auto& base = option.bases[choice];
             const auto label = std::format("Base {} / {}   {}", choice + 1, option.bases.size(), base.label);
@@ -719,7 +719,7 @@ void draw_crafts(Canvas& canvas, const CraftReport& report, std::size_t selected
             button(canvas, base_button(), "Next base", "", ButtonStyle::normal,
                    { base_button().contains(mouse_x, mouse_y), option.bases.size() > 1 });
         }
-        const auto note = option.bases.empty() ? "Type codes above. A minus sign excludes a type." :
+        const auto note = option.bases.empty() ? "Plain or superior, with exactly that many sockets, all empty." :
                           option.bases[choice].heroes.empty() ? std::string("No estimated hero upgrade at current levels") :
                           "Estimated upgrades   /   " + option.bases[choice].heroes;
         canvas.text(area.x, area.bottom() - 12, fit(canvas, note, Face::small, area.wide), Face::small, kMuted);
