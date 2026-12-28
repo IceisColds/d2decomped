@@ -319,10 +319,13 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             // A scroll or tome sold from the grid takes its count along; one sold from the hand left it at the lift (FUN_00560420).
             if (!from_hand && !worn) tome_apply(d2d::rules::tome_sold(item_rules, actor->tomes, *found));
             if (!from_hand) d2d::rules::wield_leaves(item_rules, actor->character.items, *found);   // FUN_00560cd0 -> FUN_0063d2b0
+            const auto purse = actor->character.stats.get(d2d::d2s::kGold);
             if (const auto over = d2d::rules::store_sell(item_rules, actor->store, std::size_t(found - actor->character.items.begin()), actor->character.items, actor->character.stats); over > 0) {
                 loot.enter(level);
-                loot.put({ .code = "gld", .gold = int(over) }, actor->player.x, actor->player.y, 1, fight.spawning.game, now_ms);
+                loot.put({ .code = "gld", .gold = int(over) }, actor->player.x, actor->player.y, 1, fight.spawning.game, now_ms, false, 0, nullptr, true);
             }
+            const auto received = actor->character.stats.get(d2d::d2s::kGold) - purse;
+            if (loot.on_career && received > 0) loot.on_career(actor->character, level ? level->id : -1, { "sale", received });
             cues.cue("item_gold", now_ms, actor->player.x, actor->player.y);
             if (belt) spill_belt(now_ms);                                          // FUN_00560cd0 -> FUN_005608c0
             return true;

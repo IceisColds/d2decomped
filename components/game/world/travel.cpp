@@ -421,6 +421,8 @@ auto World::death_penalty(std::uint32_t now_ms) -> void {
                 // The corpse is told the share (FUN_005359f0 0x535a63..0x535a6f), or when the share
                 // reaches the level's start experience - start: the start + 1 it is left with is not taken off.
                 actor->exp_lost = stat_values[kExp] - loss > low ? loss : std::max<std::int64_t>(stat_values[kExp] - low, 0);
+                const auto penalty = stat_values[kExp] - experience;
+                if (loot.on_career && penalty > 0) loot.on_career(actor->character, level ? level->id : -1, { "xp_loss", penalty });
                 stat_values[kExp] = experience;
             }
         }
@@ -443,6 +445,7 @@ auto World::death_penalty(std::uint32_t now_ms) -> void {
         }
         stat_values[kGold] = by_player ? d2d::rules::purse_after(purse - lost, lvl) : 0;
         actor->gold_lost = lost;
+        if (loot.on_career && lost > 0) loot.on_career(actor->character, level ? level->id : -1, { "gold_loss", lost });
         d2d::log::info("died: {} experience and {} gold lost; {} gold on the ground", actor->exp_lost, lost, dropped);
     }
 

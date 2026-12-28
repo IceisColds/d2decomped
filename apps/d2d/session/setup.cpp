@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -42,6 +43,7 @@
 #include <format>
 #include <fstream>
 #include <ios>
+#include <memory>
 #include <optional>
 #include <random>
 #include <span>
@@ -259,6 +261,21 @@ auto ClientSession::enter() -> void {
         const auto places = d2d::d2s::take_places(character.header);
         if (lan_client) lan_places = places;
         loot_log.enter(world, character.name, cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "autopilot-stats.cfg");
+        world.loot.on_career = {};
+        if (!cfg_file.empty() && !net_game && !lan_client && !lan_host) {
+            auto journal = std::make_shared<std::ofstream>(cfg_file.parent_path() / "career.tsv", std::ios::app);
+            if (!*journal) d2d::log::warn("Cannot open career.tsv");
+            else world.loot.on_career = [journal, difficulty = character.header.active_difficulty()](
+                const d2d::game::Character& recipient, int area, d2d::game::Loot::CareerEvent event) {
+                if (!*journal) return;
+                const auto stamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                *journal << std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    stamp, recipient.name, recipient.character_class, int(recipient.expansion), int(recipient.header.hardcore()),
+                    difficulty, area, recipient.stats.get(d2d::d2s::kLevel), event.kind, event.amount, event.monster, int(event.boss));
+                if (event.kind == "death") journal->flush();
+                if (!*journal) d2d::log::warn("Cannot write career.tsv");
+            };
+        }
         if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
         if (!net_game && !lan_client && !lan_host && stash_shut.empty()) loot_log.import_stash(world);
@@ -321,6 +338,7 @@ auto ClientSession::new_game() -> void {
 // FUN_0047e750 (from the game's UI end, FUN_00453de0) writes the run toggle
 // to the registry's "Always Run" beside FUN_0047f130's "Mini Panel".
 auto ClientSession::game_ended() -> void {
+        world.loot.on_career = {};
         loot_log.statistics.save();
         if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "mini_panel", mini_panel::saved(game_menu.restore_mini) },
                                                                      { "always_run", always_run::saved(view.running, run_held) } }))

@@ -237,6 +237,8 @@ Open **Statistics** in the offline Autopilot panel. Collection starts automatica
 
 `python tools/farming/analytics.py <autopilot-stats.cfg> --out farming.html` makes a page of the same file to open in a browser: targets, leaders and difficulties side by side. It connects to nothing, and holds your heroes' names.
 
+Offline games also keep a journal beside `d2d.cfg`, `career.tsv`: each kill, death and gold find of each hero, played by hand or not. `python tools/career/report.py <career.tsv>` sums it up by hero and area. It grows as you play; delete it to start over.
+
 Run count follows the brain's completion signal. Only completed attempts contribute to average and fastest times. Restarting a failed attempt or changing target discards its partial run timer. Starting partway through a game measures only active time from that point. Rates use all active time, including failed attempts. XP is the leader's net change and can be negative. Gold counts floor pickups across the party, excluding sales and player-dropped piles. Deaths and chickens (emergency exits) use the leader's counters.
 
 Loot counts follow the Loot tab's first pickups. Vex through Zod count as high runes. A rare ring counts when its identified rolls are observed, under its original finder and pickup target. The 3+, 4+ and 5+ buckets overlap. Six points means maximum ring grade, regardless of individual roll perfection. Manual pickups do not enter these totals.

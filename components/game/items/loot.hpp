@@ -56,6 +56,14 @@ struct Loot {
     // What the acting player just took: the item as it lay, or the gold pocketed. For a client's list of finds.
     struct Taken { const d2d::d2s::Item* item = nullptr; std::int64_t gold = 0; bool put_down = false; };
     std::function<void(const Taken&)> on_taken;
+    // Optional offline journal. The receiver consumes the event synchronously.
+    struct CareerEvent {
+        std::string_view kind;
+        std::int64_t amount = 1;
+        std::string_view monster = "-";
+        bool boss = false;
+    };
+    std::function<void(const Character&, int, CareerEvent)> on_career;
     // An item on the ground (gold: code "gld", `gold` coins).
     struct GroundItem {
         int id = -1;                         // its unit id (the server's): item.id's, set as it lands
@@ -65,6 +73,7 @@ struct Loot {
         std::uint32_t now_ms = 0;                // when it dropped: the flippy plays from here
         std::string label;
         std::array<std::uint8_t, 3> rgb{ 255, 255, 255 };
+        bool sale = false;   // vendor overflow, even when picked up later
         bool put_down = false;               // a player put it there: the Paladin companion leaves it
         int dropped_by = 0;                  // gold a player (Hero::id) just dropped: autoloot leaves it to them till they step off it
         int owner = 0;                       // gold a player dropped (FUN_00535510 -> FUN_00621ce0): taken whole, not shared
@@ -111,7 +120,7 @@ struct Loot {
     // False, nothing made and no seed step taken, when the spot search finds
     // no room (FUN_00555da0 returns 0, FUN_0055a550 makes no item).
     bool put(const d2d::rules::Drop& dropped, float x, float y, int ilvl, d2d::rules::Rng& game_seed, std::uint32_t now_ms, bool bovine = false,
-             int gold_find = 0, const Level* onto = nullptr) {
+             int gold_find = 0, const Level* onto = nullptr, bool sale = false) {
         {
             GroundItem ground_item;
             const auto found = find_landing(x, y, onto);
@@ -122,6 +131,7 @@ struct Loot {
             const Level* lands_on = spot.level == (onto ? onto : level) ? onto : spot.level;   // a neighbour's room: its floor
             ground_item.now_ms = now_ms;
             if (dropped.code == "gld") {
+                ground_item.sale = sale;
                 ground_item.item.code = "gld";
                 d2d::rules::Rng unit_seed{ game_seed.next() };
                 game_seed.next();

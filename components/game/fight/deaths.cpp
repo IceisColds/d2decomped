@@ -670,6 +670,20 @@ auto Fight::killed(std::size_t monster_index, std::uint32_t now_ms, bool credit,
         // <= 0x1900, FUN_0057e5a0) share it by level (rules::party_shares) —
         // one of them leaves it all the killer's, none nobody's.
         Hero& killer = *actor;
+        if (loot.on_career && monster.align == 0) {
+            using d2d::rules::Boss;
+            std::string_view kind = "normal";
+            switch (monster.boss) {
+            case Boss::champion: kind = "champion"; break;
+            case Boss::unique: kind = "unique"; break;
+            case Boss::superunique: kind = "superunique"; break;
+            case Boss::minion: kind = "minion"; break;
+            case Boss::none: break;
+            }
+            const auto* info = mon_type_at(*game_data, monster.type);
+            loot.on_career(killer.character, mon_level ? mon_level->id : -1,
+                           { kind, 1, info ? std::string_view(info->id) : "-", info && info->boss_column });
+        }
         if (!monster.no_exp) merc_share(monster, now_ms);
         if (monster.no_exp) {
         } else if (heroes.size() == 1 || killer.party < 0) {

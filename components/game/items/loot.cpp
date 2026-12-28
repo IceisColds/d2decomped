@@ -170,6 +170,10 @@ auto Loot::take(std::size_t index, std::uint32_t now_ms) -> void {
         // the party alive on the level, each other member gets pile /
         // members (to what their purse holds), the picker the rest; what
         // the picker's purse can't hold stays.
+        const auto record = [&](const Character& recipient, std::int64_t amount) {
+            if (on_career && amount > 0 && ground_item.owner == 0 && !ground_item.put_down)
+                on_career(recipient, ground_level ? ground_level->id : -1, { ground_item.sale ? "sale" : "drop", amount });
+        };
         std::int64_t pile = ground_item.gold;
         if (const auto& sharers = gold_sharers && ground_item.owner == 0 ? gold_sharers() : std::vector<Character*>{}; !sharers.empty()) {
             const std::int64_t share = pile / std::int64_t(sharers.size() + 1);
@@ -177,12 +181,14 @@ auto Loot::take(std::size_t index, std::uint32_t now_ms) -> void {
                 // FUN_00540650: what of the share fits under the purse's cap; the rest stays in the pile.
                 const auto given = std::min(share, room(*other));
                 other->stats.values[kGold] += given;
+                record(*other, given);
                 pile -= given;
             }
         }
         const auto taken = std::min(pile, room(*character));
         if (pile == ground_item.gold && taken <= 0) return;
         character->stats.values[kGold] += taken;
+        record(*character, taken);
         if (on_taken && ground_item.owner == 0) on_taken({ .gold = ground_item.gold - (pile - taken) });   // a player's own pile is no find
         cues.cue("item_gold", 0, player->x, player->y);
         if ((ground_item.gold = int(pile - taken)) > 0) { ground_item.label = std::to_string(ground_item.gold) + " Gold"; return; }

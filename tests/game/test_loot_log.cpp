@@ -23,6 +23,7 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace d2d::game;
 using d2d::client::LootLog;
@@ -294,6 +295,24 @@ int main() try {
     assert(journal.grail_warning && journal.collection.front().copies == 2);
     std::filesystem::remove_all(folder);
 
+    // The career journal: each hero's own part of a pile, and what a full purse left over from a sale is still a sale's.
+    Character partner;
+    partner.name = "Nox";
+    partner.stats.values[d2d::d2s::kLevel] = 30;
+    std::vector<std::string> noted;
+    world.loot.on_career = [&](const Character& who, int area, const Loot::CareerEvent& event) {
+        noted.push_back(who.name + " " + std::to_string(area) + " " + std::string(event.kind) + " " + std::to_string(event.amount));
+    };
+    world.loot.gold_sharers = [&] { return std::vector<Character*>{ &partner }; };
+    take_gold(world, 100, 0);
+    take_gold(world, 400, 2);
+    assert((noted == std::vector<std::string>{ "Nox 2 drop 50", "Lyra 2 drop 50" }));
+    world.loot.gold_sharers = {};
+    world.loot.ground.push_back({ .gold = 70, .sale = true });
+    world.loot.ground.back().item.code = "gld";
+    world.loot.take(world.loot.ground.size() - 1, 1000);
+    assert(noted.size() == 3 && noted.back() == "Lyra 2 sale 70");
+    world.loot.on_career = {};
     std::puts("test_loot_log: ok");
     return 0;
 } catch (const std::exception& error) {

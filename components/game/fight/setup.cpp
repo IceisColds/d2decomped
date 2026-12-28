@@ -1105,6 +1105,14 @@ auto Fight::die(std::uint32_t now_ms) -> void {
         return row < 0 || (held_bits[std::size_t(row) / 32] >> (row % 32) & 1u) != 0;
     };
     static_cast<void>(end_player_states([&](std::string_view state_name) { return !state_kept(state_name); }));   // what ended isn't asked
+    if (loot.on_career) {
+        const int index = actor->killer.kind == 1 ? monster_index(actor->killer.id) : -1;
+        const int row = index >= 0 ? monsters[std::size_t(index)].type : -1;
+        const auto& types = game_data->monsters.types;
+        const auto* info = row >= 0 && std::size_t(row) < types.size() ? &types[std::size_t(row)] : nullptr;
+        loot.on_career(actor->character, level ? level->id : -1,
+                       { "death", 1, info ? std::string_view(info->id) : "-", info && info->boss_column });
+    }
     d2d::log::info("the player died");
 }
 
