@@ -381,6 +381,40 @@ bool about_to_blow(const World& world, const Monster& monster) {
     });
 }
 
+// The most an undead doll's blast takes from the hero as it dies (Fight::death_damage), in 256ths; 0 any other monster's.
+std::int64_t doll_takes(const World& world, const Monster& monster) {
+    const auto& tables = world.game_data->monsters;
+    const auto& type = tables.types[std::size_t(monster.type)];
+    if (!monster.alive() || monster.align != 0 || tables.lvl.empty() || type.base < 0 || tables.types[std::size_t(type.base)].id != "bonefetish1") return 0;
+    const auto difficulty = std::size_t(std::clamp(monster.difficulty, 0, 2));
+    const auto& row = tables.lvl[std::min(std::size_t(std::max(monster.stats.level, 0)), tables.lvl.size() - 1)];
+    const int most = type.no_ratio ? type.diff[difficulty].max_hp : d2d::rules::mul_div(row.hit_points[difficulty], type.diff[difficulty].max_hp, 100);
+    const int fine = d2d::rules::doll_blast(most, int(difficulty)).second << 7;
+    return d2d::rules::blast_damage(world.fight.player_fighter(), fine, -1, 0, 0, monster.stats.prime_evil).sum.value_or(0);
+}
+
+// d2d's own (game.exe has no autopilot): the nearest of the undead dolls beside a hero who shoots, when two of their
+// blasts, or the one's, would take all the life left; nullptr none. They run up to him, and he kills them there: in
+// Hell one takes 400 to 650. 16 pairs of 150 minutes there, a Necromancer's and an Assassin's: 4 deaths to a blast,
+// not 9, as much experience and as many flights.
+// ponytail: a blast's critical hit, and Amplify Damage cast in the same moment, still kill.
+const Monster* deadly_doll(const World& world) {
+    if (!shoots(world, *world.actor)) return nullptr;
+    constexpr float kBeside = 1.6f;                               // cells: the blast's 5 subtiles, and a step
+    std::int64_t takes = 0;
+    int beside = 0;
+    const Monster* nearest = nullptr;
+    for (const auto& monster : world.fight.monsters) {
+        const float off = off_player(world, monster);
+        if (off > kBeside) continue;
+        const auto one = doll_takes(world, monster);
+        if (one <= 0) continue;
+        if (++beside <= 2) takes += one;
+        if (!nearest || off < off_player(world, *nearest)) nearest = &monster;
+    }
+    return takes >= world.actor->character.stats.get(d2d::d2s::kLife) ? nearest : nullptr;
+}
+
 // A caster none of whose spells can hurt it.
 bool helpless(const World& world, const World::Player& hero, const Monster& monster) {
     return casts_spells(world, hero) && !can_hurt(world, hero, monster);
@@ -1189,7 +1223,7 @@ bool Fighter::step_from(const World& world, std::vector<Command>& commands, cons
     return false;
 }
 
-// Out from beside a boss about to blow up, a step further than its blast reaches (difficulty + 4 subtiles).
+// Out from beside a boss about to blow up, a step further than its blast reaches (difficulty + 4 subtiles), or dolls.
 bool Fighter::leave_blast(const World& world, std::vector<Command>& commands) {
     if (retreat_ > 0 && world.actor->player.walking) return false;       // fight() counts it down
     for (const auto& monster : world.fight.monsters) {
@@ -1199,7 +1233,10 @@ bool Fighter::leave_blast(const World& world, std::vector<Command>& commands) {
             return true;
         }
     }
-    return false;
+    const auto* doll = deadly_doll(world);
+    if (!doll || !step_from(world, commands, *doll, 3.f)) return false;
+    approach_.reset();
+    return true;
 }
 
 // What burns every frame on the spot it lies on: fire walls, a meteor's fire, gas. The nearest ground clear of it, and of
