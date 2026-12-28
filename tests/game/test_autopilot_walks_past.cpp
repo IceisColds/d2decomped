@@ -2,7 +2,8 @@
 // test-links: autopilot
 // Alone, an Assassin with lightning traps walks past the ordinary monsters that are immune to lightning (d2d's own rule):
 // not past a unique, not where all are to be killed or that one is the errand, and not with a party. With a full Fire Blast
-// and a Death Sentry she fights them too, the weakest of a pack first. Needs the game data.
+// and a Death Sentry she fights them too, the weakest of a pack first. Another hero alone does so in Hell, past what's
+// proof against every attack it has points in. Needs the game data.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -130,6 +131,35 @@ int main() try {
     world.join(make(d2d::d2s::kPaladin, "Galen")).offline_follower = true;
     world.act_as(world.lead());
     assert(fights(-1, false, Boss::none));
+
+    World hell(&*data, -1, -1);
+    hell.enter(make(d2d::d2s::kAmazon, "Kira"));
+    hell.level = &open;
+    hell.fight.enter(&open);
+    hell.tick({}, now, now - kTickMs);
+    auto& amazon = hell.lead();
+    amazon.player.x = amazon.target_x = 40.f;
+    amazon.player.y = amazon.target_y = 40.f;
+    amazon.player.walking = false;
+    const auto& hers = data->skills.class_ids[std::size_t(d2d::d2s::kAmazon)];
+    amazon.character.stats.skills[std::size_t(std::ranges::find(hers, data->skills.by_name.at("Power Strike")) - hers.begin())] = 20;
+    const auto fights_in = [&](int difficulty, Boss boss) {
+        hell.fight.game_difficulty = difficulty;
+        hell.fight.monsters.clear();
+        auto& foe = hell.fight.monsters.emplace_back(make_monster(*data, type, 44.f, 40.f, rng, 2));
+        foe.id = 1000;
+        foe.boss = boss;
+        d2d::autopilot::Walker walker;
+        d2d::autopilot::Fighter fighter;
+        std::vector<Command> commands;
+        fighter.tick();
+        return fighter.fight(hell, walker, commands, 10.f);
+    };
+    assert(!fights_in(2, Boss::none));
+    assert(fights_in(1, Boss::none));
+    assert(fights_in(2, Boss::unique));
+    lightning = 50;
+    assert(fights_in(2, Boss::none));
     std::puts("ok");
     return 0;
 } catch (const std::exception& error) {

@@ -212,15 +212,6 @@ float after_weakest(const World& world, const Monster& monster, float distance) 
     return std::min(kMost, 2.f * std::log2(float(std::max(monster.hit_points, 1)) / float(std::max(least, 1))));
 }
 
-// Alone on lightning traps she walks past what's immune to them: her Fire Blast has a point in it, and in Hell it cost
-// her three quarters of the life she lost in fights. Eight pairs of an hour in Hell's Act 1 (2026-12-27): 769,000
-// experience a minute, not 585,000, with more flights. Till her Fire Blast is full (blasts_immunes).
-bool walks_past(const World& world, const Monster& monster) {
-    return monster.boss == d2d::rules::Boss::none && world.actor->character.character_class == d2d::d2s::kAssassin
-        && monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1 && !blasts_immunes(world)
-        && world.level->id != d2d::rules::EveQuest::kThrone && std::ranges::none_of(world.players, &World::Player::offline_follower);
-}
-
 // Whether the monster's proof, or as good as, against every spell the hero has more than a point or two in. One with none has nothing to be proof against.
 bool shrugs_off(const World& world, const Monster& monster) {
     constexpr int kSpare = 2, kProof = 90;
@@ -232,6 +223,19 @@ bool shrugs_off(const World& world, const Monster& monster) {
         any = true;
     }
     return any;
+}
+
+// Alone on lightning traps she walks past what's immune to them: her Fire Blast has a point in it, and in Hell it cost
+// her three quarters of the life she lost in fights. Eight pairs of an hour in Hell's Act 1 (2026-12-27): 769,000
+// experience a minute, not 585,000, with more flights. Till her Fire Blast is full (blasts_immunes).
+// Any other hero alone in Hell walks past what's proof against all it has: an Amazon jabbed at the Catacombs' lightning
+// shooters, immune to lightning, went home sixty times from one level of it, and was past Andariel in 10 games of 18
+// (2026-12-28) without them, not 4.
+bool walks_past(const World& world, const Monster& monster) {
+    if (monster.boss != d2d::rules::Boss::none || world.level->id == d2d::rules::EveQuest::kThrone
+        || std::ranges::any_of(world.players, &World::Player::offline_follower)) return false;
+    if (world.actor->character.character_class != d2d::d2s::kAssassin) return world.fight.game_difficulty == 2 && shrugs_off(world, monster);
+    return monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1 && !blasts_immunes(world);
 }
 
 // A summoner with Corpse Explosion and no spear yet: his Teeth, 2 to 4 a tooth at one point, took the mana for it.
