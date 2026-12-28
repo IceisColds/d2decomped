@@ -761,12 +761,13 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
 
 // --- Statistics ---------------------------------------------------------------------
 
-constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes" };
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates" };
 constexpr int kRows = 7;
 
 Rect view_button(int index) {
     const auto area = content_rect();
-    return { area.x + index * 165, area.y, 157, 32 };
+    const int pitch = (area.wide + 8) / int(std::size(kViews));
+    return { area.x + index * pitch, area.y, pitch - 8, 32 };
 }
 
 std::string elapsed(std::int64_t millis) {
@@ -805,7 +806,7 @@ void draw_totals(Canvas& canvas, const autopilot::FarmTotals& totals) {
 }
 
 int stats_pages(const autopilot::FarmStats& stats, int view) {
-    const auto count = view == 2 ? stats.targets().size() : stats.finders().size();
+    const auto count = view == 3 ? stats.finders().size() : stats.targets().size();
     return std::max(1, (int(count) + kRows - 1) / kRows);
 }
 
@@ -947,10 +948,13 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
                     Face::small, stats.save_failed() ? kRed : kMuted);
         return;
     }
-    const bool targets = view == 2;
+    const bool targets = view != 3;
+    const bool rates = view == 4;
     const int pages = stats_pages(stats, view), page = std::clamp(asked, 0, pages - 1);
     const auto line = [&](int row, const std::array<std::string, 6>& cells) {
-        constexpr int offsets[] = { 0, 190, 290, 378, 475, 565, 652 };
+        constexpr int standard[] = { 0, 190, 290, 378, 475, 565, 652 };
+        constexpr int hourly[] = { 0, 190, 272, 354, 436, 518, 652 };
+        const auto* offsets = rates ? hourly : standard;
         const int middle = area.y + 58 + row * 32;
         if (row % 2) canvas.fill({ area.x, middle - 15, area.wide, 30 }, kCardFill);
         for (int col = 0; col < 6; ++col)
@@ -959,13 +963,23 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     };
     int index = -page * kRows;
     if (targets) {
-        line(0, { "TARGET", "TIME", "RUNS", "AVG", "XP/H", "GOLD/H" });
+        if (rates) line(0, { "TARGET", "RUNS", "UNIQUE", "SET", "VEX+", "DIE / EXIT" });
+        else line(0, { "TARGET", "TIME", "RUNS", "AVG", "XP/H", "GOLD/H" });
         for (const auto& [key, totals] : stats.targets()) {
             if (++index <= 0) continue;
             if (index > kRows) break;
             const auto name = std::string_view(key).substr(2);
             const auto label = name == "leveling" ? std::string_view("Leveling") : autopilot::farm_name(name);
-            line(index, { std::format("{} / {}", autopilot::difficulty_label(key.front() - '0'), label), elapsed(totals.active_ms),
+            const auto title = std::format("{} / {}", autopilot::difficulty_label(key.front() - '0'), label);
+            if (rates) {
+                const auto rate = [&](std::int64_t count) {
+                    return totals.active_ms ? std::format("{:.2f}", totals.per_hour(count)) : std::string("--");
+                };
+                line(index, { title, rate(totals.runs), rate(totals.uniques), rate(totals.sets), rate(totals.high_runes),
+                              rate(totals.deaths) + " / " + rate(totals.chickens) });
+                continue;
+            }
+            line(index, { title, elapsed(totals.active_ms),
                           std::to_string(totals.runs), run_time(totals.completed_ms, totals.runs),
                           std::format("{:.0f}", totals.per_hour(totals.experience)), std::format("{:.0f}", totals.per_hour(totals.gold)) });
         }
@@ -980,7 +994,9 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     }
     if (index == 0) canvas.text(area.mid_x(), area.mid_y(), targets ? "No active time yet" : "No finds yet", Face::body, kMuted, Align::centre);
     const auto parts = loot_parts();
-    canvas.text(area.x, parts.older.mid_y(), std::format("{}   {} / {}", targets ? "Lifetime by selected target" : "Session by original finder", page + 1, pages), Face::small, kMuted);
+    const auto caption_text = rates ? "Per active hour   /   Deaths and emergency exits" :
+                              targets ? "Lifetime by selected target" : "Session by original finder";
+    canvas.text(area.x, parts.older.mid_y(), std::format("{}   {} / {}", caption_text, page + 1, pages), Face::small, kMuted);
     control(parts.newer, "Prev", false, page > 0);
     control(parts.older, "Next", false, page + 1 < pages);
 }

@@ -212,6 +212,44 @@ int main() try {
         assert(seen.has("Find 10"));
     }
 
+    // Per-hour rates use active time and page by target even for a single finder.
+    {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        d2d::autopilot::FarmStats stats;
+        model.statistics = &stats;
+        model.status.mode = Mode::farming;
+        model.status.paused = false;
+        panel.show(Tab::statistics);
+        Recorder seen;
+        model.status.farm_target = "countess";
+        stats.begin(model.status, 1, 50);
+        stats.finish(model.status, 50, 1000);
+        model.status.farm_target = "chaosbaal";
+        stats.begin(model.status, 2, 50);
+        stats.pickup("Lyra", 7, "cap");
+        stats.pickup("Lyra", 5, "cap");
+        stats.pickup("Lyra", 2, "r26");
+        stats.pickup("Lyra", 2, "r25");
+        ++model.status.runs;
+        ++model.status.deaths;
+        model.status.chickens += 2;
+        stats.finish(model.status, 100, 1800000);
+        click_text(panel, model, brain, "Rates");
+        draw(seen, panel, model);
+        assert(seen.has("Hell / Chaos and Baal") && seen.has("2.00 / 4.00"));
+        assert(std::ranges::count(seen.texts, "2.00", &Drawn::text) == 4);
+        for (const auto key : d2d::autopilot::farm_targets()) {
+            model.status.farm_target = key;
+            stats.begin(model.status, 2, 100);
+            stats.finish(model.status, 100, 1000);
+        }
+        click_text(panel, model, brain, "Next");
+        draw(seen, panel, model);
+        assert(seen.has("Hell / Ancient Tunnels") && !seen.has("Nightmare / Countess"));
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;
