@@ -10,6 +10,7 @@
 #include "level_order.hpp"
 #include "log.hpp"
 #include "npc.hpp"
+#include "room_sync.hpp"
 #include "spawning.hpp"
 
 #include <compcode.hpp>
@@ -1309,24 +1310,6 @@ LevelDt1s load_level_dt1s(Level& level, d2d::mpq::Stack& mpqs, d2d::drlg::Outdoo
     return dt1s;
 }
 
-// A level next door's rooms up as camp_rooms laid them (in the laying level's
-// tiles), kept while they are the same rooms in the same order.
-struct NextDoorLay {
-    std::vector<std::size_t> came_up;                   // its rooms up (room indices), as they came up
-    std::vector<d2d::drlg::BuiltRoom> rooms;            // laid, list order, shares indexing `rooms`
-    std::vector<std::size_t> room_ids;                  // each one's room index in its level
-};
-
-// One side's rooms up as relevel last laid them: the server's (Level::picks
-// and collision) or the client's (Level::drawn).
-struct LaySide {
-    std::optional<d2d::drlg::RoomLayer> layer;          // the level's rooms, then those next door
-    std::vector<std::size_t> order;                     // the level's up, list indices, as they came up
-    std::vector<std::pair<const Level*, std::size_t>> outside;   // each layer room past own(): its level (the camp's: the town), its room
-    std::vector<Level::Near> origins;                   // where each one's level sits (camp_rooms)
-    std::vector<std::size_t> live;                      // Level::rooms indices whose cells it laid last
-};
-
 // Level::lay: a generated level's first lay, which a room not up keeps (its
 // cells' picks and walk, its tile lists, room1 seed, floors, areas and
 // units, level subtiles), and its rooms up as relevel last laid them.
@@ -1346,7 +1329,7 @@ struct LevelLay {
     std::vector<std::vector<std::uint32_t>> edges;      // each room's edge cells that are another room's
     LaySide server, client;
     std::map<const Level*, std::vector<Spawning::Repick>> repicked;   // as last laid
-    std::map<const Level*, NextDoorLay> next_door;      // camp_rooms' lays, kept
+    std::map<const Level*, std::shared_ptr<const NextDoorLay>> next_door;      // camp_rooms' lays, kept
     std::map<const Level*, std::uint32_t> nearby_lays;  // each level next door's Level::lays at the last lay
 };
 
@@ -1382,7 +1365,7 @@ namespace {
 // which aren't ours.
 std::vector<d2d::drlg::BuiltRoom> camp_rooms(const GameData& game_data, const Spawning& spawning, const Level& level,
                                               std::vector<std::size_t>& come_up_steps, std::vector<Level::Near>& origins,
-                                              std::vector<std::pair<const Level*, std::size_t>>* ids = nullptr, std::map<const Level*, NextDoorLay>* kept = nullptr) {
+                                              NextDoorRooms* output = nullptr, LevelLay* kept = nullptr) {
     std::vector<d2d::drlg::BuiltRoom> rooms;
     const auto step_of = [&](const Level* which, std::size_t room) {
         const auto found = std::ranges::find(spawning.room_order, std::pair{ which, room });
@@ -1391,20 +1374,23 @@ std::vector<d2d::drlg::BuiltRoom> camp_rooms(const GameData& game_data, const Sp
     // One level's rooms up, laid (`lay`) or as `kept` holds them while they're the same rooms in the same order.
     const auto lay_beside = [&](const Level* which, const std::vector<std::size_t>& came_up, const Level::Near& origin, const auto& lay) {
         NextDoorLay fresh;
-        NextDoorLay* beside = &fresh;
-        if (kept) {
-            beside = &(*kept)[which];
-            if (beside->came_up != came_up || beside->rooms.empty()) *beside = lay();
+        const NextDoorLay* beside = &fresh;
+        if (kept && output) {
+            auto& source = kept->next_door[which];
+            if (!source || source->came_up != came_up || source->rooms.empty())
+                source = std::make_shared<const NextDoorLay>(lay());
+            output->sources.push_back(source);
+            beside = source.get();
         } else {
             fresh = lay();
         }
         const int base = int(rooms.size());               // each level's shares index its own build: re-based into `rooms`
         for (std::size_t index = 0; index < beside->rooms.size(); ++index) {
-            d2d::drlg::BuiltRoom room = kept ? beside->rooms[index] : std::move(beside->rooms[index]);   // kept: copied, it stays
+            d2d::drlg::BuiltRoom room = kept ? beside->rooms[index] : std::move(fresh.rooms[index]);   // kept: copied, it stays
             for (auto& share : room.shares) share.owner += base;
             come_up_steps.push_back(step_of(which, beside->room_ids[index]));
             origins.push_back(origin);
-            if (ids) ids->emplace_back(which, beside->room_ids[index]);
+            if (output) output->ids.emplace_back(which, beside->room_ids[index]);
             rooms.push_back(std::move(room));
         }
     };
@@ -1706,13 +1692,25 @@ void index_room_cells(const Level& level, LevelLay& lay) {
         each_cell(level.rooms[room], 1, [&](std::size_t cell) { if (lay.room_at[cell] >= 0 && std::size_t(lay.room_at[cell]) != room) lay.edges[room].push_back(std::uint32_t(cell)); });
 }
 
-// The rooms next door up (camp_rooms), each with its level and room, its step and where its level sits.
-struct NextDoorRooms {
-    std::vector<d2d::drlg::BuiltRoom> rooms;            // shares indexing `rooms`
-    std::vector<std::size_t> steps;
-    std::vector<Level::Near> origins;
-    std::vector<std::pair<const Level*, std::size_t>> ids;
-};
+// The old prefix is reusable only if a fresh replay would have seen
+// exactly the same outside rooms at every bring_up (FUN_0061b730).
+// near_rooms sorts even inactive rooms. An outside addition invalidates
+// the proof until the next full build, even if the IDs later match.
+bool same_prefix(const LaySide& side, const NextDoorRooms& next, const std::vector<std::size_t>& steps) {
+    if (side.sources != next.sources || side.outside != next.ids ||
+        side.outside_steps != next.steps || side.origins.size() != next.origins.size()) return false;
+    for (std::size_t index = 0; index < next.origins.size(); ++index) {
+        const auto& old = side.origins[index];
+        const auto& now = next.origins[index];
+        if (old.level != now.level || old.dx != now.dx || old.dy != now.dy) return false;
+    }
+    // Conservative: even a uniform renumbering disqualifies the prefix.
+    for (std::size_t index = 0; index < side.order.size(); ++index)
+        if (side.layer->rooms()[side.order[index]].step != steps[index]) return false;
+    return true;
+}
+
+}  // namespace
 
 // `side` brought to the level's rooms up, `order` (list indices, as they
 // came up), and the rooms next door up, `next`. When the rooms it holds
@@ -1720,10 +1718,10 @@ struct NextDoorRooms {
 // are laid, onto it: game.exe's way, a room laid as it comes up against the
 // rooms up then (FUN_0061b730). Else all of them again, in their order. A
 // room next door keeps its tiles as it was added, as game.exe's do: a fresh
-// lay would take the re-picks its own level made since. False: none came
-// up or went.
-bool sync_side(const Level& level, LaySide& side, const std::vector<std::size_t>& order, const NextDoorRooms& next,
-               const Spawning* spawning, std::vector<std::string>& notes) {
+// lay would take the re-picks its own level made since. A client append can reuse an
+// equivalent prefix even when the last step ties or precedes another.
+RoomSync sync_side(const Level& level, LaySide& side, const std::vector<std::size_t>& order, const NextDoorRooms& next,
+                   const Spawning* spawning, std::vector<std::string>& notes, bool client) {
     const std::size_t count = level.rooms.size();
     std::vector<std::size_t> steps(order.size());        // each one's place in Spawning::room_order, after them all if not there
     for (std::size_t at = 0; at < order.size(); ++at) {
@@ -1742,7 +1740,14 @@ bool sync_side(const Level& level, LaySide& side, const std::vector<std::size_t>
         std::optional<std::size_t> latest;               // the rooms laid's last step: each new one comes after it
         for (std::size_t at = 0; at < side.order.size(); ++at) latest = std::max(latest.value_or(0), steps[at]);
         for (const auto& id : side.outside) latest = std::max(latest.value_or(0), next.steps[next_at[id]]);
-        if (latest) {
+        if (client && side.replayable && (!spawning || !same_prefix(side, next, steps))) {
+            side.replayable = false;
+            side.sources.clear();
+        }
+        // A client-only room often ties the previous room at room_order.size().
+        // With an identical prefix the next bring_up is exactly the rebuild's last call.
+        const bool append = client && side.replayable && added.empty() && order.size() == side.order.size() + 1;
+        if (latest && !append) {
             for (std::size_t at = side.order.size(); at < order.size() && !again; ++at) again = steps[at] <= *latest;
             for (const auto index : added) again = again || next.steps[index] <= *latest;
         }
@@ -1751,6 +1756,11 @@ bool sync_side(const Level& level, LaySide& side, const std::vector<std::size_t>
         auto live = std::move(side.live);                // what it laid last still goes back to the first lay
         side = LaySide{};
         side.live = std::move(live);
+        if (client && spawning && (next.ids.empty() || !next.sources.empty())) {
+            side.replayable = true;
+            side.sources = next.sources;
+            side.outside_steps = next.steps;
+        }
         side.layer.emplace(level.rooms, level.plain, level.assets->data, level.tile_dt1s.heads, level.id, d2d::drlg::warp_slots(*level.assets, level.id));
         added.clear();
         for (std::size_t index = 0; index < next.ids.size(); ++index) added.push_back(index);
@@ -1778,8 +1788,11 @@ bool sync_side(const Level& level, LaySide& side, const std::vector<std::size_t>
         for (std::size_t at = side.order.size(); at < order.size(); ++at) layer.bring_up(order[at], steps[at], true, notes);
         side.order = order;
     }
-    return changed;
+    if (again) return RoomSync::rebuilt;
+    return changed ? RoomSync::extended : RoomSync::unchanged;
 }
+
+namespace {
 
 // finish_level's walk grid again over `rooms`' cells: a cell of a room up
 // from its picks and the patches on it, any other as the first lay had it.
@@ -1823,7 +1836,7 @@ std::vector<const Level*> lay_up(Level& level, const std::vector<std::size_t>& c
     std::vector<bool> taken(count);
     for (const auto room : came_up) if (room < count && !taken[count - 1 - room]) { order.push_back(count - 1 - room); taken[count - 1 - room] = true; }
     NextDoorRooms next;
-    if (game_data && spawning) next.rooms = camp_rooms(*game_data, *spawning, level, next.steps, next.origins, &next.ids, &lay.next_door);
+    if (game_data && spawning) next.rooms = camp_rooms(*game_data, *spawning, level, next.steps, next.origins, &next, &lay);
     // The client's (Level::drawn): each batch in made order, list indices; empty when it's the server's.
     std::vector<std::size_t> client;
     const std::map<const Level*, std::vector<Spawning::Repick>>* repicked = nullptr;   // ours the rooms next door re-picked
@@ -1837,8 +1850,10 @@ std::vector<const Level*> lay_up(Level& level, const std::vector<std::size_t>& c
         }
     std::vector<std::string> notes;
     const bool drawn_before = !level.drawn.empty(), drawn_after = !client.empty();
-    const bool server_new = sync_side(level, lay.server, order, next, spawning, notes);
-    const bool client_new = drawn_after ? sync_side(level, lay.client, client, next, spawning, notes) || !drawn_before : drawn_before;
+    const bool server_new = sync_side(level, lay.server, order, next, spawning, notes, false) != RoomSync::unchanged;
+    const bool client_new = drawn_after
+        ? sync_side(level, lay.client, client, next, spawning, notes, true) != RoomSync::unchanged || !drawn_before
+        : drawn_before;
     const std::map<const Level*, std::vector<Spawning::Repick>> no_repicks;
     const auto& repicks = repicked ? *repicked : no_repicks;
     bool nearby_new = repicks != lay.repicked;           // a level next door laid again: its picks, a cell of ours may draw (next_door_pick)
