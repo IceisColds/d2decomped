@@ -37,6 +37,14 @@ WORLD = {
 }
 SPLIT = FIELDS[:-1] + list(WORLD) + ["other"]
 POPULATION = CONTEXT + ["living", "dead"]
+# Nested diagnostics overlap the exclusive times. Never sum them into total.
+LAY_FIELDS = (
+    "retirements ring_creations relevel_direct relevel_secondary camp_rooms_ns sync_side_ns "
+    "server_compose_ns client_compose_ns built_room_copies rebuild_initial rebuild_shrink "
+    "rebuild_reorder rebuild_outside_removed rebuild_own_interleaved rebuild_outside_interleaved "
+    "lays_completed lays_identical lay_probe_ns"
+).split()
+LAY_COLUMNS = LAY_FIELDS + ["sweep_" + key for key in LAY_FIELDS]
 WORLD_FIELDS = ["world_tick", *WORLD]
 
 
@@ -121,7 +129,9 @@ def analyze(folder, top=5, band=0):
     with path.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         for context, fields in ((CONTEXT, LEGACY), (CONTEXT, FIELDS), (POPULATION, SPLIT)):
-            if reader.fieldnames == context + fields:
+            if reader.fieldnames == context + fields or (
+                fields == SPLIT and reader.fieldnames == POPULATION + SPLIT + LAY_COLUMNS
+            ):
                 break
         else:
             raise ValueError("Unexpected tick CSV header")

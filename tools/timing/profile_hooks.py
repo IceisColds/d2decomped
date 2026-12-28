@@ -142,6 +142,70 @@ def harness(kind, source):
     return text.replace("    lab.finish();", "    profileLog.finish();\n    lab.finish();")
 
 
+def instrument_lays(text):
+    """Instrument the private profile copy only. Fail closed on source drift."""
+    metric = "::d2d::timing::LayMetric::"
+
+    def replace(anchor, code, count=1):
+        nonlocal text
+        if text.count(anchor) != count:
+            raise ValueError(f"Check room profiling hook at {anchor!r}")
+        text = text.replace(anchor, code)
+
+    def after(anchor, code):
+        replace(anchor, anchor + "\n" + code)
+
+    def hit(name):
+        return f"::d2d::timing::record_lay({metric}{name});"
+
+    for function, name in (("camp_rooms", "camp_ns"), ("sync_side", "sync_ns"), ("relevel", "direct")):
+        match = re.findall(r"^[\w:<>*&]+ " + function + r"\([^;{}]*?\) \{", text, re.M)
+        if len(match) != 1:
+            raise ValueError(f"Check room profiling function {function}")
+        code = hit(name) if name == "direct" else f"::d2d::timing::LayTimer profileTime{{{metric}{name}}};"
+        after(match[0], "    " + code)
+
+    after("++ring.made;", "                " + hit("ring_creations"))
+    after("released.push_back({ level, room });", "                " + hit("retirements"))
+    secondary = "if (spawning) static_cast<void>(lay_again(const_cast<Level&>(*next), spawning->levels[next].order, game_data, spawning));"
+    replace(secondary, "if (spawning) {\n            " + hit("secondary") + "\n            " +
+            secondary.removeprefix("if (spawning) ") + "\n        }")
+    copy = "d2d::drlg::BuiltRoom room = kept ?"
+    replace(copy, "if (kept) " + hit("copies") + "\n            " + copy)
+
+    # First reason wins, in exactly the original short-circuit order.
+    check = "if (!again) again = std::ranges::any_of(side.outside,"
+    replace(check, f"""auto profileReason = !side.layer ? {metric}initial
+        : order.size() < side.order.size() ? {metric}shrink
+        : again ? {metric}reorder : {metric}outside_removed;
+    """ + check)
+    after("again = steps[at] <= *latest;",
+          f"            profileReason = again ? {metric}own_interleaved : {metric}outside_interleaved;")
+    after("    if (again) {", "        ::d2d::timing::record_lay(profileReason);")
+
+    # Both paths have passed their early exits here. Capture before any
+    # composition and compare after stamping, including client-only lays.
+    anchor = '    const auto start_ms = d2d::log::ms();'
+    first = text.index("std::vector<const Level*> lay_up(")
+    last = text.index("void relevel(", first)
+    region = text[first:last]
+    if region.count(anchor) != 2:
+        raise ValueError("Check lay_up and lay_again snapshot positions")
+    text = text[:first] + region.replace(anchor, "    ::d2d::timing::LayCheck profileCheck(level);\n" + anchor) + text[last:]
+
+    # The full lay_tiles path also runs during map setup. Label the client
+    # call explicitly, and time only compose_tiles on both paths.
+    replace("* repicked = nullptr) {", "* repicked = nullptr, bool profileClient = false) {")
+    replace("std::move(client_outside), up_count, come_up_steps, repicked);",
+            "std::move(client_outside), up_count, come_up_steps, repicked, true);")
+    for args, name in (("server_rooms, repicked, &region", metric + "server_ns"),
+                       ("lay.client.layer->rooms(), repicked, &region", metric + "client_ns"),
+                       ("built, repicked, nullptr", f"profileClient ? {metric}client_ns : {metric}server_ns")):
+        call = f"compose_tiles(level, made, {args});"
+        replace(call, f"{{ ::d2d::timing::LayTimer profileCompose{{{name}}}; {call} }}")
+    return text
+
+
 def generate(root, out):
     for path, hooks in HOOKS.items():
         text = (root/"components"/path).read_text(encoding="utf-8")
@@ -150,6 +214,7 @@ def generate(root, out):
         if path in PHASES:
             text = split_phases(text, *PHASES[path])
         if path == "game/gamedata/gamedata.cpp":
+            text = instrument_lays(text)
             # Time only a real job submission, after the cache and eligibility checks.
             submit = "    builder->jobs.emplace(id, std::async("
             if text.count(submit) != 1:

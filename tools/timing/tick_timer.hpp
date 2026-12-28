@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "lay_metrics.hpp"
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 
 namespace d2d::timing {
@@ -15,6 +17,7 @@ enum Category : std::size_t { pathfinding, targets, gear, monster_ai, missiles, 
 using Clock = std::chrono::steady_clock;
 
 struct Meter {
+    LayMetrics all_lays, sweep_lays;
     std::array<std::int64_t, excluded> ns{};
     Category current = other;
     Clock::time_point last = Clock::now();
@@ -48,6 +51,46 @@ public:
     Scope& operator=(const Scope&) = delete;
 };
 
+inline void record_lay(LayMetric metric, std::int64_t amount = 1) {
+    if (!active || active->current == excluded) return;
+    active->all_lays.values[std::size_t(metric)] += amount;
+    if (active->current == room_sweep) active->sweep_lays.values[std::size_t(metric)] += amount;
+}
+
+// Inclusive diagnostics leave the existing exclusive category running.
+struct LayTimer {
+    LayMetric metric;
+    Clock::time_point start = Clock::now();
+    ~LayTimer() {
+        record_lay(metric, std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count());
+    }
+};
+
+template<class Map>
+class LayCheck {
+    const Map& level_;
+    std::optional<LayImage<Map>> before_;
+public:
+    explicit LayCheck(const Map& level) : level_(level) {
+        if (!active || active->current == excluded) return;
+        LayTimer cost{LayMetric::probe_ns};
+        Scope pause(excluded);
+        before_.emplace(level);
+    }
+    ~LayCheck() {
+        if (!before_) return;
+        LayTimer cost{LayMetric::probe_ns};
+        bool same;
+        {
+            Scope pause(excluded);
+            same = before_->same(level_);
+            before_.reset();
+        }
+        record_lay(LayMetric::completed);
+        if (same) record_lay(LayMetric::identical);
+    }
+};
+
 class Log {
 public:
     std::ofstream output;
@@ -56,7 +99,10 @@ public:
         std::filesystem::create_directories(folder);
         output.open(folder / "ticks.csv");
         if (!output) throw std::runtime_error("Cannot create tick log");
-        output << "game,tick,area,level,monsters,living,dead,total,pathfinding,targets,gear,monster_ai,missiles,loot,world_tick,snapshot,brain,party,level_load,restamp,crowd,crowd_track,collision,auras,states,death_rings,foes,monster_loop,combat,missile_step,rooms,room_sweep,objects,pets,messages,players,fighters,npcs,quests,other\n";
+        output << "game,tick,area,level,monsters,living,dead,total,pathfinding,targets,gear,monster_ai,missiles,loot,world_tick,snapshot,brain,party,level_load,restamp,crowd,crowd_track,collision,auras,states,death_rings,foes,monster_loop,combat,missile_step,rooms,room_sweep,objects,pets,messages,players,fighters,npcs,quests,other";
+        LayMetrics::header(output, "");
+        LayMetrics::header(output, "sweep_");
+        output << '\n';
     }
     Log() : Log(folder()) {}
     static std::filesystem::path folder() {
@@ -93,6 +139,8 @@ public:
         out << log_.game << ',' << tick_ << ',' << area_ << ',' << level_ << ',' << monsters_
             << ',' << living_ << ',' << (monsters_ - living_) << ',' << total;
         for (auto value : meter_.ns) out << ',' << value;
+        meter_.all_lays.write(out);
+        meter_.sweep_lays.write(out);
         out << '\n';
         if (leaving) ++log_.game;
     }

@@ -28,6 +28,22 @@ class Timing(unittest.TestCase):
                 writer.writerow(dict(game=0, tick=i, area=area, level=35, living=living, dead=dead,
                                      monsters=living+dead, total=sum(timings.values()), **timings))
 
+    def test_lay_diagnostics(self):
+        self.split([(111, 2, 3, dict(room_sweep=8000))])
+        before = report.analyze(self.path)
+        with self.path.open("w", newline="") as output:
+            writer = csv.DictWriter(output, fieldnames=report.POPULATION + report.SPLIT + report.LAY_COLUMNS, restval=0)
+            writer.writeheader()
+            writer.writerow(dict(total=8000, room_sweep=8000, camp_rooms_ns=6000, sweep_camp_rooms_ns=6000,
+                                 lay_probe_ns=12000, relevel_direct=3, sweep_relevel_direct=2, ring_creations=1))
+        after = report.analyze(self.path)
+        self.assertEqual(after["overall"]["timings"], before["overall"]["timings"])
+        self.assertEqual(after["overall"]["slowest_ns"][0]["sweep_relevel_direct"], 2)
+        self.assertEqual(report.comparison(before, after)["room_sweep"]["mean_us"], 0)
+        self.path.write_text(self.path.read_text().replace("sweep_lay_probe_ns", "wrong_column"))
+        with self.assertRaisesRegex(ValueError, "Unexpected tick CSV header"):
+            report.analyze(self.path)
+
     def test_hotspots_and_population(self):
         self.split([
             (111, 51, 0, dict(monster_ai=9000, restamp=1000, crowd_track=2500, world_tick=500)),
