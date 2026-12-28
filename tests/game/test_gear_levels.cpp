@@ -120,6 +120,15 @@ int main() try {
     items.push_back(std::move(gloves));
     assert(std::abs(weapon("7cr", { hard, quick }) - weapon("7cr", { hard })) < 0.01f);
     items.pop_back();
+    // Frenzy, a mastery and strength multiply the weapon's own damage, not a wand's lightning (Honor on a flail, 2026-12-28).
+    const Prop honor{ .stat = stat::kMaxDamagePercent, .value = 160 }, spark{ .stat = stat::kLightningMaxDamage, .value = 432 };
+    const Prop sure{ .stat = stat::kToHit, .value = 200 };
+    assert(weapon("bwn", { spark }) > weapon("fla", { honor, deadly, sure }));
+    const auto& own = data->skills.class_ids[stat::kBarbarian];
+    for (const char* name : { "Frenzy", "Mace Mastery" }) stats.skills[std::size_t(std::ranges::find(own, data->skills.by_name.at(name)) - own.begin())] = 20;
+    stats.values[stat::kStr] = 110;
+    stats.values[stat::kDex] = 50;
+    assert(weapon("fla", { honor, deadly, sure }) > weapon("bwn", { spark }) * 1.15f);
     std::puts("OK: a fighter's weapon by its damage and speed");
     return 0;
 } catch (const std::exception& error) {

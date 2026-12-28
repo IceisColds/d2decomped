@@ -717,6 +717,8 @@ namespace {
 struct Blows {
     int low = 0, high = 0, both = 0;                // flat damage: stats 21, 22 and 111
     int speed = 0, deadly = 0;                      // attack speed and deadly strike, percent
+    int aim = 0;                                    // attack rating
+    int element = 0;                                // the most its fire, lightning, cold and magic add to a blow
 };
 
 // Takes the line into `blows`; false for one that isn't about them.
@@ -733,8 +735,41 @@ bool joins_blows(Blows& blows, const d2d::d2s::ItemProp& prop, int level) {
     case stat::kNormalDamage: blows.both += value; return true;
     case stat::kFasterAttackRate: blows.speed += value; return true;
     case stat::kDeadlyStrike: blows.deadly += value; return true;
+    case stat::kToHit: blows.aim += value; return true;
+    case stat::kFireMaxDamage: case stat::kLightningMaxDamage: case stat::kColdMaxDamage: case stat::kMagicMaxDamage: blows.element += value; return true;
     default: return false;
     }
+}
+
+// How many times over a weapon's own damage lands: his strength, and a Barbarian's Frenzy and mastery of it, with the
+// blows that doubles (Skills.txt). Hell's monsters resist blows and elements about alike (MonStats.txt).
+// Its lightning lands once: a Barbarian of 73 put a Bone Wand of 1-432 in the place of a flail with Honor (2026-12-28).
+float blow_factor(const World& world, const World::Player& hero, const Item& weapon) {
+    constexpr int kFirst = 28, kMore = 5, kCritical = 35;           // the masteries' Param3, 4 and 6
+    constexpr int kFrenzyFirst = 90, kFrenzyMore = 5, kDoubleSwing = 8;
+    const auto points = [&](const char* name) { return points_in(world, hero, d2d::d2s::kBarbarian, name); };
+    const char* mastery = is_type(world, weapon, "blun") ? "Mace Mastery" : is_type(world, weapon, "axe") ? "Axe Mastery" : is_type(world, weapon, "swor") ? "Sword Mastery" : "";
+    int percent = int(hero.character.stats.get(d2d::d2s::kStr));
+    int critical = 0;
+    if (const int learned = points(mastery); learned > 0) {
+        percent += kFirst + (learned - 1) * kMore;
+        critical = kCritical * 110 * learned / (100 * (learned + 6));
+    }
+    if (const int learned = points("Frenzy"); learned > 0) percent += kFrenzyFirst + (learned - 1) * kFrenzyMore + points("Double Swing") * kDoubleSwing;
+    return (1.f + float(percent) / 100.f) * (1.f + float(critical) / 100.f);
+}
+
+// How many more of his blows land with this much attack rating on a weapon, one for none: his own is five a point of
+// dexterity and what he wears, and with that half land. Honor's 200 took a Barbarian of 73 in Hell from half to two thirds.
+float aim_factor(const World& world, const World::Player& hero, int aim) {
+    int own = 5 * int(hero.character.stats.get(d2d::d2s::kDex));
+    for (const auto& item : hero.character.items) {
+        const auto* info = info_of(world, item);
+        if (item.location != place::kEquipped || !info || info->kind == 2 || !d2d::game::gear_active(item)) continue;
+        for (const auto& prop : item.props) own += prop.stat == stat::kToHit ? int(prop.value) : 0;
+    }
+    const float more = 1.f + float(std::max(aim, 0)) / float(std::max(own, 50));
+    return 2.f * more / (1.f + more);
 }
 
 // How fast he swings with this much attack speed on a weapon and the rest of what he wears, a hundred for a plain one
@@ -797,7 +832,8 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
             constexpr float kDeadlyShare = 0.75f;   // the rest are blows his mastery doubled already
             const float whole = damage + float(blows.low + blows.high) / 2.f + float(blows.both);
             const float hard = 1.f + float(std::clamp(blows.deadly, 0, 100)) / 100.f * kDeadlyShare;
-            score += whole * 3.f * hard * float(swing_rate(world, hero, blows.speed, base->second.speed)) / float(swing_rate(world, hero, 0, 0));
+            const float element = float(blows.element) * std::min(0.4f, 1.5f / blow_factor(world, hero, item));
+            score += (whole * 3.f * hard + element) * aim_factor(world, hero, blows.aim) * float(swing_rate(world, hero, blows.speed, base->second.speed)) / float(swing_rate(world, hero, 0, 0));
         } else score += damage * (caster ? 0.1f : thrower ? 0.5f : 3.f) * (1.f - float(std::clamp(base->second.speed, -40, 40)) / 150.f);
     }
     // His mastery is of these, 28% and 8 more a point.
