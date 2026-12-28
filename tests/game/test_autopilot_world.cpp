@@ -334,6 +334,24 @@ int main() try {
         assert(d2d::autopilot::next_errand(back, [](const auto& errand) { return errand.optional; }).kind == Kind::wait);
     }
 
+    // Alone in Hell the quests nobody needs are passed by, but for a reward won already; in Nightmare or a party they aren't.
+    {
+        World lone(&*data, -1, -1);
+        lone.enter(character);
+        auto& header = lone.lead().character.header;
+        lone.lead().character.stats.values[d2d::d2s::kLevel] = 76;
+        const auto quest = [&] { return d2d::autopilot::next_errand(lone, [](const auto&) { return false; }).quest; };
+        header.difficulty = { 0, 0x80, 0 };
+        assert(quest() == d2d::rules::DenQuest::kQuest);
+        header.difficulty = { 0, 0, 0x80 };
+        assert(quest() == d2d::rules::AndyQuest::kQuest);
+        d2d::rules::quest::set(header.quests[2], d2d::rules::BurialQuest::kQuest, 1);
+        assert(quest() == d2d::rules::BurialQuest::kQuest);
+        lone.join(lone.lead().character).offline_follower = true;
+        lone.act_as(lone.lead());
+        assert(quest() == d2d::rules::DenQuest::kQuest);
+    }
+
     // Three setbacks while gearing up must not renew the fifteen minutes.
     {
         using namespace d2d::autopilot;

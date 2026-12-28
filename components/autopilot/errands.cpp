@@ -69,6 +69,12 @@ private:
     [[nodiscard]] bool has(std::string_view code) const { return carries(world_, code); }
     [[nodiscard]] bool due(int character_level) const { return level_ >= character_level; }
 
+    // A hero alone in Hell does none of the quests nobody needs there: a skill point or a guard is little at level 75.
+    // Radament cost a Sorceress a quarter of her time, Blood Raven an Amazon a third, Izual up to 90 minutes a game. In
+    // 18 pairs of games (2026-12-28) those who passed these three by got further in 13 and less far in none; passing the
+    // other four by too, an Amazon and a Barbarian got further than that in 5 pairs of 6. What's won already is fetched. Not the Hellforge: its runes are worth the walk.
+    [[nodiscard]] bool passes_by(int quest) const { return difficulty_ == 2 && world_.players.size() < 2 && !bit(quest, 1); }
+
     void add(const Errand& errand) {
         if (found_ || (errand.optional && skip_(errand))) return;
         found_ = errand;
@@ -93,13 +99,13 @@ private:
 
     void act1() {
         const int town = ids::kRogueEncampment;
-        if (!done(rules::DenQuest::kQuest)) {
+        if (!done(rules::DenQuest::kQuest) && !passes_by(rules::DenQuest::kQuest)) {
             const bool cleared = bit(rules::DenQuest::kQuest, 1);
             const bool given = cleared || bit(rules::DenQuest::kQuest, 2) || bit(rules::DenQuest::kQuest, 3) || bit(rules::DenQuest::kQuest, 4);
             if (!given || cleared) talk("Den of Evil: Akara", rules::DenQuest::kQuest, town, who::kAkara, true);
             else add({ .kind = Kind::clear, .label = "Den of Evil", .quest = rules::DenQuest::kQuest, .level = ids::kDenOfEvil, .optional = true });
         }
-        if (!done(rules::BurialQuest::kQuest) && (due(6) || bit(rules::BurialQuest::kQuest, 1))) {
+        if (!done(rules::BurialQuest::kQuest) && !passes_by(rules::BurialQuest::kQuest) && (due(6) || bit(rules::BurialQuest::kQuest, 1))) {
             const bool dead = bit(rules::BurialQuest::kQuest, 1);
             const bool given = dead || bit(rules::BurialQuest::kQuest, 2) || bit(rules::BurialQuest::kQuest, 3) || bit(rules::BurialQuest::kQuest, 4);
             if (!given || dead) talk("Burial Grounds: Kashya", rules::BurialQuest::kQuest, town, who::kKashya, true);
@@ -108,7 +114,7 @@ private:
         cain();
         // Alone: runes for a Stealth or a Steel, and levels he'd need for Andariel anyway. A party fetches them later (Brain::rune_run).
         constexpr int kCountessLevel = 10;
-        if (world_.players.size() < 2 && !done(rules::TowerQuest::kQuest) && due(kCountessLevel)) {
+        if (world_.players.size() < 2 && !done(rules::TowerQuest::kQuest) && !passes_by(rules::TowerQuest::kQuest) && due(kCountessLevel)) {
             auto countess = farm_errand(world_, "countess", {}, {});
             countess.quest = rules::TowerQuest::kQuest;
             countess.optional = true;
@@ -125,7 +131,7 @@ private:
     // The scroll, the stones, the cage.
     void cain() {
         const int quest = rules::CainQuest::kQuest, town = ids::kRogueEncampment;
-        if (done(quest) || bit(quest, 14) || !due(8) || world_.cain.state == 7) return;
+        if (done(quest) || bit(quest, 14) || !due(8) || world_.cain.state == 7 || passes_by(quest)) return;
         if (bit(quest, 1)) { talk("Cain: Akara", quest, town, who::kAkara, true); return; }
         if (has("bks")) { talk("Scroll of Inifuss: Akara", quest, town, who::kAkara, true); return; }
         const auto& stones = world_.cain;
@@ -146,7 +152,7 @@ private:
     void act2() {
         const int town = ids::kLutGholein;
         if (!done(rules::ActTwoOpening::kQuest)) talk("Jerhyn", rules::ActTwoOpening::kQuest, town, who::kJerhyn, true);
-        if (!done(rules::RadamentQuest::kQuest)) {
+        if (!done(rules::RadamentQuest::kQuest) && !passes_by(rules::RadamentQuest::kQuest)) {
             const int quest = rules::RadamentQuest::kQuest;
             if (has("ass")) add({ .kind = Kind::use, .label = "Book of Skill", .quest = quest, .code = "ass", .optional = true });
             if (bit(quest, 1)) {
@@ -212,7 +218,7 @@ private:
         const int lam = rules::LamEsenQuest::kQuest;
         if (has("xyz")) add({ .kind = Kind::use, .label = "Potion of Life", .code = "xyz", .optional = true });
         bird();
-        if (!done(lam) && due(difficulty_ == 0 ? 22 : 0) && waypoint_lit(world_, 80)) {
+        if (!done(lam) && (has("bbb") || !passes_by(lam)) && due(difficulty_ == 0 ? 22 : 0) && waypoint_lit(world_, 80)) {
             if (has("bbb")) talk("Lam Esen's Tome: Alkor", lam, town, who::kAlkor, true);
             else bring("Lam Esen's Tome", lam, 94, 193, operate_fn::kLamTome, "bbb", true);
         }
@@ -262,7 +268,7 @@ private:
         const int izual = rules::IzualQuest::kQuest, terror = rules::TerrorQuest::kQuest, forge = rules::HellforgeQuest::kQuest;
         const bool expansion = world_.lead().character.header.expansion();
         if (!done(rules::Act4Opening::kQuest)) talk("Tyrael", rules::Act4Opening::kQuest, town, rules::Act4Opening::kTyrael, true);
-        if (!done(izual)) {
+        if (!done(izual) && !passes_by(izual)) {
             if (bit(izual, 1)) {
                 if (!bit(izual, 5) && world_.level && world_.level->id == ids::kPlainsOfDespair) talk("Izual's ghost", izual, ids::kPlainsOfDespair, rules::IzualQuest::kGhost, true);
                 talk("Izual: Tyrael", izual, town, rules::Act4Opening::kTyrael, true);
