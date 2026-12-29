@@ -75,7 +75,8 @@ merc into the hand (`FUN_0054d130`). With an item in hand
   - 560 and 561: also a primal helm.
 
   Then come the merc's own strength, dexterity and level against the
-  item's (`FUN_0062eaf0`). It goes to the head, the torso, the left
+  item's (`FUN_0062eaf0`), the level its full one as for a player
+  (`FUN_0062b5b0`: a set or unique row's, affixes, sockets). It goes to the head, the torso, the left
   hand (a shield) or the right hand, and what was there comes into the
   hand.
 

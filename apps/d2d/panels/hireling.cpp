@@ -113,7 +113,7 @@ void HirelingPanel::draw(const Canvas& framebuffer, const Scene& scene, const Vi
         const auto& box = scene.layouts().merc_layout.slots[std::size_t(slot)];
         if (box[2] <= 0 || mouse_x < box[0] || mouse_x >= box[0] + box[2] || mouse_y < box[1] || mouse_y >= box[1] + box[3]) continue;
         if (held) {
-            const bool fits = d2d::rules::merc_slot(scene.rules, *held, sheet.cls, sheet.str, sheet.dex, sheet.level) == slot;
+            const bool fits = d2d::rules::merc_slot(scene.rules, *held, sheet.cls, sheet.str, sheet.dex, sheet.level, d2d::game::required_level(scene, *held, -1)) == slot;
             framebuffer.box(box[0], box[1], box[0] + box[2], box[1] + box[3], fits ? d2d::palette::Rgba{ 0, 64, 0, 0xFF } : d2d::palette::Rgba{ 64, 0, 0, 0xFF }, Share{});
         }
     }

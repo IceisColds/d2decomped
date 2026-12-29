@@ -236,7 +236,7 @@ std::vector<Claim> claims(const World& world) {
 int merc_slot_for(const World& world, const Hero& hero, const Item& item) {
     if (!hero.merc) return 0;
     const auto gear = world.fight.merc_gear(hero);
-    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level);
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level, d2d::game::required_level(*world.game_data, item, -1));
     return !row ? 0 : d2d::rules::merc_slot(world.game_data->rules, item, row->cls, int(hero.merc_st.str + gear.sum[std::size_t(d2d::d2s::kStr)]),
                                             int(hero.merc_st.dex + gear.sum[std::size_t(d2d::d2s::kDex)]), hero.merc_st.level);
 }
@@ -276,7 +276,7 @@ int strength_of(const World& world, const Item& weapon) {
 bool guard_holds(const World& world, int hire_id, std::uint32_t experience, const Item& item) {
     const auto& tables = world.game_data->rules;
     const auto stats = d2d::rules::merc_stats(tables, world.actor->character.header.expansion(), hire_id, experience);
-    return guard_with(world, hire_id, stats.level, {}) && d2d::rules::merc_slot(tables, item, kDesertGuard, int(stats.str), int(stats.dex), stats.level) == body::kRightArm;
+    return guard_with(world, hire_id, stats.level, {}) && d2d::rules::merc_slot(tables, item, kDesertGuard, int(stats.str), int(stats.dex), stats.level, d2d::game::required_level(*world.game_data, item, -1)) == body::kRightArm;
 }
 
 // The guard of a difficulty (1..3) the hero would hire, about its level, nullptr none for sale; its experience in `learnt`.
@@ -372,7 +372,7 @@ int armour_slot(const World& world, const Item& item) {
         const auto& tables = world.game_data->rules;
         const auto stats = d2d::rules::merc_stats(tables, header.expansion(), int(header.merc_type), header.merc_exp);
         if (const auto* row = d2d::rules::hireling_row(tables, header.expansion(), int(header.merc_type), stats.level))
-            slot = d2d::rules::merc_slot(tables, item, row->cls, int(stats.str), int(stats.dex), stats.level);
+            slot = d2d::rules::merc_slot(tables, item, row->cls, int(stats.str), int(stats.dex), stats.level, d2d::game::required_level(*world.game_data, item, -1));
     }
     return slot == body::kTorso || slot == body::kHead ? slot : 0;
 }

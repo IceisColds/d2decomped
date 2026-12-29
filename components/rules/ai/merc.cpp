@@ -31,7 +31,7 @@ const Hireling* hireling_row(const Tables& tables, bool expansion, int id, int l
 }
 
 // The body slot a merc takes `item` in, 0 none (FUN_0054d230, FUN_0062eaf0).
-int merc_slot(const Tables& tables, const d2d::d2s::Item& item, int merc_class, int str, int dex, int level) {
+int merc_slot(const Tables& tables, const d2d::d2s::Item& item, int merc_class, int str, int dex, int level, int required_level) {
     namespace body = d2d::d2s::body_location;
     const auto* info = info_of(tables, item);
     if (!info || !item.identified || (item.max_durability > 0 && item.durability == 0)) return 0;
@@ -51,7 +51,7 @@ int merc_slot(const Tables& tables, const d2d::d2s::Item& item, int merc_class, 
     if (const int item_class = type_class(tables, info->type);
         item_class != kNoClass && !(item_class == d2d::d2s::kBarbarian && (merc_class == 560 || merc_class == 561)))
         return 0;
-    if (slot == 0 || !meets_stats(*info, item, str, dex, level, -1, &tables)) return 0;
+    if (slot == 0 || !meets_stats(*info, item, str, dex, level, required_level, &tables)) return 0;
     return slot;
 }
 

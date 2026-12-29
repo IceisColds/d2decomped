@@ -102,6 +102,13 @@ int main(int argc, char** argv) try {
     for (const int merc_class : { kRogue, kGuard, kWolf }) assert(slot("ba1", merc_class) == 0);
     for (const int merc_class : { kBarb, kBarbTwo }) assert(slot("ba1", merc_class) == d2d::d2s::body_location::kHead);
     std::puts("OK: a merc takes no other class's item (FUN_0062eaf0)");
+    // The level is the item's full one, a set's or a unique's above its base's (FUN_0062b5b0), as for a player.
+    d2d::d2s::Item crest;
+    crest.code = "cap";
+    crest.identified = true;
+    assert(d2d::rules::merc_slot(tables, crest, kGuard, 1000, 1000, 65, 66) == 0);
+    assert(d2d::rules::merc_slot(tables, crest, kGuard, 1000, 1000, 66, 66) == d2d::d2s::body_location::kHead);
+    std::puts("OK: nor one above its level");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_merc_wear_class: %s\n", error.what());

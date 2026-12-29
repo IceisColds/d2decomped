@@ -225,7 +225,7 @@ void merc_options(const World& world, const Hero& hero, const std::vector<Spare>
         return sum;
     };
     for (const auto& spare : pool) {
-        const int slot = rules::merc_slot(data.rules, *spare.item, row->cls, int(state.str), int(state.dex), state.level);
+        const int slot = rules::merc_slot(data.rules, *spare.item, row->cls, int(state.str), int(state.dex), state.level, game::required_level(data, *spare.item, -1));
         if (slot <= 0 || slot > body::kLast) continue;
         const auto& equipped = hero.character.merc_items;
         const auto found = std::ranges::find(equipped, slot, &Item::slot);

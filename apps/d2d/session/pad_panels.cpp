@@ -282,7 +282,7 @@ auto ClientSession::pad_boxes() const -> std::vector<pad::SnapBox> {
     }
     if (hireling.open && view.merc_sheet) {
         const auto& sheet = *view.merc_sheet;
-        const int takes = held ? d2d::rules::merc_slot(scene->rules, *held, sheet.cls, sheet.str, sheet.dex, sheet.level) : 0;
+        const int takes = held ? d2d::rules::merc_slot(scene->rules, *held, sheet.cls, sheet.str, sheet.dex, sheet.level, d2d::game::required_level(*scene, *held, -1)) : 0;
         for (const int slot : HirelingPanel::kSlots) {
             const auto& rect = scene->layouts().merc_layout.slots[std::size_t(slot)];
             if (rect[2] <= 0 || (held && takes != slot)) continue;
@@ -623,7 +623,7 @@ auto ClientSession::pad_moves(const pad::SnapBox& box, const d2d::d2s::Item& ite
     const Command first = worn_by_merc ? Command(cmd::MercItem{ item.slot }) : Command(cmd::ToCursor{ item.id });
     if (move.panel == kPadToMerc) {
         const auto& sheet = *view.merc_sheet;
-        if (d2d::rules::merc_slot(scene->rules, item, sheet.cls, sheet.str, sheet.dex, sheet.level) == 0) { pad_say("Your mercenary can't use this"); return; }
+        if (d2d::rules::merc_slot(scene->rules, item, sheet.cls, sheet.str, sheet.dex, sheet.level, d2d::game::required_level(*scene, item, -1)) == 0) { pad_say("Your mercenary can't use this"); return; }
         pad_leaves(box, mouse);
         pad_carry(item.id, first, cmd::MercItem{ 0 }, true);
         return;
