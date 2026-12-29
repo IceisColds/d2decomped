@@ -223,7 +223,7 @@ monster bar and chat, an edge-aware minimap.
 
 ## Window upscaling
 
-`scalemode = xbr` (render/upscale.cpp) doubles the software renderer's frame
+`scalemode = xbr` (this fork's default; render/upscale.cpp) doubles the software renderer's frame
 before SDL stretches it with pixelart: Hyllian's xBR rule at its first level.
 At each point where four pixels meet, the diagonal whose pixels are the more
 alike, its own pair counted four times and its four neighbours' once, is the

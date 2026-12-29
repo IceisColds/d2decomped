@@ -694,7 +694,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     win.renderer_name = g_renderer;
     win.vsync = g_fps_cap <= 0;   // a set cap is the sleep's alone: a present held to the next refresh after it would miss the rate
     if (!win.open(int(kScreenWidth), int(kScreenHeight), g_scale, g_fullscreen, g_widescreen, g_widescreen ? 1066 : 0)) return 1;
-    if (win.gpu && win.filter != Upscale::off) d2d::log::warn("scalemode xbr: only for the software renderer yet, the game keeps pixelart");
+    if (win.gpu && win.filter != Upscale::off) d2d::log::info("scalemode xbr: only for the software renderer yet, the game keeps pixelart");
     apply_safe_inset(win);
     SentryFrameAttachment crash_frame;
 #ifdef D2D_WITH_SENTRY

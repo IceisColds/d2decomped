@@ -29,15 +29,16 @@ namespace d2d::client {
 
 // The upscale filter by name: d2d.cfg's `scalemode` (the launcher's
 // dropdown) and --toggle scalemode=. Empty for any other name.
+// Unset: this fork's, xbr.
 struct Scaling {
     SDL_ScaleMode stretch = SDL_SCALEMODE_PIXELART;
-    Upscale filter = Upscale::off;
+    Upscale filter = Upscale::xbr;
 };
 
 inline std::optional<Scaling> scale_mode_named(std::string_view name) {
-    if (name == "pixelart") return Scaling{ SDL_SCALEMODE_PIXELART };
-    if (name == "nearest") return Scaling{ SDL_SCALEMODE_NEAREST };
-    if (name == "linear") return Scaling{ SDL_SCALEMODE_LINEAR };
+    if (name == "pixelart") return Scaling{ SDL_SCALEMODE_PIXELART, Upscale::off };
+    if (name == "nearest") return Scaling{ SDL_SCALEMODE_NEAREST, Upscale::off };
+    if (name == "linear") return Scaling{ SDL_SCALEMODE_LINEAR, Upscale::off };
     if (name == "xbr") return Scaling{ SDL_SCALEMODE_PIXELART, Upscale::xbr };
     return std::nullopt;
 }

@@ -1014,7 +1014,8 @@ private:
         fullscreen_->setChecked(cfg["fullscreen"] == "1");
         widescreen_->setChecked(cfg["widescreen"] == "1");
         skipVideo_->setChecked(cfg["video"] == "0");
-        scaleMode_->setCurrentIndex(std::max(0, scaleMode_->findData(QString::fromStdString(cfg["scalemode"]))));   // unset: Pixel art, d2d's default
+        const int scaling = scaleMode_->findData(QString::fromStdString(cfg["scalemode"]));
+        scaleMode_->setCurrentIndex(scaling >= 0 ? scaling : scaleMode_->findData("xbr"));   // unset: Smooth edges, this fork's default
         renderer_->setCurrentIndex(std::max(0, renderer_->findData(QString::fromStdString(cfg["renderer"]))));   // unset: Software, d2d's default
         resolution_->setCurrentIndex(cfg.contains("resolution") && cfg["resolution"] == "0" ? 1 : 0);   // unset: 800x600
         source_ = settings.value("game/source", "manual").toString();

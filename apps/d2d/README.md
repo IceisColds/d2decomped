@@ -26,7 +26,7 @@ Or use [the launcher](../launcher/README.md), which finds them for you.
 | Skip the intro movies | `--no-video` |
 | Bigger window | `--scale 2` |
 | game.exe's 640x480 game screen: a bigger HUD and panels, as on a phone | Video Options' Resolution in game, the launcher's Resolution, or `resolution = 0` in `d2d.cfg` |
-| Upscale filter (default `pixelart`; also in the launcher) | `--toggle scalemode=nearest` (or `linear`, or `xbr`, which smooths jagged edges; the software renderer only, the others keep `pixelart`) |
+| Upscale filter (default `xbr`, which smooths jagged edges: the software renderer only, the others keep `pixelart`; also in the launcher) | `--toggle scalemode=pixelart` (or `nearest`, `linear`), or `scalemode = pixelart` in `d2d.cfg` |
 | Let the graphics card draw the game (default `software`; also in the launcher). Direct3D 12 and Metal are untested: tell us how they do | `--renderer vulkan`, `direct3d12` or `metal` (or `renderer =` in `d2d.cfg`); `--list-renderers` prints what your computer can use |
 | Straight into a new character | `--start-screen charcreate --start-class 1 --start-name Test` (class 0..6: Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid, Assassin) |
 | Don't touch your saves | `--no-save` |
