@@ -220,3 +220,18 @@ the HUD and panels draw unchanged on the canvas of its centre 800×600
 (`Canvas::part`), and mouse x counts from that centre, so the UI's hit tests
 are untouched. Not yet: panels anchored to the screen's edges, a wider
 monster bar and chat, an edge-aware minimap.
+
+## Window upscaling
+
+`scalemode = xbr` (render/upscale.cpp) doubles the software renderer's frame
+before SDL stretches it with pixelart: Hyllian's xBR rule at its first level.
+At each point where four pixels meet, the diagonal whose pixels are the more
+alike, its own pair counted four times and its four neighbours' once, is the
+way the edge runs, and the two pixels it cuts blend halfway into the nearer
+of their neighbours there. Scale2x was tried first: it wants equal colours,
+and changed 5 to 7% of the enlarged pixels of five game screens.
+A frame equal to the last keeps its texture. Screenshots, crash copies,
+mouse coordinates and the hardware cursor keep the frame's own size, and a
+window no bigger than the frame isn't filtered.
+ponytail: GPU frames stay pixelart; the rule needs a compute pass there, its
+shader compiled for Vulkan, Direct3D 12 and Metal (tools/shaders.py).

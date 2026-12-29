@@ -547,7 +547,7 @@ static std::uint32_t game_seed(const d2d::d2s::Header& header) {
 }
 static int         g_scale = 1;          // window = game res * g_scale
 static std::string g_renderer{ d2d::client::kSoftware };   // d2d.cfg renderer, --renderer
-static SDL_ScaleMode g_scale_mode = SDL_SCALEMODE_PIXELART;   // d2d.cfg scalemode, --toggle scalemode=
+static Scaling g_scale_mode;   // d2d.cfg scalemode, --toggle scalemode=
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
 static bool        g_touch_controls = true;   // phones and tablets start on touch; d2d.cfg touch_controls = 0 turns it off
 #else
@@ -689,10 +689,12 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     d2d::log::info("Initializing SDL... done! SDL {}.{}.{} ({})", SDL_VERSIONNUM_MAJOR(sdl_v),
                    SDL_VERSIONNUM_MINOR(sdl_v), SDL_VERSIONNUM_MICRO(sdl_v), SDL_GetCurrentVideoDriver());
     Window win;
-    win.scale_mode = g_scale_mode;
+    win.scale_mode = g_scale_mode.stretch;
+    win.filter = g_scale_mode.filter;
     win.renderer_name = g_renderer;
     win.vsync = g_fps_cap <= 0;   // a set cap is the sleep's alone: a present held to the next refresh after it would miss the rate
     if (!win.open(int(kScreenWidth), int(kScreenHeight), g_scale, g_fullscreen, g_widescreen, g_widescreen ? 1066 : 0)) return 1;
+    if (win.gpu && win.filter != Upscale::off) d2d::log::warn("scalemode xbr: only for the software renderer yet, the game keeps pixelart");
     apply_safe_inset(win);
     SentryFrameAttachment crash_frame;
 #ifdef D2D_WITH_SENTRY
@@ -749,9 +751,9 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
         SDL_Event event;
         while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0) quit = true;
         if (boot_title) render_title(framebuffer, *scene, boot_title->buttons, std::uint32_t(SDL_GetTicks()), boot_title->version);
-        SDL_UpdateTexture(win.texture, nullptr, shown_frame(framebuffer).data(), int(kScreenWidth * 4));
+        SDL_Texture* uploaded = win.upload(shown_frame(framebuffer), int(kScreenWidth * 4));
         SDL_RenderClear(win.renderer);
-        SDL_RenderTexture(win.renderer, win.texture, nullptr, nullptr);
+        SDL_RenderTexture(win.renderer, uploaded, nullptr, nullptr);
         SDL_RenderPresent(win.renderer);
         crash_frame.update(framebuffer, fb_height());
         if (++frame_count == 1) d2d::log::info("First frame presented at {} ms after launch.", d2d::log::ms());
@@ -1874,9 +1876,9 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                         // loop cannot reach its usual presentation until they return.
                         render_tcpip(framebuffer, *scene, tcpip, now_ms);
                         render_connecting(framebuffer, *scene);
-                        SDL_UpdateTexture(win.texture, nullptr, shown_frame(framebuffer).data(), fb_width(framebuffer) * 4);
+                        SDL_Texture* uploaded = win.upload(shown_frame(framebuffer), fb_width(framebuffer) * 4);
                         SDL_RenderClear(win.renderer);
-                        SDL_RenderTexture(win.renderer, win.texture, nullptr, nullptr);
+                        SDL_RenderTexture(win.renderer, uploaded, nullptr, nullptr);
                         SDL_RenderPresent(win.renderer);
                         crash_frame.update(framebuffer, fb_height());
                         if (auto lan_test = d2d::net::TcpConnection::connect(address, d2d::net::lan::kDefaultPort, 1500)) {   // a d2d host (lan-host.md)
@@ -2533,9 +2535,9 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     ++frames_compared;
                 }
             }
-            if (!gpu_frame && win.texture) SDL_UpdateTexture(win.texture, nullptr, shown_frame(framebuffer).data(), fb_width(framebuffer) * 4);
+            SDL_Texture* displayed = gpu_frame ? gpu_frame : win.upload(shown_frame(framebuffer), fb_width(framebuffer) * 4);
             SDL_RenderClear(win.renderer);
-            SDL_RenderTexture(win.renderer, gpu_frame ? gpu_frame : win.texture, nullptr, nullptr);
+            SDL_RenderTexture(win.renderer, displayed, nullptr, nullptr);
             current_phase.store(std::uint32_t(MainPhase::Present),
                                 std::memory_order_relaxed);
             SDL_RenderPresent(win.renderer);
@@ -2880,6 +2882,7 @@ int main(int argc, char** argv) try {
     {
         for (std::size_t index = 0; index < d2d::extras::kCount; ++index) *kExtraFlags[index].second = d2d::extras::value(cfg, d2d::extras::kExtras[index]);
         if (const auto mode = scale_mode_named(cfg["scalemode"])) g_scale_mode = *mode;
+        else if (!cfg["scalemode"].empty()) d2d::log::warn("d2d.cfg: unknown scalemode '{}' (pixelart|nearest|linear|xbr)", cfg["scalemode"]);
         if (!options.renderer.empty()) g_renderer = options.renderer;
         else if (const auto& name = cfg["renderer"]; renderer_named(name)) g_renderer = name;
         else if (!name.empty()) d2d::log::warn("d2d.cfg: unknown renderer '{}'", name);
@@ -2892,7 +2895,7 @@ int main(int argc, char** argv) try {
             const auto name = item.substr(0, equals_at), value = equals_at == std::string_view::npos ? std::string_view("on") : item.substr(equals_at + 1);
             if (name == "scalemode") {
                 if (const auto mode = scale_mode_named(value)) g_scale_mode = *mode;
-                else d2d::log::warn("--toggle: unknown '{}' (scalemode=pixelart|nearest|linear)", std::string(item));
+                else d2d::log::warn("--toggle: unknown '{}' (scalemode=pixelart|nearest|linear|xbr)", std::string(item));
                 continue;
             }
             // Ours that aren't in the game menu: F10 has the autopilot, and the companion is archived.
@@ -2902,7 +2905,7 @@ int main(int argc, char** argv) try {
             }
             const std::size_t extra = d2d::extras::index_of(name);
             if (extra == d2d::extras::kCount || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: {}; values on|off; scalemode=pixelart|nearest|linear)", std::string(item), d2d::extras::known_names() + ", autopilot, paladin_companion");
+                d2d::log::warn("--toggle: unknown '{}' (known: {}; values on|off; scalemode=pixelart|nearest|linear|xbr)", std::string(item), d2d::extras::known_names() + ", autopilot, paladin_companion");
                 continue;
             }
             *kExtraFlags[extra].second = value == "on";

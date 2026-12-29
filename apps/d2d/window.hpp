@@ -7,6 +7,7 @@
 #include "input/hw_cursor.hpp"
 #include "platform.hpp"
 #include "render/gpu_screen.hpp"
+#include "render/upscale.hpp"
 #include "ui.hpp"
 
 #include <log.hpp>
@@ -28,10 +29,16 @@ namespace d2d::client {
 
 // The upscale filter by name: d2d.cfg's `scalemode` (the launcher's
 // dropdown) and --toggle scalemode=. Empty for any other name.
-inline std::optional<SDL_ScaleMode> scale_mode_named(std::string_view name) {
-    if (name == "pixelart") return SDL_SCALEMODE_PIXELART;
-    if (name == "nearest") return SDL_SCALEMODE_NEAREST;
-    if (name == "linear") return SDL_SCALEMODE_LINEAR;
+struct Scaling {
+    SDL_ScaleMode stretch = SDL_SCALEMODE_PIXELART;
+    Upscale filter = Upscale::off;
+};
+
+inline std::optional<Scaling> scale_mode_named(std::string_view name) {
+    if (name == "pixelart") return Scaling{ SDL_SCALEMODE_PIXELART };
+    if (name == "nearest") return Scaling{ SDL_SCALEMODE_NEAREST };
+    if (name == "linear") return Scaling{ SDL_SCALEMODE_LINEAR };
+    if (name == "xbr") return Scaling{ SDL_SCALEMODE_PIXELART, Upscale::xbr };
     return std::nullopt;
 }
 
@@ -48,6 +55,12 @@ struct Window {
     std::string renderer_name{ kSoftware };              // likewise (gpu_screen.hpp)
     bool vsync = true;                                   // likewise
     std::unique_ptr<GpuScreen> gpu;                      // null: the CPU paints; else it owns `renderer`
+
+    Upscale filter = Upscale::off;
+    SDL_Texture* enlarged = nullptr;
+    std::vector<std::uint8_t> previous, filtered;
+    void discard_filter();
+    SDL_Texture* upload(const std::vector<std::uint8_t>& pixels, int pitch);
 
     Window() = default;
     ~Window() { close(); }
@@ -118,6 +131,7 @@ struct Window {
         }
         view_failed = false;
         SDL_SetTextureScaleMode(resized, scale_mode);
+        discard_filter();
         SDL_DestroyTexture(texture);
         texture = resized;
         SDL_SetRenderLogicalPresentation(renderer, width_, height_, SDL_LOGICAL_PRESENTATION_LETTERBOX);

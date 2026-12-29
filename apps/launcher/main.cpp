@@ -626,7 +626,8 @@ public:
         scaleMode_->addItem(tr("Pixel art"), "pixelart");
         scaleMode_->addItem(tr("Nearest"), "nearest");
         scaleMode_->addItem(tr("Smooth"), "linear");
-        scaleMode_->setToolTip(tr("Upscaling: Pixel art keeps pixels sharp without uneven sizes, Nearest is hard blocks, Smooth blurs."));
+        scaleMode_->addItem(tr("Smooth edges"), "xbr");
+        scaleMode_->setToolTip(tr("Upscaling: Smooth edges rounds the pixels' steps (the software renderer only), Pixel art keeps pixels sharp without uneven sizes, Nearest is hard blocks, Smooth blurs."));
         connect(scaleMode_, &QComboBox::currentIndexChanged, this, [this] {
             const auto cfg = d2d::userdir::user_dir("d2d") / "d2d.cfg";
             if (!d2d::userdir::save_cfg(cfg, { { "scalemode", scaleMode_->currentData().toString().toStdString() } }))

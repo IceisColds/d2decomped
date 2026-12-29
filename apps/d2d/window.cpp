@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,8 +32,41 @@ void set_icon(SDL_Window* window) {
     SDL_DestroySurface(icon);
 }
 
+void Window::discard_filter() {
+    if (enlarged) SDL_DestroyTexture(std::exchange(enlarged, nullptr));
+    previous.clear();
+}
+
+SDL_Texture* Window::upload(const std::vector<std::uint8_t>& pixels, int pitch) {
+    SDL_FRect destination{};
+    if (filter != Upscale::off && pitch == view_w * 4 && SDL_GetRenderLogicalPresentationRect(renderer, &destination)
+        && destination.w > float(view_w) && destination.h > float(view_h)) {
+        try {
+            if (!enlarged) {
+                enlarged = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, view_w * 2, view_h * 2);
+                if (!enlarged || !SDL_SetTextureScaleMode(enlarged, SDL_SCALEMODE_PIXELART))
+                    throw std::runtime_error(SDL_GetError());
+            }
+            if (previous != pixels) {
+                upscale(pixels, view_w, view_h, filtered);
+                if (!SDL_UpdateTexture(enlarged, nullptr, filtered.data(), pitch * 2))
+                    throw std::runtime_error(SDL_GetError());
+                previous = pixels;
+            }
+            return enlarged;
+        } catch (const std::exception& error) {
+            d2d::log::warn("Upscaling failed ({}), using pixelart", error.what());
+            discard_filter();
+            filter = Upscale::off;
+        }
+    }
+    if (texture) SDL_UpdateTexture(texture, nullptr, pixels.data(), pitch);
+    return texture;
+}
+
 void Window::close() {
     if (cursor) SDL_DestroyCursor(std::exchange(cursor, nullptr));
+    discard_filter();
     if (texture) SDL_DestroyTexture(std::exchange(texture, nullptr));
     if (renderer && !gpu) SDL_DestroyRenderer(renderer);
     renderer = nullptr;
@@ -53,6 +87,7 @@ bool Window::make_texture() {
 }
 
 bool Window::use_software() {
+    discard_filter();
     if (texture) SDL_DestroyTexture(std::exchange(texture, nullptr));
     if (gpu) d2d::log::warn("renderer {}: given up, software paints from here on", renderer_name);
     gpu.reset();

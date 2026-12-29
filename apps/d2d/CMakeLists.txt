@@ -353,6 +353,7 @@ target_sources(d2d PRIVATE
     render/object_frames.cpp
     render/perspective.cpp
     render/tile_blit.cpp
+    render/upscale.cpp
     render/world_view.cpp
     scene.cpp
     scene/render.cpp
