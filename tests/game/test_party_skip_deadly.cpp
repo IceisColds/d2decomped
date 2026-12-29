@@ -184,6 +184,44 @@ int main() try {
     namespace areas = d2d::rules::level_ids;
     assert(dashes(areas::kLostCity, 0, 200) && dashes(areas::kClawViperTempleLevel1, 3, 200) && dashes(areas::kClawViperTempleLevel2, 3, 200));
     assert(!dashes(areas::kClawViperTempleLevel1, 0, 20));
+    // In a crowd that leaves no landing four cells clear she's off to where there's the most room.
+    const auto crowded_out = [&](int level_id, int spots_across) {
+        const Level* level = data->level(level_id);
+        const float across = float(level->ds1.width()), down = float(level->ds1.height());
+        int away_from = 0, crowds = 0, ways_out = 0;
+        for (int spot = 0; spot < spots_across * spots_across; ++spot) {
+            const float from_x = across * (float(spot % spots_across) + 0.5f) / float(spots_across);
+            const float from_y = down * (float(spot / spots_across) + 0.5f) / float(spots_across);
+            if (!standable(*level, from_x, from_y)) continue;
+            ++crowds;
+            world.arrive(level, from_x, from_y, "the test");
+            rooms_come_up();
+            lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
+            world.fight.add_monster(make_monster(*data, 0, lead.player.x + 0.5f, lead.player.y, rng, 0, true, 1, level->id), world.level);
+            for (int beast = 0; beast < 81; ++beast) {
+                const float beast_x = float(lead.player.x) + float(beast % 9 - 4) * 4.f + 2.f, beast_y = float(lead.player.y) + float(beast / 9 - 4) * 4.f + 2.f;
+                if (standable(*level, beast_x, beast_y)) world.fight.add_monster(make_monster(*data, 0, beast_x, beast_y, rng, 0, true, 1, level->id), world.level);
+            }
+            // Whether anywhere in reach has two cells clear.
+            bool way_out = false;
+            for (int step = 0; step < 24 * 24 && !way_out; ++step) {
+                const float to_x = float(lead.player.x) + float(step % 24 - 12) * 0.5f, to_y = float(lead.player.y) + float(step / 24 - 12) * 0.5f;
+                way_out = std::hypot(to_x - float(lead.player.x), to_y - float(lead.player.y)) < 6.5f && standable(*level, to_x, to_y)
+                    && std::ranges::none_of(world.fight.monsters, [&](const auto& monster) { return std::hypot(monster.unit.x - to_x, monster.unit.y - to_y) < 2.f; });
+            }
+            d2d::autopilot::Brain brain;
+            brain.set_enabled(true);
+            int first = -1;
+            for (int tick = 0; tick < 20 && first < 0; ++tick)
+                for (const auto& command : brain.tick_party(world).commands)
+                    if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && first < 0) first = use->skill;
+            ways_out += int(way_out);
+            away_from += int(way_out && first == teleport);
+        }
+        std::printf("in a crowd on level %d: %d off of %d with a way out, %d in all\n", level_id, away_from, ways_out, crowds);
+        std::fflush(stdout);
+        assert(ways_out > 64 && away_from * 10 > ways_out * 9);
+    };
     // Beset, on three sides, all over the temple's first floor: she's off before she fights, five in six fights there lost.
     {
         const Level* temple = data->level(areas::kClawViperTempleLevel1);
@@ -210,6 +248,7 @@ int main() try {
         std::printf("beset: %d off, %d fought\n", off, stood);
         std::fflush(stdout);
         assert(off > stood * 8 && off > 32);
+        crowded_out(areas::kClawViperTempleLevel1, 32);
         // And off again however often she comes back to the same spot.
         const auto [back_x, back_y] = temple->nearest_free(across / 4, down / 4);
         assert(standable(*temple, back_x, back_y));
@@ -313,39 +352,7 @@ int main() try {
         std::printf("beset in the Sanctuary: %d off, %d stood, %d casts refused\n", off, stood, refused);
         std::fflush(stdout);
         assert(off > stood * 8 && refused == 0);
-        // In a crowd that leaves no landing four cells clear she's off to where there's the most room.
-        int away_from = 0, crowds = 0, ways_out = 0;
-        for (int spot = 0; spot < kAcross * kAcross; ++spot) {
-            const float from_x = across * (float(spot % kAcross) + 0.5f) / kAcross, from_y = down * (float(spot / kAcross) + 0.5f) / kAcross;
-            if (!standable(*sanctuary, from_x, from_y)) continue;
-            ++crowds;
-            world.arrive(sanctuary, from_x, from_y, "the test");
-            rooms_come_up();
-            lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
-            world.fight.add_monster(make_monster(*data, 0, lead.player.x + 0.5f, lead.player.y, rng, 0, true, 1, sanctuary->id), world.level);
-            for (int beast = 0; beast < 81; ++beast) {
-                const float beast_x = float(lead.player.x) + float(beast % 9 - 4) * 4.f + 2.f, beast_y = float(lead.player.y) + float(beast / 9 - 4) * 4.f + 2.f;
-                if (standable(*sanctuary, beast_x, beast_y)) world.fight.add_monster(make_monster(*data, 0, beast_x, beast_y, rng, 0, true, 1, sanctuary->id), world.level);
-            }
-            // Whether anywhere in reach has two cells clear.
-            bool way_out = false;
-            for (int step = 0; step < 24 * 24 && !way_out; ++step) {
-                const float to_x = float(lead.player.x) + float(step % 24 - 12) * 0.5f, to_y = float(lead.player.y) + float(step / 24 - 12) * 0.5f;
-                way_out = std::hypot(to_x - float(lead.player.x), to_y - float(lead.player.y)) < 6.5f && standable(*sanctuary, to_x, to_y)
-                    && std::ranges::none_of(world.fight.monsters, [&](const auto& monster) { return std::hypot(monster.unit.x - to_x, monster.unit.y - to_y) < 2.f; });
-            }
-            d2d::autopilot::Brain brain;
-            brain.set_enabled(true);
-            int first = -1;
-            for (int tick = 0; tick < 20 && first < 0; ++tick)
-                for (const auto& command : brain.tick_party(world).commands)
-                    if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && first < 0) first = use->skill;
-            ways_out += int(way_out);
-            away_from += int(way_out && first == teleport);
-        }
-        std::printf("in a crowd: %d off of %d with a way out, %d in all\n", away_from, ways_out, crowds);
-        std::fflush(stdout);
-        assert(ways_out > 64 && away_from * 10 > ways_out * 9);
+        crowded_out(areas::kArcaneSanctuary, 90);
         // A pack that keeps up with her, or one that stays where she comes to a stop: hopping on and off again gets her nowhere,
         // so she fights it, or from the second waits out of its reach.
         const auto goal = d2d::autopilot::placed_monster(*data, *sanctuary, d2d::rules::monster_ids::kSummoner);

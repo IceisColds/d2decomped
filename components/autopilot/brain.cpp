@@ -686,7 +686,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     walker_.set_jumps(jumping || dashing, dashing);
     // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
     constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
-    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
+    const bool nearly_there = (to_summoner || to_tomb) && dashing && walker_.left() < kTooShort;
+    // Pinned with no landing along her way, among the vipers too: there more of the time from her last hop till she left the
+    // game went on casting where she stood than on anything else, 73 times in 12 games.
+    const bool pinned = dashing && walker_.hemmed_in();
+    const bool beset = (nearly_there || pinned || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
     if (beset && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
@@ -705,7 +709,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool melee = status_.mode == Mode::leveling && !casts_spells(world);
     const bool approach = melee && errand.kind == Kind::clear && !sweep;
     // No hop to make: she fights when she's hemmed in, or when they're a little way off where she waits for the Summoner.
-    const bool stays = beset && dashing && (walker_.hemmed_in() || wait_ > 0);
+    const bool stays = beset && nearly_there && (walker_.hemmed_in() || wait_ > 0);
     const float radius = stays ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);

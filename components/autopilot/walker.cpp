@@ -324,6 +324,7 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
         return false;
     }
     jump_wait_ = kDashTicks;
+    hemmed_ = 0;
     sent_x_ = -1;
     count_hop(world, false);
     commands.emplace_back(cmd::UseSkill{ teleport_here(world), best->first, best->second, -1, false });
