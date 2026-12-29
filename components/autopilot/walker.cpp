@@ -2,6 +2,7 @@
 #include "walker.hpp"
 
 #include <level.hpp>
+#include <spawning.hpp>
 
 #include <algorithm>
 #include <array>
@@ -202,6 +203,18 @@ bool Walker::can_jump(const World& world, bool dash) const {
     return left * 100 >= character.stats.get(d2d::d2s::kMaxMana) * (dash ? kDashManaLeft : kJumpManaLeft);
 }
 
+// Whether a Teleport to the spot lands there: free, and in one of the rooms round the hero (FUN_00463740). The void beside the
+// Arcane Sanctuary's walks is neither blocked nor in a room: a Sorceress cast at it again and again where she stood.
+static bool lands(const World& world, const Spot& spot) {
+    const auto& level = *world.level;
+    const auto& player = world.actor->player;
+    if (spot.first < 0 || spot.second < 0 || spot.first >= float(level.ds1.width()) || spot.second >= float(level.ds1.height())
+        || level.unit_blocked(spot.first, spot.second, player.shape)) return false;
+    const int sub_x = level.world_x * 5 + int(std::floor(spot.first * 5)), sub_y = level.world_y * 5 + int(std::floor(spot.second * 5));
+    return std::ranges::any_of(d2d::game::missile_rooms(*world.game_data, level, player.x, player.y, &world.fight.spawning), [&](const std::array<int, 4>& rect) {
+        return sub_x >= rect[0] && sub_y >= rect[1] && sub_x < rect[0] + rect[2] && sub_y < rect[1] + rect[3]; });
+}
+
 // Teleport to the furthest spot of the path within reach that no monsters stand round, while there's mana for a
 // fight left: past packs, doors and the way round a wall. Not away from a hero who's down. A dash is Alex's way
 // to the Viper Amulet: one hop after another, each to where the vipers' charge (12 subtiles, FUN_005f1b60) won't reach
@@ -239,7 +252,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
     for (const auto& landing : landings)
         for (std::size_t step = last; step >= next_ + kJumpLeast; --step) {
             const auto& spot = path_.points[step];
-            if (off_player(world, spot.first, spot.second) > kJumpReach || on_any_warp(world, spot.first, spot.second) || crowded(spot, landing.clear) || (landing.hidden && seen(spot))) continue;
+            if (off_player(world, spot.first, spot.second) > kJumpReach || on_any_warp(world, spot.first, spot.second) || crowded(spot, landing.clear) || (landing.hidden && seen(spot)) || !lands(world, spot)) continue;
             return hop(spot);
         }
     if (!beset || last < next_ + kJumpLeast) return false;             // at its end the altar's in reach
@@ -252,8 +265,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
             const float angle = float(turn) * std::numbers::pi_v<float> / 8;
             const Spot spot{ float(hero.player.x) + std::cos(angle) * reach, float(hero.player.y) + std::sin(angle) * reach };
             const float off = std::hypot(spot.first - end->first, spot.second - end->second);
-            if (off >= least || spot.first < 0 || spot.second < 0 || spot.first >= float(world.level->ds1.width()) || spot.second >= float(world.level->ds1.height())
-                || world.level->unit_blocked(spot.first, spot.second, hero.player.shape) || on_any_warp(world, spot.first, spot.second) || crowded(spot, kJumpClear)) continue;
+            if (off >= least || !lands(world, spot) || on_any_warp(world, spot.first, spot.second) || crowded(spot, kJumpClear)) continue;
             least = off;
             aside = spot;
         }
@@ -281,8 +293,7 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
         for (const float reach : { kJumpReach - 0.5f, kJumpReach * 0.6f }) {
             const float angle = float(turn) * std::numbers::pi_v<float> / 8;
             const Spot spot{ float(hero.player.x) + std::cos(angle) * reach, float(hero.player.y) + std::sin(angle) * reach };
-            if (spot.first < 0 || spot.second < 0 || spot.first >= float(world.level->ds1.width()) || spot.second >= float(world.level->ds1.height())
-                || world.level->unit_blocked(spot.first, spot.second, hero.player.shape) || on_any_warp(world, spot.first, spot.second)) continue;
+            if (!lands(world, spot) || on_any_warp(world, spot.first, spot.second)) continue;
             if (const float clear = room(spot); clear > most) { most = clear; best = spot; }
         }
     if (!best) return false;

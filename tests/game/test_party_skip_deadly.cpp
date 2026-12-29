@@ -15,16 +15,22 @@
 #include <level_ids.hpp>
 #include <quests.hpp>
 #include <route.hpp>
+#include <spawning.hpp>
 #include <world.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <tuple>
 #include <utility>
 #include <variant>
+#include <vector>
 
 using namespace d2d::game;
 
@@ -137,13 +143,28 @@ int main() try {
         part.location = d2d::d2s::item_location::kStored;
         part.panel = d2d::d2s::item_panel::kStash;
     }
+    // A Teleport lands only in a room that's come up, which they do as the world runs.
+    std::uint32_t now = 1000000;
+    const auto rooms_come_up = [&] {
+        for (int tick = 0; tick < 5; ++tick, now += kTickMs) world.tick({}, now + kTickMs, now);
+        world.act_as(lead);
+        world.fight.monsters.clear();
+        lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
+    };
+    // Where a hero can stand: on open ground, in a room.
+    const auto standable = [&](const Level& level, float at_x, float at_y) {
+        return !level.unit_blocked(at_x, at_y, lead.player.shape) && !missile_rooms(*data, level, at_x, at_y).empty();
+    };
     const auto dashes = [&](int level_id, int count, int mana, int kind = 0) {
-        lead.character.stats.values[d2d::d2s::kMana] = mana << 8;
         const Level* level = data->level(level_id);
         assert(level);
         world.act_as(lead);
-        world.arrive(level, level->start.first, level->start.second, "the test");
-        world.fight.monsters.clear();
+        // The Lost City has no start of its own: its corner's in no room, and no Teleport leaves it.
+        auto [from_x, from_y] = level->start;
+        if (missile_rooms(*data, *level, from_x, from_y).empty()) std::tie(from_x, from_y) = level->nearest_free(float(level->ds1.width()) / 4, float(level->ds1.height()) / 4);
+        world.arrive(level, from_x, from_y, "the test");
+        rooms_come_up();
+        lead.character.stats.values[d2d::d2s::kMana] = mana << 8;
         for (int beast = 0; beast < count; ++beast) world.fight.add_monster(make_monster(*data, kind, lead.player.x + 3.f, lead.player.y, rng, 0, true, 1, level->id), world.level);
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
@@ -167,12 +188,13 @@ int main() try {
         const Level* temple = data->level(areas::kClawViperTempleLevel1);
         const float across = float(temple->ds1.width()), down = float(temple->ds1.height());
         int off = 0, stood = 0;
-        for (int spot = 0; spot < 64; ++spot) {
-            const auto [from_x, from_y] = temple->nearest_free(across * (float(spot % 8) + 0.5f) / 8, down * (float(spot / 8) + 0.5f) / 8);
+        static constexpr int kAcross = 32;
+        for (int spot = 0; spot < kAcross * kAcross; ++spot) {
+            const float from_x = across * (float(spot % kAcross) + 0.5f) / kAcross, from_y = down * (float(spot / kAcross) + 0.5f) / kAcross;
+            if (!standable(*temple, from_x, from_y)) continue;
             lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
             world.arrive(temple, from_x, from_y, "the test");
-            world.act_as(lead);
-            world.fight.monsters.clear();
+            rooms_come_up();
             for (const auto& [step_x, step_y] : { std::pair{ 1.f, 0.f }, std::pair{ -1.f, 0.f }, std::pair{ 0.f, 1.f } })
                 world.fight.add_monster(make_monster(*data, 0, lead.player.x + step_x, lead.player.y + step_y, rng, 0, true, 1, temple->id), world.level);
             d2d::autopilot::Brain brain;
@@ -232,31 +254,44 @@ int main() try {
     assert(!dashes(areas::kArcaneSanctuary, 1, 200, d2d::rules::monster_ids::kSummoner));
     std::puts("OK: so to the Summoner");
 
-    // Beset on the Sanctuary's walks, all over it, she's off as well.
+    // Beset on the Sanctuary's walks, all over it, she's off as well, and lands: not in the void beside them.
     {
         const Level* sanctuary = data->level(areas::kArcaneSanctuary);
         const float across = float(sanctuary->ds1.width()), down = float(sanctuary->ds1.height());
-        int off = 0, stood = 0;
-        for (int spot = 0; spot < 64; ++spot) {
-            const auto [from_x, from_y] = sanctuary->nearest_free(across * (float(spot % 8) + 0.5f) / 8, down * (float(spot / 8) + 0.5f) / 8);
+        int off = 0, stood = 0, refused = 0;
+        static constexpr int kAcross = 90;
+        for (int spot = 0; spot < kAcross * kAcross; ++spot) {
+            const float from_x = across * (float(spot % kAcross) + 0.5f) / kAcross, from_y = down * (float(spot / kAcross) + 0.5f) / kAcross;
+            if (!standable(*sanctuary, from_x, from_y)) continue;
             lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
             world.arrive(sanctuary, from_x, from_y, "the test");
             world.act_as(lead);
             world.fight.monsters.clear();
-            for (const auto& [step_x, step_y] : { std::pair{ 1.f, 0.f }, std::pair{ -1.f, 0.f }, std::pair{ 0.f, 1.f } })
-                world.fight.add_monster(make_monster(*data, 0, lead.player.x + step_x, lead.player.y + step_y, rng, 0, true, 1, sanctuary->id), world.level);
+            // All on one side of her, a side after another: the way out furthest from them is often off the walk.
+            static constexpr std::array<std::pair<float, float>, 4> kSides{ { { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f }, { 0.f, -1.f } } };
+            const auto& [side_x, side_y] = kSides[std::size_t(off + stood) % kSides.size()];
+            for (const float aside : { -0.6f, 0.f, 0.6f })
+                world.fight.add_monster(make_monster(*data, 0, lead.player.x + side_x + side_y * aside, lead.player.y + side_y + side_x * aside, rng, 0, true, 1, sanctuary->id), world.level);
             d2d::autopilot::Brain brain;
             brain.set_enabled(true);
             bool gone = false;
-            for (int tick = 0; tick < 20 && !gone; ++tick)
-                for (const auto& command : brain.tick_party(world).commands)
-                    if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && use->skill == teleport) gone = true;
+            for (int tick = 0; tick < 30 && !gone; ++tick, now += kTickMs) {
+                std::vector<Order> orders;
+                for (auto& command : brain.tick_party(world).commands) orders.push_back({ lead.id, std::move(command) });
+                const float was_x = float(lead.player.x), was_y = float(lead.player.y);
+                lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
+                // A Teleport the game refuses takes its whole cast and leaves her where she is.
+                const bool casting = lead.pmode == kModeSC && lead.swing_skill == teleport && !lead.pstruck;
+                world.tick(orders, now + kTickMs, now);
+                gone = std::hypot(lead.player.x - was_x, lead.player.y - was_y) > 2.f;
+                refused += int(casting && lead.pstruck && !gone);
+            }
             off += int(gone);
             stood += int(!gone);
         }
-        std::printf("beset in the Sanctuary: %d off, %d stood\n", off, stood);
+        std::printf("beset in the Sanctuary: %d off, %d stood, %d casts refused\n", off, stood, refused);
         std::fflush(stdout);
-        assert(off > stood * 8);
+        assert(off > stood * 8 && refused == 0);
     }
     return 0;
 } catch (const std::exception& error) {
