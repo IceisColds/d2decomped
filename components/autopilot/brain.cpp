@@ -671,7 +671,12 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // Alex's: alone from Nightmare on she passes everyone by to the Viper Amulet, to the altar itself, and so to Khalim's
     // Brain. The vipers are immune to cold in Hell, and a third of her time there went on them and the Lost City's.
     constexpr int kBrainsLevel = 91;                              // Flayer Dungeon 3
-    const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel;
+    // So to the Summoner till he's near, 50 minutes of 150 without it, and with the staff to its tomb, 23.
+    constexpr float kSummonerNear = 14.f;
+    const bool to_summoner = errand.level == d2d::rules::level_ids::kArcaneSanctuary && errand.kind == Kind::kill
+        && std::ranges::none_of(world.fight.monsters, [&](const auto& monster) {
+               return monster.alive() && monster.type == errand.monster && std::hypot(monster.unit.x - lead.player.x, monster.unit.y - lead.player.y) < kSummonerNear; });
+    const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || errand.kind == Kind::orifice;
     const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && walker_.can_jump(world, true);
     walker_.set_jumps(jumping || dashing, dashing);
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw

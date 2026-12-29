@@ -137,14 +137,14 @@ int main() try {
         part.location = d2d::d2s::item_location::kStored;
         part.panel = d2d::d2s::item_panel::kStash;
     }
-    const auto dashes = [&](int level_id, int count, int mana) {
+    const auto dashes = [&](int level_id, int count, int mana, int kind = 0) {
         lead.character.stats.values[d2d::d2s::kMana] = mana << 8;
         const Level* level = data->level(level_id);
         assert(level);
         world.act_as(lead);
         world.arrive(level, level->start.first, level->start.second, "the test");
         world.fight.monsters.clear();
-        for (int beast = 0; beast < count; ++beast) world.fight.add_monster(make_monster(*data, 0, lead.player.x + 3.f, lead.player.y, rng, 0, true, 1, level->id), world.level);
+        for (int beast = 0; beast < count; ++beast) world.fight.add_monster(make_monster(*data, kind, lead.player.x + 3.f, lead.player.y, rng, 0, true, 1, level->id), world.level);
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
         for (int tick = 0; tick < 40; ++tick) {
@@ -221,6 +221,16 @@ int main() try {
     std::fflush(stdout);
     assert(hops > 0 && hidden * 2 > hops);
     std::puts("OK: alone to the Viper Amulet and Khalim's Brain by Teleport");
+
+    // And through the palace and the Sanctuary to the Summoner, but he's fought once he's near.
+    lead.character.header.difficulty = { 0x04, 0x04, 0x81 };
+    auto& staff = lead.character.items.emplace_back();
+    staff.code = "hst";
+    staff.location = d2d::d2s::item_location::kStored;
+    staff.panel = d2d::d2s::item_panel::kStash;
+    assert(dashes(areas::kPalaceCellarLevel1, 0, 200) && dashes(areas::kArcaneSanctuary, 0, 200) && dashes(areas::kArcaneSanctuary, 3, 200));
+    assert(!dashes(areas::kArcaneSanctuary, 1, 200, d2d::rules::monster_ids::kSummoner));
+    std::puts("OK: so to the Summoner");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_skip_deadly: %s\n", error.what());
