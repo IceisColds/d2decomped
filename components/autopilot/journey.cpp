@@ -570,6 +570,7 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
         return;
     }
     if (errand.kind == Errand::Kind::wait || object.npc < 0) {
+        if (wait_ == 0) walker_.reset();                 // as in kill
         if (++wait_ > 1500) failed(errand, decision);
         return;
     }

@@ -676,12 +676,15 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool to_summoner = errand.level == d2d::rules::level_ids::kArcaneSanctuary && errand.kind == Kind::kill
         && std::ranges::none_of(world.fight.monsters, [&](const auto& monster) {
                return monster.alive() && monster.type == errand.monster && std::hypot(monster.unit.x - lead.player.x, monster.unit.y - lead.player.y) < kSummonerNear; });
-    const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || errand.kind == Kind::orifice;
+    // And once the staff's in, back through the Canyon to where it opens the way down: 27 minutes of 150 on foot. Not on
+    // through the tomb: she came to its end with two dozen round her, four deaths in 12 games for one.
+    const bool to_tomb = errand.operate == d2d::rules::operate_fn::kOrifice && (errand.kind == Kind::orifice || (errand.kind == Kind::wait && world.level->id != errand.level));
+    const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || to_tomb;
     const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && !walker_.going_nowhere() && walker_.can_jump(world, true);
     walker_.set_jumps(jumping || dashing, dashing);
     // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
     constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
-    const bool beset = ((to_summoner && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
+    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
     if (beset && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.

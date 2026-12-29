@@ -144,10 +144,10 @@ int main() try {
         part.location = d2d::d2s::item_location::kStored;
         part.panel = d2d::d2s::item_panel::kStash;
     }
-    // A Teleport lands only in a room that's come up, which they do as the world runs.
+    // A Teleport lands only in a room that's come up, which they do as the world runs; and the last cast ends.
     std::uint32_t now = 1000000;
     const auto rooms_come_up = [&] {
-        for (int tick = 0; tick < 5; ++tick, now += kTickMs) world.tick({}, now + kTickMs, now);
+        for (int tick = 0; tick < 5 || (lead.pmode >= 0 && tick < 50); ++tick, now += kTickMs) world.tick({}, now + kTickMs, now);
         world.act_as(lead);
         world.fight.monsters.clear();
         lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
@@ -341,6 +341,15 @@ int main() try {
             assert(tried == 8 && stood_up == tried);
         }
     }
+    // With the staff to its tomb, and once it's in, back there for the way down. The Canyon's waypoint, lit first, is.
+    world.set_waypoint(waypoint_index(*data, areas::kCanyonOfTheMagi));
+    lead.character.stats.values[d2d::d2s::kLevel] = 90;
+    world.tombs.true_tomb = areas::kCanyonOfTheMagi + 20;         // the first of the seven
+    assert(dashes(areas::kCanyonOfTheMagi, 0, 200));
+    world.tombs.staff_placed = true;
+    assert(dashes(areas::kCanyonOfTheMagi, 0, 200) && dashes(areas::kCanyonOfTheMagi, 3, 200));
+    assert(!dashes(world.tombs.true_tomb, 0, 200));
+    std::puts("OK: so to the staff's tomb, and back there to Duriel, but not on through it");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_skip_deadly: %s\n", error.what());
