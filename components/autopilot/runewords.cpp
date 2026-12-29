@@ -62,6 +62,7 @@ constexpr std::array kWords{
     Word{ Role::both_hands, "9ws", body::kRightArm, { "r11", "r01", "r06", "r03", "r12" } },    // Honor: Amn El Ith Tir Sol
 };
 constexpr const Word& kInsight = kWords[1];
+constexpr const Word& kSpirit = kWords[2];
 constexpr const Word& kPledge = kWords[4];
 constexpr const Word& kSteel = kWords[5];
 constexpr const Word& kHonor = kWords[6];
@@ -451,23 +452,30 @@ const Word* larzuk_word(const World& world) {
     const auto& lead = world.lead();
     if (!lead.autopiloted) return nullptr;
     if (due(world, lead, kInsight) && !four_sockets(world)) return &kInsight;
-    return world.actor == &lead && due(world, lead, kHonor) && !base_held(world, kHonor) ? &kHonor : nullptr;
+    if (world.actor != &lead) return nullptr;
+    // A caster's Spirit: 12 of 13 lone heroes in Hell had Nightmare's reward unspent (saves, 2026-12-28), one of them a
+    // Sorceress with its four runes put by and no sword of four sockets.
+    for (const auto* word : { &kHonor, &kSpirit })
+        if (due(world, lead, *word) && !base_held(world, *word)) return word;
+    return nullptr;
 }
 
 // Whether Larzuk would make the base the leader wants of it. Not a weapon for its own hands that no smith can mend.
 bool for_larzuk(const World& world, const Item& item) {
     const auto* const word = larzuk_word(world);
-    if (!word || (word == &kHonor && (item.ethereal || !heavy_enough(world, item)))) return false;
+    if (!word || (word != &kInsight && item.ethereal) || (word == &kHonor && !heavy_enough(world, item))) return false;
     auto made = larzuks(world, item, *word);
     if (!made.runeword) return false;
     if (word == &kInsight) return guard_takes(world, world.lead(), made);
+    if (word == &kSpirit && world.lead().character.character_class == d2d::d2s::kPaladin && !is_shield(world, item)) return false;
     if (item.location != place::kStored || item.panel != panel::kInventory) made.id = kElsewhere;
     return improves(world, made);
 }
 
 // Which of two for_larzuk takes is the better.
 float larzuks_worth(const World& world, const Item& item) {
-    return larzuk_word(world) == &kHonor ? gear_score(world, world.lead(), larzuks(world, item, kHonor)) : float(strength_of(world, item));
+    const auto* const word = larzuk_word(world);
+    return word && word != &kInsight ? gear_score(world, world.lead(), larzuks(world, item, *word)) : float(strength_of(world, item));
 }
 
 // Whether the leader looks for a polearm to take to Larzuk: he owes it sockets, here or a difficulty down, or will soon.
@@ -608,7 +616,7 @@ bool waits_for_honor(const World& world, const Item& item) {
 }
 
 bool polearm_wanted(const World& world, const Item& item) {
-    if (larzuk_word(world) == &kHonor && for_larzuk(world, item) && base_wanted(world, item)) return true;
+    if (const auto* word = larzuk_word(world); word && word != &kInsight && for_larzuk(world, item) && base_wanted(world, item)) return true;
     return world.actor == &world.lead() && !polearm_ready(world) && (for_larzuk(world, item) || (item.sockets == length(kInsight) && fits(world, item, kInsight))) && base_wanted(world, item);
 }
 
