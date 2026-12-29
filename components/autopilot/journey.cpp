@@ -541,7 +541,9 @@ void Brain::kill(const Snapshot& snap, Decision& decision, const Errand& errand)
         if (tries_ >= kTries) failed(errand, decision);
         return;
     }
-    // There, and it isn't: it may be on its way (Diablo, Baal's waves), else look round.
+    // There, and it isn't: it may be on its way (Diablo, Baal's waves), else look round. A Teleport ends short of the
+    // path's end, which would count as way left to go.
+    if (spot && wait_ == 0) walker_.reset();
     if (spot && ++wait_ < 1500) return;
     if (!explore(snap, decision)) return;
     explored_.erase(world.level->id);

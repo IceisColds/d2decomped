@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -292,6 +293,53 @@ int main() try {
         std::printf("beset in the Sanctuary: %d off, %d stood, %d casts refused\n", off, stood, refused);
         std::fflush(stdout);
         assert(off > stood * 8 && refused == 0);
+        // A pack that keeps up with her, or one that stays where she comes to a stop: hopping on and off again gets her nowhere,
+        // so she fights it, or from the second waits out of its reach.
+        const auto goal = d2d::autopilot::placed_monster(*data, *sanctuary, d2d::rules::monster_ids::kSummoner);
+        assert(goal);
+        for (const bool follows : { true, false }) {
+            int stood_up = 0, hopped = 0, tried = 0;
+            for (int spot = 0; spot < kAcross * kAcross && tried < 8; spot += 7) {
+                const float from_x = across * (float(spot % kAcross) + 0.5f) / kAcross, from_y = down * (float(spot / kAcross) + 0.5f) / kAcross;
+                if (!standable(*sanctuary, from_x, from_y)) continue;
+                ++tried;
+                world.arrive(sanctuary, from_x, from_y, "the test");
+                rooms_come_up();
+                for (int beast = 0; beast < 8; ++beast) world.fight.add_monster(make_monster(*data, 0, lead.player.x, lead.player.y, rng, 0, true, 1, sanctuary->id), world.level);
+                d2d::autopilot::Brain brain;
+                brain.set_enabled(true);
+                bool fights = false;
+                int off_again = 0, last_hop = 0;
+                std::optional<std::pair<float, float>> stop;
+                for (int tick = 0; tick < 1500 && !fights; ++tick, now += kTickMs) {
+                    lead.character.stats.values[d2d::d2s::kLife] = lead.character.stats.get(d2d::d2s::kMaxLife);
+                    lead.character.stats.values[d2d::d2s::kMana] = lead.character.stats.get(d2d::d2s::kMaxMana);
+                    if (!stop && std::hypot(lead.player.x - goal->first, lead.player.y - goal->second) < 4.5f) stop = { float(lead.player.x), float(lead.player.y) };
+                    // Round her wherever she lands, on open ground.
+                    for (std::size_t beast = 0; beast < world.fight.monsters.size(); ++beast) {
+                        auto& monster = world.fight.monsters[beast];
+                        if (!monster.alive() || (follows && std::hypot(monster.unit.x - lead.player.x, monster.unit.y - lead.player.y) < 7.f)) continue;
+                        const auto [near_x, near_y] = follows ? sanctuary->nearest_free(float(lead.player.x) + 2.f, float(lead.player.y)) : stop ? *stop : std::pair{ 1.f, 1.f };
+                        monster.unit.x = near_x; monster.unit.y = near_y;
+                    }
+                    std::vector<Order> orders;
+                    for (auto& command : brain.tick_party(world).commands) {
+                        if (const auto* use = std::get_if<cmd::UseSkill>(&command)) {
+                            off_again += int(use->skill == teleport);
+                            if (use->skill == teleport) last_hop = tick;
+                            fights = fights || (use->skill != teleport && use->unit >= 0);
+                        }
+                        orders.push_back({ lead.id, std::move(command) });
+                    }
+                    world.tick(orders, now + kTickMs, now);
+                }
+                stood_up += int(fights || (!follows && last_hop < 500));
+                hopped = std::max(hopped, off_again);
+            }
+            std::printf("%s: %d of %d done with hopping, %d hops at most\n", follows ? "hounded" : "in her place", stood_up, tried, hopped);
+            std::fflush(stdout);
+            assert(tried == 8 && stood_up == tried);
+        }
     }
     return 0;
 } catch (const std::exception& error) {

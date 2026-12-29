@@ -677,12 +677,12 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         && std::ranges::none_of(world.fight.monsters, [&](const auto& monster) {
                return monster.alive() && monster.type == errand.monster && std::hypot(monster.unit.x - lead.player.x, monster.unit.y - lead.player.y) < kSummonerNear; });
     const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || errand.kind == Kind::orifice;
-    const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && walker_.can_jump(world, true);
+    const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && !walker_.going_nowhere() && walker_.can_jump(world, true);
     walker_.set_jumps(jumping || dashing, dashing);
     // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
     constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
-    if (((to_summoner && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0
-        && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
+    const bool beset = ((to_summoner && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
+    if (beset && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
     const bool on_spot = leveling && world.level->id == grind_spot(snap);
@@ -699,7 +699,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // range. The full sweep starts in the quest area.
     const bool melee = status_.mode == Mode::leveling && !casts_spells(world);
     const bool approach = melee && errand.kind == Kind::clear && !sweep;
-    const float radius = passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
+    const float radius = beset && walker_.hemmed_in() ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (redeems && !leaving) {

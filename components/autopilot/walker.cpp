@@ -31,6 +31,8 @@ constexpr int kJumpManaLeft = 40;       // percent of the mana kept
 constexpr float kDashClear = 6, kDashTight = 2.5f;              // a dash's landings: clear of everyone if it can, and when it's beset
 constexpr float kDashBeset = 5;         // a monster this near
 constexpr float kSoulSight = 12;        // and a soul's lightning, from as far as it's seen
+constexpr int kHopsNowhere = 8, kStandUpTicks = 400;  // hops within kHopsRound cells, then so long without
+constexpr float kHopsRound = 14.f;
 constexpr int kDashTicks = 4, kDashManaLeft = 15, kHemmedTicks = 12;
 constexpr int kReplans = 4;             // other paths tried before giving up
 
@@ -215,6 +217,18 @@ static bool lands(const World& world, const Spot& spot) {
         return sub_x >= rect[0] && sub_y >= rect[1] && sub_x < rect[0] + rect[2] && sub_y < rect[1] + rect[3]; });
 }
 
+// On past a pack and off again, back where she came from: a Sorceress hopped 8,700 times over the same eight cells of the
+// Arcane Sanctuary, 103 minutes of 150, her life full.
+void Walker::count_hop(float from_x, float from_y) {
+    if (std::hypot(from_x - hops_x_, from_y - hops_y_) > kHopsRound) {
+        hops_x_ = from_x; hops_y_ = from_y;
+        hops_ = 0;
+    }
+    if (++hops_ < kHopsNowhere) return;
+    hops_ = 0;
+    standing_up_ = kStandUpTicks;
+}
+
 // Teleport to the furthest spot of the path within reach that no monsters stand round, while there's mana for a
 // fight left: past packs, doors and the way round a wall. Not away from a hero who's down. A dash is Alex's way
 // to the Viper Amulet: one hop after another, each to where the vipers' charge (12 subtiles, FUN_005f1b60) won't reach
@@ -246,6 +260,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
         jump_wait_ = dash_ ? kDashTicks : kJumpTicks;
         sent_x_ = -1;
         hemmed_ = 0;
+        if (dash_) count_hop(float(hero.player.x), float(hero.player.y));
         commands.emplace_back(cmd::UseSkill{ skill, spot.first, spot.second, -1, false });
         return true;
     };
@@ -296,9 +311,14 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
             if (!lands(world, spot) || on_any_warp(world, spot.first, spot.second)) continue;
             if (const float clear = room(spot); clear > most) { most = clear; best = spot; }
         }
-    if (!best) return false;
+    if (!best) {
+        // Then she fights: where the Summoner should be she waited for him among them, neither hopping nor fighting.
+        hemmed_ = kHemmedTicks;
+        return false;
+    }
     jump_wait_ = kDashTicks;
     sent_x_ = -1;
+    count_hop(float(hero.player.x), float(hero.player.y));
     commands.emplace_back(cmd::UseSkill{ teleport_here(world), best->first, best->second, -1, false });
     return true;
 }

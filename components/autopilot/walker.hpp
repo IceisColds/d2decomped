@@ -34,11 +34,13 @@ public:
     [[nodiscard]] float left() const;
     [[nodiscard]] PathFinder& finder() { return finder_; }
     // Whether it may Teleport along the path, for who has learnt it.
-    void set_jumps(bool jumps, bool dash = false) { jumps_ = jumps; dash_ = dash; if (hemmed_ > 0) --hemmed_; }
+    void set_jumps(bool jumps, bool dash = false) { jumps_ = jumps; dash_ = dash; if (hemmed_ > 0) --hemmed_; if (standing_up_ > 0) --standing_up_; }
     // Whether the acting player has mana for one, `dash` or not.
     [[nodiscard]] bool can_jump(const d2d::game::World& world, bool dash) const;
     // A dash's hop has just found no spot to land on.
     [[nodiscard]] bool hemmed_in() const { return hemmed_ > 0; }
+    // Hop after hop has got it nowhere: no dash for a while, whoever's in the way is fought.
+    [[nodiscard]] bool going_nowhere() const { return standing_up_ > 0; }
     // Beset, off by Teleport to the clear spot furthest from everyone. Whether one was ordered, or just has been.
     bool hop_off(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 
@@ -47,6 +49,7 @@ private:
     bool open_door(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool step_aside(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool jump(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+    void count_hop(float from_x, float from_y);
 
     PathFinder finder_;
     PathFinder::Path path_;
@@ -60,6 +63,8 @@ private:
     bool jumps_ = false, dash_ = false;
     int jump_wait_ = 0;                     // ticks till another Teleport's tried
     int hemmed_ = 0;                        // and till a dash that's hemmed in tries again
+    int hops_ = 0, standing_up_ = 0;        // a dash's hops round (hops_x_, hops_y_), and ticks till it dashes again
+    float hops_x_ = 0, hops_y_ = 0;
     int since_sent_ = 0, no_headway_ = 0, replans_ = 0, door_wait_ = 0, door_asks_ = 0, warp_tries_ = 0, edge_tries_ = 0;
 };
 
