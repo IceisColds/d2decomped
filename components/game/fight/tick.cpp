@@ -641,6 +641,20 @@ auto Fight::stand_down(std::uint32_t left_ms, std::uint32_t now_ms) -> void {
         }
     }
 
+auto Fight::pet_places() const -> std::vector<std::pair<const void*, int>> {
+        std::vector<std::pair<const void*, int>> places;
+        for (const Hero* hero : heroes)
+            for (const auto& pet : hero->pets) places.emplace_back(&pet, pet.monster.id);
+        return places;
+    }
+
+auto Fight::follow_crowd() -> void {
+        if (!live_crowd) return;
+        const Crowd& now = live_crowd();
+        if (frame_crowd) frame_crowd = &now;
+        if (loot.standing) loot.standing = &now;
+    }
+
 auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd& crowd) -> void {
         if (mon_level) {
             const auto [fought, first] = fought_at.try_emplace(mon_level, now_ms);
@@ -649,7 +663,12 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
         }
         Hero& acting = *actor;
         frame_crowd = &crowd;
-        struct Release { const Crowd*& held; ~Release() { held = nullptr; } } release{ frame_crowd };
+        struct Release {
+            Fight& fight;
+            const Crowd* standing;
+            std::function<const Crowd&()> live;
+            ~Release() { fight.frame_crowd = nullptr; fight.live_crowd = std::move(live); fight.loot.standing = standing; }
+        } release{ *this, loot.standing, live_crowd };
         // The crowd points into the monsters and the pets. A birth this frame (add_monster) or a pet
         // raised (an item's summon, reanimate_rise) can move either list; the units after it ask
         // the crowd again (the merc read a freed monster's stamp and crashed). The crowd's monsters
@@ -667,26 +686,24 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
             return -1;
         });
         const Monster* const monsters_were = monsters.data();
-        std::vector<const Pet*> pets_were;
-        for (const Hero* hero : heroes) pets_were.push_back(hero->pets.data());
+        const auto pets_were = pet_places();
+        const std::vector<Monster>* about = &monsters;       // set aside in town while the pets think, below
         std::optional<Crowd> moved;
         // The crowd as it stands now: the frame's, or, a list moved, the same units where they are now.
         const auto live = [&]() -> const Crowd& {
-            bool same = monsters.data() == monsters_were && pets_were.size() == heroes.size();
-            for (std::size_t index = 0; same && index < heroes.size(); ++index) same = heroes[index]->pets.data() == pets_were[index];
-            if (same) return crowd;
+            if (about->data() == monsters_were && pet_places() == pets_were) return crowd;
             moved = track.again(crowd, [&](int id) -> const UnitState* {
-                if (const auto monster = std::ranges::find(monsters, id, &Monster::id); monster != monsters.end()) return &monster->unit;
+                if (const auto monster = std::ranges::find(*about, id, &Monster::id); monster != about->end()) return &monster->unit;
                 const Pet* pet = pet_of(id);
                 return pet ? &pet->monster.unit : nullptr;
             }, [&](int id) -> std::pair<const UnitState*, const bool*> {
-                const auto monster = std::ranges::find(monsters, id, &Monster::id);
-                if (monster == monsters.end()) return { nullptr, nullptr };
+                const auto monster = std::ranges::find(*about, id, &Monster::id);
+                if (monster == about->end()) return { nullptr, nullptr };
                 return { &monster->landing_mark, &monster->leaping };
             });
-            frame_crowd = &*moved;
             return *moved;
         };
+        live_crowd = live;
         // The rooms' dying rings (ring_deaths, dying_near): every unit that can start dying, where it stands:
         // the other levels' kept monsters too (one can die as its level's turn ends, before its ring is put).
         spawning.each_unit = [this](const std::function<void(const Level&, const Monster&)>& visit) {
@@ -1063,10 +1080,12 @@ auto Fight::world(bool in_moor, std::uint32_t now_ms, float elapsed, const Crowd
             // out of their sight: Fight::enter keeps them through a town.
             if (!in_moor) {
                 auto elsewhere = std::exchange(monsters, {});
+                about = &elsewhere;
                 try { pets_turn(now_ms, elapsed, now_crowd); } catch (...) { monsters = std::move(elsewhere); throw; }
                 monsters = std::move(elsewhere);
+                about = &monsters;
             }
-            if (actor->merc && actor->merc_npc) merc_turn(now_ms, elapsed, now_crowd, !in_moor);
+            if (actor->merc && actor->merc_npc) merc_turn(now_ms, elapsed, live(), !in_moor);
         }
         act_as(acting);
     }

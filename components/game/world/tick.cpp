@@ -711,13 +711,6 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
         grow_states(npc_states, *level);
         for (std::size_t index = 0; index < level->npcs.size() && index < npc_states.size(); ++index)
             if (level->npcs[index].env_effect) npc_states[index].mode = daylight ? "NU" : "OP";
-        Crowd crowd;                           // who's in whose way this frame
-        for (const auto& player : players) {
-            crowd.units.push_back(&player->player);
-            if (player->merc) crowd.units.push_back(&player->merc->unit);
-        }
-        for (std::size_t i = 0; i < npc_states.size() && i < level->npcs.size(); ++i)
-            if (level->npcs[i].root != "objects" && !npc_states[i].hidden) crowd.units.push_back(&npc_states[i]);
         bool in_moor = !in_town(level);           // outside: this level's monsters are about
         // ...or a town's own: a pet's young made there (Fight::enter) think, walk and strike as anywhere.
         const auto monsters_about = [&] { return in_moor || (level == fight.mon_level && !fight.monsters.empty()); };
@@ -729,7 +722,26 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
             for (; !hosted_quests && barricade_kills < fight.kills.size(); ++barricade_kills) barricade_broken(fight.kills[barricade_kills], now_ms);
         };
         open_barricades();
-        if (monsters_about()) fight.crowd(crowd);   // the monsters around the player
+        Crowd crowd;                           // who's in whose way this frame
+        // It points into these lists: a pet raised or a monster born as a player acts or the fight goes on can move one.
+        const auto lists = [&] { return std::tuple{ static_cast<const void*>(npc_states.data()), static_cast<const void*>(fight.monsters.data()), fight.pet_places() }; };
+        decltype(lists()) gathered;
+        const auto gather = [&] {
+            crowd.units.clear();
+            crowd.held.clear();
+            for (const auto& player : players) {
+                crowd.units.push_back(&player->player);
+                if (player->merc) crowd.units.push_back(&player->merc->unit);
+            }
+            for (std::size_t i = 0; i < npc_states.size() && i < level->npcs.size(); ++i)
+                if (level->npcs[i].root != "objects" && !npc_states[i].hidden) crowd.units.push_back(&npc_states[i]);
+            if (monsters_about()) fight.crowd(crowd);   // the monsters around the player
+            gathered = lists();
+        };
+        const auto regather = [&] { if (lists() != gathered) gather(); };
+        gather();
+        struct Release { Fight& fight; ~Release() { fight.live_crowd = nullptr; } } release{ fight };
+        fight.live_crowd = [&]() -> const Crowd& { regather(); return crowd; };      // a kill as a player acts, below
         loot.standing = &crowd;                // FUN_00555da0: this level's 0x1000 / 0x2000
         drop_wirt_gold(now_ms);
         // Dead: the death plays out, then Resurrect respawns in camp; a
@@ -739,12 +751,17 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
         std::vector<std::pair<float, float>> before;    // where each player stood (the leash)
         for (const auto& player : players) before.emplace_back(player->player.x, player->player.y);
         each_player([&](Player& player) {
+            regather();
             // Local co-op: players walk through each other (one screen; a
             // partner in the way would wall them in). Monsters still meet every player.
-            Crowd walk_crowd = crowd;
-            std::erase_if(walk_crowd.units, [&](const UnitState* unit) {
-                return unit != &player.player && std::ranges::any_of(players, [&](const auto& other) { return &other->player == unit; });
-            });
+            const auto walkers = [&] {
+                Crowd out = crowd;
+                std::erase_if(out.units, [&](const UnitState* unit) {
+                    return unit != &player.player && std::ranges::any_of(players, [&](const auto& other) { return &other->player == unit; });
+                });
+                return out;
+            };
+            Crowd walk_crowd = walkers();
             std::vector<Command> cmds;                  // this player's
             for (const auto& order : orders) if (order.player == player.id) cmds.push_back(order.command);
             // A skill command this tick means the button is still down, left or
@@ -969,6 +986,7 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
                 if (actor->attack_mon >= 0) walk_target = &fight.monsters[std::size_t(actor->attack_mon)].unit;
                 else if (const auto* struck = fight.hero_of(actor->attack_player)) walk_target = &struck->player;   // a hostile player (PvP)
             }
+            if (lists() != gathered) { regather(); walk_crowd = walkers(); }      // its own cast raised a pet
             if (actor->player.walking && (actor->pmode < 0 || actor->ghost)) {
                 // A route to the target (path type 7), re-planned as
                 // FUN_006503f0 has it: a target unit more than 5 subtiles off
@@ -1031,16 +1049,7 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
             }
         });
         in_moor = !in_town(level);                // a command above may have changed levels
-        if (level != tick_level) {
-            crowd.units.clear();
-            for (const auto& player : players) {
-                crowd.units.push_back(&player->player);
-                if (player->merc) crowd.units.push_back(&player->merc->unit);
-            }
-            for (std::size_t i = 0; i < npc_states.size() && i < level->npcs.size(); ++i)
-                if (level->npcs[i].root != "objects" && !npc_states[i].hidden) crowd.units.push_back(&npc_states[i]);
-            if (monsters_about()) fight.crowd(crowd);
-        }
+        if (level != tick_level) gather();
         leash(before);
         // The world goes on with the player dead (game.exe runs the rooms
         // around the corpse till the respawn): monsters see the dead player
@@ -1099,7 +1108,9 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
         // Fight::hurt_side): the leash again after it.
         std::vector<std::pair<float, float>> before_fight;
         for (const auto& player : players) before_fight.emplace_back(player->player.x, player->player.y);
+        regather();
         fight.world(monsters_about(), now_ms, elapsed, crowd);
+        regather();
         companion_turn(*this, now_ms);
         leash(before_fight);
         fissure_frame(*level, npc_states, true, now_ms);         // the objects' timers after the commands and the fight

@@ -885,6 +885,7 @@ auto Fight::fire(const d2d::rules::Skill& skill, std::uint32_t now_ms, const Cas
             const auto& row = type_info.large ? skill.srvmissilec : type_info.small ? skill.srvmissileb : skill.srvmissilea;
             const auto found = game_data->missiles.find(row);
             const Crowd nobody;
+            follow_crowd();
             const auto spot = free_spot_near(*level, frame_crowd ? *frame_crowd : nobody, nullptr,
                                              int(std::floor(corpse.unit.x * 5)), int(std::floor(corpse.unit.y * 5)), 2, 0x1000);
             if (found == game_data->missiles.end() || !spot) return;

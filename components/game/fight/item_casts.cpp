@@ -85,6 +85,7 @@ auto Fight::item_cast(const ItemCast& cast, std::uint32_t now_ms) -> bool {
             case 2: {
                 const int at_x = int(std::floor(from_x * 5)), at_y = int(std::floor(from_y * 5));
                 std::optional<std::pair<int, int>> open;
+                follow_crowd();
                 for (int tries = 0; tries < 10 && !open; ++tries) {
                     const int spot_x = int(seed.next() % 40u) - 20 + at_x;
                     const int spot_y = int(seed.next() % 40u) - 20 + at_y;

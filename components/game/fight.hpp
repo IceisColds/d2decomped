@@ -842,6 +842,10 @@ struct Fight {
     void drop_dry_infernos(Foe& foe, std::uint32_t now_ms);
     bool dry_absorb = false;             // absorb on a copy (drop_dry_infernos): no sound
     const Crowd* frame_crowd = nullptr;  // the units world() runs with, while it runs: an item cast's spot test
+    std::function<const Crowd&()> live_crowd;   // this tick's units, looked up again if their lists moved (World::tick_level, world())
+    // Where each hero's pets are in memory, by id: changed, a crowd that points at them is to be looked up again.
+    [[nodiscard]] std::vector<std::pair<const void*, int>> pet_places() const;
+    void follow_crowd();                 // frame_crowd and Loot::standing, where set, at live_crowd's: before either is read
     void buff_events(Foe& foe, std::uint32_t now_ms);
     void frozen_armor_events(const Foe& foe, std::uint32_t now_ms);   // Frozen Armor's freeze, after the absorbs (hurt_side)
     // Chilling Armor's answer, after the frame's missiles have struck.

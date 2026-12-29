@@ -665,7 +665,7 @@ auto Fight::pets_regen(std::uint32_t now_ms) -> void {
     }
 
 // `regen`: each pet's regeneration now (in town, where nothing strikes it); else the caller's, after the missiles.
-auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, bool regen) -> void {
+auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& given, bool regen) -> void {
         for (auto& pet : actor->pets) (void)golem_blast(pet, now_ms);
         // A pet whose time is up dies now (mode 0), so a Bone Prison piece's partydead takes the rest this frame.
         for (auto& pet : actor->pets)
@@ -696,6 +696,7 @@ auto Fight::pets_turn(std::uint32_t now_ms, float elapsed, const Crowd& crowd, b
                 if (skill->srvdofunc == ServerDoFunction::kBladeSentinel) blade_sentinel(*skill, made.level, made.from_x, made.from_y, made.x, made.y, made.caster_level, now_ms);
                 else summon(*skill, made.level, made.x, made.y, now_ms);
             }
+        const Crowd& crowd = live_crowd ? live_crowd() : given;                     // without who's gone, and with their list moved
         if (regen) pets_regen(now_ms);
         std::vector<Monster> born;                                         // what the revived ones' thinks make (a nest's young)
         for (auto& pet : actor->pets) {

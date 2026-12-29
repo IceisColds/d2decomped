@@ -658,6 +658,7 @@ auto Fight::death_damage(Monster& monster, std::span<Foe> foes, std::uint32_t no
 auto Fight::killed(std::size_t monster_index, std::uint32_t now_ms, bool credit, KillRecord record) -> void {
         auto& monster = monsters[monster_index];
         const auto [players, nearby] = drop_counts();
+        follow_crowd();                                     // a pet or a birth since the frame began: the drop read freed units
         if (!credit) {                                      // a monster's kill (FUN_0057e7b0: no player behind it)
             if (!monster.no_drop && mon_type_at(*game_data, monster.type)) loot.drop(monster, spawning.game, now_ms, players, nearby);
             kills.push_back({ monster.type, monster.unit.x, monster.unit.y, monster.stats.level, monster.super, monster.id, 0, monster.align });
