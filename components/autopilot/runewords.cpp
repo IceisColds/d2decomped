@@ -248,10 +248,36 @@ int life_stolen(const Item& item) {
     return percent;
 }
 
+// What a helm is worth to the hero's mercenary: the life it steals, and what it takes off a blow once his resistances are
+// at their most with it on. Alex's: a Vampire Gaze then, a Tal Rasha's Horadric Crest while he can use its resistances.
+int helm_worth(const World& world, const Hero& hero, const Item& helm) {
+    const int stolen = helm.runeword ? 0 : life_stolen(helm);
+    if (stolen <= 0) return 0;
+    auto sum = world.fight.merc_gear(hero).sum;
+    const auto count = [&](const Item& item, int sign) {
+        const auto add = [&](const std::vector<d2d::d2s::ItemProp>& props) {
+            for (const auto& prop : props) if (prop.stat >= 0 && std::size_t(prop.stat) < sum.size()) sum[std::size_t(prop.stat)] += prop.value * sign;
+        };
+        add(item.props);
+        for (const auto& filler : item.socketed_items) add(d2d::rules::socket_props(world.game_data->rules, item, filler));
+    };
+    const auto worn = std::ranges::find(hero.character.merc_items, int(body::kHead), &Item::slot);
+    if (worn != hero.character.merc_items.end()) count(*worn, -1);
+    count(helm, 1);
+    constexpr int kMost = 75;
+    const auto penalty = world.game_data->resist_penalty[std::size_t(std::clamp(int(hero.character.header.active_difficulty()), 0, 2))];
+    const bool full = std::ranges::all_of(std::array{ d2d::d2s::kFireResist, d2d::d2s::kLightningResist, d2d::d2s::kColdResist },
+                                          [&](int stat) { return hero.merc_st.resist + sum[std::size_t(stat)] + penalty >= kMost; });
+    int off_a_blow = 0;
+    for (const auto& prop : helm.props)
+        if (prop.stat == d2d::d2s::kDamageResist) off_a_blow += int(prop.value);
+    return stolen + (full ? off_a_blow : 0);
+}
+
 // What a mercenary has of worth stays on it: a runeword, a unique or a set piece is someone's choice.
 bool kept(const Item& worn) { return worn.runeword || worn.quality == 5 || worn.quality == 7; }
 
-// Whose mercenary gets a helm for the life it steals: the leader's first, then, for a follower's find, a follower's.
+// Whose mercenary gets a helm for the life it steals (helm_worth): the leader's first, then, for a follower's find, a follower's.
 // nullptr nobody's. A leader a person plays sees to their own.
 const Hero* helm_for(const World& world, const Item& item) {
     const int stolen = item.runeword ? 0 : life_stolen(item);
@@ -261,7 +287,8 @@ const Hero* helm_for(const World& world, const Item& item) {
         if (hero->companion.hired || (leads ? !hero->autopiloted : world.actor == &world.lead() || !hero->offline_follower)) return false;
         if (merc_slot_for(world, *hero, item) != body::kHead) return false;
         const auto worn = std::ranges::find(hero->character.merc_items, int(body::kHead), &Item::slot);
-        return worn == hero->character.merc_items.end() || (life_stolen(*worn) < stolen && !worn->runeword && (life_stolen(*worn) > 0 || !kept(*worn)));
+        return worn == hero->character.merc_items.end()
+            || (!worn->runeword && !world.by_hand.has(*worn) && helm_worth(world, *hero, *worn) < helm_worth(world, *hero, item) && (life_stolen(*worn) > 0 || !kept(*worn)));
     });
     return found == world.players.end() ? nullptr : found->get();
 }

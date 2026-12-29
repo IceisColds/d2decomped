@@ -181,6 +181,23 @@ int main() try {
             assert(his() == (level == 68U));
         }
         std::puts("OK: the mercenary's helm comes out of the stash once he can wear it");
+
+        // A Vampire Gaze, which steals less and takes a fifth off a blow, goes in its place only with his resistances full.
+        const auto gaze_row = int(std::ranges::find(data->rules.uniques, std::string("Vampiregaze"), &d2d::rules::Special::index) - data->rules.uniques.begin());
+        auto gaze = find(*data, "xh9", 7, gaze_row);
+        gaze.props = { { .stat = d2d::d2s::kLifeDrainMinDamage, .value = 8 }, { .stat = d2d::d2s::kDamageResist, .value = 20 } };
+        pack(world, hero, gaze, panel::kStash);
+        const auto gazes = [&] { return std::ranges::contains(hero.character.merc_items, std::string("xh9"), &d2d::d2s::Item::code); };
+        for (const int resist : { 40, 80 }) {
+            world.arrive(camp, camp->start.first, camp->start.second, "Rogue Encampment");
+            at_level(68);
+            hero.merc_st.resist = resist;
+            party.runner = {};
+            party.runner.set_enabled(true);
+            party.visit(world, gazes);
+            assert(gazes() == (resist == 80));
+        }
+        std::puts("OK: a Vampire Gaze once his resistances are full");
     }
 
     World world(&*data, -1, -1);
