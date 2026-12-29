@@ -131,7 +131,13 @@ int main() try {
     assert(!d2d::autopilot::casts_spells(world) && d2d::autopilot::swings_both(world, lead));
     snap.difficulty = 1;
     assert(!d2d::autopilot::gains_by_reset(snap) && d2d::autopilot::next_stat(snap) == 3);
-    std::puts("OK: a reset for War Cry, in Hell only");
+    // Nightmare's Akara does it as well once Baal has fallen there.
+    quest::set(lead.character.header.quests[1], d2d::rules::EveQuest::kQuest, 0);
+    assert(d2d::autopilot::gains_by_reset(snap));
+    quest::set(lead.character.header.quests[1], d2d::rules::kRespecQuest, 1);
+    snap.quests = lead.character.header.quests[1];
+    assert(d2d::autopilot::wants_respec(snap));
+    std::puts("OK: a reset for War Cry, from Nightmare's Baal on");
 
     stats.skills = {};
     learn("War Cry", 20);

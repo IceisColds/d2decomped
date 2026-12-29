@@ -142,7 +142,10 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
 bool sings_alone(const Snapshot& snap) {
     constexpr int kSingFrom = 60;
     if (snap.character_class != d2d::d2s::kBarbarian || !snap.world || snap.world->players.size() > 1) return false;
-    return (snap.difficulty >= 2 && snap.level >= kSingFrom) || sings(*snap.world, *snap.world->actor);     // still, back in Nightmare for gold
+    // From Nightmare's Baal on, there too: he's back for gold, and Akara there still owes him a reset. Hell's wants its Den
+    // of Evil cleared, which one alone passes by.
+    const auto& header = snap.world->actor->character.header;
+    return (snap.level >= kSingFrom && (snap.difficulty >= 2 || d2d::rules::quest::bit(header.quests[1], d2d::rules::EveQuest::kQuest, 0))) || sings(*snap.world, *snap.world->actor);
 }
 
 const std::vector<SkillPlan>& endgame_plan(const Snapshot& snap) {
