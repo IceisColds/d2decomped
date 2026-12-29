@@ -219,9 +219,10 @@ static bool lands(const World& world, const Spot& spot) {
 
 // On past a pack and off again, back where she came from: a Sorceress hopped 8,700 times over the same eight cells of the
 // Arcane Sanctuary, 103 minutes of 150, her life full.
-void Walker::count_hop(const World& world) {
+// Only a hop along her way takes her on: beset by the Summoner's place she was off 96 cells across the level to be clear.
+void Walker::count_hop(const World& world, bool onward) {
     const auto& player = world.actor->player;
-    if (hops_on_ != world.level || std::hypot(player.x - hops_x_, player.y - hops_y_) > kHopsRound) {
+    if (hops_on_ != world.level || (onward && std::hypot(player.x - hops_x_, player.y - hops_y_) > kHopsRound)) {
         hops_on_ = world.level;
         hops_x_ = float(player.x); hops_y_ = float(player.y);
         hops_ = 0;
@@ -262,7 +263,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
         jump_wait_ = dash_ ? kDashTicks : kJumpTicks;
         sent_x_ = -1;
         hemmed_ = 0;
-        if (dash_) count_hop(world);
+        if (dash_) count_hop(world, true);
         commands.emplace_back(cmd::UseSkill{ skill, spot.first, spot.second, -1, false });
         return true;
     };
@@ -303,11 +304,15 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
             if (monster.alive() && monster.align == 0) least = std::min(least, float(std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second)));
         return least;
     };
-    if (room({ float(hero.player.x), float(hero.player.y) }) >= kDashTight) return false;
+    const float here = room({ float(hero.player.x), float(hero.player.y) });
+    if (here >= kDashTight) return false;
     std::optional<Spot> best;
-    float most = kJumpClear;
+    // Any place with more room than this: in Hell's packs none was four cells clear, and she stood and fought where she was,
+    // in 32 of 60 exits from the Sanctuary till her life was gone.
+    constexpr float kRoomier = 1;
+    float most = here + kRoomier;
     for (int turn = 0; turn < 16; ++turn)
-        for (const float reach : { kJumpReach - 0.5f, kJumpReach * 0.6f }) {
+        for (const float reach : { kJumpReach - 0.5f, kJumpReach * 0.8f, kJumpReach * 0.6f, kJumpReach * 0.4f }) {
             const float angle = float(turn) * std::numbers::pi_v<float> / 8;
             const Spot spot{ float(hero.player.x) + std::cos(angle) * reach, float(hero.player.y) + std::sin(angle) * reach };
             if (!lands(world, spot) || on_any_warp(world, spot.first, spot.second)) continue;
@@ -320,7 +325,7 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
     }
     jump_wait_ = kDashTicks;
     sent_x_ = -1;
-    count_hop(world);
+    count_hop(world, false);
     commands.emplace_back(cmd::UseSkill{ teleport_here(world), best->first, best->second, -1, false });
     return true;
 }

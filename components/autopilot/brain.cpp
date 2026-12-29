@@ -686,7 +686,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     walker_.set_jumps(jumping || dashing, dashing);
     // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
     constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
-    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !stands_up && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
+    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
     if (beset && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
@@ -704,7 +704,9 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // range. The full sweep starts in the quest area.
     const bool melee = status_.mode == Mode::leveling && !casts_spells(world);
     const bool approach = melee && errand.kind == Kind::clear && !sweep;
-    const float radius = beset && dashing && walker_.hemmed_in() ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
+    // No hop to make: she fights when she's hemmed in, or when they're a little way off where she waits for the Summoner.
+    const bool stays = beset && dashing && (walker_.hemmed_in() || wait_ > 0);
+    const float radius = stays ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (redeems && !leaving) {
@@ -719,7 +721,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         if (stalemate_.over(boss.id, boss.hit_points, apart, off)) { restart(decision, "Out of everyone's reach: a new game"); return; }
     }
     // Dashing she hops out of reach before she fights: standing up to the first viper was five in six of the exits there.
-    if (!leaving && !holding && (!dashing || walker_.hemmed_in()) && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
+    if (!leaving && !holding && (!dashing || walker_.hemmed_in() || stays) && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }
     // A pickup under way is finished, as a shrine or a chest is: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;

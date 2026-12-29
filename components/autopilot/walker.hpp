@@ -49,7 +49,7 @@ private:
     bool open_door(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool step_aside(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool jump(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
-    void count_hop(const d2d::game::World& world);
+    void count_hop(const d2d::game::World& world, bool onward);
 
     PathFinder finder_;
     PathFinder::Path path_;
