@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // GameData::look_of: a character's 16 layer graphics and tints from what it
-// wears (compcode::look, compcode::tints).
+// wears (compcode::look, compcode::tints; the save's compcode::save_look).
 #include "gamedata.hpp"
 
 #include <compcode.hpp>
@@ -20,32 +20,38 @@ namespace d2d::game {
 // hand item) puts the item FUN_0063c050 names for component 5 on RH and
 // the one for 6 on LH, whichever cell holds it: a one-hand weapon by
 // whether it's the wielded one, anything else by its component. Its
-// crossbow fix-up (FUN_0063d930) asks the weapon class FUN_0064f380 ->
-// FUN_0064f060, which for a player is that of the right hand's item when
-// it's usable and component 5 or 6, else the left hand's usable item when
-// it's component 5 or 6: xbw only for a crossbow.
-// ponytail: FUN_0064f060 answers hth in the death modes (0 and 0x11), so a
-// dead player's crossbow stays on RH alone; d2d doesn't pass the mode.
-// ponytail: FUN_0063e510 runs FUN_0063da70 in inventory-list order, and a
-// FUN_0063d900 miss (0) clears that layer's tint too; compcode::tints
-// doesn't follow either (no 1.14d hand item is unlisted).
+// crossbow fix-up (FUN_0063d930) asks the weapon class FUN_0064f380 with
+// mode -1, so the unit's own mode (FUN_00621190), and FUN_0064f060 answers
+// (rules::unit_weapon_class): xbw for a usable crossbow in hand, but the
+// class's hth in DT (0) and DD (0x11), so a dying or dead player's crossbow
+// stays on RH alone (tools/emu/save_look.py). The codes and tints come
+// from one pass in list order (compcode::save_look), as FUN_0063e510's.
+// A player holding a States.txt gfxtype state (the wolf, the bear: a shapeshift
+// sets unit +0xc8 bit 3) is asked as FUN_00645270 turns it (flag 1 keeps
+// the mapped mode): gfxtype 1 a monster (type 1) of class gfxclass in the
+// MonMode FUN_00645190 picks, which FUN_0064f060 answers MonStats2's BaseW
+// except in DT and DD (0 and 0xc) without compositeDeath, hth too for a
+// class with no row; gfxtype 2 a player of class gfxclass in the same mode
+// (GameData::transformed_look; tools/emu/save_look.py, docs/research/re/save-look.md).
+// ponytail: the sprite's weapon class is still the look bytes' (FUN_00504af0), not the form's.
 auto GameData::look_of(const std::vector<d2d::d2s::Item>& items, std::span<const std::string_view> active_states,
-                       d2d::compcode::LookTarget target) const -> Appearance {
+                       d2d::compcode::LookTarget target, int player_class, int mode,
+                       std::span<const std::string_view> shifted) const -> Appearance {
     const d2d::rules::WornItem* right = nullptr;
     const d2d::rules::WornItem* left = nullptr;
-    int crossbow = -1;
+    bool crossbow = false;
     std::vector<d2d::rules::WornItem> rows;
     if (target == d2d::compcode::LookTarget::save) {
         rows = d2d::rules::worn_items(rules, items);
         right = d2d::rules::worn_by_component(rows, 5);
         left = d2d::rules::worn_by_component(rows, 6);
-        const auto in_hand = [&](int cell) -> const d2d::rules::WornItem* {
-            const auto found = std::ranges::find(rows, cell, &d2d::rules::WornItem::cell);
-            return found != rows.end() && found->usable ? &*found : nullptr;
-        };
-        const auto* pick = in_hand(d2d::d2s::body_location::kRightArm);
-        if (!pick || (pick->component != 5 && pick->component != 6)) pick = in_hand(d2d::d2s::body_location::kLeftArm);
-        if (pick && (pick->component == 5 || pick->component == 6) && pick->class_key == 7) crossbow = pick->index;
+        const auto form = transformed_look(shifted, player_class, mode);
+        if (form.type == 1) {
+            const bool known = form.cls >= 0 && std::size_t(form.cls) < mon_npc.size() && !mon_npc[std::size_t(form.cls)].code.empty();
+            const bool base = known && ((form.mode != 0 && form.mode != 0xc) || mon_npc[std::size_t(form.cls)].composite_death);
+            crossbow = base && mon_npc[std::size_t(form.cls)].base_w == "xbw";
+        } else
+            crossbow = d2d::rules::unit_weapon_class(rules, items, form.cls, form.mode) == "xbw";
     }
     std::vector<d2d::compcode::Worn> worn;
     for (std::size_t index = 0; index < items.size(); ++index) {
@@ -63,10 +69,16 @@ auto GameData::look_of(const std::vector<d2d::d2s::Item>& items, std::span<const
                     }
                 }
         const int hand = right && right->index == int(index) ? 5 : left && left->index == int(index) ? 6 : 0;
-        worn.push_back({ item.slot, item.code, colour, hand, crossbow == int(index) });
+        worn.push_back({ item.slot, item.code, colour, hand, crossbow && hand == 5 });   // save_look's copy takes RH's
+    }
+    Appearance appearance;
+    if (target == d2d::compcode::LookTarget::save) {
+        const auto saved = d2d::compcode::save_look(comp, item_pieces, worn);
+        std::copy(saved.codes.begin(), saved.codes.end(), appearance.begin());
+        std::copy(saved.tints.begin(), saved.tints.end(), appearance.begin() + 16);
+        return appearance;
     }
     const auto look = d2d::compcode::look(comp, item_pieces, worn, target), tints = d2d::compcode::tints(item_pieces, worn);
-    Appearance appearance;
     std::copy(look.begin(), look.end(), appearance.begin());
     std::copy(tints.begin(), tints.end(), appearance.begin() + 16);
     return appearance;

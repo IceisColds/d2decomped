@@ -59,6 +59,25 @@ auto World::act1_join() -> void {
         camp_cain_state();                                           // the join keeps the current level's states
     }
 
+// The rescue is over (FUN_00596ca0 with its second argument, FUN_005928c0 over
+// the monsters): Tristram's Cain, while he is out (walking to his portal),
+// goes unless anyone is listed on him. Listed, his talkers are reset
+// (FUN_00573180) and he stays, the departure left undone (+0x61 stays clear).
+// Each talker also gets FUN_00592880's 0x5d: their client can't click him
+// (LAB_004a2c70). Kept so, he sleeps with Tristram's room and wakes with it as
+// any monster does (Levels SaveMonsters 1, MonStats2 restore 1: FUN_005431f0 ->
+// FUN_005421a0, back by FUN_005424f0); d2d's npc_states hold him meanwhile.
+auto World::cain_leaves_tristram() -> void {
+        const Level* tristram = game_data->level(d2d::rules::CainQuest::kTristram);
+        if (!tristram) return;
+        for (std::size_t i = 0; i < tristram->npcs.size(); ++i) {
+            if (tristram->npcs[i].hc_idx != d2d::rules::monster_ids::kCain) continue;
+            if (clear_talkers(tristram->id, int(i), true) || cain_walk.npc != int(i)) continue;
+            cain_walk.npc = -1;                                                  // FUN_005a7e60 / FUN_005a7c20: removed, +0x61 set
+            if (level == tristram && i < npc_states.size()) npc_states[i].hidden = true;
+        }
+    }
+
 // The player went from level `from` to this one: each record's level-change hook (+0xac).
 auto World::act1_enter(const Level& from, const Level& into) -> void {
         if (from.id == d2d::rules::level_ids::kRogueEncampment && into.id != d2d::rules::DenQuest::kDen) den.left_town(quests());   // FUN_00590470
@@ -68,6 +87,7 @@ auto World::act1_enter(const Level& from, const Level& into) -> void {
         tools.enter(quests(), from.id);
         const bool cain_open = cain.state != 7;
         if (cain.enter(quests(), from.id, into.id, actor->id)) place_camp_cain();   // FUN_00596de0: into the camp, at the start object
+        if (cain_open && cain.state == 7) cain_leaves_tristram();   // FUN_00596ca0(0, 1): FUN_005928c0 over the monsters
         if (cain_open && cain.state == 7) each_in_game([&](Player& player, int) { cain.missed_it(quests(), player.id); });   // FUN_00592b10 over the players
     }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game
-// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/panels/stash_pages.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp
 // test-includes: apps/d2d
 // The shared stash's window at 800x600: every box is on the panel or the strip above it, none
 // over another or the close button, and each box answers for its own middle. A missing grail

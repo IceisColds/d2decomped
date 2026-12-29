@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game
-// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/skills/tree.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp apps/d2d/skills/tree.cpp
 // test-includes: apps/d2d
 // FUN_004abf60 icon colour (5 grey, 3 hover, else the act palette), FontFormal10
 // and a 4 px left shift from level 10, and blue/red when items change the level.
 // The tooltip kept for the frame's late draw, over the HUD.
 #include "common.hpp"
+#include "render/canvas.hpp"
 #include "scene.hpp"
 #include "skills/tree.hpp"
 
@@ -250,6 +251,16 @@ int main() try {
     assert(framebuffer != at_once);
     d2d::client::draw_skill_tree_tip(framebuffer, scene, tip);
     assert(framebuffer == at_once);
+
+    levels[0] = 0;
+    stats.values[d2d::d2s::kSkillPts] = 0;
+    hovered(&tip);
+    assert(!tip.lines.empty());
+    assert(tip.box[0] == icon_left - (tip.box[2] - tip.box[0]) / 2);
+
+    stats.values[d2d::d2s::kSkillPts] = 1;
+    hovered(&tip);
+    assert(tip.box[0] == icon_left - 24);
 
     return 0;
 } catch (const std::exception& error) {

@@ -641,13 +641,13 @@ auto Fight::death_damage(Monster& monster, std::span<Foe> foes, std::uint32_t no
         }
         const Level* here = mon_level ? mon_level : level;
         if (!here) return;
-        const int from_x = monster.unit.x.subtile(), from_y = monster.unit.y.subtile(), size = type_info->size;
+        const int dying_x = monster.unit.x.subtile(), dying_y = monster.unit.y.subtile(), size = type_info->size;
         const auto wall = [&](int at_x, int at_y) { return here->blocked((float(at_x) + 0.5f) / 5, (float(at_y) + 0.5f) / 5, 0x3c01); };
         for (auto& foe : foes) {
             if (!is_player(foe) || room_of(*here, foe.x, foe.y) != room_of(*here, monster.unit.x, monster.unit.y)) continue;
-            const int to_x = int(std::floor(foe.x * 5)), to_y = int(std::floor(foe.y * 5));
-            if (d2d::rules::unit_distance(to_x - from_x, to_y - from_y, size, foe.size) >= 3
-                || d2d::rules::sight_blocked(to_x, to_y, foe.size, from_x, from_y, size, wall)) continue;
+            const int player_x = int(std::floor(foe.x * 5)), player_y = int(std::floor(foe.y * 5));
+            if (d2d::rules::unit_distance(player_x - dying_x, player_y - dying_y, size, foe.size) >= 3
+                || d2d::rules::sight_blocked(player_x, player_y, foe.size, dying_x, dying_y, size, wall)) continue;   // from the player (0x5a6e2a)
             const auto struck = std::ranges::find_if(heroes, [&](const Hero* hero) { return -2 - 2 * hero->id == foe.id; });
             if (struck == heroes.end()) continue;
             const int hurt = int((*struck)->character.stats.values[d2d::d2s::kLife] >> 5);
@@ -814,9 +814,9 @@ auto Fight::kill_events(Monster& monster, KillRecord record, std::uint32_t now_m
 // player its owner (FUN_0058f030: no PetType list node), alignment 2, its
 // think 25 frames on, MonUMod 21 with event 7 1500 frames on; the corpse
 // used (state 0xad). States 96 (revive) and 118 on it are their looks.
-// ponytail: FUN_005c07a0 sets the new unit's +0xc4 bit 31 (0x5c0900) and
-// redoes its width (FUN_00649ca0 -> FUN_00648580), so it takes a pet's
-// pattern (1 -> 3, 2 -> 4, bit 0x2000: UnitShape::owned); d2d's keeps make_monster's.
+// It then sets the new unit's +0xc4 bit 31 (0x5c0900) and redoes its pattern
+// (FUN_00649ca0 -> FUN_00648580 with the unit's SizeX): 1 -> 3 and 2 -> 4, a pet's
+// (Npc::owned_shape; an interact row keeps its own), made before the unit is stamped.
 auto Fight::reanimate_rise(std::uint32_t now_ms, const Crowd& crowd) -> void {
         for (auto& corpse : monsters) {
             if (corpse.reanimate_row < 0 || corpse.mode != "DD") continue;
@@ -835,6 +835,7 @@ auto Fight::reanimate_rise(std::uint32_t now_ms, const Crowd& crowd) -> void {
             pet.monster = make_monster(*game_data, row, (float(at_x) + 0.5f) / 5, (float(at_y) + 0.5f) / 5, rng, corpse.difficulty, true, game_players(), level->id,
                                        d2d::rules::Rng{ spawning.game.next() }, spawning.region(level->id));
             pet.monster.id = spawning.next_monster_id++;
+            pet.monster.unit.shape = pet.monster.npc.owned_shape();   // 0x5c0900 bit 31, then FUN_00649ca0's pattern
             pet.monster.align = 2;
             pet.monster.aware = true;
             pet.monster.next_act = now_ms + 25 * 40;

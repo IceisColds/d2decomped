@@ -639,7 +639,6 @@ address	replacement	doc
 00466dc0	d2d's UI state is plain members of ClientSession and the panels' state structs (session.hpp), read and set in place	frontier-ring.md
 00466dd0	d2d's UI state is plain members of ClientSession and the panels' state structs (session.hpp), read and set in place	frontier-ring.md
 00466ff0	d2d's UI state is plain members of ClientSession and the panels' state structs (session.hpp), read and set in place	frontier-ring.md
-004670a0	d2d draws as the DirectDraw driver, which has no perspective: the row is greyed (panels/gamemenu.cpp)	perspective-option-apply.md
 00467430	d2d draws a hovered speech target from its own hover	npc-talk.md
 00467ef0	d2d's input reads SDL's button state (Mouse)	client-frontier.md
 00468170	d2d has no Win32 window controls: SDL events go to each panel's own input function (session/update.cpp)	handler-tables-install.md
@@ -779,7 +778,6 @@ address	replacement	doc
 0047bd00	d2d's chat is UTF-8 (components/net): every letter may be sent	chat-commands.md
 0047ced0	d2d's UI state is plain members of ClientSession and the panels' state structs (session.hpp), read and set in place	frontier-ring.md
 0047d040	d2d's menu keeps the value and applies nothing, as game.exe: shadows are always blended	blended-shadows-value.md
-0047d130	d2d draws as the DirectDraw driver, which has no perspective: the row is greyed (panels/gamemenu.cpp)	perspective-option-apply.md
 0047df00	d2d's sprites are owned values	unnamed-frontier.md
 0047dfd0	d2d's sprites are owned values	unnamed-frontier.md `gamemenu_cels_free`
 00480420	d2d's units turn and move by World's tick; no second client mode machine	collision.md
@@ -1146,7 +1144,7 @@ address	replacement	doc
 004dbb50	d2d's composites are looked up by class, mode and look (Scene::composite, apps/d2d/scene.cpp)	gfx.md
 004dbb80	d2d loads a graphic when it is first drawn (Scene::npc_anim, composite)	gfx.md
 004dbcf0	d2d loads a graphic when it is first drawn (Scene::npc_anim, composite)	gfx.md
-004dbd30	shadow_composite takes each layer from its own bottom row (apps/d2d/render/world_view.cpp)	lighting.md
+004dbd30	list_unit_shadow takes each layer from its own bottom row (apps/d2d/render/world_view.cpp)	lighting.md
 004dbea0	d2d's sprites are owned values	gfx.md
 004dc0a0	d2d's UI state is plain members of ClientSession and the panels' state structs (session.hpp), read and set in place	source-leaf-routines.md
 004dc0b0	d2d holds game state in C++ containers that free themselves (no pool to allocate from or free to)	state-memory.md
@@ -1186,10 +1184,10 @@ address	replacement	doc
 004f52e0	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
 004f5610	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
 004f59f0	d2d draws the hand itself and hides or shows the OS cursor through SDL (`Window::show_cursor` / `hide_cursor`, window.hpp), by its own rules	client-frontier.md `os_cursor_hide`
-004f7da0	d2d clips each tile to its own framebuffer once (apps/d2d/render/tile_blit.cpp blit_tile_pixels)	tile-rle-blit-clip.md
-004f7e70	d2d clips each tile to its own framebuffer once (apps/d2d/render/tile_blit.cpp blit_tile_pixels)	tile-rle-blit-clip.md
+004f7da0	d2d clips each tile to its own framebuffer once (apps/d2d/render/draw_list.cpp clip_of)	tile-rle-blit-clip.md
+004f7e70	d2d clips each tile to its own framebuffer once (apps/d2d/render/draw_list.cpp clip_of)	tile-rle-blit-clip.md
 004f8dc0	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
-004f8de0	d2d clips each tile to its own framebuffer once (apps/d2d/render/tile_blit.cpp blit_tile_pixels)	tile-rle-blit-clip.md
+004f8de0	d2d clips each tile to its own framebuffer once (apps/d2d/render/draw_list.cpp clip_of)	tile-rle-blit-clip.md
 004f8e40	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
 004f8f10	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
 004f8fc0	d2d's front end reads SDL events itself in one loop (apps/d2d/main.cpp)	d2win-messages.md
@@ -1430,7 +1428,6 @@ address	replacement	doc
 0050dc30	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "`Src/glSprite.cpp`"
 0050dc80	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Glide driver"
 0050dca0	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Glide driver"
-0050dcd0	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Glide driver"
 0050dd30	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md
 0050df10	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Glide driver"
 0050df70	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Glide driver"
@@ -1780,7 +1777,6 @@ address	replacement	doc
 00547bb0	d2d keeps a game's units in vectors (Fight::monsters, World::npc_states), their draw state in Scene and their sounds in Cues and Audio: no id tables or per-unit records	units.md
 00548a80	d2d keeps a game's units in vectors (Fight::monsters, World::npc_states), their draw state in Scene and their sounds in Cues and Audio: no id tables or per-unit records	units.md
 00549fa0	d2d's client and host keep TCP open themselves (components/net): no keepalive command	net-packets.md
-0054c0c0	d2d's View carries each player's quest words and log every tick: no quest packets to resend	quests.md
 0054c760	d2d leaves out Misc.txt's Transmogrify: only its 11 "Not used" body parts set it, none with a rarity or a treasure class	itemmode.md
 0054f520	d2d holds game state in C++ containers that free themselves (no pool to allocate from or free to)	state-memory.md
 0054f580	d2d holds game state in C++ containers that free themselves (no pool to allocate from or free to)	state-memory.md
@@ -1892,7 +1888,6 @@ address	replacement	doc
 00581ad0	d2d's host sends each client its View, encoded against what it was sent last (components/game/replication.cpp encode_view): no changed-unit list, changed-state words or per-client update pass	net-packets.md
 00586ad0	d2d keeps a unit's timers on the unit	game-frontier.md
 00586c40	d2d's quest classes hold their own state (components/rules/quests)	quests.md
-00589070	d2d's View carries each player's quest words and log every tick: no quest packets to resend	quests.md
 0058d0c0	World::doors keeps each statue's and the altar's mode by level and object (components/game/world/quests/act5.cpp)	quests-act5.md
 0058d110	World::doors keeps each statue's and the altar's mode by level and object (components/game/world/quests/act5.cpp)	quests-act5.md
 0058d150	World::doors keeps each statue's and the altar's mode by level and object (components/game/world/quests/act5.cpp)	quests-act5.md
@@ -1909,7 +1904,6 @@ address	replacement	doc
 0058f810	d2d holds game state in C++ containers that free themselves (no pool to allocate from or free to)	state-memory.md
 0058f9b0	d2d's quest classes hold their own state (components/rules/quests)	quests.md
 00592860	d2d's quest classes hold their own state (components/rules/quests)	quests.md
-00592880	d2d's View carries each player's quest words and log every tick: no quest packets to resend	quests.md
 005973f0	d2d's host sends each client its View, encoded against what it was sent last (components/game/replication.cpp encode_view): no changed-item flags, no per-item, missile or monster packets	net-packets.md
 00597890	d2d's host sends each client its View, encoded against what it was sent last (components/game/replication.cpp encode_view): no changed-item flags, no per-item, missile or monster packets	net-packets.md
 005979b0	d2d's host sends each client its View, encoded against what it was sent last (components/game/replication.cpp encode_view): no changed-item flags, no per-item, missile or monster packets	net-packets.md
@@ -2691,7 +2685,6 @@ address	replacement	doc
 006b9780	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
 006b97d0	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
 006b9830	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
-006b9860	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
 006b9910	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
 006b9a10	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"
 006b9a50	d2d draws through its own renderer (docs/design/rendering.md)	video-drivers.md "Inside the Direct3D driver"

@@ -3,6 +3,7 @@
 
 #include "autopilot/offline.hpp"
 #include "common.hpp"
+#include "render/canvas.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 #include "session.hpp"
@@ -23,7 +24,6 @@ namespace d2d::client {
 namespace {
 
 using autopilot_ui::Align;
-using autopilot_ui::Canvas;
 using autopilot_ui::Colour;
 using autopilot_ui::Face;
 using autopilot_ui::Rect;
@@ -32,22 +32,14 @@ using d2d::autopilot::Build;
 // Draws the panel on the game's RGBA frame with the game's own fonts.
 // Widescreen: the UI sits in the centre 800 columns, as the mouse counts from them.
 // ponytail: laid out for 800x600; at 640x480 its edges are cut off.
-class FrameCanvas final : public Canvas {
+class FrameCanvas final : public autopilot_ui::Canvas {
 public:
-    FrameCanvas(std::vector<std::uint8_t>& framebuffer, const Scene& scene)
+    FrameCanvas(const client::Canvas& framebuffer, const Scene& scene)
         : framebuffer_(framebuffer), scene_(scene), width_(fb_width(framebuffer)), offset_((width_ - ui_width()) / 2) {}
 
     void fill(const Rect& rect, Colour colour, int alpha) override {
-        for (int row = std::max(0, rect.y); row < std::min(fb_height(), rect.bottom()); ++row)
-            for (int column = std::max(0, rect.x + offset_); column < std::min(width_, rect.right() + offset_); ++column) {
-                auto* pixel = &framebuffer_[(std::size_t(row) * std::size_t(width_) + std::size_t(column)) * 4];
-                const auto blend = [&](std::uint8_t below, std::uint8_t above) {
-                    return std::uint8_t((int(above) * alpha + int(below) * (255 - alpha) + 127) / 255);
-                };
-                pixel[0] = blend(pixel[0], colour.red);
-                pixel[1] = blend(pixel[1], colour.green);
-                pixel[2] = blend(pixel[2], colour.blue);
-            }
+        framebuffer_.box(rect.x + offset_, rect.y, rect.right() + offset_, rect.bottom(),
+                         { colour.red, colour.green, colour.blue, std::uint8_t(alpha) }, alpha < 255 ? kCover : kOver);
     }
 
     void frame(const Rect& rect, Colour colour) override {
@@ -76,7 +68,7 @@ private:
         return face == Face::small && scene_.font_small.line_height() > 0 ? scene_.font_small : scene_.font;
     }
 
-    std::vector<std::uint8_t>& framebuffer_;
+    const client::Canvas& framebuffer_;
     const Scene& scene_;
     int width_, offset_;
 };
@@ -134,7 +126,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
 
 }  // namespace
 
-void AutopilotHud::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y) {
+void AutopilotHud::draw(const Canvas& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y) {
     if (!shown(panel_, session)) return;
     FrameCanvas canvas(framebuffer, scene);
     panel_.point(mouse_x, mouse_y);

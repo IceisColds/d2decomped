@@ -49,6 +49,6 @@ CursorClick stash_window_command(const Scene& scene, const SharedStashShown& sta
                                  const std::optional<d2d::d2s::Item>& held, int save_cls, const OpenPanels& open, int mouse_x, int mouse_y);
 
 // The held item, centred on the cursor (D2 hides the hand while holding).
-void draw_held(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y);
+void draw_held(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y);
 
 }  // namespace d2d::client

@@ -21,7 +21,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -260,7 +259,7 @@ CursorClick stash_window_command(const Scene& scene, const SharedStashShown& sta
     return item_cursor_command(scene, items, held, save_cls, beside, mouse_x, mouse_y);
 }
 
-void draw_held(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y) {
+void draw_held(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Item& item, int mouse_x, int mouse_y) {
     const auto* spr = scene.item_sprite(item);
     if (!spr || spr->frames_per_direction() == 0) return;
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;

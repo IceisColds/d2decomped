@@ -6,12 +6,16 @@
 
 #include "audio/audio.hpp"
 #include "load.hpp"
+#include "panels/panels.hpp"
+#include "session/lan_recovery.hpp"
 #include "ui.hpp"
 
 #include <cues.hpp>
+#include <d2gs/refusal.hpp>
 #include <gamedata.hpp>
 #include <lan.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <log.hpp>
 #include <protocol.hpp>
 #include <replication.hpp>
@@ -58,11 +62,16 @@ auto ClientSession::lan_poll() -> void {
                 auto joining = character_of_bytes(*scene, std::as_bytes(std::span(event.hello.save)));
                 if (!joining) { lan_host->kick(event.client, "the host couldn't read your character"); continue; }
                 if (world.players.size() >= 4) { lan_host->kick(event.client, "the game is full"); continue; }
-                // game.exe's join checks (FUN_00539760, net-join.md): a dead hardcore character (0x15),
-                // softcore into hardcore (0x13), hardcore into softcore (0x14); their texts (tcpip-menu.md).
-                const bool hardcore_game = hero.character.header.hardcore();
-                if (joining->header.hardcore() && joining->header.died()) { lan_host->kick(event.client, string_id(*scene, 0x14ef)); continue; }
-                if (joining->header.hardcore() != hardcore_game) { lan_host->kick(event.client, string_id(*scene, hardcore_game ? 0x14f2 : 0x14f1)); continue; }
+                // game.exe's join checks, in its order (FUN_00569d80, d2s-header.md), and its texts (tcpip-menu.md).
+                const auto& asking = joining->header;
+                const auto& hosting = hero.character.header;
+                const auto reason = d2d::net::d2gs::join_refusal(std::uint32_t(asking.status | asking.progression << 8),
+                                                                 { .expansion = hosting.expansion(), .hardcore = hosting.hardcore(), .difficulty = scene->difficulty });
+                if (reason != 0) {
+                    lan_host->kick(event.client, string_id(*scene, d2d::net::d2gs::refusal_string(reason, asking.expansion())));
+                    d2d::log::info("lan: {} refused (reason {:#x})", joining->name, reason);
+                    continue;
+                }
                 auto& seated = world.join(*joining, true);   // on their own machine: their own level (World::split_levels), the host's screen stays one
                 const int seat_id = seated.id;
                 const auto& raw = event.hello.save;
@@ -168,6 +177,9 @@ auto ClientSession::lan_publish() -> void {
             }
             out.events = std::move((*found)->events);
             (*found)->events.clear();
+            lan_player.quest_notices.record(out, out.level ? d2d::rules::level_ids::act_of(out.level->id) : 0);
+            lan_player.panel_history.record(out, (*found)->storage_open,
+                (*found)->orifice.first == out.level ? (*found)->orifice.second : -1);
             const auto bytes = encode_view(*scene, out, lan_player.view_enc);
             if (!lan_host->send_view(lan_player.client, bytes)) lan_player.view_enc.reset();   // gone: lan_poll drops it
         }
@@ -221,20 +233,26 @@ auto ClientSession::lan_take_npcs() -> void {
 
 auto ClientSession::lan_client_frame(const Mouse& mouse, Audio& audio, std::uint32_t frame_ms) -> void {
         if (!lan_client) return;
-        for (auto& event : lan_client->poll()) {
-            using Type = d2d::net::lan::Client::Event::Type;
-            if (event.type == Type::View) {
+        auto events = lan_client->poll();
+        drain_lan_events(events, lan_lost,
+            [&](std::vector<std::uint8_t>& bytes) {
                 // A View that doesn't apply (TCP keeps them in order, so a bug) leaves us behind the
                 // host's encoder: ask once for a whole one, drop the rest until one applies.
                 // D2D_LAN_BAD_VIEW=n (tests): the nth View arrives cut in half, as a bug would send it.
                 static const int bad_view = std::getenv("D2D_LAN_BAD_VIEW") ? std::atoi(std::getenv("D2D_LAN_BAD_VIEW")) : 0;
-                if (++lan_views == bad_view) { event.view.resize(event.view.size() / 2); d2d::log::info("lan: View {} cut (D2D_LAN_BAD_VIEW)", lan_views); }
+                if (++lan_views == bad_view) { bytes.resize(bytes.size() / 2); d2d::log::info("lan: View {} cut (D2D_LAN_BAD_VIEW)", lan_views); }
                 const auto queued = cues.due.size();
-                if (!take_view(event.view, nullptr)) {
-                    if (!std::exchange(lan_resyncing, true)) { d2d::log::info("lan: asking the host for a whole View"); lan_client->send_resync(); }
-                    continue;
-                }
-                lan_resyncing = false;
+                std::vector<Event> recovered_panels;
+                const auto result = lan_recovery.receive(bytes, view, quest_log.shown,
+                    [&](std::span<const std::uint8_t> payload) { return take_view(payload, nullptr); },
+                    [&] {
+                        d2d::log::info("lan: asking the host for a whole View");
+                        return lan_client->send_resync();
+                    },
+                    [&] { return view_act(); },
+                    [&](int quest) { quest_log_notify(quest_log, quest); },
+                    [&](const Event& recovered) { recovered_panels.push_back(recovered); });
+                if (result != LanViewResult::applied) return result;
                 for (auto cue = cues.due.begin() + std::ptrdiff_t(queued); cue != cues.due.end(); ++cue) cue->when_ms += frame_ms;   // the host's delays, on our clock
                 const std::uint32_t to_ours = lan_host_clock.follow(view.clock_ms, frame_ms);   // the missiles' times too: their animation, motion and end
                 for (auto& shot : view.missiles) {
@@ -246,14 +264,14 @@ auto ClientSession::lan_client_frame(const Mouse& mouse, Audio& audio, std::uint
                     if (const auto* traded = std::get_if<ev::TradeResult>(&said)) trade_result(*traded, mouse.x, mouse.y);
                     handle(said, audio, frame_ms);
                 }
-            } else if (event.type == Type::Save) {
-                const std::string why = lan_store ? lan_store->save_bytes(character.name, std::as_bytes(std::span(event.view))) : std::string("no save folder");
+                for (const auto& recovered : recovered_panels) handle(recovered, audio, frame_ms);
+                return result;
+            },
+            [&](std::span<const std::uint8_t> bytes) {
+                const std::string why = lan_store ? lan_store->save_bytes(character.name, std::as_bytes(bytes)) : std::string("no save folder");
                 d2d::log::info("lan: the host's save of {}: {}", character.name, why.empty() ? "written" : why);
-            } else if (event.type == Type::Refused || event.type == Type::Lost) {
-                lan_lost = event.reason;
-                d2d::log::warn("lan: out of the host's game: {}", event.reason);
-            }
-        }
+            });
+        if (!lan_lost.empty()) d2d::log::warn("lan: out of the host's game: {}", lan_lost);
     }
 
 }  // namespace d2d::client

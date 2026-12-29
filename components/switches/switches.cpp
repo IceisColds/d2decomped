@@ -43,7 +43,7 @@ constexpr Token kTokens[] = {
     { .name = "opengl", .kind = Kind::boolean, .section = "VIDEO", .key = "OPENGL" },
     { .name = "d3d", .kind = Kind::boolean, .section = "VIDEO", .key = "D3D" },
     { .name = "rave", .kind = Kind::boolean, .section = "VIDEO", .key = "RAVE" },
-    { .name = "per", .kind = Kind::boolean, .section = "VIDEO", .key = "PERSPECTIVE" },
+    { .name = "per", .kind = Kind::boolean, .section = "VIDEO", .key = "PERSPECTIVE", .long_option = "--perspective" },
     { .name = "lq", .kind = Kind::boolean, .section = "VIDEO", .key = "QUALITY" },
     { .name = "gamma", .kind = Kind::integer, .section = "VIDEO", .key = "GAMMA" },
     { .name = "vsync", .kind = Kind::boolean, .section = "VIDEO", .key = "VSYNC" },
@@ -222,7 +222,7 @@ Translated translate(std::span<const std::string_view> arguments, const ValuesTa
                 const auto dash = rest.find('-');
                 more = dash != std::string_view::npos;
                 std::string_view piece = rest.substr(0, dash);
-                piece = piece.substr(0, piece.find_last_not_of(" \t") + 1);
+                while (piece.ends_with(' ') || piece.ends_with('\t')) piece.remove_suffix(1);
                 rest = more ? rest.substr(dash + 1) : std::string_view{};
                 std::string_view value;
                 const Token* named = match_token(piece, value);

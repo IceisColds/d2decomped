@@ -2,7 +2,7 @@
 """game.exe's skill tooltip lines (FUN_004edea0) as the oracle.
 
     uv run python skill_tips.py [levels] [difficulty] > game.txt
-    ../../build/tests/test_game --skill-tips [levels] [difficulty] | grep '^[0-9]' | iconv -f latin1 -t utf-8 > d2d.txt
+    ../../build/tests/test_game --skill-tips [levels] [difficulty] | grep -E '^[0-9]+ [0-9]+ [0-9]+: ' > d2d.txt
     diff game.txt d2d.txt
 
 Loads the string tables (FUN_005259c0) and every excel table, then for
@@ -16,8 +16,8 @@ import sys
 import emu
 
 
-def boot():
-    e = emu.Emu()
+def boot(exe=None):
+    e = emu.Emu(exe)
     emu.serve_files(e)
     e.crt_init()                             # the string tables too (FUN_005259c0)
     e.w32(0x7a04f4, 1)                       # an expansion game (FUN_0044dcc0)

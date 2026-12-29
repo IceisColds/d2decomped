@@ -47,7 +47,7 @@ per entry. It keeps the ranges (`0x882b28`), the entries with only each
 u16's low byte (`0x882b24`, `movzx` at `0x527953` / `0x52795a`), the u16s
 whole (`0x882b2c`, `0x5279e0`: entry indexes in code order, which
 `FUN_00527a50` searches; see the converters below), the two counts
-(`0x882b20`, `0x882b22`) and the version after LF tokenization
+(`0x882b20`, `0x882b22`) and the version, the first LF-delimited token of that field
 (`0x882af8`, see [language.md](language.md#the-kamap-loader)); each old table is freed just
 before its replacement is allocated.
 `FUN_005276e0` (byte in DL) is 1, a lead byte, for a byte from 0x20 outside
@@ -117,9 +117,12 @@ Beside them, in `.\StrTable\` code with no source string:
   place the second occurs in the first, comparing units below 0x100
   through the table at `0x730578` (ASCII small letters and cp1252's to
   their capitals), or 0. No call, jump or pointer to it.
-- `FUN_00527090` (ECX narrow set of at most 20 characters, stack a
+- `FUN_00527090` (`char_set_has_unit`, ECX narrow set, stack a
   16-bit unit pointer; `ret 4`): 1 when the unit is one of the set's
-  characters (widened byte by byte). `FUN_005271a0` (ECX the set, EDI
+  characters (widened byte by byte), over the units that survive its copy: a
+  longer set keeps its first 19, and one of exactly 20 writes its terminating
+  zero into the cookie word above it (char-set-has-unit.md, bugs.md row 163).
+  `FUN_005271a0` (ECX the set, EDI
   16-bit text): 1 when the text's last unit is in the set (an empty text
   reads the unit before it). The label writer `FUN_005272b0`
   (cursor-units.md) calls them, at `0x52745e` and at `0x527360` /

@@ -863,7 +863,7 @@ struct CainQuest {
     static constexpr int kCowKing = 0x27, kCowKingBit = 10;   // his SuperUniques row; the killer's bit
     // His killer's part (FUN_00593e70): false with the bit already or the last act of theirs not won.
     static bool cow_king_slain(QuestBits& quest_bits, bool expansion);
-    // The Cube's Cow Portal. `again`: d2d's own, the Cow King's death doesn't close it for good (deviations.md #27).
+    // The Cube's Cow Portal. `again`: d2d's own, the Cow King's death doesn't close it for good (deviations.md #40).
     [[nodiscard]] static bool cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id, bool again = false);
 };
 

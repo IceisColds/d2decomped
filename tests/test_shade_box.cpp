@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game rules
-// test-sources: apps/d2d/common.cpp apps/d2d/ui.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp apps/d2d/ui.cpp
 // test-includes: apps/d2d
 // shade_box halves a rectangle. A widescreen framebuffer is wider than 800,
 // and the stride has to be that width: an 800-pixel stride writes the shade
@@ -8,6 +8,7 @@
 #include "ui.hpp"
 
 #include "common.hpp"
+#include "render/canvas.hpp"
 
 #include <cassert>
 #include <cstdint>

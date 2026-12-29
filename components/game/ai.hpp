@@ -290,8 +290,11 @@ bool curse_takes(const GameData& game_data, const Monster& monster);
 int search_type(std::string_view ai_name, int special);
 // The AI search's pick for `monster` among `foes`: its index, or -1.
 int search_foe(const GameData& game_data, const Level& level, Monster& monster, std::span<Foe> foes, const Crowd& crowd);
-// The Cursed umod's hit hook, on a melee or missile hit that lands.
-void cursed_hit(const GameData& game_data, const Level& level, Monster& monster, std::span<Foe> foes, const Foe& struck);
+// The Cursed umod's hit hook, on a melee or missile hit that lands; `pack` the monsters an owner is found in.
+void cursed_hit(const GameData& game_data, const Level& level, Monster& monster, std::span<Foe> foes, const Foe& struck,
+                std::span<const Monster> pack = {});
+// The frames its SubLoop adds to each cloud of a trail `info`'s missile leaves (Missile::trail_loops).
+int trail_loops_of(const GameData& game_data, const GameData::MissileInfo& info, int skill, int lvl);
 // A monster's skill missile toward (dx, dy) cells.
 void andariel_missile(const GameData& game_data, const Monster& monster, const std::string& name, float dx, float dy, std::uint32_t now_ms,
                       std::vector<Missile>& missiles, int lvl, const d2d::rules::Skill* carried = nullptr);
@@ -356,6 +359,9 @@ bool baal_corpse_spent(const Monster& corpse, int off_x, int off_y);
 void set_mode(const GameData& game_data, Monster& monster, std::string_view mode, std::uint32_t now_ms);
 // DT's start: the unit takes the next place in the order units start dying (Monster::death_seq).
 void start_dying(Monster& monster);
+// The process-wide count of death starts (the base of Monster::death_seq; never reset between games in one process): the
+// state hash writes sequence numbers relative to it.
+[[nodiscard]] std::uint64_t deaths_started_count();
 // Into DT with no killer: no experience, no quest death, no drop.
 void collapse(const GameData& game_data, Monster& monster, std::uint32_t now_ms);
 // An NPC's the same: DT, then DD for good (npc_patrol).
@@ -443,6 +449,8 @@ bool spawn_spot(const GameData& game_data, const Level& level, const Crowd& crow
 // the units' (0x1000 / 0x2000) the Crowd's, `self` not counted (its own
 // stamp is lifted or elsewhere when its callers search). None: nullopt.
 std::optional<std::pair<int, int>> free_spot_near(const Level& level, const Crowd& crowd, const UnitState* self, int x, int y, int size, std::uint16_t mask);
+// The sequence a monster's skill `id` plays, else nullptr.
+const std::vector<GameData::MonSeqFrame>* skill_seq(const GameData& game_data, const d2d::rules::MonType& type_info, int id);
 // A unit's Leap Attack landing by a target (rules::leap_attack_landing); the caller asks reach and town.
 std::optional<std::pair<int, int>> leap_attack_spot(const Level& level, const Crowd& crowd, const UnitState& unit, int target_x, int target_y);
 // The mark a leap or a nest holds its spot with (Crowd::held).

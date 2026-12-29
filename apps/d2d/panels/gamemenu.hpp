@@ -7,6 +7,8 @@
 #include "scene.hpp"
 #include "ui.hpp"
 
+#include <extras.hpp>
+
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -18,15 +20,15 @@ namespace d2d::client {
 std::vector<std::string_view> game_menu_images();
 
 // The menus (FUN_0047e3d0 draws, the input table at 0x6d6034 drives):
-// 0 main, 1 options, 2 sound, 3 video, 4 automap. Opening one selects its
+// 0 main, 1 options, 2 sound, 3 video, 4 automap; d2d's own (deviations.md): 5 D2D Options,
+// 6.. a page for each extras::Group. Opening one selects its
 // last item (FUN_0047e090).
 // The automap options drive ClientSession::automap_frame; Gamma and Contrast the
 // DirectDraw ramp; Light Quality ClientSession::light_quality; Resolution the in-game screen
 // (screen.hpp). 3D Sound and 3D Bias drive Audio::sound_mixer and
-// positional_bias (OpenAL the 3D provider); EAX and perspective are off as on
-// a machine without EAX or Glide.
-// Blended Shadows is kept, not applied, as in game.exe: FUN_004f5200 stores
-// it at 0x72da5c and no live code reads it (stubs.md).
+// positional_bias (OpenAL the 3D provider); EAX is off as on a machine
+// without it, Perspective on the CPU renderer as under DirectDraw.
+// Blended Shadows shows only where the world blends as the 3D drivers' (blends_as_3d): the software ones never read it.
 struct GameMenu {
     enum Action { kNone, kClose, kExit, kControls };
     bool open = false;
@@ -36,18 +38,25 @@ struct GameMenu {
     int last_x = -1, last_y = -1;          // where the mouse was (0x7bc980 / 0x7bc984)
     int pent = 0;                          // pentspin's frame (0x7bc944)
     std::uint32_t pent_ms = 0;
-    std::array<std::array<int, 8>, 5> value{};   // each row's value, by its LoD row
+    std::array<std::array<int, 8>, 11> value{};   // each row's value, by its LoD row
     bool restore_automap = false, restore_mini = false;   // reopened after it (0x713058 b = 1)
     bool volume_changed = false;           // the sound sliders moved: the caller keeps them
     bool three_d = false;                  // a 3D mixer on: the 3D Bias row takes input (0x47ce50: FUN_004df980)
-    bool video_changed = false;            // Gamma / Contrast moved: the caller keeps them in d2d.cfg
+    bool gamma_changed = false, contrast_changed = false;   // moved: the caller keeps each in d2d.cfg
+    bool shadows_changed = false;          // Blended Shadows picked: the caller keeps it in d2d.cfg
+    bool perspective_changed = false;      // Perspective picked: the caller keeps it in d2d.cfg
     bool resolution_changed = false;       // Resolution picked: the caller keeps it in d2d.cfg
+
+    std::array<bool, d2d::extras::kCount> extra_on{};   // d2d's on/off options as they are now, by extras::kExtras
+    std::array<bool, d2d::extras::kCount> extra_changed{};   // those switched this frame: the caller applies and keeps them
+    std::array<bool, d2d::extras::kCount> extra_unsaved{};   // those d2d.cfg doesn't have yet: the tip says so, the caller tries again
+    bool perspective_picked = false, contrast_picked = false;   // the player's own: look_3d leaves them
 
     GameMenu();
     void show(int which);
     // One frame's keys (not Esc) and mouse; what the menu asks for.
     Action input(const Scene& scene, Audio& audio, const Mouse& mouse, const std::vector<SDL_Keycode>& keys, std::uint32_t now_ms);
-    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene) const;
+    void draw(const Canvas& framebuffer, const Scene& scene) const;
 
     // The rows on screen (classic skips the LoD ones) and their tops.
     [[nodiscard]] std::vector<int> rows() const;
@@ -75,7 +84,7 @@ struct MiniPanel {
     // true if it took the click; `action` the button let go on, else -1.
     // `npc_dialog_up`: the HUD button can shut it but not open it (npc_dialog_refuses).
     bool input(const Scene& scene, Audio& audio, const Mouse& mouse, bool left, bool right, int& action, bool npc_dialog_up = false);
-    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, bool left, bool right, int mouse_x, int mouse_y, bool show_strip = true) const;
+    void draw(const Canvas& framebuffer, const Scene& scene, bool left, bool right, int mouse_x, int mouse_y, bool show_strip = true) const;
     // The button under the mouse for its tooltip (0x47f650): its action,
     // else -1; `button_x` its left edge.
     [[nodiscard]] int hovered(bool left, bool right, int mouse_x, int mouse_y, int& button_x) const;

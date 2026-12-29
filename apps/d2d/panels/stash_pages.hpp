@@ -3,6 +3,7 @@
 // the strip of tabs over the panel, the materials page and the grail page.
 #pragma once
 
+#include "render/canvas.hpp"
 #include "scene.hpp"
 
 #include <grail.hpp>
@@ -56,12 +57,12 @@ int stash_first_tab(int first, int index, int tabs);
 // `typed` onto the name, then its last `backspaces` letters off.
 void edit_tab_name(StashTabs& tabs, std::string_view typed, int backspaces);
 
-void draw_stash_tabs(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::game::StashView& view, const StashTabs& tabs,
+void draw_stash_tabs(const Canvas& framebuffer, const Scene& scene, const d2d::game::StashView& view, const StashTabs& tabs,
                      int mouse_x, int mouse_y, KeptHover* tip);
 // The two pages, over the stash's art. `tip`: as draw_storage's.
-void draw_materials(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::game::StashView& view, bool expansion,
+void draw_materials(const Canvas& framebuffer, const Scene& scene, const d2d::game::StashView& view, bool expansion,
                     int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place);
-void draw_grail(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::game::StashView& view, const d2d::rules::Grail& grail,
+void draw_grail(const Canvas& framebuffer, const Scene& scene, const d2d::game::StashView& view, const d2d::rules::Grail& grail,
                 int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place);
 
 }  // namespace d2d::client

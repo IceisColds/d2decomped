@@ -36,6 +36,7 @@ add_library(rules STATIC
     items/hand_pick.cpp
     items/item_events.cpp
     items/materials.cpp
+    items/player_trade.cpp
     items/replenish.cpp
     items/set_list.cpp
     items/shop_action.cpp
@@ -75,6 +76,7 @@ add_library(rules STATIC
     world/clickables.cpp
     world/light.cpp
     world/motion.cpp
+    world/perspective.cpp
     world/player_relations.cpp
     world/shake.cpp
     world/shrines.cpp

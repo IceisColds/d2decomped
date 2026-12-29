@@ -30,8 +30,10 @@ struct Options {
     bool start_hardcore = false;
     bool start_classic = false;
     bool no_save = false;
+    bool perspective = false;             // --perspective (game.exe's -per)
     bool direct = false;                  // --direct (game.exe's -direct): loose files before the MPQs
     bool txt = false;                     // --txt (game.exe's -txt): the excel tables from their .txt, not their .bin
+    std::string renderer;                 // --renderer: over d2d.cfg's `renderer` (gpu_screen.hpp)
     std::string toggles;                  // --toggle name=on|off,... (deviations.md)
     bool offline_party = false;
     bool autopilot = false;               // --autopilot: start with the native autopilot on

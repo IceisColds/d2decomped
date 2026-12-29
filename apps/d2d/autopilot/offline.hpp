@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "render/canvas.hpp"
+
 #include <autopilot.hpp>
 #include <character_store.hpp>
 
@@ -37,7 +39,7 @@ struct OfflineParty {
     void enter(ClientSession& session);
     void leave();
     void tick(d2d::game::World& world, std::vector<d2d::game::Order>& orders);
-    void draw(std::vector<std::uint8_t>& framebuffer, const ClientSession& session) const;
+    void draw(const Canvas& framebuffer, const ClientSession& session) const;
     void click(ClientSession& session, int mouse_x, int mouse_y);
     static d2d::game::Character load(const Scene& scene, const std::filesystem::path& directory, const std::string& name,
                                      int cls, d2d::rules::Rng& rng);

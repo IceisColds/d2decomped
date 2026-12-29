@@ -59,6 +59,7 @@ auto World::act5_join() -> void {
         rescue = {};
         rescue.join(quests());
         prison = {};
+        frozen_kept = false;
         prison.join(quests(), carries(d2d::rules::PrisonQuest::kPotionCode));
         betrayal = {};
         betrayal.join(quests(), has_waypoint(waypoint_index(*game_data, d2d::rules::level_ids::kHallsOfPain)));
@@ -99,14 +100,28 @@ auto World::act5_chain() -> void {
         eve.opened(quests(), d2d::rules::level_ids::act_of(level->id) == 4);
     }
 
+// The player went from `from` to `into`: each Act 5 record's level-change hook; Nihlathak's talkers reset as +0x88 is set (FUN_005893e0).
 auto World::act5_enter(const Level& from, const Level& into) -> void {
         siege.enter(quests(), from.id, into.id);
         rescue.enter(quests(), from.id, into.id, actor->id);
+        const bool was_gone = prison.town_left;
         prison.enter(quests(), from.id, into.id);
+        if (!was_gone && prison.town_left) nihlathak_leaves();
         act5_hide();
+        if (from.id == d2d::rules::act5_detail::kFrozenRiver) frozen_river_left(actor);
         betrayal.enter(quests(), from.id, into.id);
         eve.enter(quests(), from.id, into.id);
         rite.enter(quests(), from.id, into.id, int(actor->character.stats.get(d2d::d2s::kLevel)), actor->character.header.active_difficulty());
+    }
+
+// The frozen Anya FUN_005890b0 left standing goes with her level, once its last player is out: by a warp or a walk
+// (act5_enter, before `leaving`'s own level is set), a respawn or a game left (null: whoever went is out already).
+auto World::frozen_river_left(const Player* leaving) -> void {
+        bool still_there = false;
+        each_player_anywhere([&](const Player& other) {
+            if (&other != leaving && level_of(other)->id == d2d::rules::act5_detail::kFrozenRiver) still_there = true;
+        });
+        if (!still_there) frozen_kept = false;
     }
 
 auto World::act5_talk_closed(int hc_idx) -> void {
@@ -153,6 +168,7 @@ auto World::act5_talk(std::vector<d2d::rules::QuestMsg>& out, int hc_idx) -> voi
         std::ranges::copy(eve.talk(quests(), hc_idx), std::back_inserter(out));
     }
 
+// A line heard from `hc_idx` (FUN_00589580 and kin): Anya home resets the frozen one's talkers (FUN_005890b0).
 auto World::act5_said(int hc_idx, int message_string) -> void {
         const int diff = std::clamp(actor->character.header.active_difficulty(), 0, 2);
         if (d2d::rules::Act5Opening::said(actor->character.header.intros[std::size_t(diff)], hc_idx, message_string)) siege.malah_heard();
@@ -166,13 +182,24 @@ auto World::act5_said(int hc_idx, int message_string) -> void {
         // Prison of Ice (FUN_00589580): Malah's potion and scroll (FUN_005466b0,
         // normal); Anya's item, rare at the player's level, rand(count) on the
         // quest seed (FUN_005438b0); Anya home (FUN_005890b0, FUN_005891d0).
+        const bool was_gone = prison.town_left;
         const auto heard = prison.said(quests(), hc_idx, message_string, carries(d2d::rules::PrisonQuest::kPotionCode), carries(d2d::rules::PrisonQuest::kScrollCode),
                                        actor->character.header.active_difficulty(), actor->character.header.cls, [&] { return fight.spawning.quests.next(); });
+        if (!was_gone && prison.town_left) nihlathak_leaves();
         if (heard.give) {
             give_item(heard.give, now, heard.rare ? int(actor->character.stats.get(d2d::d2s::kLevel)) : 1, heard.rare ? 6 : 2);
             d2d::log::info("Prison of Ice: {} gives {}", hc_idx == d2d::rules::PrisonQuest::kAnya ? "Anya" : "Malah", heard.give);
         }
         if (heard.anya_home) {
+            // FUN_005890b0 over the monsters of class 0x20f: with anyone listed on her the frozen one's
+            // talkers are reset and she stays (till her level comes up again); else her unit goes.
+            const Level* river = game_data->level(d2d::rules::act5_detail::kFrozenRiver);
+            bool stays = false;
+            if (river)
+                for (std::size_t i = 0; i < river->npcs.size(); ++i)
+                    if (river->npcs[i].hc_idx == d2d::rules::PrisonQuest::kFrozen && npc_talkers.contains({ river->id, int(i) }))
+                        stays = clear_talkers(river->id, int(i), true) || stays;
+            frozen_kept = stays;                      // her level may not be the one heard on: kept for when it comes up
             act5_hide();
             d2d::log::info("Prison of Ice: Anya goes home");
         }
@@ -438,17 +465,33 @@ void anya_home(const GameData& game_data, const Level& town) {
 
 }  // namespace
 
+// Harrogath's Nihlathak goes as the record's +0x88 is set (FUN_005893e0 ->
+// FUN_00589340): his talkers first, listed or not, are told and reset
+// (FUN_00573180), then his unit goes whatever they were doing. Hidden here when
+// the acting player is in town; the others as their level comes up (act5_hide).
+auto World::nihlathak_leaves() -> void {
+        const Level* town = game_data->level(d2d::rules::level_ids::kHarrogath);
+        if (!town) return;
+        for (std::size_t i = 0; i < town->npcs.size(); ++i) {
+            if (town->npcs[i].hc_idx != d2d::rules::act5_detail::kNihlathak) continue;
+            static_cast<void>(clear_talkers(town->id, int(i)));   // listed or not, he goes
+            if (level == town && i < npc_states.size()) npc_states[i].hidden = true;
+        }
+    }
+
 // Who's gone, as each level comes up: Harrogath's Nihlathak once the record's
 // +0x88 is set (FUN_005893e0 -> FUN_00589340: unit flag 1); fana once she's
 // thawed (removed, FUN_0064c370); drehyaiced once Anya's home (FUN_005890b0);
 // Anya's frozen till then (not in town: anya_home makes her).
+// `frozen_kept`: Anya's home found talkers on the frozen one (FUN_005890b0 leaves her unit),
+// whichever level the scroll was heard on.
 auto World::act5_hide() -> void {
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
             const auto& npc = level->npcs[i];
             if (level->id == d2d::rules::level_ids::kHarrogath && npc.hc_idx == d2d::rules::act5_detail::kNihlathak) npc_states[i].hidden = prison.town_left;
             if (npc.object_id == d2d::rules::PrisonQuest::kFana) npc_states[i].hidden = prison.anya != 0 && !prison.thawing;
             // 0x589540: the frozen one's unit gone once she is home.
-            if (npc.hc_idx == d2d::rules::PrisonQuest::kFrozen) npc_states[i].hidden = prison.anya == 2;
+            if (npc.hc_idx == d2d::rules::PrisonQuest::kFrozen && !frozen_kept) npc_states[i].hidden = prison.anya == 2;
         }
     }
 
@@ -645,9 +688,10 @@ auto World::act5_operate(int npc_index, std::uint32_t now_ms) -> bool {
         }
         // The last portal (565, OperateFn 72, FUN_0058e740): with bit 13,
         // home to Harrogath (FUN_0053aec0(0x6d)), the game saved
-        // (FUN_0052e2a0), then the client not busy (FUN_00535060): its
-        // interact cleared, busy (+0x4c), cinematic 7 (D2X_OUT: S->C 0x61,
-        // FUN_0053d940); bit 10. Tyrael opens it after every Baal kill, but
+        // (FUN_0052e2a0), then, if the player isn't busy (FUN_00535060): their
+        // interact cleared, busy (+0x4c), cinematic 7 to their client
+        // (D2X_OUT: S->C 0x61, FUN_0053d940) and bit 10; busy (an item in
+        // the hand), neither. Tyrael opens it after every Baal kill, but
         // bit 13 is this game's clear only (lost at load): without it,
         // unit event 0x13, "I can't" (0x58e80e -> FUN_00553380).
         if (object.object_id == d2d::rules::EveQuest::kLastPortal) {
@@ -655,10 +699,10 @@ auto World::act5_operate(int npc_index, std::uint32_t now_ms) -> bool {
             const Level* town = game_data->level(d2d::rules::level_ids::kHarrogath);
             if (town && town->start.first >= 0) arrive(town, town->start.first, town->start.second, "the last portal");
             save_due = true;
-            // ponytail: S->C 0x61 goes to the taker's client alone. d2d has one
-            // movie for the whole session, so only the lead's ends it (leave,
-            // D2X_OUT, the endgame screen); a co-op partner or LAN joiner stays.
-            if (actor == &lead()) movie = d2d::rules::EveQuest::kEndMovie;
+            if (player_busy(*actor)) return true;
+            // ponytail: a LAN joiner (own_screen) gets no 0x61: d2d's view carries
+            // none, so they stay in the game instead of seeing the ending and leaving.
+            if (!actor->own_screen) { actor->cutscene = true; actor->movie = d2d::rules::EveQuest::kEndMovie; }
             d2d::rules::quest::set(quests(), d2d::rules::EveQuest::kQuest, 10);
             return true;
         }

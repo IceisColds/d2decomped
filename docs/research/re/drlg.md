@@ -42,8 +42,9 @@ out again and rebuilds the camp, and the World writes it back on saving.
 
 
 
-Allocates the act (0x48c bytes), seeds it, then FUN_00641f60,
-FUN_0061b7e0 and **FUN_00678ad0 (act placement, by act 0..4)**. A level's
+Allocates the act (0x48c bytes), seeds it, then FUN_00641f60
+(town_tiles_path_load: its own act number at +0x480 picks that town's tile-set path,
+town-tiles-path-load.md), FUN_0061b7e0 and **FUN_00678ad0 (act placement, by act 0..4)**. A level's
 own record (FUN_00642ae0, 0x230 bytes) comes from its Levels.txt row;
 FUN_006424a0 generates it by DrlgType: 1 maze (FUN_00673b30), 2 preset
 (FUN_00668100), 3 outdoor (FUN_00675360). FUN_00642d10 positions a level
@@ -1289,8 +1290,8 @@ and keeps no cache; the unit lists are copied out of it (FUN_00667620), so
 the result is the same. Cited from decompilation only, no oracle run.
 
 **The DS1 file layout (FUN_00665950, `.\DRLG\Preset.cpp`).** Read from the
-decompile and the asm at 00665a40..00665b00; no oracle run (cited / read,
-not proven). The loader does not copy: the file is read in place and the
+decompile and the asm at 00665a40..00665b00. The loader does not copy:
+the file is read in place and the
 DS1 record keeps pointers into it. Field order and version gates, `v` the
 file's version:
 
@@ -1303,7 +1304,10 @@ file's version:
    only from v >= 16 (else 1).
 3. v >= 4 streams: for each wall, the tile-word stream then its
    orientation stream; then each floor; then the shadow; then, when the
-   substitution type is 1 or 2, one more stream. Wall = first of a pair
+   substitution type is 1 or 2, one more stream, starting at v10. The
+   eight synthetic maps in `tools/emu/ds1_substitution_layer.py` check
+   the stream pointer, following object record and group count in stock
+   1.14d, including both substitution types in v10 and v11. Wall = first of a pair
    because only the second stream goes through the v < 7 conversion
    (table 006eef20, in place), which is an orientation mapping; not
    confirmed independently from the consumers.
@@ -1318,18 +1322,19 @@ file's version:
 6. v >= 14 paths: count; each `{n, x, y}` then n points `{x, y}` plus an
    action dword from v >= 15. A path goes to the first unit in the list
    whose x and y match, found from the list's front (the last of equal
-   units in file order); n = 0 is skipped.
+   units in file order); n = 0 is skipped. `tools/emu/ds1_patrol_path.py`
+   ran this on five synthetic v15 files in stock 1.14d, supplying the file
+   and allocations in memory and omitting the MonPreset table. The D2D
+   test compares each object's points and actions, including reversed
+   duplicates, a negative ID, an empty path and a path with no unit.
 
 Against components/ds1/ds1.hpp: the layer order (walls with their
 orientation, floors, shadow, substitution), the group block, the paths and the
 18/13/15/16/14/12 gates agree. Where they
-differ: (a) the substitution stream is present for v >= 10 with type 1 or 2
-in game.exe, d2d needs v >= 12 (differs only for a v10/11 file; none
-checked); (b) objects: game.exe reads flags from v >= 6 and objects from
+differ: (a) objects: game.exe reads flags from v >= 6 and objects from
 v >= 2, d2d reads 5 dwords from v >= 3 (differs for v 3..5; d2d refuses v <
-4 anyway); (c) d2d throws on more than 4 walls / 2 floors, game.exe has no
-such bound; (d) a path attaches to the first equal-coordinate object in file
-order in d2d, the last in game.exe, and only to units the loader made; paths exist from v14, so unlike the others this applies to shipped files whenever two units share a position (not counted); (e) for v < 7 game.exe maps each orientation stream in place
+4 anyway); (b) d2d throws on more than 4 walls / 2 floors, game.exe has no
+such bound; (c) for v < 7 game.exe maps each orientation stream in place
 (`FUN_0066d7f0`, table 006eef20, 00665ac3; the table is not read here), and
 ds1.hpp keeps the dword unconverted, so v4..6 files differ (none shipped, see
 the census).
@@ -1597,6 +1602,34 @@ status, links +0x1c / +0xe8; FUN_0061b210 moves it).
   agrees, the room1 goes. FUN_0061ba30 wants no flag 0x400000 and status
   > 1. In a town (FUN_006426a0: levels 1, 0x28, 0x4b, 0x67, 0x6d) or the
   Arreat Summit (0x78), every room of the level must be at ≥ 2.
+  FUN_0061a3f0(act, room1) asserts (0x3dd null act, 0x3de act +0x50 set,
+  0x3df null room1) and asks FUN_0061ba30(room1 +0x10). That one answers 0
+  at once while room2 +0x28 has 0x400000, then (FUN_0066c0b0 and
+  FUN_00642a00 only assert: a null room2, level +0x58 or act +0x1b4, or the
+  act's client bit +0x8c, are fatal 0x42b..0x42d, 0x2e7) while +0x44 < 2,
+  then, for a town or the Summit, 0 while any room on the level's list
+  (level +0x10, next +0x24) has +0x44 < 2, else 1.
+  - The pin: FUN_0061aed0(room1, on) is a null-checked thunk to
+    FUN_0061bac0(room1 +0x10, on): on 0 sets 0x400000, nonzero clears it
+    (one bit, not a count). Its 22 callers are portal and quest objects.
+    FUN_0056d130 pins both ends of a portal it opens: the room holding the
+    spot (FUN_00463740) and the twin's (FUN_0056cf40) room; FUN_00535430
+    clears both (room, 1) as a town portal pair closes (it removes the two
+    units, FUN_00555600, first). FUN_00581410 pins the red portal twins the
+    same way. FUN_0056d130 pins whatever object it makes, so the red portals
+    (object 60) hold their rooms too, and only a town portal pair is ever
+    cleared, but for one: FUN_005a9930 (the CairnStones missile) clears its
+    own room's pin right after making the Tristram portal (`(room, 1)`),
+    while the stones' timer's route (FUN_00592d50) does not. In d2d an
+    unpinned room goes, and its floor items are kept as records with a fresh
+    time, where the original's go on ageing. Not yet done in d2d: in
+    `World::tick`'s `sweep_rooms` (`world/tick.cpp`), pin
+    `portal_object(end) == 59 || (portal_object(end) == 60 && end != 2)`
+    in place of the `== 59` test (slot 2 is left out until the two routes are
+    told apart). The other quest objects' and missiles' callers are not traced
+    to d2d's state.
+  - `tools/emu/room_free_gate.py --mutation-check` runs FUN_0061ba30,
+    FUN_0061bac0 and the thunk on made-up levels.
   Then:
   - each unit of the room1 (+0x74, next +0xe8) goes to FUN_005433f0
     (SUnitInactive.cpp). Monsters are stored (FUN_005431f0). Objects are
@@ -1633,9 +1666,13 @@ schedule: every twelfth frame it resets rooms in any player's depth-1 near
 set, ages the others, and after age 10 removes their room index from the
 server and client lay orders. The population bit stays set, so returning
 re-lays shared edges without rolling presets, object groups or monsters a
-second time. ponytail: d2d does not yet draw a new room1 seed on the return,
-does not apply `FUN_0061ba30`'s room flags and town/Summit whole-level gate,
-and keeps live units in the level instead of storing/remaking them. game.exe frees a
+second time. `sweep_idle_rooms` also applies `FUN_0061ba30` (`room_may_go`): a
+room holding an end of an open town portal (object 59, `World::portal`) is
+kept (it keeps ageing and goes the sweep after the pair closes), and a town or
+the Summit goes only while none of its rooms is in a player's depth-1 near
+set (d2d's status below 2; a room not in that set is past status 1).
+ponytail: d2d does not yet draw a new room1 seed on the return, pins no
+red or quest portal's room (its other `FUN_0061aed0` callers), and keeps live units in the level instead of storing/remaking them. game.exe frees a
 room about 5 s after the last player moves 2+ rooms away, and rebuilds it on
 return, with a new room1 seed, its edge tiles re-laid against the rooms
 up then, and its units restored from storage. d2d lays a room as it comes
@@ -1906,7 +1943,7 @@ d2d has no room1 or dungeon record, so these functions show up in d2d as the ste
 - object groups (`objgroups.cpp`): `FUN_0061a210`, `FUN_0061a1f0`, `FUN_0061abf0` in `FUN_00552560`'s gate; `FUN_0061ac10` and `FUN_00619e50` in `FUN_0054db50`'s ways in;
 - `FUN_00619f60` (a room's unit list head, `deaths.cpp`), `FUN_0061ad30` (`area_at`), `FUN_0061a1d0` (a warp's name), `FUN_006196a0` (the automap's wall list), `FUN_0061aa60` (the Day), `FUN_0061ab70` / `FUN_0061aaf0` (`level_ids.hpp`), `FUN_0061a010` / `FUN_0061a040` (the level's walk grid in place of each room1's record).
 
-Not ported, with a `ponytail:` note above `sweep_idle_rooms`: `FUN_0061a3f0` (`FUN_0061ba30`'s gate on freeing a room1) and `FUN_0061aed0` (the room2 pin, flag 0x400000, that keeps a portal's room). d2d frees any room nobody has seen for 10 sweeps.
+`FUN_0061a3f0` / `FUN_0061ba30` (the gate on freeing a room1) are `room_may_go`; `FUN_0061aed0` (the room2 pin, flag 0x400000) is modelled for town portal ends only (`sweep_idle_rooms`' `pins`), with a `ponytail:` note above it for the other callers.
 
 Left as oracle-only, and why:
 

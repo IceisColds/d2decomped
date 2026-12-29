@@ -436,8 +436,9 @@ In d2d: `components/rules/world/shrines.hpp`, `ClientSession::operate`.
   order, every container opened) matches.
 - Built: every recharge and boost shrine (the skill shrine as
   item_allskills 127 on the skill levels), gem (18: `FUN_00582c40`, the
-  first inventory gem with a misc.txt BetterGem goes up one, else a
-  chipped gem, `rand(6)`: gcw gcr gcg gcb gcy gcv), warping (20: see
+  first inventory gem with a misc.txt BetterGem goes and the next grade is
+  made on the ground, `FUN_00582ac0`, else a chipped gem there, `rand(6)`:
+  gcw gcr gcg gcb gcy gcv), warping (20: see
   monsters.md), locked chests and keys, the empty quarter, and all eight
   traps (`ClientSession::spring_trap`; rules in shrines.hpp: `kTrapMissile`,
   `kTrapLevel`, `kPoisonNova`, `trap_undead`). Of the trap monster d2d
@@ -902,7 +903,9 @@ ON's selectable bit and light from its mode. `Npc::client_seed` is separate
 from the server unit seed and advances once when the object's mode changes;
 the renderer and `object_op_ticks` cache and share that mode's roll. Its first
 seed is its room's client stream stepped once (`FUN_00465fd0`; units.md
-"Client unit initialization"). Not ported: OrderFlag2 and Parm7.
+"Client unit initialization"). OrderFlag by mode (+0x131) under perspective: 1
+lies on the ground, 2 stands 0x4cc / 0x466 taller (video-drivers.md
+"Perspective"). Not ported: OrderFlag2's unit flag and Parm7.
 
 23 object layers have a DCC shorter than their COF (the Tree of Inifuss:
 COF and AnimData 2 frames, DCC 1, FrameCnt0 1); FrameCnt keeps most of

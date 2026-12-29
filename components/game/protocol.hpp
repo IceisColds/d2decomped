@@ -36,7 +36,7 @@ struct Move { float x = 0, y = 0; bool fresh = false; };
 // again while the button's held keeps an attack going. `item`: the
 // charged entry's item (its unit id; -1 a skill of the character's own),
 // as the skill select carries the entry's owner (SelectSkillLeft's guid).
-struct UseSkill { int skill = 0; float x = 0, y = 0; int unit = -1; bool left = false; int item = -1; bool stand = false; int unit_type = 1; bool direct = false; };   // direct: touch/controller location cast; stand: shift (stand still) held, the click flag 0x20; unit_type: 0 player, 1 monster, 4 a ground item (Iron Golem's)
+struct UseSkill { int skill = 0; float x = 0, y = 0; int unit = -1; bool left = false; int item = -1; bool stand = false; int unit_type = 1; bool direct = false; bool pad = false; };   // direct: touch/controller location cast; pad: a controller sent it; stand: shift (stand still) held, the click flag 0x20; unit_type: 0 player, 1 monster, 4 a ground item (Iron Golem's)
 // 0x13: interact with an object or NPC (walk up, then operate / talk), by
 // its Level::npcs index: objects and NPCs come with their rooms and never
 // go, and every machine makes the same list from the map seed.
@@ -59,6 +59,8 @@ struct StashGold { int amount = 0; bool deposit = false; };
 struct DropGold { int amount = 0; };
 // 0x58 (FUN_0054c9c0): a finished quest's animation in the log has played: its bit 12, saved.
 struct QuestWatched { int quest = 0; };
+// 0x40 (FUN_0054c0c0): the quest log opened: every quest's log state, please (ev::QuestLogs).
+struct UpdateQuests {};
 // 0x3a: spend `count` stat points on a stat (0 str, 1 energy, 2 dex, 3 vit).
 struct StatPoint { int stat = 0, count = 1; };
 // 0x3b: spend a skill point on the class's skill `skill` (its index 0..29,
@@ -183,7 +185,7 @@ using Command = std::variant<cmd::Move, cmd::UseSkill, cmd::Interact, cmd::Picku
                              cmd::StatPoint, cmd::SkillPoint, cmd::SelectSkill, cmd::UseBelt, cmd::UseItem, cmd::ReadScroll,
                              cmd::ToCursor, cmd::Drop, cmd::ToGrid, cmd::ToBody, cmd::ToBelt, cmd::Socket, cmd::ScrollToBook, cmd::Stack, cmd::ToCube,
                              cmd::OpenTrade, cmd::OpenHire, cmd::Buy, cmd::Sell, cmd::Repair, cmd::Identify, cmd::IdentifyWith, cmd::Hire, cmd::ResurrectMerc, cmd::CloseTrade, cmd::Respec,
-                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::CompanionSkill, cmd::CompanionPin, cmd::CompanionBag, cmd::Say, cmd::Phrase, cmd::PartyScreen, cmd::DoorHover, cmd::QuestWatched,
+                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::CompanionSkill, cmd::CompanionPin, cmd::CompanionBag, cmd::Say, cmd::Phrase, cmd::PartyScreen, cmd::DoorHover, cmd::QuestWatched, cmd::UpdateQuests,
                              cmd::StashShow, cmd::StashPut, cmd::StashTake, cmd::StashSend, cmd::StashStack, cmd::StashAddTab, cmd::StashNameTab>;
 
 // The wire form of a command (what a transport carries): its id byte —
@@ -270,6 +272,7 @@ inline constexpr std::uint8_t kDoorHover = 0x3d;
 inline constexpr std::uint8_t kReadScroll = 0x3e;
 inline constexpr std::uint8_t kPhrase = 0x3f;
 inline constexpr std::uint8_t kResurrect = 0x41;
+inline constexpr std::uint8_t kUpdateQuests = 0x40;
 inline constexpr std::uint8_t kObjectItem = 0x44;
 inline constexpr std::uint8_t kButton = 0x4f;      // game.exe's "click button": +1 u16 0x18 Transmute
 inline constexpr std::uint8_t kWaypoint = 0x49;

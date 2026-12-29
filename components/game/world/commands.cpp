@@ -22,6 +22,7 @@
 #include <d2s_items.hpp>
 #include <hire.hpp>
 #include <hostile_toggle.hpp>
+#include <item_events.hpp>
 #include <item_gen.hpp>
 #include <item_price.hpp>
 #include <level_ids.hpp>
@@ -35,6 +36,7 @@
 #include <quests_act5.hpp>
 #include <replenish.hpp>
 #include <rules.hpp>
+#include <set_list.hpp>
 #include <skills.hpp>
 #include <sound_ids.hpp>
 #include <text_units.hpp>
@@ -65,6 +67,32 @@
 namespace d2d::game {
 
 namespace {
+
+// The requirements pass's last loop on the merc (FUN_0055dbc0, unit flag 0x200) for its hooks: each worn set
+// piece, neither broken nor flagged, off (FUN_0055c730, the keys only it kept up go) and on again (FUN_0055c2c0),
+// in body slot order, so they are filed anew, last.
+void merc_set_pass(const GameData& game_data, std::vector<d2d::d2s::Item>& items, d2d::rules::HookFiling& filed) {
+    d2d::rules::restamp_worn_sets(items);
+    for (int slot = d2d::d2s::body_location::kFirst; slot <= d2d::d2s::body_location::kLast; ++slot)
+        for (std::size_t at = 0; at < items.size(); ++at) {
+            const auto& piece = items[at];
+            if (piece.location != d2d::d2s::item_location::kEquipped || piece.slot != slot || piece.quality != 5 || (piece.flags & 0x4100u) != 0) continue;
+            auto without = items;
+            without.erase(without.begin() + std::ptrdiff_t(at));
+            d2d::rules::file_hooks(gear_hung_props(game_data, without), filed);
+            d2d::rules::file_hooks(gear_hung_props(game_data, items), filed);
+        }
+}
+
+// The merc's whole-inventory relink (FUN_0055f500; on a revive FUN_00577470, the same walk): each item's list off (FUN_006277f0) and on again
+// (FUN_00627910) in inventory order, which is `items`'; the list holds its gems, so an item's keys file as one.
+void relink_merc(const GameData& game_data, const std::vector<d2d::d2s::Item>& items, d2d::rules::HookFiling& filed) {
+    auto props = gear_hung_props(game_data, items);
+    d2d::rules::file_hooks(props, filed);
+    for (auto& given : props)
+        if (given.item >= 0) given.hung = std::uint64_t(std::ranges::find(items, given.item, &d2d::d2s::Item::id) - items.begin());
+    d2d::rules::relink_hooks(props, filed);
+}
 
 // A right skill set (FUN_005701b0, from C->S 0x3c's FUN_0054be70 and the
 // weapon switch): any but skill 5 (Left Hand Swing) clears state 0x55
@@ -438,6 +466,7 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             if (result == d2d::rules::Trade::hireling) {
                 // 0x574ab0: the merc's node loses its dead bit.
                 spawn_merc();
+                relink_merc(*game_data, actor->character.merc_items, actor->merc_hook_filing);   // FUN_00579aa0 -> FUN_00577470
                 d2d::log::info("the merc is back");
             }
             actor->events.push_back(ev::TradeResult{ result, resurrect->npc });
@@ -515,7 +544,7 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
                     }
                     d2d::rules::quest::set(quests(), 15, 0); d2d::rules::quest::set(quests(), 15, 13);
                     d2d::rules::NpcReturns::mark(congrats(), 1);                   // FUN_00544fa0(1): Lut Gholein's
-                    movie = 3;                                                     // S->C 0x61 {3}: Act03start
+                    start_movie(3);                                                // S->C 0x61 {3}: Act03start (FUN_005467e0)
                 }
                 set_waypoint(waypoint_index(*game_data, d2d::rules::level_ids::kKurastDocks));
                 arrive(docks, docks->start.first, docks->start.second, "Meshif's boat");
@@ -531,7 +560,7 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             const Level* lut_gholein = game_data->level(d2d::rules::level_ids::kLutGholein);
             if (!lut_gholein || lut_gholein->start.first < 0) { d2d::log::warn("Lut Gholein didn't build; the caravan stays"); return true; }
             if (!quest::bit(quests(), 7, 0)) {                                 // S->C 0x61 {2}: Act02start; FUN_00544fa0(0): the camp's
-                d2d::rules::quest::set(quests(), 7, 0); d2d::rules::quest::set(quests(), 7, 13); movie = 2;
+                d2d::rules::quest::set(quests(), 7, 0); d2d::rules::quest::set(quests(), 7, 13); start_movie(2);
                 d2d::rules::NpcReturns::mark(congrats(), 0);
             }
             set_waypoint(waypoint_index(*game_data, d2d::rules::level_ids::kLutGholein));
@@ -681,6 +710,12 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             if (watched->quest >= 0 && watched->quest < d2d::rules::quest::kWatchable) d2d::rules::quest::set(quests(), watched->quest, d2d::rules::quest::kDoneWatched);
             return true;
         }
+        if (std::holds_alternative<cmd::UpdateQuests>(command)) {
+            if (hosted_quests) return true;
+            std::erase_if(actor->events, [](const Event& event) { return std::holds_alternative<ev::QuestLogs>(event); });   // one answer a View
+            actor->events.push_back(ev::QuestLogs{ current_quest_logs(quests()) });
+            return true;
+        }
         if (const auto* message = std::get_if<cmd::QuestMessage>(&command)) {   // only what that NPC has to say; 0x54ba90
             if (hosted_quests || std::size_t(message->npc) >= level->npcs.size()) return true;
             if (level->npcs[std::size_t(message->npc)].operate_fn == d2d::rules::operate_fn::kJournal) {     // the journal's 396 (a2q4's +0xcc: no NPC)
@@ -775,11 +810,18 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         // skills the pair the other set kept (player data +0x80 / +0x84); a kept
         // one no longer usable (FUN_00647960 says 2 or 7) gives way to the
         // skill list's current one (+8 / +0xc: FUN_00620190 / FUN_006201d0),
-        // the one before the switch. Not while dying or dead (FUN_005541b0).
+        // the one before the switch. Not while dying or dead (FUN_005541b0),
+        // nor while a skill's in use: FUN_0054ce70 asks the unit's current
+        // skill (FUN_00620250) first, set as a skill starts (FUN_00580a70)
+        // and cleared as its mode ends (FUN_0057f020): the attacks, the
+        // casts, the throw and the sequences here.
+        // ponytail: the walk up to a skill's target holds the skill too
+        // (FUN_00580a70 sets it before the walk); d2d switches there.
         // 0x623300, 0x623350: the kept pair, read and set.
         if (std::holds_alternative<cmd::SwapWeapons>(command)) {
             namespace body = d2d::d2s::body_location;
-            if (!actor->character.expansion || fight.dead()) return;
+            const int mode = actor->pmode;
+            if (!actor->character.expansion || fight.dead() || attack_mode(mode) || mode == kModeA2 || mode == kModeSC || mode == kModeTH) return;
             // The hands come off first, right then left (FUN_0063d2b0 each),
             // then the switch's go in, right then left (FUN_0063d1d0 each).
             auto& items = actor->character.items;
@@ -833,6 +875,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             return;
         }
         if (std::holds_alternative<cmd::CloseStorage>(command)) {
+            actor->storage_open = false;   // FUN_00554190, as FUN_00564d50 (0x12) and FUN_00566ae0 (0x17) end the interaction
             tome_rebuild();
             actor->stash_page = StashPage::kPersonal;                      // d2d's shared stash opens on the player's own page
             actor->stash_index = 0;
@@ -919,6 +962,8 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
                     worn.erase(found);
                     actor->held->location = d2d::d2s::item_location::kStored;
                     actor->held->slot = 0;
+                    d2d::rules::restamp_worn_sets(worn);                          // FUN_0055df00, then
+                    relink_merc(*game_data, worn, actor->merc_hook_filing);       // FUN_0055f500 on the merc (0x54d20c)
                 }
                 return;
             }
@@ -939,10 +984,14 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
                 worn.erase(found);
                 actor->held->location = d2d::d2s::item_location::kStored;
                 actor->held->slot = 0;
+                d2d::rules::file_hooks(gear_hung_props(*game_data, worn), actor->merc_hook_filing);   // off before the new one's on
             }
             put.location = d2d::d2s::item_location::kEquipped;
             put.slot = slot;
             worn.push_back(std::move(put));
+            d2d::rules::stats_on(worn, worn.back());          // FUN_005606b0 -> FUN_0055c2c0: the newest, whatever it was
+            d2d::rules::file_hooks(gear_hung_props(*game_data, worn), actor->merc_hook_filing);
+            merc_set_pass(*game_data, worn, actor->merc_hook_filing);   // FUN_005606b0 -> FUN_0055dbc0, then FUN_0055df00
             return;
         }
         if (const auto* use_belt = std::get_if<cmd::UseBelt>(&command)) {
@@ -1231,8 +1280,10 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         }
         auto use_skill = std::get<cmd::UseSkill>(command);
         // Native direct input carries its own policy; pointer commands never enter here.
+        // A spot that isn't finite, or is farther off than any level (Fight::start_sight_open's bound), goes nowhere.
+        constexpr float kFarCells = 65536.f;
+        if (use_skill.direct && !(std::abs(use_skill.x) <= kFarCells && std::abs(use_skill.y) <= kFarCells)) return;
         if (direct_casts && use_skill.direct) {
-            if (!std::isfinite(use_skill.x) || !std::isfinite(use_skill.y)) return;
             const auto* row = game_data->skills.get(use_skill.skill);
             if (row && (self_cast(*row) || row->srvdofunc == ServerDoFunction::kNova || row->srvdofunc == ServerDoFunction::kWarCry
                 || row->srvdofunc == ServerDoFunction::kStaticField || row->srvdofunc == ServerDoFunction::kStateAroundCaster)) {
@@ -1265,7 +1316,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         const int monster_index = use_skill.unit_type == 1 ? fight.monster_index(use_skill.unit) : -1;
         Fight::Hero* const struck_player = use_skill.unit_type == 0 ? fight.hero_of(use_skill.unit) : nullptr;
         const bool pvp = struck_player && fight.may_strike(*struck_player);
-        actor->attack_player = -1;
+        const int queued_player = std::exchange(actor->attack_player, -1);
         // A converted monster is the player's side: the cursor never picks it, so no attack.
         // FUN_00467a10 gives a converted monster as a null target, so the click walks (attacks in
         // place with shift) and a held attack never targets it (cursor-units.md "The click's own
@@ -1279,6 +1330,12 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         const bool stand_out_of_reach = use_skill.stand && skill && !fight.missile_skill(*skill) && !fight.spot_skill(*skill) && !moving_skill(*skill)
                                         && (!fight.summon_skill(*skill) || skill->target_corpse)   // FUN_00461c70 asks for shift past 0x461d0c only: kinds 1 and 4
                                         && ((live && out_of_reach(target->unit.x, target->unit.y)) || (pvp && out_of_reach(struck_player->player.x, struck_player->player.y)));
+        // The attack this command starts or queues; one that starts none (a self-cast) leaves the queued one's as it was.
+        const auto own_attack = [&](int attack_id, const ChargedSkill& charge) {
+            actor->attack_skill = attack_id;
+            actor->attack_charge = charge;
+            actor->attack_pad = use_skill.pad;
+        };
         // Attack at a spot (the click's FUN_00461700(0) -> C->S 0x05 / 0x08 -> FUN_00549ad0): its start
         // (srvstfunc 1, FUN_0056ca40) asks for no target, only a bow's ammo, so the player swings where
         // it stands, turned to the spot; the do (FUN_0056f070) has no unit to hit. A bow's or a thrown
@@ -1302,8 +1359,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             }
             if (actor->pmode >= 0 || fight.dead()) return;
             actor->attack_mon = actor->attack_player = -1;
-            actor->attack_skill = 0;
-            actor->attack_charge = {};
+            own_attack(0, {});
             actor->player.walking = false;
             fight.turn_toward(use_skill.x, use_skill.y);
             (void)fight.start_swing(now_ms);
@@ -1315,16 +1371,14 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             if (actor->pmode >= 0 || fight.dead()) return;
             fight.other_target();                                                    // faces it, -1 with none in reach
             if (actor->attack_mon < 0) return;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
             if (!fight.start_swing(now_ms)) actor->attack_mon = actor->attack_player = -1;
         };
         const auto none_spot = [&] {
             actor->interact_npc = actor->pick_item = -1;
             if (actor->pmode >= 0 || fight.dead()) return;
             actor->attack_mon = actor->attack_player = -1;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
             actor->player.walking = false;
             fight.turn_toward(use_skill.x, use_skill.y);
             (void)fight.start_swing(now_ms);
@@ -1348,9 +1402,13 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         if (goes == 0 && fight.potion_wielded()) return;     // FUN_004c5f30: no start, no packet
         if (goes >= 0) ++actor->pierce_idx;
         // Only direct input cancels a stale approach for an accepted location cast.
-        const bool direct = direct_casts && use_skill.direct && use_skill.unit < 0 && use_skill.unit_type == 1
+        // Charge and Leap Attack go at open ground for a controller without the host's option too: its hold places them. A mouse's, a key's and a finger's don't.
+        const bool placed_move = use_skill.pad && skill && (skill->srvdofunc == ServerDoFunction::kCharge || skill->srvdofunc == ServerDoFunction::kLeapAttack);
+        const bool direct = (direct_casts || placed_move) && use_skill.direct && use_skill.unit < 0 && use_skill.unit_type == 1
             && skill && !skill->passive && !skill->aura;
-        if (direct && goes == use_skill.skill && actor->pmode < 0) {
+        // A leap that can't land there is refused below, and leaves the hero's walk and target as they were.
+        const bool no_landing = direct && skill->srvdofunc == ServerDoFunction::kLeapAttack && level->unit_blocked(use_skill.x, use_skill.y);
+        if (direct && !no_landing && goes == use_skill.skill && actor->pmode < 0) {
             actor->attack_mon = actor->attack_player = actor->interact_npc = actor->pick_item = -1;
             actor->player.walking = false;
             actor->player.path.clear();
@@ -1365,18 +1423,17 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         } else if (skill && self_cast(*skill)) {                                            // Holy Shield: where the player stands
             if (fight.cast(use_skill.skill, now_ms, std::pair{ use_skill.x, use_skill.y }, use_skill.unit, use_skill.unit_type)) { actor->player.walking = false; actor->interact_npc = -1; }
         } else if (skill && direct && (skill->srvdofunc == ServerDoFunction::kCharge || skill->srvdofunc == ServerDoFunction::kLeapAttack)) {
-            if (actor->pmode >= 0 || (skill->srvdofunc == ServerDoFunction::kLeapAttack && level->unit_blocked(use_skill.x, use_skill.y))) return;
+            if (no_landing) actor->attack_player = queued_player;
+            if (actor->pmode >= 0 || no_landing) return;
             actor->move_x = use_skill.x; actor->move_y = use_skill.y;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
             if (use_skill.x != actor->player.x || use_skill.y != actor->player.y)
                 fight.turn_toward(use_skill.x, use_skill.y);
             (void)fight.start_direct_swing(now_ms);
         } else if (skill && skill->srvdofunc == ServerDoFunction::kWhirlwind && monster_index < 0) {                      // Whirlwind to that point (FUN_005d8f50)
             actor->move_x = use_skill.x; actor->move_y = use_skill.y;
             actor->attack_mon = actor->attack_player = -1;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
             actor->interact_npc = actor->pick_item = -1;
             actor->player.walking = false;
             fight.turn_toward(actor->move_x, actor->move_y);
@@ -1402,8 +1459,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         } else if (skill && direct && !skill->passive && !skill->target_corpse && !skill->target_ally && !skill->target_pet
                    && skill->range == "h2h" && skill_built(*skill)) {
             if (actor->pmode >= 0) return;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
             if (use_skill.x != actor->player.x || use_skill.y != actor->player.y)
                 fight.turn_toward(use_skill.x, use_skill.y);
             (void)fight.start_direct_swing(now_ms);
@@ -1419,8 +1475,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             actor->interact_npc = actor->pick_item = -1;
             actor->attack_mon = actor->attack_player = -1;
             actor->attack_player = struck_player->id;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
         } else if (stand_out_of_reach) {
             // Shift held and the unit out of reach: a melee skill (FUN_00645460 1, h2h or a melee weapon's
             // both) swings where the player stands, at the click (FUN_00461c70: flag 0x20 -> FUN_00461700(0)),
@@ -1442,8 +1497,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             actor->interact_npc = actor->pick_item = -1;
             actor->attack_mon = monster_index;
             actor->attack_player = -1;
-            actor->attack_skill = use_skill.skill;
-            actor->attack_charge = entry;
+            own_attack(use_skill.skill, entry);
         }
     }
 

@@ -470,7 +470,16 @@ Modelled by tools/emu/place_monster_at_unit.py.
   ("an evil force", what "Dummy" reads); with neither lead, the DescStr
   alone. It is set with the name's colour (`[EBP-4]` to `FUN_00452520`,
   0x454e54).
-  d2d: `draw_monster_bar`, `MonType::desc_key`.
+  `FUN_00452580` itself (read 2026-12-25) returns 0, making none, before it
+  looks at the flags when `FUN_0045ae90` (the side-panel state, `DAT_007a5210`)
+  is 3 (both sides, or a store, stash, cube: menu.md) or `FUN_004b3230` is
+  nonzero (it returns `DAT_007c0d29`, set while an NPC talk is open by
+  `FUN_004b1640`, and writes `DAT_007c0d25`, the unit's id, out through ECX).
+  A unique or minion then gets the plain label above too.
+  d2d: `draw_monster_bar`, `MonType::desc_key`; the gate is
+  `rules::unique_label_made` (`test_unique_label_gate`,
+  `tools/emu/monster_label_gate.py`, 8 inputs); `draw.cpp` feeds it
+  `view_state()` and the open NPC menu, speech or store.
 - **A champion's name** (client FUN_004ac870, the handler at 0x724d78 for
   mods 1, 12, 16 and 36..39; FUN_004ad020 runs the fixed mods 1..4, then
   the monster's own, and the last write wins): "%0 %1" (0x2b40), with the
@@ -705,14 +714,17 @@ The client picks a monster's colour index as it makes the unit:
 5. 30 and up: 2.
 
 Drawn (`FUN_00477530`, the palette the unit draw passes): 0 and 1 none
-(but for monster types 0x16b / 0x16c); 2..7 the table of the graphic's
+but for monster types 0x16b / 0x16c, the Necromancer's skeletons, whose
+Utrans is 0xff: 1 for a pet whose owner isn't hostile, else 0
+(`FUN_004791b0`'s answer turned round at 0x46665c); 2..7 the table of the graphic's
 `Data\Global\Monsters\<code>\COF\palshift.dat` (8 x 256: tables 0..2
 plain, 3..6 Carver, Devilkin, ... colours); 8..29 `RandTransforms.dat`
 table - 8 (30 x 256: reds, oranges, greens, teals, blues, purples). A
 second set (+0x800) is used when a setting (+0x11c) is 2; untraced.
 
 d2d: `World::monster_colour` (game.exe's roll: the same colour for the
-same unit id and name seed), `Scene::monster_map`. A state's
+same unit id and name seed), `Scene::monster_map`, pets, hirelings and a
+game.exe host's monsters too. A state's
 colour shift (states.md) replaces it while it lasts.
 
 ### Ghostly blend (client flag 0x40)

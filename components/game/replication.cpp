@@ -15,6 +15,7 @@
 #include <d2s_items.hpp>
 #include <d2s_write.hpp>
 #include <hire.hpp>
+#include <light.hpp>
 #include <log.hpp>
 #include <motion.hpp>
 #include <overlays.hpp>
@@ -22,6 +23,7 @@
 #include <shake.hpp>
 #include <vendor.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -40,11 +42,19 @@
 
 namespace d2d::game {
 
+namespace {
+constexpr std::uint8_t kViewMessage = 0x70;
+}
+
+bool view_is_keyframe(std::span<const std::uint8_t> bytes) {
+    return bytes.size() >= 2 && bytes[0] == kViewMessage && bytes[1] != 0;
+}
+
 // A View's bytes for a client, against what `enc` sent last (each other
 // player carries its ghost and hostile bytes).
 std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& view, ViewEncoder& enc) {
     wire::Out out;
-    out.u8(0x70);                                              // our own id: game.exe has no packet for a whole view
+    out.u8(kViewMessage);                                      // our own id: game.exe has no packet for a whole view
     const int lvl = view.level ? view.level->id : -1;
     const bool key = enc.level != lvl;
     if (key) { enc.reset(); enc.level = lvl; }
@@ -81,6 +91,8 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
         }
         chunk.i32(view.attack).i32(view.attack_skill).i32(view.aura).i32(view.day.phase).i32(view.day.time).u8(view.day.eclipse).i32(view.day.dimmed).i32(view.day.environment).u8(view.den_cleared).u8(view.diablo_red).i32(view.light_bonus);
         for (const auto quest : view.quest_log) chunk.u8(quest);
+        for (const auto serial : view.quest_notices) chunk.put(serial);
+        chunk.put(view.lan_panels.stash).put(view.lan_panels.orifice).i32(view.lan_panels.orifice_npc).i32(view.lan_panels.orifice_kind);
         for (const auto quest : view.game_quests) chunk.u16(quest);
         chunk.i32(view.den_left).i32(view.arreat_left);
         const auto& panel = view.panel;
@@ -203,6 +215,7 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
         chunk.u8(game_data.item_tables && view.has_character);
         if (game_data.item_tables && view.has_character) {
             wire::items(chunk, view.items, *game_data.item_tables);
+            wire::items(chunk, view.merc_items, *game_data.item_tables);
             chunk.u8(view.held.has_value());
             if (view.held) wire::items(chunk, { *view.held }, *game_data.item_tables);
             chunk.u8(view.store.has_value());
@@ -311,6 +324,7 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
         else if (const auto* unique = std::get_if<ev::UniqueEvent>(&event)) out.u8(13).u8(unique->event);
         else if (const auto* cursor = std::get_if<ev::UseCursor>(&event)) out.u8(14).i32(cursor->item);
         else if (const auto* shaken = std::get_if<ev::Quake>(&event)) out.u8(15).i32(shaken->quake.power).u32(shaken->quake.rise).u32(shaken->quake.hold).u32(shaken->quake.fall);
+        else if (const auto* logs = std::get_if<ev::QuestLogs>(&event)) { out.u8(16); for (const int state : logs->states) out.u8(state); }
         else {
             const auto& open_ui = std::get<ev::OpenUI>(event);
             out.u8(1).u8(int(open_ui.kind)).i32(open_ui.npc).u16(int(open_ui.quest.size()));
@@ -324,7 +338,7 @@ std::vector<std::uint8_t> encode_view(const GameData& game_data, const View& vie
 
 // encode_view's inverse onto `view`: false on malformed bytes.
 static bool read_view(const GameData& game_data, std::span<const std::uint8_t> bytes, View& view) {
-    if (bytes.empty() || bytes[0] != 0x70) return false;
+    if (bytes.empty() || bytes[0] != kViewMessage) return false;
     wire::In input{ bytes };
     auto byte = [&] { return int(input.get<std::uint8_t>()); };
     auto u16 = [&] { return int(input.get<std::uint16_t>()); };
@@ -389,8 +403,13 @@ static bool read_view(const GameData& game_data, std::span<const std::uint8_t> b
             for (auto& colour : sheet.colour) colour = i32();
             view.merc_sheet = sheet;
         }
-        view.attack = i32(); view.attack_skill = i32(); view.aura = i32(); view.day.phase = i32(); view.day.time = i32(); view.day.eclipse = byte() != 0; view.day.dimmed = i32(); view.day.environment = i32(); view.den_cleared = byte() != 0; view.diablo_red = byte() != 0; view.light_bonus = i32();
+        view.attack = i32(); view.attack_skill = i32(); view.aura = i32(); view.day.phase = std::clamp(i32(), 0, 5); view.day.time = std::clamp(i32(), 0, 360 * d2d::rules::kDayScale); view.day.eclipse = byte() != 0; view.day.dimmed = std::clamp(i32(), 0, 255); view.day.environment = std::clamp(i32(), 0, 255); view.den_cleared = byte() != 0; view.diablo_red = byte() != 0; view.light_bonus = i32();
         for (auto& quest : view.quest_log) quest = std::uint8_t(byte());
+        for (auto& serial : view.quest_notices) serial = input.get<std::uint64_t>();
+        view.lan_panels.stash = input.get<std::uint64_t>();
+        view.lan_panels.orifice = input.get<std::uint64_t>();
+        view.lan_panels.orifice_npc = i32();
+        view.lan_panels.orifice_kind = i32();
         for (auto& quest : view.game_quests) quest = std::uint16_t(u16());
         view.den_left = i32();
         view.arreat_left = i32();
@@ -543,6 +562,7 @@ static bool read_view(const GameData& game_data, std::span<const std::uint8_t> b
     body([&] {
         if (!byte() || !game_data.item_tables) return;
         view.items = wire::items(input, *game_data.item_tables);
+        view.merc_items = wire::items(input, *game_data.item_tables);
         view.held.reset();
         if (byte()) if (auto held_items = wire::items(input, *game_data.item_tables); held_items.size() == 1) view.held = std::move(held_items[0]);
         view.store.reset();
@@ -678,6 +698,10 @@ static bool read_view(const GameData& game_data, std::span<const std::uint8_t> b
             auto name = input.str();
             auto text = input.str();
             view.events.push_back(ev::Message{ ev::Message::Kind(kind), std::move(name), std::move(text), byte() });
+        } else if (kind_byte == 16) {
+            ev::QuestLogs logs;
+            for (auto& state : logs.states) state = std::uint8_t(byte());
+            view.events.push_back(logs);
         } else {
             const auto kind = ev::OpenUI::Kind(byte());
             ev::OpenUI open_ui{ kind, i32() };

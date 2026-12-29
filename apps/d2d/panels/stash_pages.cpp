@@ -46,23 +46,19 @@ constexpr std::array<std::uint8_t, 3> kLit{ 255, 200, 60 }, kPlain{ 255, 255, 25
 
 bool inside(const Rect& rect, int x, int y) { return x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]; }
 
-void paint(std::vector<std::uint8_t>& framebuffer, const Rect& rect, std::uint8_t grey) {
-    for (int y = rect[1]; y < rect[1] + rect[3]; ++y)
-        for (int x = rect[0]; x < rect[0] + rect[2]; ++x) {
-            auto* pixel = &framebuffer[(std::size_t(y) * std::size_t(fb_width(framebuffer)) + std::size_t(x)) * 4];
-            pixel[0] = pixel[1] = pixel[2] = grey;
-        }
+void paint(const Canvas& framebuffer, const Rect& rect, std::uint8_t grey) {
+    framebuffer.box(rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3], { grey, grey, grey, 255 });
 }
 
 // `text` in the middle of `rect`, cut to its width.
-void label(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Rect& rect, std::string_view text, const std::array<std::uint8_t, 3>& tint) {
+void label(const Canvas& framebuffer, const Scene& scene, const Rect& rect, std::string_view text, const std::array<std::uint8_t, 3>& tint) {
     const auto& font = scene.font_small;
     while (!text.empty() && font.measure(text) > rect[2] - 2) text = d2d::tbl::first_units(text, d2d::tbl::unit_count(text) - 1);
     font.draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), scene.act_pal, rect[0] + (rect[2] - font.measure(text)) / 2,
                      rect[1] + (rect[3] - font.line_height()) / 2, text, tint[0], tint[1], tint[2]);
 }
 
-void picture(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::d2s::Item& item, const Rect& rect, bool kept) {
+void picture(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Item& item, const Rect& rect, bool kept) {
     const auto* sprite = scene.item_sprite(item);
     if (!sprite || sprite->frames_per_direction() == 0) return;
     const auto& frame = sprite->frame(0, 0);
@@ -70,7 +66,7 @@ void picture(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d
                 rect[1] + (rect[3] - int(frame.height)) / 2, kept ? 256 : kMissing);
 }
 
-void hover(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Rect& rect, std::vector<TextLine> lines, KeptHover* tip) {
+void hover(const Canvas& framebuffer, const Scene& scene, const Rect& rect, std::vector<TextLine> lines, KeptHover* tip) {
     if (tip) *tip = KeptHover{ std::move(lines), rect[0], rect[0] + rect[2], rect[1] + rect[3], rect[1] };
     else draw_hover_text(framebuffer, scene, lines, rect[0], rect[0] + rect[2], rect[1] + rect[3], rect[1]);
 }
@@ -162,7 +158,7 @@ void edit_tab_name(StashTabs& tabs, std::string_view typed, int backspaces) {
     for (; backspaces > 0 && !tabs.name.empty(); --backspaces) d2d::tbl::pop_unit(tabs.name);
 }
 
-void draw_stash_tabs(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const StashView& view, const StashTabs& tabs,
+void draw_stash_tabs(const Canvas& framebuffer, const Scene& scene, const StashView& view, const StashTabs& tabs,
                      int mouse_x, int mouse_y, KeptHover* tip) {
     const int count = int(view.tab_names.size());
     for (const auto& [click, rect] : stash_boxes(view, tabs.first)) {
@@ -188,7 +184,7 @@ void draw_stash_tabs(std::vector<std::uint8_t>& framebuffer, const Scene& scene,
     }
 }
 
-void draw_materials(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const StashView& view, bool expansion,
+void draw_materials(const Canvas& framebuffer, const Scene& scene, const StashView& view, bool expansion,
                     int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place) {
     paint(framebuffer, kPageArea, 0);
     label(framebuffer, scene, { kPageArea[0], kHeaderTop, kPageArea[2], kHeaderHeight }, "Materials", kLit);
@@ -212,7 +208,7 @@ void draw_materials(std::vector<std::uint8_t>& framebuffer, const Scene& scene, 
     }
 }
 
-void draw_grail(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const StashView& view, const d2d::rules::Grail& grail,
+void draw_grail(const Canvas& framebuffer, const Scene& scene, const StashView& view, const d2d::rules::Grail& grail,
                 int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place) {
     paint(framebuffer, kPageArea, 0);
     const int category = view.index / d2d::game::kGrailCategory, page = view.index % d2d::game::kGrailCategory;

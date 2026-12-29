@@ -81,6 +81,11 @@ Rush rush_of(const GameData& game_data, const World::Player& player, std::uint32
 
 }  // namespace
 
+auto World::shot(const Missile& missile) -> View::Shot {
+    return { missile.look ? missile.look : missile.info, missile.x, missile.y, missile.dir, missile.born, missile.sound, missile.anim_rate, missile.motion_z, missile.dies,
+             missile.client_seeded ? std::optional{ missile.client_seed } : std::nullopt, missile.motion, missile.light, missile.born };
+}
+
 auto World::view() const -> View {
         View view;
         view.level = level;
@@ -218,7 +223,9 @@ auto World::view() const -> View {
                                       pet.monster.one_shots, 0,
                                       pet_states(pet, *actor),
                                       pet.monster.id, std::uint32_t(actor->id), pet.monster.type });
+                view.pets.back().npc.colour = monster_colour(pet.monster, true);
             }
+        const auto hostile_to = [&](const Player& other) { return actor->relations.get(actor->id, other.id, d2d::rules::kRelationHostile) != 0; };
         for (const auto& player : players) {                  // the party's mercs and summons, as ours
             if (player.get() == actor || !here(*player)) continue;   // split levels: this level's party
             if (player->merc && player->merc_npc) {                // its life isn't shown (our own pets' portraits only)
@@ -227,6 +234,7 @@ auto World::view() const -> View {
                                             int(fight.merc_gear(*player).sum[std::size_t(d2d::d2s::kFasterGetHitRate)]),
                                             live ? states_over(player->merc->unit.x, player->merc->unit.y, player->merc_aura, *player, &*player->merc, false, 1) : std::vector<std::string_view>{},
                                             player->merc->id, std::uint32_t(player->id), player->merc->type });
+                view.party_pets.back().npc.colour = player->merc_npc->type_colour();
             }
             for (const auto& pet : player->pets)
                 if (pet.where == level) {
@@ -235,6 +243,7 @@ auto World::view() const -> View {
                                                 std::clamp(pet.monster.hit_points * 100 / std::max(pet.monster.stats.hit_points, 1), 0, 100), pet.monster.one_shots, 0,
                                                 pet_states(pet, *player),
                                                 pet.monster.id, std::uint32_t(player->id), pet.monster.type });
+                    view.party_pets.back().npc.colour = monster_colour(pet.monster, !hostile_to(*player));
                 }
         }
         // Run on draws RN only while they walk and have stamina (FUN_0057f090), as our own player.
@@ -249,7 +258,7 @@ auto World::view() const -> View {
                 view.others.push_back({ player->player, cls, player->character.name, std::uint32_t(player->id),
                                         player->character.appearance ? *player->character.appearance : game_data->starting_gear[std::size_t(cls)],
                                         player->ghost ? -1 : player->pmode, running(*player), std::move(states), player->ghost,
-                                        actor->relations.get(actor->id, player->id, d2d::rules::kRelationHostile) != 0, false, walk_percent(*player, now),
+                                        hostile_to(*player), false, walk_percent(*player, now),
                                         player->one_shots });
                 view.others.back().unit.rush = rush_of(*game_data, *player, now);
                 if (player->pmode < 0) view.others.back().unit.cast_light = 0;
@@ -316,8 +325,7 @@ auto World::view() const -> View {
                 }
             for (const auto& missile : fight.missiles)
                 if (missile.info && !missile.unseen)   // the server's alone (Blizzard's shards): the client shows its own
-                    view.missiles.push_back({ missile.look ? missile.look : missile.info, missile.x, missile.y, missile.dir, missile.born, missile.sound, missile.anim_rate, missile.motion_z, missile.dies,
-                                              missile.client_seeded ? std::optional{ missile.client_seed } : std::nullopt, missile.motion, missile.light, missile.born });
+                    view.missiles.push_back(shot(missile));
         }
         if (actor->attack_mon >= 0 && std::size_t(actor->attack_mon) < fight.monsters.size()) view.attack = fight.monsters[std::size_t(actor->attack_mon)].id;
         view.attack_skill = actor->attack_skill;
@@ -370,7 +378,7 @@ auto World::view() const -> View {
         {   // FUN_00544190: a record's +0xe8 if it has one (Tools), else FUN_00543f90
             // The log as the client has it: what the join sent, then only what a 0x5d sent (the records'
             // FUN_00544300 flag-1 sends, ev::QuestNews: rules::quest_log_sent_by_event), each through FUN_00544190's
-            // act test. The join's own sends (FUN_00546270: its FUN_0053d670 and FUN_00544520 are the 0x28 quest
+            // act test, and the 0x52 an opened log asks for (ev::QuestLogs). The join's own sends (FUN_00546270: its FUN_0053d670 and FUN_00544520 are the 0x28 quest
             // words and the 0x29 game flags, no log) are the first player's two +0xd4 sends (rules::join_log_sends);
             // a later player's +0xd8s send to everyone as the World's. A done quest (bits 0 / 15 without 13 / 14)
             // isn't sent (the records' per-player callbacks), so it reads as 0.
@@ -390,11 +398,13 @@ auto World::view() const -> View {
                 for (int quest = 1; quest < int(actor->sent_log.size()); ++quest)
                     if (!d2d::rules::quest_log_send_in_act(quest, act())) actor->sent_log[std::size_t(quest)] = 0;
             }
-            for (const auto& event : actor->events)
+            for (const auto& event : actor->events) {
+                if (const auto* logs = std::get_if<ev::QuestLogs>(&event)) actor->sent_log = logs->states;
                 if (const auto* news = std::get_if<ev::QuestNews>(&event);
                     // 0x545920
                     news && news->quest > 0 && std::size_t(news->quest) < actor->sent_log.size() && d2d::rules::quest_log_send_in_act(news->quest, act()))
                     actor->sent_log[std::size_t(news->quest)] = news->state >= 0 ? std::uint8_t(news->state) : worked_out[std::size_t(news->quest)];
+            }
             view.quest_log = actor->sent_log;
             for (std::size_t quest = 1; quest < view.game_quests.size(); ++quest)
                 view.game_quests[quest] = std::uint16_t((game_quest_done(quest) ? 1 << 13 : 0)
@@ -416,11 +426,14 @@ auto World::view() const -> View {
         }
         view.has_character = true;
         view.header = actor->character.header; view.stats = actor->character.stats; view.items = actor->character.items; view.held = actor->held;
+        view.merc_items = actor->character.merc_items;
         view.hire_offers = hire_offers(act());
         view.stash = stash_view();
         return view;
     }
 
+// The actor's save header: the held item stowed, Resurrect's hand undone, places, level, time, map and the look
+// (FUN_00568f20 -> FUN_0063e510 with the player's class and mode).
 auto World::save_header() -> d2d::d2s::Header {
         stow_held(*game_data, actor->character.header.cls, actor->character.items, actor->held);                  // the item in hand goes back first
         auto header = actor->character.header;
@@ -430,9 +443,16 @@ auto World::save_header() -> d2d::d2s::Header {
         header.level = std::uint8_t(std::clamp<std::int64_t>(actor->character.stats.get(d2d::d2s::kLevel), 1, 99));
         header.last_played = std::uint32_t(std::uint64_t(std::time(nullptr)) & 0xffffffffu);   // the save's 32 bits
         header.map_id = game_data->map_seed;
-        if (actor->character.appearance)   // the save's tints leave states out (FUN_0062c100's state loop sets no tint byte)
+        // The save's tints leave states out (FUN_0062c100's state loop sets no tint byte); its
+        // crossbow rule asks the player's mode and a shapeshift (FUN_0063d930 -> FUN_0064f380 with mode -1,
+        // FUN_00645270 on the hero's self-cast states: Werewolf, Werebear).
+        std::vector<std::string_view> shifted;
+        for (const auto& state : actor->self_states)
+            if (const auto* skill = game_data->skills.get(state.skill)) shifted.emplace_back(skill->aurastate);
+        if (actor->character.appearance)
             header.set_look(game_data->item_pieces.empty() || game_data->comp.empty() ? *actor->character.appearance
-                : game_data->look_of(actor->character.items, {}, d2d::compcode::LookTarget::save));
+                : game_data->look_of(actor->character.items, {}, d2d::compcode::LookTarget::save,
+                                       int(actor->character.header.cls), actor->pmode, shifted));
         return header;
     }
 

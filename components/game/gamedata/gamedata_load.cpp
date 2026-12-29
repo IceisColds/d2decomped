@@ -457,6 +457,7 @@ void load_monsters(GameData& game_data, const d2d::mpq::Stack& mpqs) {
         missile_info.vel_lev = number("VelLev"); missile_info.max_vel = number("MaxVel"); missile_info.accel = number("Accel"); missile_info.activate = number("Activate");
         missile_info.vel = number("Vel"); missile_info.range = number("Range"); missile_info.src_damage = number("SrcDamage"); missile_info.half_2h_src = number("Half2HSrc") != 0; missile_info.min = number("MinDamage"); missile_info.max = number("MaxDamage");
         missile_info.anim_speed = std::max(number("AnimSpeed"), 1); missile_info.anim_len = std::max(number("AnimLen"), 1); missile_info.trans = number("Trans"); missile_info.light = number("Light"); missile_info.flicker = number("Flicker");
+        missile_info.light_colour = colour_cells([&](const std::string& column) { return missiles_table.get(row_index, column); });
         missile_info.skill = missiles_table.get(row_index, "Skill"); missile_info.lev_range = number("LevRange"); missile_info.hit_func = number("pSrvHitFunc"); missile_info.hit_par1 = number("sHitPar1");
         missile_info.prog_overlay = missiles_table.get(row_index, "ProgOverlay");
         missile_info.to_hit = number("ToHit") == 1; missile_info.collide_kill = number("CollideKill") == 1; missile_info.pierce = number("Pierce") == 1; missile_info.return_fire = number("ReturnFire") == 1;
@@ -490,7 +491,7 @@ void load_monsters(GameData& game_data, const d2d::mpq::Stack& mpqs) {
         for (auto [column, into] : { std::pair{ "TravelSound", &missile_info.travel_sound }, std::pair{ "HitSound", &missile_info.hit_sound },
                                     std::pair{ "ProgSound", &missile_info.prog_sound } })
             if (const auto found = game_data.sound_index.find(std::string(missiles_table.get(row_index, column))); found != game_data.sound_index.end()) *into = found->second;
- missile_info.elen = number("ELen"); missile_info.dmg_sym_text = missiles_table.get(row_index, "DmgSymPerCalc"); missile_info.edmg_sym_text = missiles_table.get(row_index, "EDmgSymPerCalc"); missile_info.hit_calc_text = missiles_table.get(row_index, "SHitCalc1"); missile_info.srv_calc_text = missiles_table.get(row_index, "SrvCalc1");
+ missile_info.elen = number("ELen"); missile_info.dmg_sym_text = missiles_table.get(row_index, "DmgSymPerCalc"); missile_info.edmg_sym_text = missiles_table.get(row_index, "EDmgSymPerCalc"); missile_info.hit_calc_text = missiles_table.get(row_index, "SHitCalc1"); missile_info.srv_calc_text = missiles_table.get(row_index, "SrvCalc1"); missile_info.clt_calc_text = missiles_table.get(row_index, "CltCalc1");
         for (int i = 0; i < 5; ++i) {
             missile_info.emin_lev[std::size_t(i)] = number("MinELev" + std::to_string(i + 1));
             missile_info.emax_lev[std::size_t(i)] = number("MaxELev" + std::to_string(i + 1));
@@ -642,6 +643,7 @@ void load_monsters(GameData& game_data, const d2d::mpq::Stack& mpqs) {
     }
 }
 
+// Skills.txt's rows (FUN_00613f80's columns) and the tables read with them.
 void load_skills(GameData& game_data, const d2d::mpq::Stack& mpqs) {
     auto txt = [&](const char* name) {
         auto bytes = mpqs.try_read(std::string(R"(data\global\excel\)") + name + ".txt");
@@ -697,6 +699,7 @@ void load_skills(GameData& game_data, const d2d::mpq::Stack& mpqs) {
         skill_row.use_attack_rate = text("UseAttackRate") == "1"; skill_row.in_town = text("InTown") == "1"; skill_row.attack_no_mana = text("AttackNoMana") == "1";
         skill_row.warp = text("warp") == "1";
         skill_row.line_of_sight = number("lineofsight");
+        skill_row.item_check_start = text("ItemCheckStart") == "1";
         skill_row.restrict_form = number("restrict");
         for (std::size_t slot = 0; slot < 3; ++slot) skill_row.restrict_states[slot] = text("State" + std::to_string(slot + 1));
         skill_row.reqlevel = std::max(number("reqlevel"), 1); if (number("maxlvl") > 0) skill_row.maxlvl = number("maxlvl");
@@ -839,6 +842,13 @@ void load_skills(GameData& game_data, const d2d::mpq::Stack& mpqs) {
             missile_info.srv_calc = d2d::rules::compile_calc(missile_info.srv_calc_text, skill_tables.names, &err);
             ++calcs;
             if (!err.empty()) bad.push_back(name + " SrvCalc1: " + err);
+        }
+    for (auto& [name, missile_info] : game_data.missiles)
+        if (missile_info.clt_do == 3 && !missile_info.clt_calc_text.empty()) {
+            std::string err;
+            missile_info.clt_calc = d2d::rules::compile_calc(missile_info.clt_calc_text, skill_tables.names, &err);
+            ++calcs;
+            if (!err.empty()) bad.push_back(name + " CltCalc1: " + err);
         }
     for (auto& [name, missile_info] : game_data.missiles)
         if (!missile_info.dmg_calc_text.empty()) {
@@ -1060,7 +1070,7 @@ void load_tables(GameData& game_data, const d2d::mpq::Stack& mpqs) {
             GameData::OverlayInfo overlay;
             overlay.file = std::string(overlay_table.get(row, "Filename"));
             overlay.frames = std::max(number("Frames"), 1); overlay.x = number("Xoffset"); overlay.y = number("Yoffset"); overlay.rate = number("AnimRate");
-            overlay.trans = number("Trans"); overlay.radius = number("Radius"); overlay.init_radius = number("InitRadius"); overlay.predraw = number("PreDraw") != 0;
+            overlay.trans = number("Trans"); overlay.radius = number("Radius"); overlay.init_radius = number("InitRadius"); overlay.light_colour = { std::uint8_t(number("Red")), std::uint8_t(number("Green")), std::uint8_t(number("Blue")) }; overlay.predraw = number("PreDraw") != 0;
             overlay.height = { number("Height1"), number("Height2"), number("Height3"), number("Height4") };
             const auto [kept, fresh] = game_data.overlays.emplace(std::string(overlay_table.get(row, "overlay")), std::move(overlay));
             game_data.overlay_rows.push_back(!fresh || kept->second.file.empty() || kept->second.file == "null" ? nullptr : &kept->second);
@@ -1586,7 +1596,9 @@ void load_tables(GameData& game_data, const d2d::mpq::Stack& mpqs) {
             into->name = std::string(levels_table.get(row, "LevelName"));
             into->layer = std::atoi(std::string(levels_table.get(row, "Layer")).c_str());
             into->light = level_light(levels_table.get(row, "Intensity"), levels_table.get(row, "Red"), levels_table.get(row, "Green"), levels_table.get(row, "Blue"));
+            into->light_colour = colour_cells([&](const std::string& column) { return levels_table.get(row, column); });
             into->rain = levels_table.get(row, "Rain") == "1";
+            into->floor_filter = levels_table.get(row, "FloorFilter") == "1";
             const auto env = levels_table.get(row, "SoundEnv");
             for (std::size_t env_row = 0; env_row < sound_env.size(); ++env_row)
                 if (sound_env.get(env_row, "Index") == env) {
@@ -2373,7 +2385,7 @@ void set_map_seed(GameData& game_data, std::uint32_t seed, int difficulty) {
     const Level& old = game_data.town;
     Level town{ .id = old.id, .name = old.name, .type = old.type, .layer = old.layer, .song = old.song, .ambience = old.ambience,
                 .material = old.material, .night_ambience = old.night_ambience, .day_event = old.day_event, .night_event = old.night_event,
-                .event_delay = old.event_delay, .light = old.light, .rain = old.rain, .mud = old.mud, .critters = old.critters };
+                .event_delay = old.event_delay, .light_colour = old.light_colour, .light = old.light, .rain = old.rain, .mud = old.mud, .floor_filter = old.floor_filter, .critters = old.critters };
     game_data.town = std::move(town);
     place_act1(game_data, game_data.mpqs, *game_data.builder->act1, seed);
     lay_camp_picks(game_data, *game_data.builder->act1);

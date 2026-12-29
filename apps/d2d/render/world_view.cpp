@@ -2,26 +2,33 @@
 // Definitions for render/world_view.hpp: drawing the world: tiles, walls, units, lights.
 #include "render/world_view.hpp"
 
+#include "render/canvas.hpp"
+#include "render/draw_list.hpp"
 #include "render/object_frames.hpp"
+#include "render/outline.hpp"
+#include "render/perspective.hpp"
 #include "render/tile_blit.hpp"
 
 #include "common.hpp"
+#include "render/hit_flash.hpp"
+#include "render/item_glow.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 #include "watchdog.hpp"
 
 #include <ai/units.hpp>
-#include <blend.hpp>
 #include <cof.hpp>
 #include <combat.hpp>
 #include <dc6.hpp>
 #include <dt1.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <light_colour.hpp>
 #include <missiles.hpp>
 #include <motion.hpp>
 #include <overlays.hpp>
 #include <palette.hpp>
+#include <picture.hpp>
 #include <roof_pops.hpp>
 #include <room_tiles.hpp>
 #include <rules.hpp>
@@ -38,7 +45,6 @@
 #include <ctime>
 #include <map>
 #include <span>
-#include <thread>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -47,6 +53,13 @@
 namespace d2d::client {
 
 namespace {
+
+// Every palette index as a picture of one pixel (a star).
+constexpr auto kEachIndex = [] {
+    std::array<std::uint8_t, 256> each{};
+    for (std::size_t index = 0; index < each.size(); ++index) each[index] = std::uint8_t(index);
+    return each;
+}();
 
 // A get-hit's time into its mode, as the client steps its frame at the
 // get-hit rate (rules::get_hit_frame: once through, then held; a tick 40 ms).
@@ -130,9 +143,9 @@ static std::array<int, 2> ball_place(const Scene::PlayerAnim& anim, int dir_want
     return { cel.x_offset, cel.y_offset + kDown };
 }
 
-// Draws the level's floors, walls, roofs and units into the framebuffer
+// Lists the level's floors, walls, roofs and units, back to front
 // (world_view.hpp); raised roofs at the environment's intensity.
-void render_world(std::vector<std::uint8_t>& framebuffer,
+void list_world(DrawList& list, int screen_w,
                   const Scene& scene,
                   const Level& level,
                   float cam_x, float cam_y,
@@ -145,8 +158,10 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
     const auto& map = level.ds1;
     if (map.width() == 0 || map.height() == 0) return;
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
-    const int screen_w = fb_width(framebuffer);
     const int cx0 = screen_w / 2;
+    const Perspective camera(screen_w);
+    const Warp* const on_ground = camera.on() ? camera.ground(list) : nullptr;
+    const auto lean = [&](std::size_t from, const Warp* warp) { for (auto& draw : std::span(list.draws).subspan(from)) draw.warp = warp; };
     g_drawn.level = &level;
     g_drawn.cells.clear();
     const int map_width  = map.width();
@@ -183,7 +198,8 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
     // {-0x20, -0x20, W, H + 0x20}, a side panel taking its half
     // (FUN_005130a0, the driver's wall draw).
     auto floor_drawn = [&](int screen_x, int screen_y) {
-        return screen_x >= -0x50 && screen_x < screen_w + 0x50 && screen_y >= -0x50 && screen_y < ui_height() - 0x2f;
+        const int wider = camera.on() ? 0x30 : 0;         // FUN_004ddb70
+        return screen_x >= -0x50 - wider && screen_x < screen_w + 0x50 + wider && screen_y >= -0x50 - wider && screen_y < ui_height() - 0x2f;
     };
     auto wall_drawn = [&](int screen_x, int screen_y, const d2d::dt1::Tile& tile) {
         const int left = g_drawn.panel_side == 2 ? screen_w / 2 - 0x20 : -0x20;
@@ -193,16 +209,15 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
             return block_x >= left && block_x < right && block_y > -0x21 && block_y < ui_height() + 0x20;
         });
     };
-    // A floor is queued in the sweep's order and drawn once the sweep is done,
-    // in horizontal bands on several threads (draw_in_bands): each band draws
-    // every floor in that order, clipped to its rows, so the picture is the same.
-    struct QueuedFloor { const d2d::dt1::Tile* tile; int screen_x, screen_y, cell_x, cell_y; };
-    std::vector<QueuedFloor> floors;
-    floors.reserve(1024);
+    // FUN_004de730: the first group's floors alone, where the player's level says so.
+    const bool smooth_floors = g_smooth_floors && level.floor_filter;
+    // The 3D drivers light a shadow tile at 4 of 255 (0x4df5ac) in the environment's colour (FUN_0050dbe0).
+    const Tint* const shadow_tint = light && light->coloured()
+        ? &list.tints.emplace_back(Tint{ .corners = { d2d::rules::lit_colour(4, light->environment_colour) } }) : nullptr;
     // `layer`: 0 wall, 1 floor, 2 shadow (the pass, not the DT1's own type field).
     // `source`: the Level::Pick or DS1 layer cell it's drawn for (g_drawn).
     // `in_front`: the wall's tile +0x24 bit 0 (wall_in_front).
-    auto blit_cell = [&](int cell_x, int cell_y, const d2d::dt1::Tile& tile, int layer, const void* source, int alpha = 255, bool in_front = false) -> bool {
+    auto blit_cell = [&](int cell_x, int cell_y, const d2d::dt1::Tile& tile, int layer, const void* source, int alpha = 255, bool in_front = false, bool smooth = false) -> bool {
         const auto [iso_x, iso_y] = iso(cell_x, cell_y);
         const int tile_height = std::abs(tile.height);
         // 0x4f68e0: the renderer's slot of it.
@@ -214,12 +229,14 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
         const int screen_y = layer == 0 ? wall_screen_y(iso_y, tile) : iso_y - (tile_height - kIsoH);
         const bool drawn = layer == 1 ? floor_drawn(screen_x, screen_y) : layer == 0 && wall_drawn(screen_x, screen_y, tile);
         if (drawn) g_drawn.cells.push_back({ cell_x, cell_y, source });
-        if (layer == 1) { floors.push_back({ &tile, screen_x, screen_y, cell_x, cell_y }); return drawn; }   // drawn after the sweep, below
+        const auto listed = list.draws.size();
         // 0x4f6980, 0x4f6950: the renderer's slots of a shadow and a wall.
-        if (layer == 2) blit_dt1_shadow(framebuffer, tile, pal, screen_x, screen_y);   // 0x512f90
-        else if (light && layer == 0) blit_dt1_wall_lit(framebuffer, tile, *light, screen_x, screen_y, cell_x, cell_y, in_front, alpha);
-        else if (light) blit_dt1_tile_lit(framebuffer, tile, *light, screen_x, screen_y, cell_x, cell_y, alpha);
-        else blit_dt1_tile(framebuffer, tile, pal, screen_x, screen_y, alpha);
+        if (layer == 2) list_shadow(list, tile, pal, screen_x, screen_y, shadow_tint);   // 0x512f90
+        else if (light && layer == 0) list_wall_lit(list, tile, *light, screen_x, screen_y, cell_x, cell_y, in_front, alpha);
+        else if (light) list_tile_lit(list, tile, *light, screen_x, screen_y, cell_x, cell_y, alpha);
+        else list_tile(list, tile, pal, screen_x, screen_y, alpha);
+        if (smooth && list.draws.size() > listed) list.draws.back().smooth = true;
+        if (camera.on() && list.draws.size() > listed) lean(listed, layer == 0 ? camera.wall(list, tile.direction, iso_x, iso_y - 48) : on_ground);
         return drawn;
     };
     // Walls in front of the player see-through (FUN_004dd060 /
@@ -249,7 +266,8 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
     Hole hole{ {}, 70 };                                  // round each player's body
     for (const auto& [player_x, player_y] : players) {
         const auto [hole_x, hole_y] = iso_point(player_x, player_y);
-        hole.centres.emplace_back(hole_x, hole_y - 40);
+        const auto body = camera.unit(hole_x, hole_y);
+        hole.centres.emplace_back(body.x, body.y - 40);
     }
     // The area record at a cell (FUN_0066ce30's grid): null in a room
     // without Logicals (its one area has no rect).
@@ -337,15 +355,14 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
     // A side panel doesn't move them (stars.md): the field is the screen's width by its height less 0x28.
     if (level.id == d2d::rules::level_ids::kArcaneSanctuary) {
         static d2d::rules::Stars stars;
-        const int screen_h = d2d::rules::Stars::field_height(int(framebuffer.size() / 4) / std::max(screen_w, 1));   // 0x7a521c
+        const int screen_h = d2d::rules::Stars::field_height(fb_height());   // 0x7a521c
         if (!stars.made)
             stars.make(std::uint32_t(std::uint64_t(std::time(nullptr)) & 0xffffffffu) + elapsed_ms, screen_w, screen_h,   // game.exe: time() and the clock mixed (FUN_00650de0)
                        [&](int red, int green, int blue) { return upal_splash.nearest(red, green, blue); });
         for (const auto& star : stars.stars) {
             if (star.x < 0 || star.y < 0 || star.x >= screen_w || star.y >= screen_h) continue;
-            const auto colour = upal_splash[star.colour];
-            auto* pixel = framebuffer.data() + (std::size_t(star.y) * std::size_t(screen_w) + std::size_t(star.x)) * 4;
-            pixel[0] = colour.r; pixel[1] = colour.g; pixel[2] = colour.b;
+            static const std::array<d2d::picture::Id, 256> each_index;
+            if (star.colour) list.draws.push_back({ .pixels = &kEachIndex[star.colour], .picture = each_index[star.colour].number, .width = 1, .height = 1, .left = star.x, .top = star.y, .palettes = &upal_splash });
         }
         stars.step(elapsed_ms, screen_w, screen_h);
     }
@@ -448,7 +465,7 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                     const auto& pick = cell_picks[listed.pick];
                     if (pick.layer != 1 || pick.group != group || hidden(*room_level, pick)) continue;
                     if (const auto* tile = game::animated_tile(cell_picks, listed.pick, elapsed_ms))
-                        splash_at(cell_x, cell_y, *tile, blit_cell(cell_x, cell_y, *tile, 1, &pick));
+                        splash_at(cell_x, cell_y, *tile, blit_cell(cell_x, cell_y, *tile, 1, &pick, 255, false, smooth_floors && group == 1));
                 }
             for (const auto& listed : room_floors) room_drawn.emplace_back(room_level, listed.cell, listed.pick);
         }
@@ -468,7 +485,7 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                     // A pick a near room listed was drawn above; another room's on the same cell still draws here.
                     if (std::ranges::binary_search(room_drawn, std::tuple{ cell_level, std::uint32_t(off), std::uint16_t(index) })) continue;
                     if (pick.layer == 1 && !hidden(*cell_level, pick))
-                        if (const auto* tile = game::animated_tile(cell_picks, index, elapsed_ms)) splash(*tile, blit_cell(cell_x, cell_y, *tile, 1, &pick));
+                        if (const auto* tile = game::animated_tile(cell_picks, index, elapsed_ms)) splash(*tile, blit_cell(cell_x, cell_y, *tile, 1, &pick, 255, false, smooth_floors && pick.group == 1));
                 }
                 continue;
             }
@@ -482,20 +499,11 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                 // (0, 0, 0) with it is the grass tile, without it nothing.
                 if (cell.hidden || !(cell.prop1 & 2)) continue;
                 if (auto* tile = find_tile(*cell_level, cell.style, cell.sequence, /*type=*/0)) {
-                    splash(*tile, blit_cell(cell_x, cell_y, *tile, 1, &cell));
+                    splash(*tile, blit_cell(cell_x, cell_y, *tile, 1, &cell, 255, false, smooth_floors && &floor_layer == &cell_map.floors().front()));
                 }
             }
         }
     }
-    static const int floor_bands = std::clamp(int(std::thread::hardware_concurrency()), 1, 4);
-    draw_in_bands(floor_bands, [&](Rows rows) {
-        for (const auto& queued : floors) {
-            if (queued.screen_y >= rows.end || queued.screen_y + std::abs(queued.tile->height) <= rows.begin) continue;
-            if (light) blit_dt1_tile_lit(framebuffer, *queued.tile, *light, queued.screen_x, queued.screen_y, queued.cell_x, queued.cell_y, 255, nullptr, rows);
-            else blit_dt1_tile(framebuffer, *queued.tile, pal, queued.screen_x, queued.screen_y, 255, nullptr, rows);
-        }
-    });
-
     // The rain's splashes and the mud's bubbles on the floor (FUN_00473c00 →
     // FUN_00473a70: draw mode 3, additive), each moved by the side panel's
     // quarter (-W/4 right open, +W/4 left) and drawn when that spot lies in
@@ -506,14 +514,15 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
         const int shift = g_drawn.panel_side == 1 ? -(screen_w / 4) : g_drawn.panel_side == 2 ? screen_w / 4 : 0;
         const int left = g_drawn.panel_side == 2 ? screen_w / 4 * 2 : 0, right = g_drawn.panel_side == 1 ? screen_w - screen_w / 4 * 2 : screen_w;
         const auto overlay = [&](const std::array<d2d::dc6::Sprite, 4>& sprites, const d2d::rules::Rain::Splash& piece) {
-            const int at_x = piece.x + shift;
-            if (at_x < left || at_x >= right || piece.y < 0 || piece.y >= ui_height() - 0x2f) return;
+            const auto [at_x, at_y, size] = camera.floor(piece.x + shift, piece.y);
+            if (at_x < left || at_x >= right || at_y < 0 || at_y >= ui_height() - 0x2f) return;
             if (const auto frames = sprites[std::size_t(piece.kind)].frames(); piece.frame < int(frames.size()))
-                blit_additive(framebuffer, frames[std::size_t(piece.frame)], upal_splash, nullptr, at_x, piece.y);
+                list_sprite(list, frames[std::size_t(piece.frame)], upal_splash, at_x, at_y, Mix::share);
         };
         for (const auto& rain_splash : rain->splashes) overlay(scene.rain_splash, rain_splash);
         for (const auto& bubble : rain->bubbles) overlay(scene.mud_bubble, bubble);
     }
+    const auto shadows_from = list.draws.size();
     // Tile shadows (orientation 13), once every floor is down: a shadow
     // reaches over the cells after its own (FUN_004df510 → driver +0xa4,
     // after the floors' FUN_004ded10 and the splashes).
@@ -555,8 +564,24 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
             elapsed = object_elapsed(unit, elapsed);
             elapsed = get_hit_elapsed(unit, elapsed);
             if (past_cof(unit, elapsed)) continue;
-            shadow_composite(framebuffer, *unit.anim, unit.dir, elapsed, anchor_x, anchor_y);
+            if (!camera.reaches(ground_x, ground_y)) continue;
+            const auto listed = list.draws.size();
+            list_unit_shadow(list, *unit.anim, unit.dir, elapsed, pal, anchor_x, anchor_y);
+            if (camera.on()) {                            // at its own size (FUN_00471620: slot +0x68 not asked)
+                const auto feet = camera.unit(ground_x, ground_y);
+                lean(listed, Perspective::standing(list, ground_x, ground_y, { feet.x, feet.y }));
+            }
         }
+    }
+    if (!g_blended_shadows && blends_as_3d(light))        // FUN_0050b690, FUN_0050cd40: blend state 1, nothing of the ground kept
+        for (auto& draw : std::span(list.draws).subspan(shadows_from)) draw.mix = Mix::opaque;
+    for (const auto& unit : units) {                      // on the floor: units, items and walls stand in it
+        if (!unit.glow) continue;
+        const auto [ground_x, ground_y] = iso_point(unit.x, unit.y);
+        if (!camera.reaches(ground_x, ground_y)) continue;
+        const auto listed = list.draws.size();
+        list_glow(list, *unit.glow, ground_x, ground_y, elapsed_ms - unit.mode_ms);
+        lean(listed, on_ground);
     }
     set_phase(MainPhase::IngameWalls);
     // Walls / trees / roofs — same row-major sweep, per-cell one-pass
@@ -597,7 +622,29 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
             // Its motion record moves its draw (FUN_004da350's offsets, FUN_00471ec0): culled where it's drawn.
             const auto lifted = d2d::rules::motion_screen(in_air(unit, elapsed_ms));
             const int anchor_x = ground_x + lifted.x, anchor_y = ground_y + lifted.y;
-            if (anchor_x < -200 || anchor_x > screen_w + 200 || anchor_y < -100 || anchor_y > ui_height() + 300) continue;
+            if (anchor_x < -200 || anchor_x > screen_w + 200 || anchor_y < -100) continue;
+            const bool only_beam = anchor_y > ui_height() + 300;
+            if (only_beam && (!unit.sprite || !unit.glow || !unit.glow->beam || anchor_y > ui_height() + kBeamHeight)) continue;
+            if (!camera.reaches(ground_x, ground_y)) continue;
+            // Under the camera our own player keeps its size (FUN_00470ec0 turns it off for them).
+            const bool own = unit.npc == -1 && unit.overlay_class == 1;
+            auto feet = camera.unit(ground_x, ground_y, unit.order == 2);
+            if (own) feet.scale = 0x100;
+            struct Leaning {                              // whatever this turn of the loop lists, however it ends
+                DrawList& list;
+                std::size_t from;
+                const Warp* warp;
+                Leaning(DrawList& into, const Warp* leaned) : list(into), from(into.draws.size()), warp(leaned) { list.leaning = leaned; }
+                Leaning(const Leaning&) = delete;
+                Leaning& operator=(const Leaning&) = delete;
+                ~Leaning() {
+                    list.leaning = nullptr;
+                    if (warp) for (auto& draw : std::span(list.draws).subspan(from)) draw.warp = warp;
+                }
+            };
+            const Leaning leaning{ list, !camera.on() ? nullptr : unit.order == 1 ? camera.lying(list) : Perspective::standing(list, ground_x, ground_y, feet) };
+            const auto shown_x = [&](int x) { return feet.x + (x - ground_x) * feet.scale / 0x100; };
+            const auto shown_y = [&](int y) { return feet.y + (y - ground_y) * feet.scale / 0x100; };
             // Bright-alpha (draw mode 7): the unit under the cursor
             // (FUN_00467a10 -> FUN_00471ec0) and a Ghostly champion
             // (umod 36, FUN_005a1080). Its light doubles, clamped
@@ -606,14 +653,14 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
             // (type 2, 0x4dc909) through the same FUN_00471ec0, whose
             // hover test (0x4720f6) and mode 7 don't look at the type.
             const bool bright = unit.highlight || unit.ghostly;
-            const auto& lpal = !light ? upal0
-                             : (*light->pal)[std::size_t((bright ? std::clamp(light->unit_at(unit.x, unit.y) * 2, 0x40, 0xff) : light->unit_at(unit.x, unit.y)) >> 3)];
+            const int unit_light = !light ? 0xff : bright ? std::clamp(light->unit_at(unit.x, unit.y) * 2, 0x40, 0xff) : light->unit_at(unit.x, unit.y);
+            const Tint* tint = light && light->coloured() ? &list.tints.emplace_back(Tint{ .corners = { light->unit_colour(unit.x, unit.y, unit_light) } }) : nullptr;
+            const auto& lpal = !light || tint ? upal0 : (*light->pal)[std::size_t(unit_light >> 3)];
             // A state's colour shift wins over the unit's own colour
             // (a monster's palshift / RandTransforms, an item's colormap).
             const auto* umap = unit.shift ? unit.shift : unit.cmap;
             // 0x6072f0, 0x607480: the rows through both maps, whole and clipped.
-            const auto spal = umap ? Scene::mapped(lpal, umap) : d2d::palette::Palette{};
-            const auto& upal = umap ? spal : lpal;
+            const auto& upal = umap ? list.palettes.emplace_back(Scene::mapped(lpal, umap)) : lpal;
             // Its overlays: PreDraw ones behind it, the rest in front
             // (FUN_00470390: AnimRate x 16 / 256 frames a tick).
             auto draw_overs = [&](bool pre) {   // 0x46e300
@@ -625,7 +672,7 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                     int frame_index = d2d::rules::overlay_frame(elapsed_ms - overlay.start, overlay.overlay->rate, int(frames), overlay.once);
                     if (frame_index < 0 && overlay.holds) frame_index = int(frames) - 1;
                     if (frame_index < 0 || !spr->directions()) continue;
-                    if (blit_dcc_frame(framebuffer, spr->frame(std::uint8_t(std::uint32_t(unit.dir) % spr->directions()), std::int32_t(frame_index)), upal0,
+                    if (list_frame(list, screen_w, spr->frame(std::uint8_t(std::uint32_t(unit.dir) % spr->directions()), std::int32_t(frame_index)), upal0,
                                        anchor_x + overlay.overlay->x, anchor_y + overlay.overlay->dy(unit.overlay_class), draw_mode(overlay.overlay->trans)))
                         Scene::note_drawn("overlays", overlay.overlay->file);
                 }
@@ -642,6 +689,9 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                 const std::uint32_t per_256 = unit.missile_rate > 0 ? std::uint32_t(unit.missile_rate) : std::uint32_t(unit.missile->anim_speed) * 16u;
                 const std::uint32_t frames = std::min<std::uint32_t>(std::uint32_t(unit.missile->anim_len), fpd);
                 auto frame = (elapsed_ms - unit.mode_ms) * per_256 / (40u * 256u) % frames;
+                // Client do 2 (blood) outlives its animation while its spot is on the screen: it plays once and stays.
+                if (unit.missile->clt_do == 2 && unit.missile->loop_anim == 0)
+                    frame = std::uint32_t(d2d::rules::held_frame(int((elapsed_ms - unit.mode_ms) / 40u), int(frames), int(per_256)));
                 if (unit.missile->clt_do == 5 && unit.missile_dies > unit.mode_ms) {
                     // Client do 5 (FUN_004d3540 / FUN_004d30c0): rise once, burn in SubStart..SubStop, sink at the end.
                     // The jump's draw on the client unit's seed (+0x20: FUN_00465fd0, client_unit_seed at its spot's room),
@@ -669,18 +719,20 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                 // draw mode 3 / 4).
                 // 0x512410.
                 // 0x4f6450: the renderer's slot of it.
-                if (blit_dcc_frame(framebuffer, spr.frame(d2d::game::missile_direction(unit.dir, int(dirs)), std::uint8_t(frame)), upal, anchor_x, anchor_y, unit.missile->trans))
+                if (list_frame(list, screen_w, spr.frame(d2d::game::missile_direction(unit.dir, int(dirs)), std::uint8_t(frame)), upal, anchor_x, anchor_y, unit.missile->trans, tint))
                     Scene::note_drawn("missiles", unit.missile->cel_file);
                 continue;
             }
             if (unit.sprite) {
                 const auto* flippy = flippy_frame(*unit.sprite, elapsed_ms - unit.mode_ms);
                 if (!flippy) continue;
-                blit_at_anchor(framebuffer, *flippy, upal, anchor_x, anchor_y);
+                if (unit.glow) list_beam(list, *unit.glow, anchor_x, anchor_y, ui_height(), elapsed_ms - unit.mode_ms);
+                if (only_beam) continue;
+                list_sprite(list, *flippy, upal, anchor_x, anchor_y, Mix::opaque, tint);
                 bounds = { anchor_x + flippy->offset_x, anchor_y + flippy->offset_y - int(flippy->height) + 1,
                       anchor_x + flippy->offset_x + int(flippy->width), anchor_y + flippy->offset_y + 1 };
                 if (bounds[2] > 0 && bounds[0] < screen_w && bounds[3] > 0 && bounds[1] < ui_height()) Scene::note_drawn("items", unit.sprite_file);   // on screen
-                if (items) items->push_back({ &unit, { anchor_x, anchor_y } });
+                if (items) items->push_back({ &unit, { shown_x(anchor_x), shown_y(anchor_y) } });
             } else {
                 auto elapsed = unit.composite_elapsed ? *unit.composite_elapsed : std::uint32_t(float(elapsed_ms - unit.mode_ms) * unit.rate);
                 const auto last = std::uint32_t(std::max(int(unit.anim->cof.frames_per_direction()), 1) - 1) * unit.anim->ms_per_frame();
@@ -694,23 +746,30 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
                     for (const auto& copy : unit.copies) {
                         if (copy.before != before) continue;
                         const auto older = (elapsed + 8 * frame_ms - std::uint32_t(copy.frames_back) * frame_ms) % std::max(frame_ms * 8, 1u);
-                        draw_composite(framebuffer, *unit.anim, upal, copy.facing >= 0 ? int(game::missile_direction(copy.facing, 16)) : unit.dir, copy.frames_back ? older : elapsed,
-                                       anchor_x + copy.x, anchor_y + copy.y);
+                        list_composite(list, screen_w, *unit.anim, upal, copy.facing >= 0 ? int(game::missile_direction(copy.facing, 16)) : unit.dir, copy.frames_back ? older : elapsed,
+                                       anchor_x + copy.x, anchor_y + copy.y, -1, true, tint);
                     }
                 };
+                if (!blank && unit.hit_flash) {
+                    const auto& flash = list.palettes.emplace_back(flash_palette(upal0, *unit.hit_flash));
+                    composite_frames(*unit.anim, unit.dir, elapsed, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer*) {
+                        list_hit_flash(list, frame, flash, anchor_x, anchor_y, ui_height());
+                    });
+                }
                 if (!blank) draw_copies(true);
-                if (!blank && unit.spirit) draw_composite(framebuffer, *unit.anim, tinted(upal, 205, 230, 255), unit.dir, elapsed, anchor_x, anchor_y, 4);   // half, pale
-                else if (!blank) draw_composite(framebuffer, *unit.anim, upal, unit.dir, elapsed, anchor_x, anchor_y);
+                if (!blank && unit.spirit) list_composite(list, screen_w, *unit.anim, list.palettes.emplace_back(tinted(upal, 205, 230, 255)), unit.dir, elapsed, anchor_x, anchor_y, 4, true, tint);   // half, pale
+                else if (!blank) list_composite(list, screen_w, *unit.anim, upal, unit.dir, elapsed, anchor_x, anchor_y, -1, true, tint);
                 if (!blank) draw_copies(false);
-                if (const auto cel = unit.ball ? scene.missile_cels.find(unit.ball->name) : scene.missile_cels.end(); cel != scene.missile_cels.end()) {
+                if (const auto cel = unit.ball ? scene.missile_cels.find(unit.ball->name) : scene.missile_cels.end(); unit.ball && cel != scene.missile_cels.end()) {
                     const auto& spr = cel->second;
                     if (const int frames = std::min(unit.ball->anim_len, int(spr.frames_per_direction())); spr.directions() && frames > 0) {
                         const auto [off_x, off_y] = ball_place(*unit.anim, unit.dir, elapsed);
                         const auto shown = (elapsed_ms - unit.ball_since) / 40u * std::uint32_t(unit.ball->anim_speed) / 16u % std::uint32_t(frames);
-                        if (blit_dcc_frame(framebuffer, spr.frame(0, std::uint8_t(shown)), upal, anchor_x + off_x, anchor_y + off_y, unit.ball->trans))
+                        if (list_frame(list, screen_w, spr.frame(0, std::uint8_t(shown)), upal, anchor_x + off_x, anchor_y + off_y, unit.ball->trans, tint))
                             Scene::note_drawn("missiles", unit.ball->cel_file);
                     }
                 }
+                if (!blank && unit.outline != Unit::Outline::None) list_outline(list, *unit.anim, unit.dir, elapsed, anchor_x, anchor_y, unit.outline == Unit::Outline::Locked);
                 if (!blank && hits && unit.name && !unit.name->empty()) bounds = composite_bounds(*unit.anim, unit.dir, elapsed, anchor_x, anchor_y);
             }
             draw_overs(false);
@@ -720,15 +779,15 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
             // Kind 3: loops without LoopWaitTime (FUN_004b3380 / 00470c30).
             if (unit.overlay && unit.overlay->directions() && unit.overlay->frames_per_direction()) {
                 const int frame = d2d::rules::overlay_frame(elapsed_ms - unit.overlay_start, 9, int(unit.overlay->frames_per_direction()));
-                if (frame >= 0) blit_dcc_frame(framebuffer, unit.overlay->frame(0, std::uint8_t(frame)), upal0, anchor_x - 5, anchor_y - 7, 1);
+                if (frame >= 0) list_frame(list, screen_w, unit.overlay->frame(0, std::uint8_t(frame)), upal0, anchor_x - 5, anchor_y - 7, 1);
             }
             if (hits && unit.name && !unit.name->empty() && mouse_x >= bounds[0] && mouse_x < bounds[2] && mouse_y >= bounds[1] && mouse_y < bounds[3]) {
                 // An object's name doesn't follow its frames (a waypoint's
                 // flames): FUN_00454f30 puts its box's bottom at the feet
                 // + 8 + NameOffset (objects.txt +0x168, FUN_00622270) + 2; the label
                 // draw takes 2 off box[1].
-                if (unit.name_offset) bounds[1] = anchor_y + 8 + *unit.name_offset + 2 + 2;
-                hits->push_back({ &unit, bounds });
+                const int label_y = unit.name_offset ? shown_y(anchor_y) + 8 + *unit.name_offset + 2 + 2 : shown_y(bounds[1]);
+                hits->push_back({ &unit, { shown_x(bounds[0]), label_y, shown_x(bounds[2]), shown_y(bounds[3]) } });
             }
         }
     };
@@ -780,6 +839,7 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
         }
     }
     draw_units_through({ 1 << 20, 0 });
+    const Hole* cutout = g_roof_cutout ? &list.holes.emplace_back(std::move(hole)) : nullptr;
     for (const auto& roof : roofs) {
         const auto& tile = *roof.tile;
         // Roof — hoist by the DT1's own roof_height.
@@ -789,82 +849,99 @@ void render_world(std::vector<std::uint8_t>& framebuffer,
         // (FUN_004dea70 hands its roof_height to FUN_004ddef0, which then
         // fills the table from FUN_0061c0e0): no lamps, and not the level's
         // own light (FUN_00474550 isn't called). A flat one is lit as a floor.
-        const Hole* cutout = g_roof_cutout ? &hole : nullptr;
         if (floor_drawn(iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH))) g_drawn.cells.push_back({ roof.cell_x, roof.cell_y, roof.source });
-        if (light && tile.roof_height) blit_dt1_tile(framebuffer, tile, (*light->pal)[std::size_t(std::clamp(light->environment, 0, 255) >> 3)], iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), 255, cutout);
-        else if (light) blit_dt1_tile_lit(framebuffer, tile, *light, iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), roof.cell_x, roof.cell_y, 255, cutout);
-        else blit_dt1_tile(framebuffer, tile, pal, iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), 255, cutout);
+        const auto listed = list.draws.size();
+        const int sky = light ? std::clamp(light->environment, 0, 255) : 0;
+        if (light && tile.roof_height && light->coloured())
+            list_tile(list, tile, pal, iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), 255, cutout,
+                      &list.tints.emplace_back(Tint{ .corners = { d2d::rules::lit_colour(sky, light->environment_colour) } }));
+        else if (light && tile.roof_height) list_tile(list, tile, (*light->pal)[std::size_t(sky >> 3)], iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), 255, cutout);
+        else if (light) list_tile_lit(list, tile, *light, iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), roof.cell_x, roof.cell_y, 255, cutout);
+        else list_tile(list, tile, pal, iso_x - kIsoW / 2, iso_y - (std::abs(tile.height) - kIsoH), 255, cutout);
+        if (camera.on() && list.draws.size() > listed) lean(listed, tile.roof_height ? camera.ground(list, tile.roof_height) : on_ground);
     }
 }
 
-bool blit_dcc_frame(std::vector<std::uint8_t>& framebuffer,   // 0x608540: picks the rows by map, blend and clip
-                    const d2d::dcc::Frame& frame,
-                    const d2d::palette::Palette& pal,
-                    int anchor_x, int anchor_y, int trans) {
-    bool wrote = false;
-    const int dst_x = anchor_x + frame.box_left;
-    const int dst_y = anchor_y + frame.box_top;
-    const int screen_w = fb_width(framebuffer);
-    for (std::int32_t y = 0; y < frame.height; ++y) {
-        const int pixel_y = dst_y + y;
-        if (pixel_y < 0 || pixel_y >= ui_height()) continue;
-        const auto* row = frame.pixels.data() + std::size_t(y) * frame.width;
-        for (std::int32_t x = 0; x < frame.width; ++x) {
-            const auto idx = row[x];
-            if (idx == 0) continue;
-            const int pixel_x = dst_x + x;
-            if (pixel_x < 0 || pixel_x >= screen_w) continue;
-            const auto colour = pal[idx];
-            auto* pixel = framebuffer.data() + (std::size_t(pixel_y) * std::size_t(screen_w) + std::size_t(pixel_x)) * 4;
-            const d2d::palette::Rgba under{ pixel[0], pixel[1], pixel[2], 0xFF };
-            if (trans >= 1 && trans <= 6) {                            // through the PL2's tables (blend.hpp)
-                // 1 / 2 additive / multiply; 3..5 a quarter, half, three quarters of the layer (+0x23500 /
-                // +0x13500 / +0x3500); 6 weighted by the colour's greatest channel (+0x5b500).
-                using d2d::palette::Blend;
-                constexpr Blend kModes[]{ Blend::kAdditive, Blend::kMultiply, Blend::kAlpha25, Blend::kAlpha50, Blend::kAlpha75, Blend::kMaxComponent };
-                // 0x606e40, 0x607060, 0x607970, 0x607b90: the blending rows, whole and clipped.
-                const auto mixed = d2d::palette::blend(kModes[trans - 1], under, colour);
-                pixel[0] = mixed.r; pixel[1] = mixed.g; pixel[2] = mixed.b;
-            }
-            else { pixel[0] = colour.r; pixel[1] = colour.g; pixel[2] = colour.b; }
-            pixel[3] = 0xFF;
-            wrote = true;
-        }
-    }
-    return wrote;
-}
-
-void shadow_composite(std::vector<std::uint8_t>& framebuffer, const Scene::PlayerAnim& anim, int dir_want, std::uint32_t elapsed_ms,
-                      int anchor_x, int anchor_y) {
-    composite_frames(anim, dir_want, elapsed_ms, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer* layer) {
-        const int screen_w = fb_width(framebuffer);
-        if (layer && !layer->shadow) return;                               // the COF says this layer casts none
-        const int bottom = frame.box_top + frame.height - 1;              // the frame's bottom row, from the anchor
-        const int left = anchor_x + frame.box_left + bottom / 2, top = anchor_y + bottom / 2;
-        for (std::int32_t pixel_row = 0; pixel_row < frame.height; pixel_row += 2) {          // rows up from the bottom
-            const int pixel_y = top - pixel_row / 2;
-            if (pixel_y < 0 || pixel_y >= ui_height()) continue;
-            const auto* row = frame.pixels.data() + std::size_t(frame.height - 1 - pixel_row) * frame.width;
-            for (std::int32_t x = 0; x < frame.width; ++x) {
-                const int pixel_x = left + x - pixel_row / 2;
-                if (row[x] == 0 || pixel_x < 0 || pixel_x >= screen_w) continue;
-                auto* pixel = framebuffer.data() + (std::size_t(pixel_y) * std::size_t(screen_w) + std::size_t(pixel_x)) * 4;
-                const auto mixed = d2d::palette::blend(d2d::palette::Blend::kAlpha75, { pixel[0], pixel[1], pixel[2], 0xFF }, { 0, 0, 0, 0xFF });   // T[ground][0]
-                pixel[0] = mixed.r; pixel[1] = mixed.g; pixel[2] = mixed.b;
-            }
-        }
+void render_world(const Canvas& framebuffer, const Scene& scene, const Level& level, float cam_x, float cam_y, std::uint32_t elapsed_ms,
+                  std::span<const Unit> units, int mouse_x, int mouse_y, std::vector<std::pair<const Unit*, std::array<int, 4>>>* hits,
+                  const Lighting* light, d2d::rules::Rain* rain, std::vector<std::pair<const Unit*, std::array<int, 2>>>* items) {
+    framebuffer.view([&](DrawList& list) {
+        list_world(list, fb_width(framebuffer), scene, level, cam_x, cam_y, elapsed_ms, units, mouse_x, mouse_y, hits, light, rain, items);
+        if (blends_as_3d(light)) blend_in_rgb(list, 0);
     });
 }
 
-void draw_composite(std::vector<std::uint8_t>& framebuffer, const Scene::PlayerAnim& anim,
-                    const d2d::palette::Palette& pal, int dir_want,
-                    std::uint32_t elapsed_ms, int anchor_x, int anchor_y, int trans, bool last_shown) {
-    bool blitted = false;
+bool list_frame(DrawList& list, int screen_w, const d2d::dcc::Frame& frame, const d2d::palette::Palette& pal, int anchor_x, int anchor_y, int trans, const Tint* tint) {   // 0x608540: picks the rows by map, blend and clip
+    Draw draw{ .pixels = frame.pixels.data(), .picture = frame.picture.number, .width = frame.width, .height = frame.height, .left = anchor_x + frame.box_left, .top = anchor_y + frame.box_top,
+               .bottom = ui_height(), .palettes = &pal, .tint = tint, .warp = list.leaning };
+    if (trans >= 1 && trans <= 6) {                            // through the PL2's tables (blend.hpp)
+        // 1 / 2 additive / multiply; 3..5 a quarter, half, three quarters of the layer (+0x23500 /
+        // +0x13500 / +0x3500); 6 weighted by the colour's greatest channel (+0x5b500).
+        using d2d::palette::Blend;
+        constexpr Blend kModes[]{ Blend::kAdditive, Blend::kMultiply, Blend::kAlpha25, Blend::kAlpha50, Blend::kAlpha75, Blend::kMaxComponent };
+        // 0x606e40, 0x607060, 0x607970, 0x607b90: the blending rows, whole and clipped.
+        draw.mix = Mix::table;
+        draw.blend = kModes[trans - 1];
+    }
+    if (!reaches_screen(draw, screen_w)) return false;
+    list.draws.push_back(draw);
+    return true;
+}
+
+void list_sprite(DrawList& list, const d2d::dc6::Frame& frame, const d2d::palette::Palette& pal, int anchor_x, int anchor_y, Mix mix, const Tint* tint) {
+    list.draws.push_back({ .pixels = frame.pixels.data(), .picture = frame.picture.number, .width = int(frame.width), .height = int(frame.height), .left = anchor_x + frame.offset_x,
+                           .top = anchor_y + frame.offset_y - int(frame.height) + 1, .palettes = &pal, .tint = tint, .mix = mix });
+}
+
+void list_unit_shadow(DrawList& list, const Scene::PlayerAnim& anim, int dir_want, std::uint32_t elapsed_ms, const d2d::palette::Palette& pal, int anchor_x, int anchor_y) {
     composite_frames(anim, dir_want, elapsed_ms, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer* layer) {
-        blitted |= blit_dcc_frame(framebuffer, frame, pal, anchor_x, anchor_y, trans >= 0 ? trans : layer_trans(layer));
+        if (layer && !layer->shadow) return;                               // the COF says this layer casts none
+        const int last_row = frame.box_top + frame.height - 1;            // the frame's bottom row, from the anchor
+        list.draws.push_back({ .pixels = frame.pixels.data(), .picture = frame.picture.number, .width = frame.width, .height = frame.height, .left = anchor_x + frame.box_left + last_row / 2,
+                               .top = anchor_y + last_row / 2, .bottom = ui_height(), .palettes = &pal, .mix = Mix::table,
+                               .blend = d2d::palette::Blend::kAlpha75, .slanted = true });   // T[ground][0]
+    });
+}
+
+void list_outline(DrawList& list, const Scene::PlayerAnim& anim, int dir_want, std::uint32_t elapsed_ms, int anchor_x, int anchor_y, bool locked) {
+    constexpr int kRoom = 2;                                         // the line and its dark edge
+    const auto box = composite_bounds(anim, dir_want, elapsed_ms, anchor_x, anchor_y);
+    const int left = box[0] - kRoom, top = box[1] - kRoom, width = box[2] - box[0] + 2 * kRoom, height = box[3] - box[1] + 2 * kRoom;
+    if (box[2] <= box[0] || box[3] <= box[1]) return;
+    std::vector<std::uint8_t> mask(std::size_t(width) * std::size_t(height), 0);
+    composite_frames(anim, dir_want, elapsed_ms, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer* /*layer*/) {
+        const int from_x = anchor_x + frame.box_left - left, from_y = anchor_y + frame.box_top - top;
+        for (std::int32_t y = 0; y < frame.height; ++y)
+            for (std::int32_t x = 0; x < frame.width; ++x)
+                if (const int at_x = from_x + x, at_y = from_y + y;
+                    frame.pixels[std::size_t(y) * std::size_t(frame.width) + std::size_t(x)] != 0 && at_x >= 0 && at_y >= 0 && at_x < width && at_y < height)
+                    mask[std::size_t(at_y) * std::size_t(width) + std::size_t(at_x)] = 1;
+    });
+    const d2d::palette::Rgba colour{ 255, std::uint8_t(locked ? 200 : 72), 48, 0xFF };
+    list_mark(list, outline_of(mask, width, height), width, left, top, colour, ui_height());
+    if (!locked) return;
+    constexpr int kArrow = 7, kAcross = 2 * kArrow + 3, kDown = kArrow + 2;   // a point down over its head, black round the edge
+    std::vector<std::uint8_t> arrow(std::size_t(kAcross) * std::size_t(kDown), 0);
+    for (int row = 0; row < kDown; ++row)
+        for (int off = -row; off <= row; ++off)
+            arrow[std::size_t(kDown - 1 - row) * std::size_t(kAcross) + std::size_t(kArrow + 1 + off)] = std::abs(off) == row || row == kArrow + 1 ? kMarkBlack : kMarkLine;
+    const int foot = std::max(box[1] - 5, kArrow + 2);
+    list_mark(list, std::move(arrow), kAcross, (box[0] + box[2]) / 2 - kArrow - 1, foot - kDown + 1, colour, ui_height());
+}
+
+void list_composite(DrawList& list, int screen_w, const Scene::PlayerAnim& anim, const d2d::palette::Palette& pal, int dir_want,
+                    std::uint32_t elapsed_ms, int anchor_x, int anchor_y, int trans, bool last_shown, const Tint* tint) {
+    bool listed = false;
+    composite_frames(anim, dir_want, elapsed_ms, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer* layer) {
+        listed |= list_frame(list, screen_w, frame, pal, anchor_x, anchor_y, trans >= 0 ? trans : layer_trans(layer), tint);
     }, last_shown);
     // D2D_ANIM_LOG counts what reached the screen, not what loaded (the Tree of Inifuss loaded and drew nothing).
-    if (blitted && !anim.noted && !anim.kind.empty()) { anim.noted = true; Scene::note_drawn(anim.kind, anim.name); }
+    if (listed && !anim.noted && !anim.kind.empty()) { anim.noted = true; Scene::note_drawn(anim.kind, anim.name); }
+}
+
+void draw_composite(const Canvas& framebuffer, const Scene::PlayerAnim& anim, const d2d::palette::Palette& pal, int dir_want,
+                    std::uint32_t elapsed_ms, int anchor_x, int anchor_y, int trans, bool last_shown) {
+    framebuffer.view([&](DrawList& list) { list_composite(list, fb_width(framebuffer), anim, pal, dir_want, elapsed_ms, anchor_x, anchor_y, trans, last_shown); });
 }
 
 }  // namespace d2d::client

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// The offline party lands with its leader's Teleport (d2d's own: deviations.md 26, World::party_teleport);
+// The offline party lands with its leader's Teleport (d2d's own: deviations.md 39, World::party_teleport);
 // switched off, the shared screen holds the leader back. The leader's walk through the Countess's first cellar
 // (Walker::set_jumps) takes less than half as long with it and keeps two fifths of the mana. It doesn't jump away
 // from a hero who's down.

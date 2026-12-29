@@ -90,6 +90,68 @@ and `0x7447b4` (the belt, 16 cells).
 | `FUN_0063e2e0` | (EAX unit, stack other unit, EBX scratch inventory): every item on the unit's item list (`+0x64` next) that is on page 2 (`FUN_00628250`) gets a spot in the scratch inventory (`FUN_0063e1c0`, with the other unit); false at the first that doesn't |
 | `FUN_0063e370` | The trade fit test (PlrTrade.cpp `FUN_00567c70`): (pool, unit A, unit B, `&out`). Two scratch inventories are allocated from the pool and given copies of A's and B's pack grids (`FUN_0063e100`); A's page-2 items are then placed in B's copy, and B's in A's. True when both fit; else `*out` = 0 when A's don't fit in B's, 1 when B's don't fit in A's (left alone when `out` is null). Both scratch inventories are freed (`FUN_0063ac40`) (`tools/emu/inventory_trade.py`) |
 
+## Player trade acceptance
+
+The accept routine (`FUN_00567c70`) checks A's offer, then B's. For each
+nonzero offer the sender must have the gold now, and the recipient's
+current purse plus the full offer must fit the `FUN_00622e70` limit
+(level × 10,000). The outgoing offer does not make room for incoming gold.
+
+The inventory preflight (`FUN_0063e370`) copies both backpack grids and
+reserves space in inventory-list order for A's items in B's scratch grid,
+then B's in A's. These grids have no player owner. The actual player's
+grid uses a different search order, so a sequence can pass the preflight
+and still fail to place. The stock accept routine runs both pickup gates,
+makes both moves, and transfers the gold only after the moves succeed.
+A failed move calls `FUN_00567b00`, which clears the offers and restores
+both players through `FUN_005678f0`.
+
+`tools/emu/trade_rules.py` runs the scratch fit and the player-owned
+placement on small synthetic grids with stock `FUN_0063b850`. It feeds
+those results to the stock acceptance oracle. Item dimensions, the
+pickup gate and side effects outside acceptance are supplied by the
+harness. `tools/emu/trade_undo_both.py` separately checks the restore calls
+and cleared offers. The fixture includes a second-move failure after the
+first player has an item placed. D2D stages both packs and the purse
+updates until the trade succeeds, so refusal needs no inventory repair.
+`tests/test_player_trade.cpp` checks the fixture and both inventories on
+refusal. The pickup gates' order is `tools/emu/trade_takeable.py`, an ear's
+or personalized item's name `tools/emu/item_copy_ear_fields.py`; the same
+test runs both fixtures. Nothing in d2d calls the routine yet: a game d2d
+hosts has no trade between players.
+
+### A trade that ends early
+
+The host copies both players' items as the trade opens (`FUN_00566b30`,
+called at `0x568266` and `0x5682a5`; player data `+0x5c`). Whatever ends it
+early puts both back from that copy (`FUN_005678f0`), under new item ids:
+
+| What happens | Function | The two are told |
+|---|---|---|
+| Either cancels, or an item doesn't fit the offer page | `FUN_005679e0` | S->C 0x77 0xc, both |
+| Either leaves the game or dies | `FUN_00568640` | S->C 0x77 0xc, the partner |
+| No room, too much gold, or a refused item at the accept | `FUN_00567b00` | S->C 0x79 0 and 1, then 0x77 6: the window stays up, both offers empty |
+
+An item picked back up from an offer (`FUN_00567400`, from `FUN_00560420`)
+goes out of the partner's page as well: its copy there is found by id
+(`FUN_005673c0`) and taken off with item flag 0x20, which the partner's
+client hears as S->C 0x9d action 5 with the partner as owner. Both backups'
+`+0x14` then take the clock plus 10,000 ms and both clients get 0x77 0xe,
+which locks Accept (`0x7bce28`); an accept either gave is taken back (0x79
+0 and 1, 0x77 6). 0x77 0xf unlocks it.
+
+The states (player data `+0x50`) that event 0xd (`FUN_005689d0`) steps,
+the next frame unless a count is given:
+
+| State | Next |
+|---|---|
+| 5 | 6, then 3 (open) |
+| 7 | 8, then 0xb (+0x7d) if the lock's clock is set, else 3 |
+| 0xb | 3 and 0x77 0xf once the 10 s are up, else again (+0x19) |
+| 9 | 0xa, then 0 (none) |
+| 0xc | 0xd (+4), then 0 |
+| 0xe | 0xf, 0x10 (+5), then `FUN_005679e0` with 0xc, or again (+5) |
+
 ## The look's token table (`FUN_0063d710`, `FUN_0063d900`)
 
 [compcode.md](compcode.md) "The look from what's worn" writes a helm,

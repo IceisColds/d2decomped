@@ -4,7 +4,6 @@
 
 #include "audio/audio.hpp"
 #include "common.hpp"
-#include "input/gamepad_map.hpp"
 #include "input/touch/input.hpp"
 #include "internal.hpp"
 #include "items/use_item.hpp"
@@ -180,7 +179,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                                     break;
                                 }
                             }
-            if (net_game->movie >= 0) world.movie = std::exchange(net_game->movie, -1);
+            if (net_game->movie >= 0) hero.movie = std::exchange(net_game->movie, -1);
             // The host's states on us with a skill in their list: the client's state funcs run on them
             // (Hurricane's debris, Fight::hurricane_debris).
             hero.host_states.clear();
@@ -257,6 +256,12 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                             if (in_hand(item)) d2d::rules::wield_enters(scene->rules, items, item);
                 }
                 if (was_held && !hero.held) net_cursor = 0;            // the hand's item went back: none on the host's cursor
+            }
+            // The waypoints the host says we have (0x63) are the menu's: FUN_0049cf90 fills its record from the
+            // packet, so one the host granted shows here too.
+            if (const auto known = std::exchange(net_game->waypoints_known, std::nullopt)) {
+                auto& record = hero.character.header.waypoints[std::size_t(hero.character.header.active_difficulty())];
+                std::ranges::copy_n(known->begin(), record.size(), record.begin());
             }
             // A trade's end: the host sends our items again (a cancel, all
             // of them, new ids; live 2026-10-05): one item a spot, the last.
@@ -490,29 +495,29 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
         // An act's load runs no game frame (FUN_0044efa0 skips FUN_00481600 till 0x04): no input from the mouse,
         // pad or touch the frame after the change, whichever order the event and this stage came in.
         if (!act_load.take_input()) {
+            bool mouse_walks = false;                       // the mouse asked for a walk this frame (sent or not at its cadence)
             for (auto& command : input(mouse, over_ui)) {
-                if (auto* move = std::get_if<cmd::Move>(&command); move && !click_goes(*move, frame_ms)) continue;
+                auto* move = std::get_if<cmd::Move>(&command);
+                mouse_walks = mouse_walks || move != nullptr;
+                if (move && !click_goes(*move, frame_ms)) continue;
                 if (mouse.press_this_frame && std::holds_alternative<cmd::Interact>(command)) hold_interact = true;   // set before the tick applies it
                 send(command);
             }
             // The screen's pad plays the screen's player (local co-op: a partner's while they have it).
             const Send to_world = [this](const Command& command) { send(command); };
-            const bool field = !loot_chooser.open && pad_field() && !game_menu.open && !chat_typing && !gold_box;
             const bool touch_field_walk = touch_enabled && last_device == touch::LastDevice::Touch && touch_shows_field_controls();
+            const UnitState& walk_from = lan_client ? view.player : focused().player;   // a LAN client's own World never moves: the host's View
             if (!touch_field_walk)
-                pad_walk(pad, focused().player, view.dead && !view.ghost, field, to_world);   // a ghost walks
+                pad_walk(pad, walk_from, view.running, view.dead && !view.ghost, pad_walks(), to_world);   // a ghost walks
             else if (pad.walking) {
-                to_world(cmd::Move{ focused().player.x, focused().player.y, true });
+                to_world(cmd::Move{ walk_from.x, walk_from.y, true });
                 pad.walking = false;
             }
+            const bool field = !loot_chooser.open && pad_field() && !game_menu.open && !chat_typing && !gold_box;
+            key_walk_frame(field && !coop_typing(), pad.walking || mouse_walks, to_world);
             apply_skill_pad(pad, focused().player, view.dead, !loot_chooser.open && pad_field(), focused().character.name, int(focused().character.header.right_skill),
                             focused().character.header.expansion(), skill_actions, to_world);
-            if (const int panel = std::exchange(pad.wants_panel, -1); panel >= 0) {
-                skill_strip = panel;
-                pad::Actions open;
-                open.confirm = true;
-                drive_strip(open);
-            }
+            if (const int panel = std::exchange(pad.wants_panel, -1); panel >= 0) open_assigned_panel(panel);
             drive_touch();
         }
         // Fixed ticks of kTickMs on the game clock (rules::GameClock: a stall, a pause
@@ -555,6 +560,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             }
             world.split_levels = lan_host.has_value();     // hosting: each player on their own level (lan-host stage 9)
             world.turn_done = world.split_levels ? std::function<void()>([this] { lan_publish(); }) : std::function<void()>{};
+            world.fight.screen = tick_screen();
             world.tick(orders, world_ms + kTickMs, world_ms);
             loot_log.follow(world);
             if (measuring) loot_log.statistics.finish(autopilot.status(), world.lead().character.stats.get(d2d::d2s::kExp), kTickMs);
@@ -581,11 +587,21 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             for (const auto& event : said)
                 if (std::holds_alternative<ev::MusicCue>(event)) handle(event, audio, frame_ms);
             if (offline_party.enabled) continue;   // Automated purchases never take the leader's focus.
-            const auto opens = std::ranges::find_if(said, [](const Event& event) { return std::holds_alternative<ev::OpenUI>(event); });
-            if (opens == said.end()) continue;
+            // The last window asked for, unless a quest shut it again (S->C 0x62); a
+            // 0x5d's unclickable NPC is the shared screen's.
+            const Event* opens = nullptr;
+            for (const auto& event : said)
+                if (const auto* asked = std::get_if<ev::OpenUI>(&event)) {
+                    if (asked->kind == ev::OpenUI::unclickable) handle(event, audio, frame_ms);
+                    else opens = asked->kind == ev::OpenUI::shut ? nullptr : &event;
+                }
+            if (!opens) continue;
             if (!focus_free()) {
-                // A talk whose menu never shows ends at once: off the NPC's talkers.
-                if (std::get<ev::OpenUI>(*opens).kind == ev::OpenUI::talk) talk_order(other->id, -1);
+                // A talk whose menu never shows ends at once: off the NPC's talkers; a stash's
+                // shuts as its close button would, or it stays their interaction (FUN_00564d50).
+                const auto kind = std::get<ev::OpenUI>(*opens).kind;
+                if (kind == ev::OpenUI::talk) talk_order(other->id, -1);
+                else if (kind == ev::OpenUI::stash) order_as(other->id, cmd::CloseStorage{ false });
                 continue;
             }
             take_focus(other->id);
@@ -594,6 +610,17 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
         }
         report_talk();
         if (net_game) net_quests(frame_ms);
+    }
+
+// The NPC's windows shut as S->C 0x62 does on the client (LAB_004b5320 ->
+// FUN_004b3c20: menu, store, item panel and speech); another NPC's stay.
+auto ClientSession::shut_npc_windows(int npc) -> void {
+        if (npc < 0) return;
+        if (store.npc == npc) { send(cmd::CloseTrade{}); store = {}; inv_open = false; }
+        if (npc_menu.npc == npc) npc_menu = {};
+        if (speech.npc == npc) speech = {};
+        if (use_item.npc == npc) use_item = {};
+        if (menu_after_speech == npc) menu_after_speech = -1;
     }
 
 // One World event on the client: its line, sound, panel or log entry (a quest's log
@@ -645,6 +672,7 @@ auto ClientSession::handle(const Event& event, Audio& audio, std::uint32_t frame
             prev_x += float(level_changed->from->world_x - level->world_x);
             prev_y += float(level_changed->from->world_y - level->world_y);
             npc_menu = {}; store = {}; speech = {}; waypoint = {}; use_item = {}; menu_after_speech = -1;
+            unclickable_npcs.clear();                             // its units come anew, clickable
             cairn_flash.reset();
             shake = {}; quest_quakes.clear(); audio.stop_quake();
             spark_trail.clear();                                  // the trails were the last level's
@@ -682,6 +710,11 @@ auto ClientSession::handle(const Event& event, Audio& audio, std::uint32_t frame
             }
             return;
         }
+        if (const auto* logs = std::get_if<ev::QuestLogs>(&event)) {
+            quest_log.shown = logs->states;
+            quest_log_answered(quest_log, quest_bits(), quest_state());
+            return;
+        }
         if (const auto* music = std::get_if<ev::MusicCue>(&event)) { audio.quest_music(*scene, music->sound, frame_ms, music->jingle_ms, music->back_ms, music->from_block); return; }
         if (std::holds_alternative<ev::TradeResult>(event)) return;   // walk() opens its box, at the mouse
         if (const auto* unique = std::get_if<ev::UniqueEvent>(&event)) { unique_event(unique->event, frame_ms); return; }
@@ -701,6 +734,14 @@ auto ClientSession::handle(const Event& event, Audio& audio, std::uint32_t frame
         }
         if (driving_autopilot()) return;
         const auto& open_ui = std::get<ev::OpenUI>(event);
+        if (open_ui.kind == ev::OpenUI::shut) {   // S->C 0x62 (0x4b5320): a quest took the NPC away
+            shut_npc_windows(open_ui.npc);
+            return;
+        }
+        if (open_ui.kind == ev::OpenUI::unclickable) {   // the 0x5d with it (LAB_004a2c70 / LAB_004a2c90)
+            unclickable_npcs.push_back(open_ui.npc);
+            return;
+        }
         if (open_ui.kind == ev::OpenUI::stash) {
             report_storage_closes();                // a close earlier this frame first
             stash_open = inv_open = true; char_open = quest_log.open = false;

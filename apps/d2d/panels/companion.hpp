@@ -5,6 +5,7 @@
 #pragma once
 
 #include "game_api.hpp"
+#include "render/canvas.hpp"
 #include "scene.hpp"
 #include "ui.hpp"
 
@@ -24,7 +25,7 @@ struct CompanionPanel {
     int tree_tab = 1;                                  // 1..3, as the player's tree
     bool close_down = false;
     CompanionAsk input(const Scene& scene, const Mouse& mouse, const std::optional<d2d::d2s::Item>& held, const View::CompanionSheet& sheet);
-    void draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const View::CompanionSheet& sheet, const View::MercSheet& numbers,
+    void draw(const Canvas& framebuffer, const Scene& scene, const View::CompanionSheet& sheet, const View::MercSheet& numbers,
               const std::optional<d2d::d2s::Item>& held, int mouse_x, int mouse_y) const;
     // Over the panel, its page buttons or its line of text: the click isn't the world's.
     [[nodiscard]] static bool covers(int mouse_x, int mouse_y);

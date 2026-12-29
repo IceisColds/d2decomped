@@ -9,7 +9,10 @@ callees hooked; run 2026-12-14), and `FUN_004423b0` by
 `cd tools/emu && .venv/bin/python chat_send_line.py --exe /path/to/game.exe
 --mutation-check` (21 fixed cases, 20 mutations, callees hooked; run
 2026-12-14). `FUN_0043e250` also runs under emulation, through
-`tools/emu/chat_queue_node_new.py`; the remaining functions are not run in
+`tools/emu/chat_queue_node_new.py`, and `FUN_004411e0` by
+`cd tools/emu && .venv/bin/python chat_channel_join.py --exe /path/to/game.exe
+--mutation-check` (4 fixed cases, 17 mutations, callees hooked; run
+2026-12-22). The remaining functions are not run in
 `tools/emu`. The functions use the assert
 path `.\Src\ChatDlg.cpp` (`0x6d5460`). d2d has no Battle.net screens, so
 none of this has a counterpart in d2d. frontier-ring.md already has
@@ -170,8 +173,10 @@ handler:
 
 **The channel screen.** `FUN_004411e0` joins the channel named in ECX:
 the Battle.net interface's JOINCHANNEL (slot `+0x1c`, bnclient.md, EDX 0
-and stack 0), then it closes the boxes (`chatdlg_close_all`) and raises
-the four tab buttons `DAT_0077b070`..`DAT_0077b07c`. The name comes from
+and stack 0), then it closes the boxes (`chatdlg_close_all`), raises the
+four tab buttons `DAT_0077b074`, `DAT_0077b070`, `DAT_0077b078` and
+`DAT_0077b07c` in that order with EDX 0 each, zeroes the state word
+`DAT_0077bbe4`, and returns. The name comes from
 the edit box `DAT_0077bcf4`, through OK or Enter (`FUN_00441240`, only
 while the button `DAT_0077bcec` is enabled), or from the channel list
 `DAT_0077bcfc` (`FUN_00441320`): a click copies the row's name into the
@@ -282,7 +287,20 @@ box: entry 0x19, the title 0x97 (0x141e CREATE GAME), the text 0x98 with
 0x2b0f "You are in line to create a game…", then 0x2b12 "Your position in
 line is: ", the colour code (0xf9a and `0`) and `%d ` of the position
 (`FUN_00449e20`, mcp-connect.md), the CANCEL button 0x9a and the timer
-0x9b in `DAT_00798c28`. Its callers: `FUN_004456d0` (`0x445a60`),
+0x9b in `DAT_00798c28`.
+
+Each control comes from `FUN_004f93c0` on a record pointer (0x70d300,
+0x70eaa0, 0x70ead0, 0x70eb30, 0x70eb60) and each label from
+`FUN_00524a30`, whose result reaches its control through `FUN_004fd060`;
+the text control's second word is then cleared with `DAT_006ffc44`
+(" ") through `FUN_004fcff0`. The box text is assembled in a 0x190-byte
+buffer: the position from `DAT_00799104` is formatted "%d " (0x6d57d8) and
+widened to 0x32 units into a second buffer, string 0x2b12 is copied in, the
+colour code 0xf9a appended by `FUN_00526700`, `wsprintfA`'s "%d" (0x6d57bc)
+of 0 widened to two units and appended, and the position text last; the
+whole of it goes to the text control (0x4453b0..0x44552a, measured with
+`tools/emu/create_queue_box.py`). The CANCEL handle also reaches
+`DAT_007d55d0` through `FUN_004fa450`. Its callers: `FUN_004456d0` (`0x445a60`),
 `FUN_00445ff0` (`0x44601e`, when `FUN_00449e40` says a queue is up) and
 the timer's handler `0x445530` (closes the boxes and draws it again).
 CANCEL (`0x4438c0`) sends MCP 0x13 (`FUN_0043f850`). The loop step
@@ -324,7 +342,7 @@ Rows run in address order.
 | `FUN_0043ed60` | the ladder's class tabs: entries 0x6e..0x73 (and 0x74, 0x75 when `DAT_0070cd70` is set) into `DAT_0077bc98`..`DAT_0077bcb4`, the first pressed (`FUN_005009a0`, 1); entry 0x76 labelled with string 0x14ce, 0x77..0x7d with `AMA`, `SOR`, `NEC`, `PAL`, `BAR`, `DRU`, `ASN` (widened, `FUN_004fd060`) | the code at `0x4406f0` (`0x4406f1`), which `0x440942` calls |
 | `FUN_0043f0e0` | the list `DAT_0077bd00` emptied (`FUN_004fb6a0`) and refilled with `DAT_0077ad74` rows of `-` (`FUN_004fcc40`, the count, 4, 0), scrolled to the top; `DAT_0077bbf4` := −2 | the eight tab handlers (`0x43f1fc` … `0x43f49c`), the ladder code (`0x44087d`) |
 | `FUN_0043f150` | EAX type, stack class (`ret 4`): the type's group (0..7 → 0, 9..0x10 → 9, 0x13..0x1a → 0x13, 0x1b..0x22 → 0x1b) plus the class. Any other type is fatal (line 0x1a23) | the eight tab handlers (`0x43f214` … `0x43f4b4`) |
-| `FUN_0043f4d0` | empties the ten history lines (`0x77b1d8`..`0x77bbd8`); `DAT_0070cd74` := −1 | `FUN_00441b70` (`0x441db2`) |
+| `FUN_0043f4d0` | clears the first byte of each of the ten history lines (`0x77b1d8 + k*0x100` for k below 10; the stop address's own byte survives), `DAT_0077bd50` (the count) := 0 — a store this row lacked until the measurement of 2026-12-23 — and `DAT_0070cd74` := −1. Run: `cd tools/emu && .venv/bin/python chat_history_clear.py --exe /path/to/game.exe --mutation-check` | `FUN_00441b70` (`0x441db2`) |
 | `FUN_0043f510` | `chat_history_push`: no argument and no frame of its own, ESI carries the line: moves history lines 0..8 down one (0x900 bytes, `0x683840`), copies the line to the first one byte at a time up to and including its NUL, then stores `DAT_0077bd50` + 1 clamped to 10 (the store runs after the compare and before the branch, and EAX keeps the incremented count). Checked directly by tools/emu/chat_history_push.py --mutation-check | `FUN_004423b0` (`0x4423c0`) |
 | `FUN_0043f560` | ECX control: `+4` := `DAT_0077bc6c` (`FUN_004f91a0`), then disabled (`FUN_004f96f0`, 0) | `FUN_00445ff0` (`0x446681`, `0x446701`) |
 | `FUN_0043f590` | (`ret 4`): the interface's slot `+0x7c` (ECX 3, EDX 1, the buffers `0x77b0a8`, sizes 8, 0x28, 0xc8). A nonzero result, or `DAT_0077ada4` set, ends the loop (`FUN_004f9190`). Returns 1 | none: the loop step `FUN_00440ca0` passes to `FUN_004fa590` (`0x440cf0`) |
@@ -341,7 +359,7 @@ Rows run in address order.
 | `FUN_004403f0` | ECX first row, EDX count, stack name size, type, entries (`ret 0xc`). Count 0: "Player '%s' is not on the ladder." (`0x6d5540`, the name from `FUN_00443f50`) through `chatdlg_reopen`. A type other than `0x70cd62` is ignored. After a name search (`DAT_0070cd7c` −1), the list scrolls to the first row. Each entry is name size + 0xc bytes: +0 / +4 experience, +8 flags (class & 0xf, title bits 8..12, 0x20, 0x40, level bits 16..23), +0xc name. Its row gets colour 0 when the name is `0x77b040`'s, else (flags & 0x10 \| 0x40) >> 4, and the cells rank, title + name (`FUN_005068a0`), class code (`ama` … `asn`, `0x6d5524`), level and experience (`FUN_005255c0`) | none: registered with `0x44b210` (code Ghidra has no function for) by the four openers (`0x440971`, `0x440a41`, `0x440b16`, `0x440bf6`); read by the MCP 0x11 handler `0x44afc0` |
 | `FUN_00440ca0` | ECX, EDX, stack two buffers (`ret 8`): the three buffers into `0x77b0a8`; the interface's slot `+0x78` (ECX, EDX 3, 1, the keys `0x70cd54`); a box (`FUN_004401c0`, string 0x147b, the cancel `0x43f580`, which sets `DAT_0077ada4`); the loop `FUN_004fa590(FUN_0043f590)`; closes the box. Returns 1 unless cancelled | `FUN_00445a80` (`0x445ae0`), `FUN_00445c70` (`0x445cc8`) |
 | `FUN_00440d10` | ECX part, stack text (`ret 4`): the part's node in `DAT_0077bdb4` (0x208 bytes, line 0x1bae; text, `+0x200` part, `+0x204` next), made in sorted place when new; the text copied in (0x200); then `FUN_0043f730` | none: `DAT_00799308` (`0x441e26`), called by the MCP 0x12 handler (`0x44b13d`) |
-| `FUN_004411e0` | ECX channel name: JOINCHANNEL (the interface's slot `+0x1c`, EDX 0, stack 0), `chatdlg_close_all`, the buttons `DAT_0077b074`, `DAT_0077b070`, `DAT_0077b078`, `DAT_0077b07c` raised (`FUN_005009a0`, 0), `DAT_0077bbe4` := 0 | `FUN_00441240`, `FUN_004412a0`, `FUN_00441320`, `FUN_004423b0` (`0x442618`) |
+| `FUN_004411e0` | ECX channel name: JOINCHANNEL (the interface's slot `+0x1c`, EDX 0, stack 0), `chatdlg_close_all`, the buttons `DAT_0077b074`, `DAT_0077b070`, `DAT_0077b078`, `DAT_0077b07c` raised in that order (`FUN_005009a0`, 0), `DAT_0077bbe4` := 0 | `FUN_00441240`, `FUN_004412a0`, `FUN_00441320`, `FUN_004423b0` (`0x442618`) |
 | `FUN_00441240` | (arg; `ret 4`): 0 while the button `DAT_0077bcec` is disabled (`FUN_004f9710`); else the edit box `DAT_0077bcf4`'s text, when there is one, narrowed (0x100) and joined (`FUN_004411e0`); returns 1 | none: the Enter handler of entry 0x3c (`0x70d9b4`) and the handler of the OK button 0x3f (`0x70da40`) |
 | `FUN_00441320` | (event; `ret 4`): the channel list `DAT_0077bcfc`'s selected row (`FUN_004fb990`); none does nothing. A message 0x201 on the row last clicked (`DAT_0070eb90`) within 500 ms of it (`DAT_0077bda8`) joins the edit box's channel (`FUN_004411e0`); any other click records the row and time and puts the row's first cell in the edit box `DAT_0077bcf4` (`FUN_004ff5a0`), focus cleared (`FUN_004f91c0`, 0). Returns 0 | none: the handler of list entry 0x3e (`0x70da10`) |
 | `FUN_004423b0` | `chatdlg_typed_line`. ECX the typed line: the history takes it (`FUN_0043f510`), then `/r` and `/reply` (`FUN_00442180`) and `/d2notify` (`FUN_0043e780`) end the call on a non-zero result. The ladder of `chat_prefix_compare` tests and what each command runs is in "The commands a typed line runs" above; the tails come from `chat_after_space` (`FUN_0043f870`, 0x11, 0x20 or 0x104 bytes), the ignore-list slots are `+0x20`, `+0x24`, `0` and `4` | `FUN_004428d0` (`0x44281e`) |
@@ -366,12 +384,12 @@ Rows run in address order.
 | `FUN_00443d10` | EAX name, stack two flags (`ret 8`): the name to `0x798cd4`, the flags to `DAT_00798ce4`, `DAT_00798ce8` | `FUN_00445a80` (`0x445c55`), `FUN_00445c70` (`0x445de0`) |
 | `FUN_00443d50` | the profile box's labels: entries 0x8b, 0x8c, 0x8d, 0x8e, 0x92 into `DAT_00798c90`, `94`, `98`, `9c`, `a8` with strings 0x1493, 0x1494, 0x1496, 0x1497, 0x1492 (`FUN_004fd060`) | `FUN_00445a80` (`0x445bdd`), `FUN_00445c70` (`0x445dcc`) |
 | `FUN_00444e70` | the Battle.net game list: GETADVLISTEX (slot `+0x38`, ECX and EDX 0, stack: 4 for record `+0x1ef` bit 2 \| 8 for bit 5, and the same \| 3 or 2 by the title bits: none for titles from 0xa00 (bit 5) or 0x800, 2 from 0x500 or 0x400, else 3); the count into `DAT_00798ccc`; each game into the next entry and its name into the list box, a game `FUN_00442b20` refuses taken off the count; then `FUN_00442c20`. A null string pointer is fatal (line 0xad) | `FUN_00445020` (`0x445095`) |
-| `FUN_00445020` | asks for the game list again: `DAT_0077bbe4` := 3, the count := 0; record `+0x35e` 2: MCP 0x05 (`FUN_0044a590`) with a 0x18-byte filter (`+0x14` 0x800 for record `+0x1ef` bit 2) under the next request id `DAT_0070cd60` (skipping 0), kept in `DAT_0077bbdc`; else `FUN_00444e70` | `FUN_00441500` (`0x4418c4`), `FUN_00445ff0` (`0x445fc5`) |
+| `FUN_00445020` | asks for the game list again: `DAT_0077bbe4` := 3, the count := 0; record (`DAT_0077bbd8`) byte `+0x35e` 2: MCP 0x05 (`FUN_0044a590`, ECX a 0x18-byte filter of six zeroed dwords whose `+0x14` is OR'd with 0x800 for record `+0x1ef` bit 2, EDX the id) under the next request id `DAT_0070cd60` (`MOV DX`/`ADD DX`, so only that word moves, and a zero result is asked for again), stored back and its low word kept in `DAT_0077bbdc`; else `FUN_00444e70` with no words | `FUN_00441500` (`0x4418c4`), `FUN_00445ff0` (`0x445fc5`). Measured in [chatdlg-game-list-request.md](chatdlg-game-list-request.md) |
 | `FUN_004450a0` | (a, b, character; `ret 0xc`): the list box's selection cleared (`FUN_004fb9d0`, −1), then the name filter (`FUN_00443540`) | none: the join box's filter (`FUN_004fdad0`, `0x445ef9`) |
 | `FUN_004450d0` | (event; `ret 4`): with the list box's selected row, the info box emptied. A message 0x201 on the row last clicked (`DAT_0070ebdc`) within 500 ms (`DAT_00798cec`) joins (`FUN_004439f0`, 0). Else, on a realm, the row's name goes to `FUN_00442dd0` with the next request id and into the join box, focus cleared; off a realm, `FUN_00442e30`. Returns 0 | none: the handler of list entry 0x31 (`0x70d7a0`) |
 | `FUN_004451c0`, `FUN_00445550` | the level-difference button `DAT_00798c40` ticked or not (`FUN_00500960`: 1 when the button's `+0x44` and `+0x48` are both nonzero; a control not of type 6 is fatal, line 0x65): hides, shows and enables the panel's controls ("The create-game panel"), labels 0x148b, 0x148c in colour 4 or 5, then `FUN_00443630`. The same code; `FUN_00445550` returns 1 (`ret 4`) | `FUN_004451c0`: `FUN_00445300` (`0x445361`, `0x44539c`); `FUN_00445550`: `FUN_00445ff0` (`0x446775`) and the handler of entry 0x4e (`0x70dd10`) |
 | `FUN_00445300` | the registry's `Diablo II\LVL_REST`: missing writes 4 and returns; 666 unticks the button `DAT_00798c40`; else the value into the box `DAT_00798c3c` (`FUN_00413a40`, `%d`, 4 bytes) and the button ticked; then `FUN_004451c0` | `FUN_00445ff0` (`0x446426`) |
-| `FUN_004453b0` | the create queue box ("The create queue"): entry 0x19 in `DAT_00798bec`, 0x97 and 0x98 in `DAT_00798bf0`, `DAT_00798bf4`, the queue position from `FUN_00449e20`, the CANCEL button 0x9a in `DAT_00798c48` (`FUN_004fa450`), the timer 0x9b in `DAT_00798c28`, then `FUN_0043dad0` (ECX 0: `control_set_hidden` of `DAT_0077bc4c` with ECX; returns 1) | `0x445535` (the timer's handler `0x445530`), `FUN_004456d0` (`0x445a60`), `FUN_00445ff0` (`0x44601e`) |
+| `FUN_004453b0` | the create queue box ("The create queue"), no arguments: records 0x70d300, 0x70eaa0, 0x70ead0, 0x70eb30 and 0x70eb60 through `FUN_004f93c0` into `DAT_00798bec`, `DAT_00798bf0`, `DAT_00798bf4`, `DAT_00798c48` and `DAT_00798c28`; strings 0x141e and 0x2b0f (`FUN_00524a30`) onto the title and text controls through `FUN_004fd060`, the second word of the latter cleared with `DAT_006ffc44` (" ") through `FUN_004fcff0`; a 0x190-byte buffer takes string 0x2b12, then the colour code 0xf9a appended, `wsprintfA`'s "%d" (0x6d57bc) of 0 widened to two units and appended, and the queue position (`FUN_00449e20`) formatted "%d " (0x6d57d8), widened to 0x32 units and appended last, the whole onto `DAT_00798bf4`; the CANCEL handle also to `DAT_007d55d0` through `FUN_004fa450`, then `FUN_0043dad0` (ECX 0: `control_set_hidden` of `DAT_0077bc4c` with ECX; returns 1). Verified by tools/emu/create_queue_box.py --mutation-check | `0x445535` (the timer's handler `0x445530`), `FUN_004456d0` (`0x445a60`), `FUN_00445ff0` (`0x44601e`) |
 | `FUN_00446810` | a tail jump to `FUN_00687740`, the character search `split_number` uses | orphan: no call, jump or pointer (byte scan) |
 | `FUN_00446820` | ECX user name: the text after its `*` (`FUN_00413490`, 0x2a) when that isn't empty, else the name | `FUN_004428d0` (`0x442905`), `FUN_00445c70` (`0x445c7d`) |
 | `FUN_00446890`, `FUN_004468f0` | (arg; `ret 4`): the chat edit box `DAT_0077bd94`'s text, when it isn't empty, narrowed (0x100) and sent: `FUN_004428d0(text, 0)` (SEND) or `(text, 1)` (WHISPER); else 1 | none: the handlers of buttons 0 (`0x70ce70`) and 1 (`0x70cea0`) |

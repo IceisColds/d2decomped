@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game
-// test-sources: apps/d2d/common.cpp apps/d2d/items/cursor.cpp apps/d2d/items/items.cpp apps/d2d/panels/panels.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/ui.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/items/cursor.cpp apps/d2d/items/items.cpp apps/d2d/panels/panels.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp apps/d2d/ui.cpp
 // test-includes: apps/d2d
 // A click with the stash open: on the original page it is what it was; on a shared page the grid,
 // the materials and the grail take and give through the shared stash's own commands, and nothing
 // under them in the character's own stash is touched.
 
 #include "items/cursor.hpp"
+#include "panels/pad_prompt.hpp"
 #include "panels/stash_pages.hpp"
+#include "render/canvas.hpp"
 #include "scene.hpp"
 
 #include <d2s_items.hpp>
@@ -18,8 +20,10 @@
 #include <rules.hpp>
 #include <world.hpp>
 
+#include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <optional>
@@ -36,6 +40,11 @@ namespace cmd = d2d::game::cmd;
 
 // The client's own reads the picture from the MPQs.
 const d2d::dc6::Sprite* d2d::client::Scene::item_sprite(const Item&) const { return nullptr; }
+// The belt's button names in pad play; nothing is drawn here.
+int d2d::client::prompt_width(const Scene&, std::string_view, int) { return 0; }
+int d2d::client::prompt_height(int) { return 0; }
+int d2d::client::fitting_size(const Scene&, std::string_view, int, int) { return 0; }
+int d2d::client::draw_prompt(const Canvas&, const Scene&, int, int, std::string_view, const std::array<std::uint8_t, 3>&, const pad::HoldRing&, int) { return 0; }
 
 namespace {
 

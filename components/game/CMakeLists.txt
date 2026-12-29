@@ -31,6 +31,7 @@ add_library(game STATIC
     fight/gear_auras.cpp
     fight/item_casts.cpp
     fight/merc.cpp
+    fight/missile_sounds.cpp
     fight/missiles.cpp
     fight/pets.cpp
     fight/setup.cpp
@@ -52,6 +53,8 @@ add_library(game STATIC
     replication.cpp
     roof_pops.cpp
     skill_text.cpp
+    state_hash.cpp
+    world/busy.cpp
     world/by_hand.cpp
     world/clickables.cpp
     world/commands.cpp

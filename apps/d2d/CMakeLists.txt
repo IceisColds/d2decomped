@@ -309,6 +309,9 @@ target_sources(d2d PRIVATE
     input/gamepad.cpp
     input/loot_chooser.cpp
     input/loot_radial.cpp
+    input/pad_glyph.cpp
+    input/pad_keyboard.cpp
+    input/pad_snap.cpp
     input/pointer_events.cpp
     input/teleport_aim.cpp
     input/touch/effects.cpp
@@ -318,6 +321,7 @@ target_sources(d2d PRIVATE
     input/touch/trade.cpp
     input/touch/ui_sound.cpp
     items/cursor.cpp
+    items/equip_choice.cpp
     items/items.cpp
     items/use_item.cpp
     load.cpp
@@ -331,14 +335,23 @@ target_sources(d2d PRIVATE
     panels/gamemenu.cpp
     panels/help.cpp
     panels/hireling.cpp
+    panels/keyboard_view.cpp
+    panels/pad_prompt.cpp
     panels/panels.cpp
     panels/party.cpp
     panels/scroll.cpp
     panels/stash_pages.cpp
     panels/store.cpp
     panels/store_selection.cpp
+    render/canvas.cpp
+    render/draw_list.cpp
+    render/gpu_renderer.cpp
+    render/gpu_screen.cpp
+    render/hit_flash.cpp
     render/ingame.cpp
+    render/item_glow.cpp
     render/object_frames.cpp
+    render/perspective.cpp
     render/tile_blit.cpp
     render/world_view.cpp
     scene.cpp
@@ -348,6 +361,8 @@ target_sources(d2d PRIVATE
     session/coop_hud.cpp
     session/corpse_select.cpp
     session/draw.cpp
+    session/host_leap.cpp
+    session/host_shows.cpp
     session/input.cpp
     session/item_reconcile.cpp
     session/lan.cpp
@@ -355,6 +370,10 @@ target_sources(d2d PRIVATE
     session/monster_looks.cpp
     session/near_players.cpp
     session/net.cpp
+    session/pad_panels.cpp
+    session/pad_target.cpp
+    session/preload.cpp
+    session/roster_click.cpp
     session/setup.cpp
     session/skillpad.cpp
     session/staff_show.cpp
@@ -380,7 +399,7 @@ target_include_directories(d2d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CU
 # define changes every commit and misses ccache for all of d2d's sources.
 target_link_libraries(d2d PRIVATE
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches extras
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 target_include_directories(d2d SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})
 if(TARGET sentry)
@@ -423,7 +442,7 @@ if(NINTENDO_SWITCH)
 endif()
 d2d_check_headers(d2d_headers SUBDIRS audio autopilot devctl frontend input input/touch items panels render session skills LINK
     ${ffmpeg_target}   # first: its headers before a system FFmpeg's in /opt/homebrew/include
-    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches
+    game autopilot net mpq d2s rules drlg txt userdir cof compcode dc6 dcc ds1 dt1 font palette tbl devctl screenshot switches extras
     SDL3::SDL3 CLI11::CLI11 ${OPENAL_LIBRARY})
 if(TARGET d2d_headers)
     target_include_directories(d2d_headers SYSTEM PRIVATE ${OPENAL_INCLUDE_DIR})

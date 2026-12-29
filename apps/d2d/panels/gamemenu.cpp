@@ -6,11 +6,17 @@
 #include "common.hpp"
 #include "panels/mini_panel.hpp"
 #include "panels/storage_close.hpp"
+#include "render/canvas.hpp"
+#include "render/draw_list.hpp"
+#include "render/perspective.hpp"
+#include "render/tile_blit.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 #include "ui.hpp"
 
 #include <dc6.hpp>
+#include <extras.hpp>
+#include <font.hpp>
 #include <palette.hpp>
 #include <sound_ids.hpp>
 
@@ -37,11 +43,14 @@ struct Row {
     int count, def;
     bool centred;
     std::array<std::string_view, 4> choices;
+    std::string_view text = {};   // d2d's own rows, which have no picture: drawn in a font
+    int extra = -1;               // the extras::kExtras it switches
 };
 struct Menu {
     int step, text_dy, pent_dy, slider_dy;   // the header's {step, text, cursor, slider} y offsets
     std::span<const Row> rows;
 };
+constexpr std::string_view kExtrasTitle = "D2D OPTIONS";
 constexpr Row kMain[] = {                          // 0x713044
     { 0, false, "Options", 0, 0, false, {} },
     { 0, false, "Exit", 0, 0, false, {} },
@@ -51,6 +60,7 @@ constexpr Row kOptions[] = {                       // 0x714210
     { 0, false, "SoundOptions", 0, 0, false, {} },
     { 0, false, "VideoOptions", 0, 0, false, {} },
     { 0, false, "AutoMapOptions", 0, 0, false, {} },
+    { 0, false, {}, 0, 0, false, {}, kExtrasTitle },   // d2d's, the only row game.exe lacks
     { 0, false, "CfgOptions", 0, 0, false, {} },
     { 0, false, "Previous", 0, 0, false, {} },
 };
@@ -83,36 +93,61 @@ constexpr Row kAutomap[] = {                       // LoD 0x71d734 (classic 0x71
     { 1, false, "AutoMapPartyNames", 2, 1, false, { "SmallNo", "SmallYes" } },
     { 0, false, "SPrevious", 0, 0, false, {} },
 };
+// D2D Options: a row for each group's page.
+constexpr int kExtrasMenu = 5, kExtrasPages = kExtrasMenu + 1;
+constexpr Row kExtrasRows[] = {
+    { -1, false, {}, 0, 0, false, {}, kExtrasTitle },
+    { 0, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[0] },
+    { 0, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[1] },
+    { 0, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[2] },
+    { 0, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[3] },
+    { 0, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[4] },
+    { 0, false, "SPrevious", 0, 0, false, {} },
+};
+// How many options are in `group`.
+constexpr std::size_t group_size(d2d::extras::Group group) {
+    std::size_t count = 0;
+    for (const auto& extra : d2d::extras::kExtras) count += extra.group == group ? 1 : 0;
+    return count;
+}
+// A group's page: its name, its options and Previous.
+template <d2d::extras::Group kGroup>
+constexpr auto group_page() {   // built from extras::kExtras
+    std::array<Row, group_size(kGroup) + 2> page{};
+    page.front() = { -1, false, {}, 0, 0, false, {}, d2d::extras::kGroupNames[std::size_t(kGroup)] };
+    std::size_t filled = 1;
+    for (std::size_t index = 0; index < d2d::extras::kCount; ++index) {
+        const auto& extra = d2d::extras::kExtras[index];
+        if (extra.group == kGroup) page[filled++] = { 1, false, {}, 2, 0, false, { "SmallOff", "SmallOn" }, extra.label, int(index) };
+    }
+    page.back() = { 0, false, "SPrevious", 0, 0, false, {} };
+    return page;
+}
+constexpr auto kPlayPage = group_page<d2d::extras::Group::Play>();
+constexpr auto kDisplayPage = group_page<d2d::extras::Group::Display>();
+constexpr auto kEffectsPage = group_page<d2d::extras::Group::Effects>();
+constexpr auto kControlsPage = group_page<d2d::extras::Group::Controls>();
+constexpr auto kPartyPage = group_page<d2d::extras::Group::Party>();
 constexpr Menu kMenus[] = {
     { 50, 39, 51, 0, kMain }, { 50, 39, 51, 0, kOptions }, { 45, 34, 49, 36, kSound },
-    { 45, 34, 49, 36, kVideo }, { 45, 34, 49, 36, kAutomap },
+    { 45, 34, 49, 36, kVideo }, { 45, 34, 49, 36, kAutomap }, { 45, 34, 49, 36, kExtrasRows },
+    { 45, 34, 49, 36, kPlayPage }, { 45, 34, 49, 36, kDisplayPage }, { 45, 34, 49, 36, kEffectsPage },
+    { 45, 34, 49, 36, kControlsPage }, { 45, 34, 49, 36, kPartyPage },
 };
 
 const d2d::palette::Palette& palette(const Scene& scene) { return scene.act_pal.entries().empty() ? scene.pal : scene.act_pal; }
 
 // A frame by its bottom (FUN_004f6480); draw mode 1 (half) blends it
 // half over what's there, 5 draws it as is.
-void cel(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::dc6::Sprite& sprite, int frame, int x, int bottom, bool half) {
+void cel(const Canvas& framebuffer, const Scene& scene, const d2d::dc6::Sprite& sprite, int frame, int x, int bottom, bool half) {
     if (frame < 0 || frame >= int(sprite.frames_per_direction())) return;
     const auto& image = sprite.frame(0, std::uint32_t(frame));
-    const auto& pal = palette(scene);
-    const int top = bottom - int(image.height);
-    for (int y = 0; y < int(image.height); ++y)
-        for (int column = 0; column < int(image.width); ++column) {
-            const int pixel_x = x + column, pixel_y = top + y;
-            const auto index = image.pixels[std::size_t(y) * image.width + std::size_t(column)];
-            if (index == 0 || pixel_x < 0 || pixel_x >= ui_width() || pixel_y < 0 || pixel_y >= ui_height()) continue;
-            const auto colour = pal[index];
-            auto* pixel = &framebuffer[(std::size_t(pixel_y) * std::size_t(ui_width()) + std::size_t(pixel_x)) * 4];
-            pixel[0] = half ? std::uint8_t((pixel[0] + colour.r) / 2) : colour.r;
-            pixel[1] = half ? std::uint8_t((pixel[1] + colour.g) / 2) : colour.g;
-            pixel[2] = half ? std::uint8_t((pixel[2] + colour.b) / 2) : colour.b;
-        }
+    framebuffer.picture(image, palette(scene), x, bottom - int(image.height), half ? kHalf : kOver);
 }
 
 // A whole cel, its frames side by side 256 apart (FUN_00502680); align 1
 // centres on x, 2 ends at it.
-void cels(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const d2d::dc6::Sprite& sprite, int x, int bottom, int align, bool half) {
+void cels(const Canvas& framebuffer, const Scene& scene, const d2d::dc6::Sprite& sprite, int x, int bottom, int align, bool half) {
     const int frames = int(sprite.frames_per_direction());
     unsigned total = 0;
     for (int i = 0; i < frames; ++i) total += sprite.frame(0, std::uint32_t(i)).width;
@@ -126,16 +161,17 @@ const d2d::dc6::Sprite* text_image(const Scene& scene, std::string_view name) {
     return found != scene.menu_text.end() ? &found->second : nullptr;
 }
 
+// d2d's own row in a font, its foot where a picture's is; centred on x or from it.
+void words(const Canvas& framebuffer, const Scene& scene, const d2d::font::Font& font, std::string_view text, int x, int bottom, bool centred) {
+    if (centred) x -= font.measure(text) / 2;
+    font.draw(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), palette(scene), x, glyph_top(font, bottom), text);
+}
+
 // A black rect (FUN_0046efd0 -> FUN_004f6300) at draw mode 0 / 1 / 2:
 // 25 / 50 / 75% dark.
 // unverified: modes 0 and 2 as 25 / 75% (mode 1, half, is npc-talk.md's).
-void darken(std::vector<std::uint8_t>& framebuffer, int x, int y, int width, int height, int mode) {
-    const int keep = 3 - mode;                       // quarters of the colour kept
-    for (int py = std::max(0, y); py < std::min(ui_height(), y + height); ++py)
-        for (int px = std::max(0, x); px < std::min(ui_width(), x + width); ++px) {
-            auto* pixel = &framebuffer[(std::size_t(py) * std::size_t(ui_width()) + std::size_t(px)) * 4];
-            for (int channel = 0; channel < 3; ++channel) pixel[channel] = std::uint8_t(pixel[channel] * keep / 4);
-        }
+void darken(const Canvas& framebuffer, int x, int y, int width, int height, int mode) {
+    framebuffer.darken(x, y, x + width, y + height, 3 - mode, 4);   // quarters of the colour kept
 }
 
 // The knob's x past the bar's left end (FUN_0047e260: double -265 / (count-1) * value, truncated).
@@ -143,11 +179,12 @@ int knob(int count, int val) { return int(265.0 / double(count - 1) * double(val
 
 }  // namespace
 
+// Every picture the rows name; d2d's own rows have none.
 std::vector<std::string_view> game_menu_images() {
     std::vector<std::string_view> out;
     for (const auto& menu : kMenus)
         for (const auto& row : menu.rows) {
-            out.push_back(row.name);
+            if (!row.name.empty()) out.push_back(row.name);
             for (const auto choice : row.choices) if (!choice.empty()) out.push_back(choice);
         }
     return out;
@@ -181,9 +218,10 @@ int GameMenu::step() const { return kMenus[menu].step; }
 bool GameMenu::enabled(int row) const {
     const auto name = kMenus[menu].rows[std::size_t(row)].name;
     // EAX: no EAX provider (FUN_004e0000(2) refuses: 0x881770 is 0); 3D Bias only with a 3D mixer
-    // on (0x47ce50: FUN_004df980); Perspective: 4f5170 (the video driver's perspective).
+    // on (0x47ce50: FUN_004df980); Perspective: 4f5170, a renderer that has it.
     if (name == "3DBias") return three_d;
-    return name != "EAX" && name != "Perspective";
+    if (name == "Perspective") return g_perspective_offered;
+    return name != "EAX";
 }
 
 int GameMenu::hit(int mouse_y) const {
@@ -200,7 +238,19 @@ int GameMenu::hit(int mouse_y) const {
     return found;
 }
 
+// A row's new value goes where it counts: the sound, the picture, or extra_on for one of d2d's options.
 void GameMenu::changed(Audio& audio, int row) {
+    if (const int extra = kMenus[menu].rows[std::size_t(row)].extra; extra >= 0) {
+        extra_on[std::size_t(extra)] = value[std::size_t(menu)][std::size_t(row)] != 0;
+        extra_changed[std::size_t(extra)] = true;
+        if (d2d::extras::kExtras[std::size_t(extra)].name != d2d::extras::kLook) return;
+        for (std::size_t part = 0; part < d2d::extras::kCount; ++part)   // its parts go with it
+            if (d2d::extras::in_look(d2d::extras::kExtras[part].name)) {
+                extra_on[part] = extra_on[std::size_t(extra)];
+                extra_changed[part] = true;
+            }
+        return;
+    }
     const auto name = kMenus[menu].rows[std::size_t(row)].name;
     // 47cda0 / 47cdf0: "Master Volume" / "Music Volume" = value * 100 / 20
     if (name == "Sound") audio.master_volume = value[std::size_t(menu)][std::size_t(row)] * 100 / 20;
@@ -222,6 +272,16 @@ void GameMenu::changed(Audio& audio, int row) {
         g_resolution_picked = resolution_changed = true;
         return;
     }
+    else if (name == "Perspective") {                         // 0x47d130: kept and drawn from the next frame
+        g_perspective = value[std::size_t(menu)][std::size_t(row)] != 0;
+        perspective_changed = perspective_picked = true;
+        return;
+    }
+    else if (name == "BlendShadow") {                         // FUN_0047d040: kept, then the drivers' record
+        g_blended_shadows = value[std::size_t(menu)][std::size_t(row)] != 0;
+        shadows_changed = true;
+        return;
+    }
     else if (name == "Gamma" || name == "Contrast") {
         const int steps = kMenus[menu].rows[std::size_t(row)].count;
         const int position = value[std::size_t(menu)][std::size_t(row)];
@@ -232,7 +292,8 @@ void GameMenu::changed(Audio& audio, int row) {
             // 0x47d2b0
             // 0x4f52b0: Contrast set.
             d2d::palette::Palette::set_ramp(d2d::palette::Palette::gamma(), d2d::palette::slider_value(steps, d2d::palette::kContrastMin, d2d::palette::kContrastMax, position));
-        video_changed = true;
+        if (name == "Gamma") gamma_changed = true;
+        else contrast_changed = contrast_picked = true;
         return;
     }
     else return;
@@ -240,6 +301,7 @@ void GameMenu::changed(Audio& audio, int row) {
     volume_changed = true;
 }
 
+// Enter or a click on the row (FUN_0047d5c0): the next choice, another menu, or what the caller does.
 GameMenu::Action GameMenu::activate(const Scene& scene, Audio& audio) {
     const int row_index = rows()[std::size_t(sel)];
     const auto& row = kMenus[menu].rows[std::size_t(row_index)];
@@ -273,6 +335,10 @@ GameMenu::Action GameMenu::activate(const Scene& scene, Audio& audio) {
             const int steps = kMenus[video].rows[video_row].count;
             if (video_name == "Resolution")
                 value[video][video_row] = g_resolution_setting != 0 ? 1 : 0;
+            else if (video_name == "Perspective")               // 0x47d180: on only where it's offered
+                value[video][video_row] = perspective_on() ? 1 : 0;
+            else if (video_name == "BlendShadow")
+                value[video][video_row] = g_blended_shadows ? 1 : 0;
             else if (video_name == "Gamma")
                 value[video][video_row] = d2d::palette::slider_position(steps, d2d::palette::kGammaMin, d2d::palette::kGammaMax, d2d::palette::Palette::gamma());
             else if (video_name == "Contrast")
@@ -283,7 +349,15 @@ GameMenu::Action GameMenu::activate(const Scene& scene, Audio& audio) {
     else if (row.name == "AutoMapOptions") show(4);
     else if (row.name == "CfgOptions") action = kControls;    // 0x47f400: UI 0xb
     else if (row.name == "Previous") show(0);                 // 0x47f430
-    else if (row.name == "SPrevious") show(1);                // 0x47f460
+    else if (row.name == "SPrevious") show(menu >= kExtrasPages ? kExtrasMenu : 1);   // 0x47f460
+    else if (menu == kExtrasMenu) {                           // a group's page, its rows as the options are
+        const int page = kExtrasPages + row_index - 1;
+        const auto page_rows = kMenus[page].rows;
+        for (std::size_t option = 0; option < page_rows.size(); ++option)
+            if (const int extra = page_rows[option].extra; extra >= 0) value[std::size_t(page)][option] = extra_on[std::size_t(extra)] ? 1 : 0;
+        show(page);
+    }
+    else if (row.text == kExtrasTitle) show(kExtrasMenu);
     audio.play_sfx(scene, d2d::rules::sound_ids::kCursorSelect, 1.f, 0);
     return action;
 }
@@ -309,9 +383,9 @@ void GameMenu::slide(const Scene& scene, Audio& audio, int mouse_x, int mouse_y)
 
 GameMenu::Action GameMenu::input(const Scene& scene, Audio& audio, const Mouse& mouse, const std::vector<SDL_Keycode>& keys, std::uint32_t now_ms) {
     Action action = kNone;
-    const auto shown = rows();
-    const int count = int(shown.size());
     for (const auto key : keys) {
+        const auto shown = rows();                         // each key's: the one before may have opened another menu
+        const int count = int(shown.size());
         if (key == SDLK_DOWN || key == SDLK_UP) {          // 0x47d8a0 / 0x47d920: past titles and greyed rows
             const int dir = key == SDLK_DOWN ? 1 : count - 1;
             int next = sel;
@@ -351,7 +425,8 @@ GameMenu::Action GameMenu::input(const Scene& scene, Audio& audio, const Mouse& 
     return action;
 }
 
-void GameMenu::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene) const {
+// The menu's rows, d2d's in fonts, and the pentagrams (FUN_0047e3d0).
+void GameMenu::draw(const Canvas& framebuffer, const Scene& scene) const {
     // FUN_00453aa0 supplies game.exe's pentagram sprite to FUN_0047e3d0; d2d owns it as scene.pentspin.
     const auto& def = kMenus[menu];
     const auto shown = rows();
@@ -364,8 +439,10 @@ void GameMenu::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene) 
         const auto* label = text_image(scene, row.name);
         if (row.type <= 0) {
             if (label) cels(framebuffer, scene, *label, ui_width() / 2, text_y, 1, half);
+            else if (!row.text.empty()) words(framebuffer, scene, scene.font42, row.text, ui_width() / 2, text_y, true);
         } else if (row.type == 1) {
             if (label) cels(framebuffer, scene, *label, ui_width() / 2 - 230, text_y, 0, half);
+            else if (!row.text.empty()) words(framebuffer, scene, scene.font30, row.text, ui_width() / 2 - 230, text_y, false);
             if (const auto* choice = text_image(scene, row.choices[std::size_t(value[std::size_t(menu)][std::size_t(row_index)])]))
                 cels(framebuffer, scene, *choice, ui_width() / 2 + 230, text_y, 2, half);
         } else {
@@ -381,6 +458,23 @@ void GameMenu::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene) 
             darken(framebuffer, strip_x + filled, slider_y - 30, 0x121 - filled, 30, row.centred ? 1 : 0);
             cels(framebuffer, scene, row.centred ? scene.opt_bar_c : scene.opt_bar, label ? ui_width() / 2 + 0xe6 : ui_width() / 2, slider_y, label ? 2 : 1, half);
             cel(framebuffer, scene, scene.opt_skull, 0, knob_x, slider_y - (row.centred ? 0 : 1) - 1, half);
+        }
+    }
+    // What the option under the pentagrams does, below the page.
+    if (const int extra = def.rows[std::size_t(shown[std::size_t(sel)])].extra; extra >= 0) {
+        const auto& option = d2d::extras::kExtras[std::size_t(extra)];
+        std::string tip(option.tip);
+        if (option.when == d2d::extras::When::NextGame) tip += " A change counts from the next game.";
+        if (extra_unsaved[std::size_t(extra)]) tip += " Couldn't save this: it counts until you quit.";
+        const auto width_of = [&](char16_t unit) {
+            const auto* glyph = scene.font.find(unit);
+            return glyph ? int(glyph->width) : 0;
+        };
+        constexpr int kLine = 16;
+        int line_foot = first + def.step * int(shown.size()) + kLine + 8;
+        for (const auto& line : d2d::font::wrap_edit_box(tip, 560, width_of)) {
+            words(framebuffer, scene, scene.font, line, ui_width() / 2, line_foot, true);
+            line_foot += kLine;
         }
     }
     // The pentagrams either side of the selection, spinning opposite ways.
@@ -457,7 +551,7 @@ int MiniPanel::hovered(bool left, bool right, int mouse_x, int mouse_y, int& but
     return -1;
 }
 
-void MiniPanel::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, bool left, bool right, int mouse_x, int mouse_y, bool show_strip) const {
+void MiniPanel::draw(const Canvas& framebuffer, const Scene& scene, bool left, bool right, int mouse_x, int mouse_y, bool show_strip) const {
     const bool contents = open && show_strip && !(left && right);   // FUN_0047f710. The pad hides the strip; open is kept.
     if (contents) {
         cel(framebuffer, scene, party ? scene.minipanel_wide : scene.minipanel, 0, mini_panel::bar_x(ui_width(), left, right, party), mini_panel::bar_y(ui_height()), false);

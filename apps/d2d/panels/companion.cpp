@@ -33,7 +33,7 @@ namespace d2d::client {
 namespace {
 
 using Rgb = std::array<std::uint8_t, 3>;
-struct Box {
+struct Area {
     int left = 0, top = 0, width = 0, height = 0;
     [[nodiscard]] bool holds(int x, int y) const { return x >= left && x < left + width && y >= top && y < top + height; }
 };
@@ -44,7 +44,7 @@ constexpr int kTabHeight = 20, kLineHeight = 18;                // the page butt
 constexpr int kCloseSize = 0x20;
 constexpr Rgb kGold{ 199, 179, 119 }, kBlue{ 105, 105, 255 }, kRed{ 255, 77, 77 }, kWhite{ 255, 255, 255 };
 
-Box page_button(int index) { return { panel_dx() + index * 80, panel_dy() - kTabHeight, 78, kTabHeight }; }
+Area page_button(int index) { return { panel_dx() + index * 80, panel_dy() - kTabHeight, 78, kTabHeight }; }
 
 // The Paladin's inventory, moved from the right panel's place to the left's.
 Scene::InvLayout gear_layout(const Scene& scene) {
@@ -57,7 +57,7 @@ Scene::InvLayout gear_layout(const Scene& scene) {
 }
 
 // Each page's close button, where its art has the hole for it.
-Box close_box(const Scene& scene, CompanionPanel::Page page, int tree_tab) {
+Area close_box(const Scene& scene, CompanionPanel::Page page, int tree_tab) {
     if (page == CompanionPanel::Page::gear) {
         const auto layout = gear_layout(scene);
         return { layout.panel_x + 0x12, layout.panel_y + 416 - kCloseSize, kCloseSize, kCloseSize };
@@ -72,14 +72,14 @@ Box close_box(const Scene& scene, CompanionPanel::Page page, int tree_tab) {
 int slot_at(const Scene::InvLayout& layout, int x, int y) {
     for (int slot = d2d::d2s::body_location::kFirst; slot <= d2d::d2s::body_location::kLast; ++slot) {
         const auto& box = layout.slots[std::size_t(slot)];
-        if (Box{ box[0], box[1], box[2], box[3] }.holds(x, y)) return slot;
+        if (Area{ box[0], box[1], box[2], box[3] }.holds(x, y)) return slot;
     }
     return 0;
 }
 
 // The backpack cell under the mouse; an item in hand is drawn centred on it, so its own top-left cell. Column -1: none.
 std::pair<int, int> cell_at(const Scene& scene, const Scene::InvLayout& layout, const std::optional<d2d::d2s::Item>& held, int x, int y) {
-    if (!Box{ layout.grid_x, layout.grid_y, layout.cols * layout.box_w, layout.rows * layout.box_h }.holds(x, y)) return { -1, -1 };
+    if (!Area{ layout.grid_x, layout.grid_y, layout.cols * layout.box_w, layout.rows * layout.box_h }.holds(x, y)) return { -1, -1 };
     if (!held) return { (x - layout.grid_x) / layout.box_w, (y - layout.grid_y) / layout.box_h };
     const auto [width, height] = d2d::rules::item_size(scene.rules, held->code);
     const int column = int(std::floor((float(x - layout.grid_x) - float((width - 1) * layout.box_w) / 2.f) / float(layout.box_w)));
@@ -87,33 +87,21 @@ std::pair<int, int> cell_at(const Scene& scene, const Scene::InvLayout& layout, 
     return { std::clamp(column, 0, std::max(layout.cols - width, 0)), std::clamp(row, 0, std::max(layout.rows - height, 0)) };
 }
 
-template <class Paint>
-void each_pixel(std::vector<std::uint8_t>& framebuffer, const Box& box, Paint&& paint) {
-    for (int y = std::max(box.top, 0); y < std::min(box.top + box.height, ui_height()); ++y)
-        for (int x = std::max(box.left, 0); x < std::min(box.left + box.width, ui_width()); ++x)
-            paint(&framebuffer[(std::size_t(y) * std::size_t(ui_width()) + std::size_t(x)) * 4], x, y);
-}
-
-void frame_box(std::vector<std::uint8_t>& framebuffer, const Box& box, int thick, const Rgb& colour) {
-    each_pixel(framebuffer, box, [&](std::uint8_t* pixel, int x, int y) {
-        if (x >= box.left + thick && x < box.left + box.width - thick && y >= box.top + thick && y < box.top + box.height - thick) return;
-        std::ranges::copy(colour, pixel);
-    });
+void frame_box(const Canvas& framebuffer, const Area& box, int thick, const Rgb& colour) {
+    framebuffer.outline(box.left, box.top, box.left + box.width, box.top + box.height, { colour[0], colour[1], colour[2], 255 }, thick);
 }
 
 // The game's green and red over a place an item in hand would and wouldn't go.
-void tint(std::vector<std::uint8_t>& framebuffer, const Box& box, bool fits) {
-    each_pixel(framebuffer, box, [&](std::uint8_t* pixel, int, int) {
-        auto& channel = pixel[fits ? 1 : 0];
-        channel = std::uint8_t(std::min(255, channel + 64));
-    });
+void tint(const Canvas& framebuffer, const Area& box, bool fits) {
+    const auto light = fits ? d2d::palette::Rgba{ 0, 64, 0, 255 } : d2d::palette::Rgba{ 64, 0, 0, 255 };
+    framebuffer.box(box.left, box.top, box.left + box.width, box.top + box.height, light, Share{});
 }
 
-void shade(std::vector<std::uint8_t>& framebuffer, const Box& box) {
-    each_pixel(framebuffer, box, [](std::uint8_t* pixel, int, int) { for (int channel = 0; channel < 3; ++channel) pixel[channel] /= 4; });
+void shade(const Canvas& framebuffer, const Area& box) {
+    framebuffer.darken(box.left, box.top, box.left + box.width, box.top + box.height, 1, 4);
 }
 
-void words(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Box& box, const std::string& text, const Rgb& colour) {
+void words(const Canvas& framebuffer, const Scene& scene, const Area& box, const std::string& text, const Rgb& colour) {
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto* font = scene.font_small.line_height() > 0 ? &scene.font_small : &scene.font;
     if (font->measure(text) > box.width && scene.font_tiny.line_height() > 0) font = &scene.font_tiny;
@@ -122,9 +110,9 @@ void words(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Box
 }
 
 // Cover the player's weapon switches and purse baked into the inventory art.
-void gear_labels(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const Scene::InvLayout& layout, const d2d::rules::Wearer& wearer) {
-    const auto label = [&](const Box& box, const std::string& text) {
-        each_pixel(framebuffer, box, [](std::uint8_t* pixel, int, int) { std::fill_n(pixel, 3, std::uint8_t(9)); });
+void gear_labels(const Canvas& framebuffer, const Scene& scene, const Scene::InvLayout& layout, const d2d::rules::Wearer& wearer) {
+    const auto label = [&](const Area& box, const std::string& text) {
+        framebuffer.box(box.left, box.top, box.left + box.width, box.top + box.height, { 9, 9, 9, 255 });
         frame_box(framebuffer, box, 1, kGold);
         words(framebuffer, scene, box, text, kGold);
     };
@@ -149,7 +137,7 @@ std::string status(const View::CompanionSheet& sheet, const View::MercSheet& num
 
 }  // namespace
 
-bool CompanionPanel::covers(int mouse_x, int mouse_y) { return Box{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kHeight + kTabHeight + kLineHeight }.holds(mouse_x, mouse_y); }
+bool CompanionPanel::covers(int mouse_x, int mouse_y) { return Area{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kHeight + kTabHeight + kLineHeight }.holds(mouse_x, mouse_y); }
 
 CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const std::optional<d2d::d2s::Item>& held, const View::CompanionSheet& sheet) {
     using Kind = CompanionAsk::Kind;
@@ -176,10 +164,10 @@ CompanionAsk CompanionPanel::input(const Scene& scene, const Mouse& mouse, const
     return {};
 }
 
-void CompanionPanel::draw(std::vector<std::uint8_t>& framebuffer, const Scene& scene, const View::CompanionSheet& sheet, const View::MercSheet& numbers,
+void CompanionPanel::draw(const Canvas& framebuffer, const Scene& scene, const View::CompanionSheet& sheet, const View::MercSheet& numbers,
                           const std::optional<d2d::d2s::Item>& held, int mouse_x, int mouse_y) const {
     const auto& companion = sheet.companion;
-    const Box line{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kLineHeight };
+    const Area line{ panel_dx(), panel_dy() - kTabHeight - kLineHeight, kWidth, kLineHeight };
     shade(framebuffer, line);
     words(framebuffer, scene, line, status(sheet, numbers, page), companion.dead ? kRed : kGold);
     static constexpr std::array<const char*, 3> kPages{ "Gear", "Skills", "Stats" };

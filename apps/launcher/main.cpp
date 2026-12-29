@@ -3,6 +3,7 @@
 
 #include "config.hpp"
 #include "updater.hpp"
+#include <extras.hpp>
 #include <install.hpp>
 #include <iso9660.hpp>
 #include <mpq.hpp>
@@ -14,11 +15,14 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -36,7 +40,10 @@
 #include <QProgressBar>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
+#include <QSpinBox>
+#include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QThreadPool>
@@ -62,6 +69,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -613,9 +621,6 @@ public:
         fullscreen_->setToolTip(tr("Borderless fullscreen (Alt+Enter switches in game)"));
         widescreen_ = cfgCheckBox(tr("Widescreen"), "widescreen", "1", "0");
         widescreen_->setToolTip(tr("Widen the in-game view to the window's aspect ratio; menus and panels keep their 800x600 layout."));
-        // d2d.cfg's `shared_stash`, on unless unticked.
-        sharedStash_ = cfgCheckBox(tr("Shared stash"), "shared_stash", "1", "0");
-        sharedStash_->setToolTip(tr("Unlimited stash tabs shared by your characters, a materials tab and a grail tab, beside the original stash."));
         // d2d.cfg's `scalemode`: how the 800x600 frame is stretched to the window.
         scaleMode_ = new QComboBox(this);
         scaleMode_->addItem(tr("Pixel art"), "pixelart");
@@ -627,6 +632,20 @@ public:
             if (!d2d::userdir::save_cfg(cfg, { { "scalemode", scaleMode_->currentData().toString().toStdString() } }))
                 QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(from_path(cfg)));
         });
+        // d2d.cfg's `renderer`: what paints the game. Those this computer can't use are greyed out.
+        renderer_ = new QComboBox(this);
+        renderer_->addItem(tr("Software (CPU)"), "software");
+        renderer_->addItem(tr("Vulkan"), "vulkan");
+        renderer_->addItem(tr("Direct3D 12 (untested)"), "direct3d12");
+        renderer_->addItem(tr("Metal (untested)"), "metal");
+        renderer_->setToolTip(tr("What paints the game. Software works everywhere; the others use the graphics card, for the same picture. "
+                                 "A greyed one doesn't work on this computer. If one fails to start, the game uses Software."));
+        connect(renderer_, &QComboBox::currentIndexChanged, this, [this] {
+            const auto cfg = d2d::userdir::user_dir("d2d") / "d2d.cfg";
+            if (!d2d::userdir::save_cfg(cfg, { { "renderer", renderer_->currentData().toString().toStdString() } }))
+                QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(from_path(cfg)));
+        });
+        askRenderers();
         // d2d.cfg's `resolution`, game.exe's registry Resolution and d2d's Video
         // Options row: 0 is 640x480, anything else 800x600 (the game's screen;
         // the menus stay 800x600).
@@ -639,6 +658,9 @@ public:
             if (!d2d::userdir::save_cfg(cfg, { { "resolution", std::to_string(resolution_->currentData().toInt()) } }))
                 QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(from_path(cfg)));
         });
+        gameOptions_ = new QPushButton(tr("Game options..."), this);
+        gameOptions_->setToolTip(tr("What D2D adds to the game, each on or off: walking with W A S D, picking up gold by walking, smooth movement and more."));
+        connect(gameOptions_, &QPushButton::clicked, this, &MainWindow::showGameOptions);
         // `video = 0` is d2d's --no-video, so the box is the inverse.
         skipVideo_ = cfgCheckBox(tr("Skip intro movies"), "video", "0", "1");
         skipVideo_->setToolTip(tr("Start at the main menu without the logo and intro cinematics."));
@@ -766,7 +788,6 @@ public:
         optionsRow->addSpacing(12);
         optionsRow->addWidget(widescreen_);
         optionsRow->addSpacing(12);
-        optionsRow->addWidget(sharedStash_);
         optionsRow->addSpacing(12);
         optionsRow->addWidget(skipVideo_);
         optionsRow->addStretch();
@@ -778,6 +799,16 @@ public:
         optionsRow->addWidget(new QLabel(tr("Resolution:"), this));
         optionsRow->addWidget(resolution_);
         optionsRow->addStretch();
+        layout->addLayout(optionsRow);
+        optionsRow = new QHBoxLayout;
+        optionsRow->addWidget(new QLabel(tr("Renderer:"), this));
+        optionsRow->addWidget(renderer_);
+        optionsRow->addStretch();
+#ifdef Q_OS_ANDROID
+        layout->addLayout(optionsRow);   // a phone upright has no room beside Renderer
+        optionsRow = new QHBoxLayout;
+#endif
+        optionsRow->addWidget(gameOptions_);
         layout->addLayout(optionsRow);
 
 #ifndef Q_OS_ANDROID
@@ -840,7 +871,7 @@ public:
 
 private:
     // A box that writes `key = checked_value|unchecked_value` to d2d.cfg as it's toggled.
-    QCheckBox* cfgCheckBox(const QString& text, const char* key, const char* checked_value, const char* unchecked_value) {
+    QCheckBox* cfgCheckBox(const QString& text, const std::string& key, const char* checked_value, const char* unchecked_value) {
         auto* box = new QCheckBox(text, this);
         connect(box, &QCheckBox::toggled, this, [this, key, checked_value, unchecked_value](bool checked) {
             const auto cfg = d2d::userdir::user_dir("d2d") / "d2d.cfg";
@@ -850,25 +881,140 @@ private:
         return box;
     }
 
-    void loadSettings() {
-        QSettings settings;
-        path_ = settings.value("game/dataPath").toString();
-        patch_path_ = settings.value("game/patchPath").toString();
-        // d2d's layers (global, its working dir = beside the engine, user;
-        // later wins), so the boxes show what d2d will use.
+    void allowRenderers(const QStringList& usable) {
+        auto* rows = qobject_cast<QStandardItemModel*>(renderer_->model());
+        for (int row = 0; rows && row < renderer_->count(); ++row) {
+            const QString name = renderer_->itemData(row).toString();
+            rows->item(row)->setEnabled(name == "software" || usable.contains(name));
+        }
+    }
+    // d2d knows which it can use: it's asked in the background, and until it answers there's Software alone.
+    void askRenderers() {
+        allowRenderers({});
+#ifdef Q_OS_ANDROID
+        allowRenderers({ "vulkan" });   // d2d there is an activity, which can't be asked
+#else
+        const QString engine = engineBinaryPath();
+        if (engine.isEmpty()) return;
+        auto* asked = new QProcess(this);
+        connect(asked, &QProcess::finished, this, [this, asked](int exit_code, QProcess::ExitStatus) {
+            if (exit_code == 0) allowRenderers(QString::fromUtf8(asked->readAllStandardOutput()).simplified().split(' '));
+            asked->deleteLater();
+        });
+        asked->setWorkingDirectory(QFileInfo(engine).absolutePath());
+        asked->start(engine, { "--list-renderers" });
+#endif
+    }
+    // d2d.cfg as d2d reads it: its layers (global, its working dir = beside the
+    // engine, user; later wins), so the boxes show what d2d will use.
+    d2d::userdir::Config gameConfig() const {
         d2d::userdir::Config cfg;
         const QString engine = engineBinaryPath();
         for (const auto& dir : { d2d::userdir::global_dir("d2d"), engine.isEmpty() ? std::filesystem::path() : to_path(QFileInfo(engine).absolutePath()),
                                  d2d::userdir::user_dir("d2d") })
             if (!dir.empty()) d2d::userdir::load_cfg(dir / "d2d.cfg", cfg);
+        return cfg;
+    }
+
+    // d2d's on/off options (extras.hpp), those the game's Options > D2D Options has, and the frame cap.
+    // Read again at each opening: the game writes them too. Each box is kept as it's ticked.
+    void showGameOptions() {
+        const auto cfg = gameConfig();
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Game options"));
+        auto* page = new QWidget(&dialog);
+        auto* pageLayout = new QVBoxLayout(page);
+        std::vector<QVBoxLayout*> groups;
+        for (const auto name : d2d::extras::kGroupNames) {
+            auto* box = new QGroupBox(QString::fromUtf8(name.data(), qsizetype(name.size())), page);
+            groups.push_back(new QVBoxLayout(box));
+            pageLayout->addWidget(box);
+        }
+        QCheckBox* look = nullptr;             // look_3d, and the boxes it ticks
+        std::vector<std::pair<QCheckBox*, std::string>> look_parts;
+        for (const auto& extra : d2d::extras::kExtras) {
+            const auto label = QString::fromUtf8(extra.label.data(), qsizetype(extra.label.size()));
+            const bool is_look = extra.name == d2d::extras::kLook;   // saved with its parts, below
+            auto* box = is_look ? new QCheckBox(label, this) : cfgCheckBox(label, std::string(extra.name), "1", "0");
+            {
+                const QSignalBlocker quiet(box);
+                box->setChecked(d2d::extras::value(cfg, extra));
+            }
+            auto* tip = new QLabel(QString::fromUtf8(extra.tip.data(), qsizetype(extra.tip.size())), page);
+            tip->setWordWrap(true);
+            tip->setIndent(24);
+            tip->setStyleSheet("color: gray;");
+            box->setToolTip(tip->text());
+            groups[std::size_t(extra.group)]->addWidget(box);
+            groups[std::size_t(extra.group)]->addWidget(tip);
+            if (is_look) look = box;
+            if (d2d::extras::in_look(extra.name)) look_parts.emplace_back(box, std::string(extra.name));
+        }
+        // look_3d and its parts are one write: all kept, or none and every box stays as it was.
+        if (look) connect(look, &QCheckBox::toggled, &dialog, [this, look, look_parts](bool checked) {
+            const std::string setting = checked ? "1" : "0";
+            std::vector<std::pair<std::string, std::string>> values{ { std::string(d2d::extras::kLook), setting } };
+            for (const auto& [part, name] : look_parts) values.emplace_back(name, setting);
+            const auto file = d2d::userdir::user_dir("d2d") / "d2d.cfg";
+            if (!d2d::userdir::save_cfg(file, values)) {
+                const QSignalBlocker quiet(look);
+                look->setChecked(!checked);
+                QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(from_path(file)));
+                return;
+            }
+            for (const auto& [part, name] : look_parts) {
+                const QSignalBlocker quiet(part);
+                part->setChecked(checked);
+            }
+        });
+        auto* cap = new QSpinBox(&dialog);   // below the page: a wheel that scrolls it can't turn this
+        cap->setRange(0, 1000);
+        cap->setSpecialValueText(tr("Display's refresh"));   // 0
+        cap->setKeyboardTracking(false);                     // typing 144 doesn't write 1 and 14
+        const auto set_cap = cfg.find("fps_cap");
+        cap->setValue(set_cap == cfg.end() ? 0 : std::atoi(set_cap->second.c_str()));
+        connect(cap, &QSpinBox::valueChanged, this, [this](int frames) {
+            const auto file = d2d::userdir::user_dir("d2d") / "d2d.cfg";
+            if (!d2d::userdir::save_cfg(file, { { "fps_cap", std::to_string(frames) } }))
+                QMessageBox::warning(this, tr("Settings"), tr("Could not write %1").arg(from_path(file)));
+        });
+        auto* capRow = new QHBoxLayout;
+        capRow->addWidget(new QLabel(tr("Frames a second at most:"), &dialog));
+        capRow->addWidget(cap);
+        capRow->addStretch();
+
+        auto* scroll = new QScrollArea(&dialog);
+        scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(page);
+        auto* close = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+        connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        auto* layout = new QVBoxLayout(&dialog);
+        layout->addWidget(scroll);
+        layout->addLayout(capRow);
+        layout->addWidget(close);
+#ifdef Q_OS_ANDROID
+        dialog.setWindowState(Qt::WindowMaximized);
+#else
+        dialog.resize(kWindowWidth - 40, 560);
+#endif
+        dialog.exec();
+    }
+
+    // The window's boxes as QSettings and d2d.cfg have them.
+    void loadSettings() {
+        QSettings settings;
+        path_ = settings.value("game/dataPath").toString();
+        patch_path_ = settings.value("game/patchPath").toString();
+        auto cfg = gameConfig();
         if (patch_path_.isEmpty())   // a hand-set `patch =` in d2d.cfg counts
             patch_path_ = QString::fromStdString(cfg["patch"]);
-        const QSignalBlocker quiet(fullscreen_), quiet_widescreen(widescreen_), quiet_stash(sharedStash_), quiet_video(skipVideo_), quiet_scale(scaleMode_), quiet_resolution(resolution_);   // loading isn't a change to write back
+        const QSignalBlocker quiet(fullscreen_), quiet_widescreen(widescreen_), quiet_video(skipVideo_), quiet_scale(scaleMode_), quiet_renderer(renderer_), quiet_resolution(resolution_);   // loading isn't a change to write back
         fullscreen_->setChecked(cfg["fullscreen"] == "1");
         widescreen_->setChecked(cfg["widescreen"] == "1");
-        sharedStash_->setChecked(cfg["shared_stash"] != "0");
         skipVideo_->setChecked(cfg["video"] == "0");
         scaleMode_->setCurrentIndex(std::max(0, scaleMode_->findData(QString::fromStdString(cfg["scalemode"]))));   // unset: Pixel art, d2d's default
+        renderer_->setCurrentIndex(std::max(0, renderer_->findData(QString::fromStdString(cfg["renderer"]))));   // unset: Software, d2d's default
         resolution_->setCurrentIndex(cfg.contains("resolution") && cfg["resolution"] == "0" ? 1 : 0);   // unset: 800x600
         source_ = settings.value("game/source", "manual").toString();
 #ifdef Q_OS_ANDROID
@@ -1584,10 +1730,11 @@ private:
     QPushButton* launch_{};
     QCheckBox* fullscreen_{};
     QCheckBox* widescreen_{};
-    QCheckBox* sharedStash_{};
     QComboBox* scaleMode_{};
+    QComboBox* renderer_{};
     QComboBox* resolution_{};
     QCheckBox* skipVideo_{};
+    QPushButton* gameOptions_{};
     QCheckBox* crashReports_{};
     QLineEdit* crashNotes_{};
     QPushButton* upgrade_{};

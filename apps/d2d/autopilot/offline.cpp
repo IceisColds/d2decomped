@@ -185,7 +185,7 @@ void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     store(session);
 }
 
-void OfflineParty::draw(std::vector<std::uint8_t>& framebuffer, const ClientSession& session) const {
+void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session) const {
     const auto& scene = *session.scene;
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto& font = scene.font_small.line_height() > 0 ? scene.font_small : scene.font;
@@ -196,15 +196,9 @@ void OfflineParty::draw(std::vector<std::uint8_t>& framebuffer, const ClientSess
                          gold ? 249 : 222, gold ? 211 : 229, gold ? 129 : 231);
     };
     const auto box = [&](int left, int top, int wide, int high, bool accent = false) {
-        for (int row = top; row < std::min(top + high, fb_height()); ++row) {
-            for (int col = left; col < std::min(left + wide, width - offset); ++col) {
-                auto* pixel = framebuffer.data() + (std::size_t(row) * std::size_t(width) + std::size_t(col + offset)) * 4;
-                const bool edge = row == top || col == left || row == top + high - 1 || col == left + wide - 1;
-                pixel[0] = edge ? (accent ? 189 : 78) : 16;
-                pixel[1] = edge ? (accent ? 146 : 70) : 18;
-                pixel[2] = edge ? (accent ? 79 : 62) : 21;
-            }
-        }
+        framebuffer.box(left + offset, top, left + offset + wide, top + high, { 16, 18, 21, 255 });
+        framebuffer.outline(left + offset, top, left + offset + wide, top + high,
+                            accent ? d2d::palette::Rgba{ 189, 146, 79, 255 } : d2d::palette::Rgba{ 78, 70, 62, 255 });
     };
     const auto count = session.world.players.size();
     if (!open) {

@@ -157,6 +157,21 @@ auto World::malus_stand(int npc_index, std::uint32_t now_ms) -> void {
 // (LAB_0058b460), Rite's (LAB_0058c750) and Eve's (LAB_0058dcf0) +0x1c and
 // data +0 have no FUN_00545200 in Act 5 but Siege's and Rescue's
 // (game-calls.tsv), so Prison's and Betrayal's FUN_005452c0 find no one.
+// FUN_005b9e70 sends each other player the log worked out for them. The
+// last item leaving sets the record's log to 6, which a LAN observer sees as 7.
+static void send_golden_bird_recovery(World& world, int actor_id) {
+    using Bird = d2d::rules::GoldenBirdQuest;
+    for (auto& player : world.players) {
+        if (player->id == actor_id) continue;
+        const auto difficulty = std::size_t(std::clamp(player->character.header.active_difficulty(), 0, 2));
+        const auto& bits = player->character.header.quests[difficulty];
+        if (!d2d::rules::quest_log_goes_to(bits, Bird::kQuest)) continue;
+        const int state = world.golden_bird.log_state(bits, world.carries(*player, Bird::kFigurine),
+                                                     world.carries(*player, Bird::kBird), false);
+        player->events.push_back(ev::QuestNews{ Bird::kQuest, state });
+    }
+}
+
 auto World::quests_left(int id) -> void {
         namespace quest = d2d::rules::quest;
         const auto& bits = quests();
@@ -183,7 +198,9 @@ auto World::quests_left(int id) -> void {
         if_done(tombs.rewarded, d2d::rules::SevenTombsQuest::kQuest);
         rescue.paid.remove(id);
         if_done(lam_esen.rewarded, d2d::rules::LamEsenQuest::kQuest);
-        if_done(golden_bird.rewarded, d2d::rules::GoldenBirdQuest::kQuest);
+        using Bird = d2d::rules::GoldenBirdQuest;
+        if_done(golden_bird.rewarded, Bird::kQuest);
+        if (!hosted_quests && golden_bird.carrier_left(carries(Bird::kFigurine), carries(Bird::kBird))) send_golden_bird_recovery(*this, id);
         if_done(temple.rewarded, d2d::rules::BlackenedTempleQuest::kQuest);
         if_done(guardian.rewarded, d2d::rules::GuardianQuest::kQuest);
         izual.rewarded.remove(id);
@@ -780,6 +797,21 @@ auto World::item_event(std::string_view code, std::uint32_t now_ms, bool corpse)
         if (const auto state = khalim.pickup_log_state(bits, code, khalim_parts())) actor->events.push_back(ev::QuestNews{ Khalim::kQuest, *state });
     }
 
+// S->C 0x52's states (FUN_00546040): each record's +0xe8 or FUN_00543f90, no act test, 0 for a record whose own
+// log (+0xb) is 0.
+auto World::current_quest_logs(const d2d::rules::QuestBits& bits) const -> d2d::rules::QuestLogStates {
+        d2d::rules::QuestLogStates states{};
+        act1_log(states, bits);
+        act2_log(states, bits);
+        act3_log(states, bits);
+        act4_log(states, bits);
+        act5_log(states, bits);
+        const auto shut = [&](const auto&... records) { ((records.log == 0 ? void(states[std::size_t(records.kQuest)] = 0) : void()), ...); };
+        shut(den, burial, tools, cain, tower, andy, radament, tainted, arcane, summoner, tombs);   // a2q2's starts at 0xd (0x59eb00)
+        shut(golden_bird, blade, khalim, temple, guardian, lam_esen, izual, hellforge, terror, siege, rescue, prison, betrayal, rite, eve);
+        return states;
+    }
+
 // Event 5 (0x543db0 -> FUN_005439a0): an item the player dropped, to the records bound to it; only
 // a3q1's has a handler (+0xb4, LAB_005b7a00: Lam Esen's Tome).
 auto World::item_drop_event(std::string_view code) -> void {
@@ -890,6 +922,8 @@ auto World::join_more() -> void {
         tools.join_more(carries("hdm"));          // a1q3 LAB_005919d0 (a1q4's FUN_00592b90: CainQuest)
         d2d::rules::SevenTombsQuest::join_more(quests());   // a2q6 LAB_0059d4d0 (a2q2's FUN_0059e970: HoradricStaffQuest)
         lam_esen.join_more(carries(d2d::rules::LamEsenQuest::kTome));   // a3q1 LAB_005b7bc0 (a3q3 / a3q4's: BladeQuest, GoldenBirdQuest)
+        using Bird = d2d::rules::GoldenBirdQuest;
+        if (golden_bird.join_more(carries(Bird::kFigurine), carries(Bird::kBird))) send_golden_bird_recovery(*this, actor->id);
         d2d::rules::TerrorQuest::join_more(quests(), lead().character.header.expansion());   // a4q2 LAB_005b5030, the game's LoD (game +0x70) (a4q3's: HellforgeQuest)
         d2d::rules::RescueQuest::join_more(quests());                     // a5q2 LAB_00588450
         prison.join_more(quests(), betrayal.open, carries(d2d::rules::PrisonQuest::kPotionCode));   // a5q3 LAB_0058a1e0
@@ -968,13 +1002,16 @@ auto World::cain_operate(int npc_index, std::uint32_t now_ms) -> void {
         // 288 (cairnstones) made at that spot (FUN_0059fa30 flag 1), its Range in frames.
         // Its do 17 (FUN_005af240) opens the portal with Param1 + Param5 of those left.
         // 0x5abe50: its end makes the portal.
-        // ponytail: it also drops a cairnstonessky (1 to 6 lightning, 5 frames) within Param3 subtiles every Param2
-        // frames between its first and last Param1; d2d draws the client's bolts and strikes no one.
+        // It also drops cairnstonessky (1 to 6 lightning) around it (Fight::missile_tick's do 17), the operator's:
+        // FUN_00593710 hands FUN_0056ede0 its operator (EDX = its argument +8, 0x593a19), skill 0 at level 1.
+        // ponytail: a sky missile doesn't touch the owner's side (CollideFriend: game.exe spends it on them,
+        // unharmed).
         tristram_due = { level, spot_x, spot_y, now_ms };
         if (const auto stones = game_data->missiles.find("cairnstones"); stones != game_data->missiles.end()) {
             tristram_due.born += std::uint32_t(std::max(stones->second.range - stones->second.param1 - stones->second.param5, 0)) * kTickMs;
             Missile flash{ &stones->second, spot_x, spot_y, 0, 0, 0, now_ms, now_ms + std::uint32_t(std::max(stones->second.range, 1)) * kTickMs, {} };
-            flash.visual_only = true;
+            flash.visual_only = true;                                   // hits nothing itself
+            flash.friendly = true; flash.caster = actor->id; flash.skill = 0; flash.level = 1;
             flash.seed = d2d::rules::Rng{ fight.spawning.game.next() };   // FUN_0056ede0 -> FUN_0059fa30: a server missile's step
             fight.missiles.push_back(std::move(flash));
         }

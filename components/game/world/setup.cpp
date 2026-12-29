@@ -30,6 +30,7 @@
 #include <quests.hpp>
 #include <replenish.hpp>
 #include <rules.hpp>
+#include <set_list.hpp>
 #include <skills.hpp>
 #include <tome_count.hpp>
 #include <uniques.hpp>
@@ -353,24 +354,24 @@ auto World::store_ids() -> void {
 // own seed, rand(30) + 9, unless noUniqueShift; MonStats2 Utrans for the
 // difficulty; a superunique's own Utrans; 30 and up fall back to 2.
 // Utrans 0xff (necroskeleton, necromage) is 1 for a pet of the viewer
-// or of a player not hostile to them, else 0 (FUN_004791b0: the 0x7a pet
-// list's owner, the roster's flag 8; 0x46665c): 0 here, where pets aren't
-// (Player::pets). Both draw untinted.
+// or of a player not hostile to them (`friendly_pet`), else 0 (FUN_004791b0:
+// the 0x7a pet list's owner, the roster's flag 8; 0x46665c).
 // That seed (FUN_00477620 via FUN_00650e40): {unit id + the name seed's
 // low byte, 666}, one step (the 0xac handler keeps only the low byte of
 // the 16-bit name seed, 0x45f387: bugs.md).
-auto World::monster_colour(const Monster& monster) const -> int {
+auto World::monster_colour(const Monster& monster, bool friendly_pet) const -> int {
         const auto& npc = monster.npc;
         const int difficulty_index = std::clamp(monster.difficulty, 0, 2);
-        int colour = npc.trans_lvl < 8 ? npc.trans_lvl + 2 : 2;
+        int colour = npc.type_colour();
         if ((monster.boss == d2d::rules::Boss::unique || monster.boss == d2d::rules::Boss::superunique) && !npc.no_unique_shift)
             colour = int(d2d::rules::Rng{ std::uint32_t(monster.id) + std::uint32_t(monster.name_seed & 0xff) }.next() % 30u) + 9;
-        if (const int unique_trans = npc.utrans[std::size_t(difficulty_index)]; unique_trans != 0) colour = unique_trans == 255 ? 0 : unique_trans;
+        if (const int unique_trans = npc.utrans[std::size_t(difficulty_index)]; unique_trans != 0) colour = unique_trans == 255 ? int(friendly_pet) : unique_trans;
         if (monster.boss == d2d::rules::Boss::superunique && monster.super >= 0 && std::size_t(monster.super) < game_data->superuniques.size())
             if (const int unique_trans = game_data->superuniques[std::size_t(monster.super)].utrans[std::size_t(difficulty_index)]; unique_trans != 0) colour = unique_trans;
         return colour >= 30 ? 2 : colour;
     }
 
+// A save's character made this game's: the loader (FUN_0056b180) and the join's passes (FUN_00539760).
 auto World::take_character(const Character& entering) -> void {
         actor->character.character_class = entering.character_class; actor->character.name = entering.name;
         actor->character.appearance = entering.appearance; actor->character.items = entering.items; actor->character.stats = entering.stats; actor->character.panel = entering.panel;
@@ -381,6 +382,13 @@ auto World::take_character(const Character& entering) -> void {
         actor->sent_log = {};
         actor->sent_log_joined = false;
         for (auto& quest_bits : actor->character.header.quests) d2d::rules::quest_bits_loaded(quest_bits);   // the save loader's FUN_0065c4d0(.., 1)
+        // The join's InvMode pass (FUN_00539760 -> FUN_00597b00, 0x539a0b) clears the transient item flags a save
+        // can hold (the table at 0x738c4c FUN_005979b0 walks), on each item and what's socketed in it.
+        constexpr std::uint32_t kTransientItemFlags = 0x20 | 0x2 | 0x8 | 0x80 | 0x40 | 0x1 | 0x200 | 0x40000;
+        for (auto& item : actor->character.items) {
+            item.flags &= ~kTransientItemFlags;
+            for (auto& socketed : item.socketed_items) socketed.flags &= ~kTransientItemFlags;
+        }
         for (auto& item : actor->character.items) item.id = -1;   // made anew in this game, each a new unit (FUN_00558cb0)
         const int kept = d2d::rules::wield_settle(game_data->rules, actor->character.items);
         item_ids();                                    // the kept weapon is its unit id (FUN_006233a0)
@@ -393,6 +401,9 @@ auto World::take_character(const Character& entering) -> void {
         for (auto& item : actor->character.items) d2d::rules::replenish_arm(game_data->rules, item);   // each saved item made: FUN_00558cb0 -> FUN_00558530 / FUN_00558580
         for (auto& item : actor->character.merc_items) d2d::rules::replenish_arm(game_data->rules, item);   // the merc's "JM" list: the same item loader
         settle_requirements(*game_data, actor->character);   // the join: FUN_0052d440 -> FUN_0055df00 -> FUN_0055dbc0
+        // The merc is made with unit flag 0x200 (FUN_00573270), so its items' load ends with the pass too
+        // (FUN_0056ac10 -> FUN_0055df00): its set pieces go on again, so their hooks are filed last.
+        d2d::rules::restamp_worn_sets(actor->character.merc_items);
         // A new game keeps the life and mana the save held, exactly, fraction
         // and all, even above the maximum: game.exe's loader FUN_0056b180 reads
         // stats 6 and 8 after the stat block (0x56b283, 0x56b28f) and sets them
@@ -529,17 +540,34 @@ auto World::raise_golem(std::uint32_t now_ms) -> void {
 // A talker's node goes as it leaves the level or the game (d2d's call: game.exe's
 // FUN_00579130 resets a talker, then unlinks it through FUN_00572e00; its callers
 // FUN_005350f0 / FUN_005351c0 aren't traced). An emptied list goes with it.
-// ponytail: an NPC a quest takes away (Anya home FUN_005890b0, Nihlathak
-// FUN_005893e0, Jerhyn FUN_0059ef70 / FUN_0059f0c0) keeps its list here, where
-// game.exe clears it and resets each talker (FUN_00573180 with DL 0x62), and
-// Tristram's Cain goes without waiting for his talkers (FUN_005928c0 queues
-// FUN_00592880 while FUN_00572dc0 says one's listed).
 void World::drop_talker(int player_id) {
     if (auto* player = player_by_id(player_id)) release_orifice(*player);   // FUN_005350f0 / FUN_00555500 end any interaction
     for (auto& [npc, list] : npc_talkers) list.remove(player_id);
     std::erase_if(npc_talkers, [](const auto& entry) { return entry.second.talkers.empty(); });
 }
 
+// A quest takes an NPC away (FUN_00573180): each of the NPC's talkers, newest
+// first, is sent S->C 0x62 (FUN_0053d6d0: the client shuts its NPC window,
+// 0x4b5320; ev::OpenUI::shut) and reset (FUN_00554190: their interaction ends,
+// d2d's `talking`), then gets the callback's packet if there is one
+// (`unclickable`: FUN_00589070 / FUN_00592880's 0x5d, ev::OpenUI::unclickable);
+// then the list is empty (FUN_00572dc0). True when anyone was listed.
+auto World::clear_talkers(int level_id, int npc, bool unclickable) -> bool {
+    const auto found = npc_talkers.find({ level_id, npc });
+    if (found == npc_talkers.end()) return false;
+    const auto ids = found->second.clear();
+    npc_talkers.erase(found);
+    for (const int id : ids)
+        if (auto* player = player_by_id(id)) {
+            std::ranges::replace(player->talking, npc, -1);
+            player->events.push_back(ev::OpenUI{ ev::OpenUI::shut, npc });
+            if (unclickable) player->events.push_back(ev::OpenUI{ ev::OpenUI::unclickable, npc });
+        }
+    return !ids.empty();
+}
+
+// A player goes out of the game (FUN_00555600, FUN_005349d0), saved first: their party, quest lists, talks and portal
+// let go of them. The answer is why the save failed, or that they can't go; empty when saved.
 auto World::leave(int id) -> std::string {
         const auto found = std::ranges::find(players, id, [](const auto& player) { return player->id; });
         if (found == players.end()) return "no such player";
@@ -567,6 +595,7 @@ auto World::leave(int id) -> std::string {
             *players.front() = std::move(*next);
             players.erase(players.begin() + 1);
             act_as(was == next || was == players.front().get() ? lead() : *was);
+            frozen_river_left(nullptr);
             d2d::log::info("{} leads the game now", lead().character.name);
             return why;
         }
@@ -574,6 +603,7 @@ auto World::leave(int id) -> std::string {
         const bool was_leaving = was == found->get();
         players.erase(found);
         act_as(was_leaving ? lead() : *was);
+        frozen_river_left(nullptr);
         return why;
     }
 
@@ -587,6 +617,7 @@ auto World::enter(const Character& entering) -> void {
         lead().portal_pair = 0;
         close_stash();                                // the last game's: its items' ids with it
         lead().player.client_seeded = false;          // its client unit made anew (make_client_players)
+        lead().movie = -1;                            // the last game's cinematic with it
         loot.next_id = 1;                             // a new game's counters start at 0 (FUN_00530930: game +0x90 .. +0xa4)
         take_character(entering);
         stocks.clear();
@@ -859,9 +890,18 @@ auto World::place_camp_cain() -> bool {
         return try_at(start_x, start_y, 15, room);
     }
 
+// Jerhyn's spots as the quests stand (FUN_0059ef70): moving him out of the
+// outside spot (+0xc, FUN_0052e050) first finds anyone listed on him: those
+// are reset (FUN_00573180, flag 1) and the move is left for next time, so he
+// stays outside and the palace's stay empty.
 auto World::show_palace() -> void {
         const auto spots = d2d::rules::palace_spots(game_bits, tombs.open, tombs.state);
+        bool waits = false;
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i)
+            if (level->npcs[i].palace == 1 && !spots.outside && !npc_states[i].hidden && npc_talkers.contains({ level->id, int(i) }))
+                waits = clear_talkers(level->id, int(i)) || waits;
+        for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
+            if (waits && level->npcs[i].palace >= 1 && level->npcs[i].palace <= 3) continue;
             switch (level->npcs[i].palace) {
             case 1: npc_states[i].hidden = !spots.outside; break;
             case 2: npc_states[i].hidden = !(spots.palace && spots.palace_west); break;
@@ -869,8 +909,10 @@ auto World::show_palace() -> void {
             case 4: npc_states[i].hidden = !spots.guard; break;
             default: break;
             }
+        }
     }
 
+// The dead player back in their act's town at full life (FUN_0054c0e0), their screen's party with them.
 auto World::respawn(std::uint32_t now_ms) -> void {
         if (split_levels && !in_town(level)) {               // stage 9: back to their act's town, their screen's party with them (go_alone's rule)
             const Level* act_town = game_data->town_of(level->id);
@@ -890,6 +932,7 @@ auto World::respawn(std::uint32_t now_ms) -> void {
                 actor->player.walking = false; actor->player.path.clear();
             }
             act_as(*dead);
+            frozen_river_left(nullptr);
             fight.revive(now_ms);
             d2d::log::info("{} respawned in {}", actor->character.name, level_name(*town));
             return;

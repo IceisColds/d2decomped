@@ -7,6 +7,7 @@
 
 #include "common.hpp"
 #include "input/always_run.hpp"
+#include "input/pad_items.hpp"
 #include "internal.hpp"
 #include "panels/controls.hpp"
 #include "panels/mini_panel.hpp"
@@ -22,6 +23,7 @@
 
 #include <cues.hpp>
 #include <d2s_items.hpp>
+#include <extras.hpp>
 #include <hotkey.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
@@ -147,7 +149,7 @@ auto ClientSession::take_view(std::span<const std::uint8_t> bytes, const View* l
         if (emptied(skillbar.right, skillbar.right_item, view.header.right_skill)) skillbar.right = 0;
         character.header = view.header;
         character.header.hotkeys = hotkeys;
-        character.stats = view.stats; character.items = view.items;
+        character.stats = view.stats; character.items = view.items; character.merc_items = view.merc_items;
         // A weapon switch brought the other set's skills: the buttons take them.
         if (int(view.header.weapon_set) != skillbar_set) {
             skillbar.left = int(view.header.left_skill); skillbar.right = int(view.header.right_skill); skillbar.left_item = skillbar.right_item = -1;
@@ -215,6 +217,7 @@ auto ClientSession::enter() -> void {
         automap_reveal.new_game();                // its rooms' tiles come with clear flags
         other_automaps.clear();
         quest_log = {};                           // done animations play again in a new game
+        unclickable_npcs.clear();                 // ... and its units come anew, clickable
         net_alerts.reset();
         alert_clocks.clear();                      // ClientSession is reused when a second game starts on the same level
         spark_trail.clear();                       // ... and the trails were the last game's
@@ -229,6 +232,8 @@ auto ClientSession::enter() -> void {
         critters_level = -1;
         critter_rooms.clear();
         door_hover_sent.clear();                  // a new game's units: +0xd4 starts at 0 (FUN_00466de0's 500 ms)
+        preload_level = nullptr;                  // its regions roll anew: other monsters, the same area or not
+        preload_asked.clear();
         entry_level = 0;                          // its first level shows no "entering" art
         entry_until = 0;
         mini = {};
@@ -256,6 +261,7 @@ auto ClientSession::enter() -> void {
             scene->game_seed.reset();
             if (!fixed_seed && !net_game && !lan_client && !lan_host) scene->game_seed = std::random_device{}();
         }
+        world.auto_party = auto_party;
         world.enter(character);
         lan_places.reset();
         const auto places = d2d::d2s::take_places(character.header);
@@ -340,13 +346,13 @@ auto ClientSession::new_game() -> void {
 auto ClientSession::game_ended() -> void {
         world.loot.on_career = {};
         loot_log.statistics.save();
+        pad_last_panel = kPadFirstPanel;              // the next game's Start opens the inventory first
         if (!cfg_file.empty() && !d2d::userdir::save_cfg(cfg_file, { { "mini_panel", mini_panel::saved(game_menu.restore_mini) },
-                                                                     { "always_run", always_run::saved(view.running, run_held) } }))
+                                                                     { "always_run", always_run::saved(run_toggled(), run_held) } }))
             d2d::log::warn("d2d.cfg: mini_panel and always_run not saved");
     }
 
 auto ClientSession::open_game_menu() -> void {
-        skill_strip = -1;                             // Esc or the mini-panel must not leave the pad on a hidden strip
         if (help.open) toggle_help();                 // first: it may have brought the mini-panel up
         game_menu.restore_automap = automap.open;
         game_menu.restore_mini = mini.open;
@@ -357,7 +363,19 @@ auto ClientSession::open_game_menu() -> void {
         game_menu.show(0);
     }
 
+// The D2D Options switched in the menu go to d2d.cfg together; those that don't stay marked, for the next change or the menu's close.
+auto ClientSession::save_extras() -> void {
+        std::vector<std::pair<std::string, std::string>> values;
+        for (std::size_t extra = 0; extra < d2d::extras::kCount; ++extra)
+            if (game_menu.extra_unsaved[extra]) values.emplace_back(d2d::extras::kExtras[extra].name, game_menu.extra_on[extra] ? "1" : "0");
+        if (values.empty()) return;
+        if (cfg_file.empty() || d2d::userdir::save_cfg(cfg_file, values)) game_menu.extra_unsaved.fill(false);   // no file: --no-save, nothing's kept
+        else d2d::log::warn("d2d.cfg: {} of D2D Options not saved", values.size());
+    }
+
+// The menu shut, what it hid open again.
 auto ClientSession::close_game_menu() -> void {
+        save_extras();
         game_menu.open = false;
         automap.open = game_menu.restore_automap;
         mini.open = game_menu.restore_mini;
@@ -375,6 +393,8 @@ auto ClientSession::toggle_quest_log() -> void {
         if (quest_log.open) { quest_log.open = false; return; }
         if (d2d::client::npc_dialog_refuses(d2d::client::kUiQuestLog, npc_menu.npc >= 0 || speech.npc >= 0)) return;
         quest_log_open(quest_log, quest_bits(), quest_state(), view_act());
+        quest_log.asked = true;
+        send(cmd::UpdateQuests{});
         char_open = stash_open = cube_open = party.open = false;
     }
 

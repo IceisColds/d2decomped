@@ -10,8 +10,12 @@
 #include "common.hpp"
 #include "debug.hpp"
 #include "frontend/frontend.hpp"
+#include "input/pad_glyph.hpp"
 #include "panels/panels.hpp"
 #include "platform.hpp"
+#include "render/hit_flash.hpp"
+#include "render/perspective.hpp"
+#include "render/tile_blit.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 #include "session.hpp"
@@ -267,6 +271,17 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
     });
     // Every item of the in-game character with its hover text, one item
     // per paragraph (headless check for the tooltips).
+    // The d-pad's boxes on the open panels: x y width height side item name, the cursor's with a *.
+    channel.on("snaps", [&](const std::vector<std::string>&) {
+        std::string out;
+        const auto boxes = session.pad_boxes();
+        const int under = pad::box_at(boxes, session.pad_items.cursor.first, session.pad_items.cursor.second);
+        for (int index = 0; index < int(boxes.size()); ++index) {
+            const auto& box = boxes[std::size_t(index)];
+            out += std::format("{}{} {} {} {} {} {} {}\n", index == under ? "*" : "", box.x, box.y, box.width, box.height, int(box.side), box.item, box.name);
+        }
+        return out + "ok\n";
+    });
     channel.on("items", [&](const std::vector<std::string>&) {
         if (!scene) return std::string("err no scene\n");
         std::string out;
@@ -292,8 +307,7 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
             if (npc.name.empty() || (i < states.size() && states[i].hidden)) continue;
             const bool live = i < states.size() && !npc.path.empty();
             const float dx = (live ? states[i].x : npc.x) - session.player.x, dy = (live ? states[i].y : npc.y) - session.player.y;
-            const int screen_x = ui_width() / 2 + int(std::lround((dx - dy) * (kIsoW / 2)));
-            const int screen_y = camera_screen_y() + int(std::lround((dx + dy) * (kIsoH / 2)));
+            const auto [screen_x, screen_y, size] = Perspective(ui_width()).at(dx, dy);
             const bool menu = std::ranges::any_of(kNpcMenus, [&](const NpcMenu& menu_entry) { return menu_entry.hc_idx == npc.hc_idx; });
             out += std::format("{}\t{}\t{}\t{}\t{}\t{:.1f}\t{:.1f}\n", npc.name, screen_x, screen_y, menu ? 1 : 0, i, dx + session.player.x, dy + session.player.y);
         }
@@ -308,8 +322,7 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
         for (const auto& monster : session.net_game ? session.view.monsters : session.fight.monsters) {   // a joined game: the host's
             if (monster.gone) continue;                                                        // left the game
             const float dx = monster.unit.x - session.player.x, dy = monster.unit.y - session.player.y;
-            const int screen_x = ui_width() / 2 + int(std::lround((dx - dy) * (kIsoW / 2)));
-            const int screen_y = camera_screen_y() + int(std::lround((dx + dy) * (kIsoH / 2)));
+            const auto [screen_x, screen_y, size] = Perspective(ui_width()).at(dx, dy);
             static constexpr std::array<const char*, 5> kBoss = { "-", "champion", "unique", "superunique", "minion" };
             std::string mods;
             for (const int mod : monster.mods) mods += (mods.empty() ? "" : ",") + std::to_string(mod);
@@ -324,10 +337,9 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
     channel.on("ground", [&](const std::vector<std::string>&) {
         std::string out;
         for (const auto& ground_item : session.net_game ? session.view.ground : session.loot.ground) {   // a joined game: the host's
-            const float dx = ground_item.x - session.player.x, dy = ground_item.y - session.player.y;
+            const auto feet = Perspective(ui_width()).at(ground_item.x - session.player.x, ground_item.y - session.player.y);
             out += std::format("{}\t{}\t{}\t{}\t#{}\t{:.1f}\t{:.1f}\n", ground_item.item.code, d2d::tbl::plain_text(ground_item.label),
-                               ui_width() / 2 + int(std::lround((dx - dy) * (kIsoW / 2))),
-                               camera_screen_y() + int(std::lround((dx + dy) * (kIsoH / 2))), ground_item.id, ground_item.x, ground_item.y);
+                               feet.x, feet.y, ground_item.id, ground_item.x, ground_item.y);
         }
         return out + "ok\n";
     });
@@ -394,11 +406,16 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
                }()
              + " panel_tab=" + std::to_string(session.pad_panel())
              + " radial_skill=" + std::to_string(session.wheel_at >= 0 && session.wheel_at < int(session.wheel_ids.size()) ? session.wheel_ids[std::size_t(session.wheel_at)] : -1)
+             + " loot_at=" + std::to_string(session.looting() ? session.loot_chooser.radial.selected_id() : -1)
+             + " loot_left=" + std::to_string(session.looting() ? session.loot_chooser.radial.left() : 0)
              + " radial_at=" + std::to_string(session.wheel_at)
-             + " assignment=" + session.assignment_feedback
+             + " assignment=" + pad::plain(session.pad_family, session.assignment_feedback)
+             + " prompt=" + pad::plain(session.pad_family, session.pad_items.bar.empty() ? session.skillbar.mode_hint : session.pad_bar_text())
+             + " pad_note=" + (session.now_ms < session.pad_items.note_until ? session.pad_items.note : std::string())
              + " inventory=" + (session.inv_open ? "1" : "0")
              + " identify=" + std::to_string(session.identify_with)
              + " pad_field=" + (session.pad_field() ? "1" : "0")
+             + " gold_box=" + (session.gold_box ? (session.gold_box->amount.empty() ? "0" : session.gold_box->amount) : "-")
              + " stash=" + (session.stash_open ? "1" : "0")
              + " cube=" + (session.cube_open ? "1" : "0")
              + " store=" + std::to_string(session.store.npc >= 0 ? session.store.vendor : -1) + " store_tab=" + std::to_string(session.store.tab)
@@ -414,6 +431,8 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
              + " pets=" + [&]() -> std::string { std::string list; for (const auto& pet : session.hero.pets) list += (list.empty() ? "" : ",") + std::to_string(pet.monster.hit_points) + "/" + std::to_string(pet.monster.stats.hit_points) + ":" + std::string(pet.monster.mode); if (list.empty()) return "-"; return list; }()
              + " lskill=" + std::to_string(session.skillbar.left) + " rskill=" + std::to_string(session.skillbar.right)
              + " picker=" + std::to_string(session.skillbar.picking) + " hover=" + std::to_string(session.hovered_npc) + " hireling=" + std::to_string(int(session.hireling.open)) + " help=" + std::to_string(int(session.help.open)) + " wset=" + std::to_string(character.header.weapon_set)
+             + " extras=" + std::to_string(int(session.wasd_move)) + "," + std::to_string(int(session.world.autoloot_gold))   // some of D2D Options, as they run
+             + "," + std::to_string(int(g_coloured_light)) + "," + std::to_string(int(g_hit_flash)) + "," + std::to_string(int(g_smooth_floors))
              + " gamemenu=" + std::to_string(session.game_menu.open ? session.game_menu.menu + 1 : 0) + ":" + std::to_string(session.game_menu.sel)
              + " mini=" + (session.mini.open ? "1" : "0") + " volume=" + std::to_string(audio.master_volume) + "," + std::to_string(audio.music_volume)
              + " charges=" + [&]() -> std::string {
@@ -427,10 +446,13 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
              + " waypoint=" + std::to_string(session.waypoint.open ? int(scene->waypoint_levels[std::size_t(session.waypoint.tab)].size()) : 0)
              + " items=" + std::to_string(character.items.size())
              + " held=" + (session.held ? session.held->code : "-")
+             + " pad_foe=" + std::to_string(scene && session.have_world ? session.pad_attack_pick().id : -1) + " pad_lock=" + std::to_string(session.pad.locked)
+             + " pad_target=" + std::to_string(session.pad.target)   // Attack's pick, the locked one, the last cast's: monsters' ids, -1 none
              + " useitem=" + std::to_string(int(session.use_item.state))
              + " unid=" + std::to_string(d2d::rules::unidentified(character.items))
              + " merc=" + (session.merc ? std::format("{:.1f},{:.1f}", session.merc->unit.x, session.merc->unit.y) + ":" + session.hero.merc_npc->code : std::string("-"))
              + " menu=" + std::to_string(session.npc_menu.npc >= 0 ? int(session.npc_menu.lines.size()) : 0)
+             + " talking=" + std::to_string(session.hero.talking[0])
              + " automap=" + std::to_string(session.automap.open ? int(session.automap.cells.size()) : 0)
              + " speech=" + std::to_string(session.speech.npc >= 0 ? int(session.speech.lines.size()) : 0)
              + " voice=" + std::to_string(audio.voice_sound())

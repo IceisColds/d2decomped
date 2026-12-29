@@ -376,6 +376,17 @@ while n < 5:
   (`FUN_005af240`) once, at Param1 + Param5 (140) frames left of its 300, if data +0x28 is 0.
 - FUN_005a9930 calls `FUN_0056d130(room, x, y, level, 0, 0x3c, 1)`: object 60, permanent red portal. Then FUN_0061aed0(room, 1).
 - The level should be 38 (0x26) from the missiles.bin param. This is inferred: the extracted Missiles.txt lacks the func columns.
+- The lightning. Do 17 (`FUN_005af240`): while the frames left (`FUN_0064a380`) are under Range - Param1 (260) and over
+  Param1 (40), and SubMissile1 (+0x18, `cairnstonessky`) is over 0, it calls `FUN_005a9820(game, Param3, SubMissile1, 5)`
+  with EAX = Param2 (+0x3c). That is Blizzard's drop (missiles.md): every 2nd frame passed, at rand(32) - 16 subtiles
+  off on each axis (x first) on the missile's seed set to {its subtile x + frames passed, 666}, none where mask 5 is
+  set (`FUN_0064cb30`): 109 drops over open ground. Each is a server missile (`FUN_0059fa30`, one game seed step) of
+  the cairnstones missile's owner, which is the player who lit the last stone (`FUN_00593710` 0x593a19: EDX =
+  argument +8), at its skill 0 and level 1. The row: lightning 1 to 6 (HitShift 8), do 1, Range 5, CollideType 3,
+  CollideKill, CollideFriend, no SrcDamage and no ToHit, so it strikes whoever it touches. `FUN_0057c6c0`'s hostility
+  check (0x57c6d5) takes nothing off the owner's side. Oracle: `tools/emu/cairn_sky.py` (`--mutation-check`);
+  d2d: `Fight::missile_tick`, `tests/game/test_cairn_sky.cpp`. Not ported: CollideFriend spends a sky missile on the
+  owner's side too (the owner, their merc, pets and party), unharmed.
 
 Re-created on join by stone InitFn 6, **FUN_005935e0** (not a Ghidra function; read from the disassembly):
 
@@ -463,7 +474,10 @@ The Cain AI functions do not test stat 6 after writing it: their branch conditio
 2. If the tree is known: tree mode 1.
 3. If arg1 and !+0x46: +0x46 = 1 and timer LAB_00593260 (1 tick), which runs 5928c0 over monsters and clears +0x46.
 4. Else if arg2: run FUN_005928c0 over monsters now.
-   - FUN_005928c0 handles monster 0x92. If FUN_00572dc0 == 0: remove the unit (FUN_005a7e60 / 5a7c20) and set +0x61 = 1. Otherwise queue FUN_00592880, which sends packet 0x265 / 0x1045d.
+   - FUN_005928c0 handles monster 0x92. If FUN_00572dc0 == 0: remove the unit (FUN_005a7e60 / 5a7c20) and set +0x61 = 1. Otherwise `FUN_00573180(FUN_00592880, 0)` resets every talker (each told S->C 0x62 and reset) and runs FUN_00592880 for each, which sends S->C 0x5d `{4, 1}` (the client can't click him: town-npcs.md "Gone"); nothing is queued, and the unit stays (+0x61 clear, so FUN_00596ca0's next step drops his inactive record). d2d: `World::cain_leaves_tristram`. Kept so, nothing ends him when Tristram unloads: FUN_005433f0 hands a monster to
+     FUN_005431f0, which parks him (FUN_00542e10 -> FUN_005421a0) since Levels SaveMonsters (+0x94, `FUN_00642820`)
+     is 1 for Tristram and MonStats2 `restore` (+0x130) is 1 for cain1 (2 would park anywhere, 0 never), and
+     FUN_005424f0 remakes him as the room comes back. d2d's `npc_states` hold him meanwhile. tests/game/test_quest_talkers.cpp.
 5. If arg2:
    - if !+0x61: FUN_00543140(game, 1, 0x92, 0);
    - +0x50 = 1;
@@ -874,7 +888,7 @@ Per-player passes at the kill, in order:
   - adds the chest unit id to d+0x68 (dedupe, max 8);
   - calls `FUN_005954f0`;
   - if d+0x118 && !d+0x119 → `FUN_005417d0(game, chest, 7, frame+10, 0, 0)`.
-- Object event 7 for class 0x173 → `FUN_005449e0` (call at 0x544d91) → **`FUN_005956c0`**, which does the same retry.
+- Object event 7 for class 0x173 → `FUN_005449e0` (call at 0x544d91) → **`FUN_005956c0`**, which reaches the same retry by a shorter road: it fastcalls on that record and its carried word, pushes both onto `FUN_005954f0(record, [record+0x18])`, then takes `FUN_005417d0([record+0x4], carried, 7, [game+0xa8] + 10, 0, 0)` under the same two bytes (`+0x118` nonzero and `+0x119` clear) and hands back that callee's answer, or the quest data block's pointer when it did not run. Traced in quest-object-event-dispatch.md; oracle `tools/emu/object_event_retry.py`.
 
 **`FUN_005954f0(game, d)`** runs only if d+0x118 && !d+0x119 && chest count > 0. For each chest:
 
