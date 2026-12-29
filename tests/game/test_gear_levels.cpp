@@ -69,6 +69,33 @@ int main() try {
     assert(same(kLifePerLevel, 12, stat::kMaxLife, 60));
     std::puts("OK: life, mana and magic find by the level, and a percent of them");
 
+    // Faster cast by the step, on top of what's worn: a Sorceress's are at 63, 105 and 200. Hit recovery's at 30, 42, 60.
+    {
+        auto& worn = world.lead().character.items;
+        const auto on_top_of = [&](int which, int already, int more) {
+            d2d::d2s::Item helm{ .code = "cap", .location = d2d::d2s::item_location::kEquipped, .slot = d2d::d2s::body_location::kHead, .identified = true };
+            helm.durability = helm.max_durability = 12;
+            helm.props.push_back({ .stat = which, .value = already });
+            worn.push_back(std::move(helm));
+            const float worth = scored("rin", which, more) - scored("rin", which, 0);
+            worn.pop_back();
+            return worth;
+        };
+        assert(on_top_of(stat::kFasterCastRate, 95, 10) > on_top_of(stat::kFasterCastRate, 65, 10) * 4.f);
+        assert(on_top_of(stat::kFasterCastRate, 65, 10) > 0.1f && on_top_of(stat::kFasterCastRate, 200, 10) < 0.01f);
+        assert(on_top_of(stat::kFasterCastRate, 105, 20) < on_top_of(stat::kFasterCastRate, 85, 20) / 4.f);
+        assert(on_top_of(stat::kFasterGetHitRate, 55, 5) > on_top_of(stat::kFasterGetHitRate, 43, 5) * 3.f);
+        // The other helm's own go with it: no better for as much.
+        d2d::d2s::Item helm{ .code = "cap", .location = d2d::d2s::item_location::kEquipped, .slot = d2d::d2s::body_location::kHead, .identified = true };
+        helm.quality = 7;
+        helm.durability = helm.max_durability = 12;
+        helm.props.push_back({ .stat = stat::kFasterCastRate, .value = 20 });
+        worn.push_back(std::move(helm));
+        assert(std::abs(d2d::autopilot::gear_score(world, worn.back()) - scored("cap", stat::kFasterCastRate, 20)) < 0.01f);
+        worn.pop_back();
+        std::puts("OK: faster cast and hit recovery by the step");
+    }
+
     // A weapon's damage and an armor's defense, by the level.
     assert(scored("7gd", stat::kMaxDamagePerLevel, 20) > scored("7gd", stat::kMaxDamagePerLevel, 0) + 1.f);
     assert(scored("7gd", stat::kMaxDamagePercentPerLevel, 16) > scored("7gd", stat::kMaxDamagePercentPerLevel, 0) + 1.f);
