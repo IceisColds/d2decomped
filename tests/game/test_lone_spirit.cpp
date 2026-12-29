@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// What a caster leading the autopilot does for a Spirit sword (d2d's own): a plain sword Larzuk gives four sockets is
+// What a lone caster does for a Spirit sword (d2d's own): a plain sword Larzuk gives four sockets is
 // kept and taken to him, a difficulty down too; then the word goes into her hand. Not for an ethereal sword, nor one of
 // more or fewer sockets, nor a Paladin's sword (his is a shield).
 
@@ -170,6 +170,12 @@ int main() try {
     // One is enough.
     lead.character.items.push_back(insight);
     quest::set(siege, Siege::kQuest, 1);
+    assert(!d2d::autopilot::sockets_waiting(world, 1));
+    // Without it another's due, but not in a party: the runes are others' too.
+    drop(sword);
+    assert(d2d::autopilot::sockets_waiting(world, 1));
+    world.join(make(d2d::d2s::kBarbarian, "Friend")).offline_follower = true;
+    world.act_as(world.lead());
     assert(!d2d::autopilot::sockets_waiting(world, 1));
     std::puts("OK: a caster's Spirit: Larzuk's sockets, then the word in her hand");
     return 0;

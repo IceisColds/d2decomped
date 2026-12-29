@@ -452,8 +452,8 @@ const Word* larzuk_word(const World& world) {
     const auto& lead = world.lead();
     if (!lead.autopiloted) return nullptr;
     if (due(world, lead, kInsight) && !four_sockets(world)) return &kInsight;
-    if (world.actor != &lead) return nullptr;
-    // A caster's Spirit: 12 of 13 lone heroes in Hell had Nightmare's reward unspent (saves, 2026-12-28), one of them a
+    if (world.actor != &lead || world.players.size() > 1) return nullptr;
+    // A lone caster's Spirit: 12 of 13 lone heroes in Hell had Nightmare's reward unspent (saves, 2026-12-28), one of them a
     // Sorceress with its four runes put by and no sword of four sockets.
     for (const auto* word : { &kHonor, &kSpirit })
         if (due(world, lead, *word) && !base_held(world, *word)) return word;
