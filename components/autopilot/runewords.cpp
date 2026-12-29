@@ -446,9 +446,6 @@ bool four_sockets(const World& world) {
         return stored(item) && plain_base(item) && !world.by_hand.has(item) && item.sockets == length(kInsight) && guard_takes(world, lead, made_of(world, item, kInsight)); });
 }
 
-// Whether the leader has a weapon of five empty sockets for Honor, and it's due one.
-bool honor_ready(const World& world) { return world.actor == &world.lead() && due(world, world.lead(), kHonor) && base_held(world, kHonor); }
-
 // What the leader wants Larzuk's sockets for: Insight's polearm first, everyone's mana; nullptr nothing.
 const Word* larzuk_word(const World& world) {
     const auto& lead = world.lead();
@@ -541,16 +538,6 @@ bool insight_low_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);
     return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return !rune.empty() && rune != "r12" && held.at(rune) == 0; });
-}
-
-int honor_runes_short(const World& world, bool low) {
-    if (!honor_ready(world)) return 0;
-    // Whole already (the Insight it leaves its Sol to has one), or how many aren't there.
-    const auto held = held_runes(world);
-    const bool insight = due(world, world.lead(), kInsight);
-    return int(std::ranges::count_if(kHonor.runes, [&](std::string_view rune) {
-        const int kept = insight ? int(std::ranges::count(kInsight.runes, rune)) : 0;
-        return (rune < "r07") == low && held.at(rune) <= kept; }));
 }
 
 // Qual-Kehk gives a Ral, an Ort and a Tal for the prisoners. Heroes alone had just those, the Ral and the Tal put by for

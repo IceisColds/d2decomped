@@ -356,31 +356,25 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const bool normal = snap.difficulty == 0;
-    if (snap.level < kStealthLevel || !world.lead().character.expansion) return story;
-    const int marsh = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kBlackMarsh);
-    const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
-    const auto open = [&](int difficulty) { return marsh >= 0 && world.lead().character.header.waypoint(difficulty, marsh); };
-    const bool leaves = snap.in_town && !errand_in_hand;
-    // A lone Barbarian's Honor is made for Hell: its runes are fetched from there too.
-    const bool honor_low = open(0) && rune_runs_[2] < kLowRuns && honor_runes_short(world, true) > 0;
-    const bool honor_high = open(1) && rune_runs_[1] < kInsightRuns && honor_runes_short(world, false) > 0;
-    if (snap.difficulty > 1) return (honor_low || honor_high) && leaves && !given_up_.contains("Countess") ? Errand{ .kind = Kind::previous_difficulty, .label = "Back to Nightmare for runes" } : story;
+    if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.lead().character.expansion) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
     // One of her kills in three has the Ral a shield waits for. A Paladin killed her eight times, 50 minutes, without one.
-    const bool lows_short = honor_low || (rune_runs_[2] < kLowRuns && (insight_low_runes_short(world) || (rune_runs_[2] < kPledgeRuns && pledge_low_runes_short(world))));
+    const bool lows_short = rune_runs_[2] < kLowRuns && (insight_low_runes_short(world) || (rune_runs_[2] < kPledgeRuns && pledge_low_runes_short(world)));
     const bool fetching = normal && (rune_run_ ? rune_kind_ == 2 : story.kind == Kind::next_difficulty && lows_short);
     if (world.players.size() < 2 && normal && !fetching) return story;
     const std::size_t kind = fetching ? 2 : normal ? 0 : 1;
     const int most = fetching ? kLowRuns : normal ? kStealthRuns : kInsightRuns;
     int& runs = rune_runs_[kind];
-    const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : insight_runes_short(world) || honor_high;
+    const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : insight_runes_short(world);
     if (rune_run_ && given_up_.contains("Countess")) { rune_run_ = false; ++runs; }
     if (rune_run_ && (runs >= most || !runes_short)) rune_run_ = false;
     if (rune_run_ && rune_kind_ != kind) rune_run_ = false;                    // another difficulty's: it would never count here
     if (countess.kind == Kind::none) return rune_run_ ? Errand{} : story;      // dead: her loot, then a new game
     if (rune_run_) return countess;
+    const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
     // Without her waypoint there it would be sent straight back, for ever.
-    if (!normal && lows_short && open(0) && leaves) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
+    const int marsh = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kBlackMarsh);
+    if (!normal && lows_short && marsh >= 0 && world.lead().character.header.waypoint(0, marsh) && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
     if (given_up_.contains(countess.label) || runs >= most || (normal && !fetching && snap.act >= 4)) return story;
     if (errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
     if (!snap.in_town) return fetching ? Errand{} : story;       // by Baal's body: a new game, which begins in town

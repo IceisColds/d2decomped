@@ -36,9 +36,6 @@ namespace d2d::autopilot {
 [[nodiscard]] bool insight_runes_short(const d2d::game::World& world);
 // Whether one of those is a low one, Ral, Tir or Tal: Normal's Countess has them far more often than Nightmare's.
 [[nodiscard]] bool insight_low_runes_short(const d2d::game::World& world);
-// How many of Honor's runes a lone Barbarian with a weapon of five sockets ready for it lacks: the low ones (El, Ith,
-// Tir), which Normal's Countess has, or the others (Amn, Sol), Nightmare's.
-[[nodiscard]] int honor_runes_short(const d2d::game::World& world, bool low);
 // Whether someone due Ancients' Pledge has its Ort, but not a Ral or a Tal besides the ones kept for Insight.
 [[nodiscard]] bool pledge_low_runes_short(const d2d::game::World& world);
 // Whether, from Nightmare on, that polearm waits for a Sol: lesser runes are cubed up to one.

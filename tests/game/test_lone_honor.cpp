@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // What a lone Barbarian does for Honor in his hands (d2d's own): a plain Divine Scepter Larzuk gives five sockets is kept and
-// taken to him, a difficulty down too; then the runes, El, Ith and Tir at Normal's Countess, Amn and Sol at
-// Nightmare's; then the word. Nothing for another hero, in a party, for a flail, or for a weapon that can't be mended.
+// taken to him, a difficulty down too; then the runes he comes by are kept, and nobody goes to the Countess for them;
+// then the word. Nothing for another hero, in a party, for a flail, or for a weapon that can't be mended.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -135,7 +135,7 @@ int main() try {
     drop(low);
     drop(flail);
     drop(brittle);
-    assert(d2d::autopilot::honor_runes_short(world, true) == 0 && !d2d::autopilot::rune_kept(world, "r21"));
+    assert(!d2d::autopilot::rune_kept(world, "r21"));
 
     // From Hell he goes back to him.
     lead.character.header.difficulty = { 0, 0, 0x80 };
@@ -149,30 +149,17 @@ int main() try {
     assert(quest::bit(siege, Siege::kQuest, 0) && !d2d::autopilot::sockets_waiting(world, 1));
     assert(d2d::autopilot::fate_of(world, *find(scepter)) == ItemFate::keep);
 
-    // El, Ith and Tir from Normal's Countess, the others from Nightmare's; without her waypoint nowhere.
-    assert(d2d::autopilot::honor_runes_short(world, true) == 3 && d2d::autopilot::honor_runes_short(world, false) == 2);
-    const auto goes_down = [&] { return play(3000, [](const auto&, const auto& decision) { return decision.action == ClientAction::previous_difficulty; }); };
-    const auto countess = [&] { return play(3000, [](const auto& brain, const auto&) { return brain.status().objective == "Countess"; }); };
-    quest::set(lead.character.header.quests[1], d2d::rules::DenQuest::kQuest, 2);
-    settle(areas::kRogueEncampment);
-    assert(!goes_down());
-    const int marsh = waypoint_index(*data, areas::kBlackMarsh);
-    const auto light = [&](std::size_t difficulty) { lead.character.header.waypoints[difficulty][std::size_t(marsh >> 3)] |= std::uint8_t(1 << (marsh & 7)); };
-    light(0);
-    settle(areas::kRogueEncampment);
-    assert(goes_down());
+    // The runes he finds are kept, but he goes nowhere for the rest, with the Countess's waypoints lit too.
     for (const char* rune : { "r01", "r06", "r03" }) give(rune);
-    assert(d2d::autopilot::honor_runes_short(world, true) == 0 && d2d::autopilot::rune_kept(world, "r01"));
-    light(1);
-    settle(areas::kRogueEncampment);
-    assert(countess());
+    assert(d2d::autopilot::rune_kept(world, "r01") && d2d::autopilot::rune_kept(world, "r06"));
+    const int marsh = waypoint_index(*data, areas::kBlackMarsh);
+    for (const std::size_t difficulty : { std::size_t(0), std::size_t(1) }) lead.character.header.waypoints[difficulty][std::size_t(marsh >> 3)] |= std::uint8_t(1 << (marsh & 7));
     lead.character.header.difficulty = { 0, 0, 0x80 };
     settle(areas::kRogueEncampment);
-    assert(goes_down());
+    assert(!play(3000, [](const auto& brain, const auto& decision) { return decision.action == ClientAction::previous_difficulty || brain.status().objective == "Countess"; }));
 
     // All five: the word, and into his hand.
     for (const char* rune : { "r11", "r12" }) give(rune);
-    assert(d2d::autopilot::honor_runes_short(world, false) == 0);
     settle(areas::kRogueEncampment);
     assert(play(3000, [&](const auto&, const auto&) {
         const auto* made = find(scepter);
@@ -183,7 +170,7 @@ int main() try {
     world.join(make(d2d::d2s::kSorceress, "Friend")).offline_follower = true;
     world.act_as(world.lead());
     assert(!d2d::autopilot::sockets_waiting(world, 1));
-    std::puts("OK: a lone Barbarian's Honor: Larzuk's sockets, the Countess's runes, the word in his hand");
+    std::puts("OK: a lone Barbarian's Honor: Larzuk's sockets, the runes he finds, the word in his hand");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_lone_honor: %s\n", error.what());
