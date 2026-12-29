@@ -147,7 +147,14 @@ std::vector<d2d::game::Command> transmute(World& world, const std::vector<Part>&
     auto& lead = world.lead();
     Item made;
     made.code = code;
-    const auto [column, row] = room_in(world, panel::kInventory, made);
+    // The parts leave their own room to it: a leader with full bags never made a rune.
+    const auto& character = lead.character;
+    const auto& bags = world.game_data->inv_layout[std::size_t(character.header.cls % 7)];
+    std::vector<const Item*> staying;
+    for (const auto& item : character.items)
+        if (item.location == place::kStored && item.panel == panel::kInventory && !std::ranges::contains(parts, item.id, &Part::id)) staying.push_back(&item);
+    const auto [width_made, height_made] = d2d::rules::item_size(tables, made.code);
+    const auto [column, row] = d2d::rules::free_spot(tables, staying, bags.cols, bags.rows, width_made, height_made, true);
     if (column < 0) return {};
     std::vector<Item> laid;
     laid.reserve(parts.size());
