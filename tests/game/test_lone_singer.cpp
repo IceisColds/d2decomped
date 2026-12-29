@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // Alone in Hell a Barbarian sings: his points are reset for War Cry, some go to Energy, he counts as a caster, and he
-// makes himself two Spirits and holds one in each hand. With Frenzy, before Hell or in a party none of it.
+// makes himself two Spirits and holds one in each hand; back in Nightmare for gold he earns it from the Countess while their runes are short. With Frenzy, before Hell or in a party none of it.
 
 #include <ai.hpp>
 #include <autopilot.hpp>
@@ -146,6 +146,32 @@ int main() try {
     snap.difficulty = 1;
     assert(d2d::autopilot::next_stat(snap) == 1);
     std::puts("OK: a singer still, back in Nightmare");
+
+    // Back in Nightmare for gold: from the Countess, who has a Spirit's runes too. Not with the runes, nor with a full purse.
+    {
+        const auto header = lead.character.header;
+        const auto items = lead.character.items;
+        lead.character.header.difficulty = { 0x04, 0x84, 0 };
+        for (std::size_t index = 0; index < 39; ++index) lead.character.header.waypoints[1][index >> 3] |= std::uint8_t(1 << (index & 7));
+        const auto sought = [&](int gold) {
+            stats.values[d2d::d2s::kGold] = gold;
+            stats.values[d2d::d2s::kGoldBank] = 0;
+            settle(areas::kHarrogath);
+            const bool found = play(1500, [&](const auto& brain, const auto&) { return brain.status().objective == "Countess"; });
+            std::printf("gold %d: Countess %d\n", gold, int(found));
+            std::fflush(stdout);
+            return found;
+        };
+        assert(d2d::autopilot::spirit_runes_short(world) && sought(9000) && !sought(60000));
+        lead.character.items = items;
+        for (const char* rune : { "r07", "r10", "r09", "r11" }) static_cast<void>(give(rune));
+        assert(!d2d::autopilot::spirit_runes_short(world) && !sought(9000));
+        lead.character.header = header;
+        lead.character.items = items;
+        stats.values[d2d::d2s::kGold] = 60000;
+        settle(areas::kHarrogath);
+        std::puts("OK: gold from the Countess while a Spirit's runes are short");
+    }
 
     // Two swords, runes for both: one Spirit in each hand, and no third.
     for (int count = 0; count < 3; ++count) {

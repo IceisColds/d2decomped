@@ -571,6 +571,12 @@ bool insight_runes_short(const World& world) {
     return std::ranges::any_of(kInsight.runes, [&](std::string_view rune) { return !rune.empty() && held.at(rune) == 0; });
 }
 
+bool spirit_runes_short(const World& world) {
+    const auto held = held_runes(world);
+    return std::ranges::any_of(world.players, [&](const auto& hero) { return in_party(*hero) && due(world, *hero, kSpirit); })
+        && std::ranges::any_of(kSpirit.runes, [&](std::string_view rune) { return !rune.empty() && held.at(rune) == 0; });
+}
+
 bool insight_low_runes_short(const World& world) {
     if (!polearm_ready(world)) return false;
     const auto held = held_runes(world);

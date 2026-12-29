@@ -236,6 +236,7 @@ private:
     [[nodiscard]] unsigned needs_town(const Snapshot& snap) const;      // TownTrips' needs
     [[nodiscard]] Errand next(const Snapshot& snap);
     [[nodiscard]] Errand rune_run(const Snapshot& snap, const Errand& story);
+    [[nodiscard]] bool earning_at_countess() const { return rune_run_ && rune_kind_ == 3; }
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] std::optional<Errand> shield_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
@@ -294,8 +295,9 @@ private:
     int on_spot_at_ = -1000;                       // when it was last on the level it gains experience on
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
     int respec_trips_ = 0;                 // to Akara for the party's resets, this character
-    // To the Countess this character: for Stealth's runes, Nightmare's for Insight's, and back in Normal for its low ones.
-    std::array<int, 3> rune_runs_{};
+    // To the Countess this character: for Stealth's runes, Nightmare's for Insight's, and back in Normal for its low ones;
+    // the last, alone, for gold and a Spirit's.
+    std::array<int, 4> rune_runs_{};
     std::size_t rune_kind_ = 0;            // which of them it's on
     int socket_games_ = 0;                 // new games to take Larzuk a polearm, this character
     bool awaiting_sockets_ = false;        // this one's

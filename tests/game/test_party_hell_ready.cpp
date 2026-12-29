@@ -122,9 +122,9 @@ int main() try {
     assert(asks(1, 71, 70, false) == ClientAction::none);
     assert(objective == "Earning gold");
     assert(asks(1, 71, 30000, false) == ClientAction::next_difficulty);
-    fallen = data->rules.ladder_runewords = true;
+    fallen = data->rules.ladder_runewords = true;      // and due a Spirit whose runes are short: from the Countess, who has them
     assert(asks(1, 71, 30000, false) == ClientAction::none);
-    assert(objective == "Earning gold");
+    assert(objective == "Countess");
     assert(asks(1, 71, 90000, false) == ClientAction::next_difficulty);
     fallen = data->rules.ladder_runewords = false;
 

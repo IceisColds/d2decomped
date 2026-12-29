@@ -346,13 +346,27 @@ bool Brain::loot(const Snapshot& snap, Decision& decision) {
     return true;
 }
 
+namespace {
+
+// Whether a hero alone in Nightmare is short of the purse to go on to Hell with, and of what his fallen guard costs.
+bool wants_gold(const Snapshot& snap) {
+    constexpr int kOwnPurse = 200;                                // gold a level
+    const auto& world = *snap.world;
+    const bool fallen = snap.difficulty == 1 && snap.merc_hired && snap.merc_dead && guard_for_insight(world);
+    const std::int64_t guard = fallen ? revival_price(world) + trip_cost(world.lead().character.stats) : 0;
+    return gold_each(world) < std::int64_t(snap.level) * kOwnPurse + guard;
+}
+
+}  // namespace
+
 // d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
 // worn, till Act 5, the party goes back for her from town while some are short, a new game each time; `story` once
 // it's done. Nightmare's drops Sol: for her too, once the leader's guard only waits for Insight's runes.
 // Short of a Ral, a Tir or a Tal of those, or of Ancients' Pledge's, it goes back to Normal's first. Alone for Insight's only: Stealth's trips
-// cost a lone hero more than they gave, but one without Insight spends half his gold on mana.
+// cost a lone hero more than they gave, but one without Insight spends half his gold on mana. One back from Hell for gold,
+// short of a Spirit's runes, earns it from Nightmare's: 6,100 gold a minute there, 5,100 on the ground outside.
 Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
-    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8, kPledgeRuns = 4;
+    constexpr int kStealthLevel = 17, kStealthRuns = 6, kInsightRuns = 10, kLowRuns = 8, kPledgeRuns = 4, kGoldRuns = 30;
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const bool normal = snap.difficulty == 0;
@@ -362,10 +376,13 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     const bool lows_short = rune_runs_[2] < kLowRuns && (insight_low_runes_short(world) || (rune_runs_[2] < kPledgeRuns && pledge_low_runes_short(world)));
     const bool fetching = normal && (rune_run_ ? rune_kind_ == 2 : story.kind == Kind::next_difficulty && lows_short);
     if (world.players.size() < 2 && normal && !fetching) return story;
-    const std::size_t kind = fetching ? 2 : normal ? 0 : 1;
-    const int most = fetching ? kLowRuns : normal ? kStealthRuns : kInsightRuns;
+    const bool guards = !normal && insight_runes_short(world);
+    const bool earning = !normal && !guards && world.players.size() < 2 && (rune_run_ ? rune_kind_ == 3 : story.kind == Kind::next_difficulty && wants_gold(snap));
+    const std::size_t kind = fetching ? 2 : normal ? 0 : earning ? 3 : 1;
+    const int most = fetching ? kLowRuns : normal ? kStealthRuns : earning ? kGoldRuns : kInsightRuns;
     int& runs = rune_runs_[kind];
-    const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : insight_runes_short(world);
+    const bool runes_short = fetching ? lows_short : normal ? stealth_runes_short(world) > 0 : guards
+        || (earning && ((rune_run_ && !snap.in_town) || (wants_gold(snap) && spirit_runes_short(world))));
     if (rune_run_ && given_up_.contains("Countess")) { rune_run_ = false; ++runs; }
     if (rune_run_ && (runs >= most || !runes_short)) rune_run_ = false;
     if (rune_run_ && rune_kind_ != kind) rune_run_ = false;                    // another difficulty's: it would never count here
@@ -443,7 +460,7 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
         // first act 60 times in three hours. An easier game's monsters he can beat with a stick. Back from Hell he earns
         // it in Nightmare: still broke on coming there, he went on down to Normal, where a level 70 finds next to nothing.
         const bool earns_here = story.kind == Kind::next_difficulty && snap.difficulty == 1 && snap.level >= kOwnHellLevel;
-        if (snap.difficulty > 0 && !earns_here && broke_ && snap.in_town && town_done_ && story.kind != Kind::talk && story.kind != Kind::use && story.kind != Kind::pick)
+        if (snap.difficulty > 0 && !earns_here && !earning_at_countess() && broke_ && snap.in_town && town_done_ && story.kind != Kind::talk && story.kind != Kind::use && story.kind != Kind::pick)
             return { .kind = Kind::previous_difficulty, .label = "An easier game for gold" };
     }
     const int hell_level = alone ? kOwnHellLevel : kHellLevel;
@@ -454,13 +471,10 @@ Errand Brain::hell_run(const Snapshot& snap, const Errand& story) {
         return { .kind = Kind::level_up, .label = "Level up", .count = hell_level };
     }
     if (alone) {
-        constexpr int kOwnPurse = 200;
         // And the price of the guard who holds Insight: without his mana an Amazon spent 80,000 gold an hour on potions,
         // and never had the 39,000 he costs. With both, over 14 games of 150 minutes a way from Hell: a third more
         // experience, two trips down, not ten, and as many emergency exits.
-        const bool fallen = snap.difficulty == 1 && snap.merc_hired && snap.merc_dead && guard_for_insight(world);
-        const std::int64_t guard = fallen ? revival_price(world) + trip_cost(world.lead().character.stats) : 0;
-        if (story.kind == Kind::next_difficulty && each < std::int64_t(snap.level) * kOwnPurse + guard) return { .kind = Kind::level_up, .label = "Earning gold" };
+        if (story.kind == Kind::next_difficulty && wants_gold(snap)) return { .kind = Kind::level_up, .label = "Earning gold" };
         return story;
     }
     if (story.kind == Kind::next_difficulty && snap.difficulty == 1 && each < std::int64_t(snap.level) * kFullPurse)
@@ -583,7 +597,7 @@ Errand Brain::next(const Snapshot& snap) {
         if (pays && !snap.in_town && !going_home_ && !no_way_home(world) && (broke_ || ticks_ - trips_.last >= TownTrips::kAgainTicks)) { going_home_ = true; walker_.reset(); }
         broke_ = !pays;
     }
-    if (broke_ && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
+    if (broke_ && !earning_at_countess() && errand.kind != Kind::talk && errand.kind != Kind::use && errand.kind != Kind::pick)
         errand = { .kind = Kind::level_up, .label = "Earning gold" };
     // The party's resets: a trip to Akara from town, by waypoint.
     if (snap.in_town && respec_trips_ < 3 && status_.build == Build::automatic && world.level->id != d2d::rules::level_ids::kRogueEncampment

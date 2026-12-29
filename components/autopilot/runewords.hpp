@@ -32,6 +32,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool guard_for_insight(const d2d::game::World& world);
 // Whether the leader has a polearm for Insight, or Insight itself, and no guard to hold it.
 [[nodiscard]] bool polearm_lacks_guard(const d2d::game::World& world);
+// Whether someone due a Spirit lacks one of its runes altogether.
+[[nodiscard]] bool spirit_runes_short(const d2d::game::World& world);
 // Whether the leader has its Insight's polearm ready, a guard to hold it, and some of its runes missing.
 [[nodiscard]] bool insight_runes_short(const d2d::game::World& world);
 // Whether one of those is a low one, Ral, Tir or Tal: Normal's Countess has them far more often than Nightmare's.
