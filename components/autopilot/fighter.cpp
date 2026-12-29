@@ -636,6 +636,7 @@ const Attack* Fighter::attack_for(World& world, const Monster& monster, float di
         if (trap && attack.style != AttackStyle::trap) break;
         const int found = skill_named(world, attack.name);
         if (found < 0 || !learned(world, found) || world.fight.skill_status(found, now_ms) != 0) continue;
+        if (attack.name == "War Cry" && !sings(world, hero)) continue;
         if (keep) {
             const int level = d2d::game::skill_level(*world.game_data, hero.character, found, {});
             const std::int64_t cost = d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(found)], level);

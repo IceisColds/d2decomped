@@ -91,7 +91,7 @@ bool suits_class(const World& world, const Item& item) {
     // none, and 21 gold, fought four hours with her fists.
     if (cls == d2d::d2s::kAmazon) return is_type(world, item, "jave") || is_type(world, item, "spea") || (unarmed(world) && !is_type(world, item, "thro"));
     if (is_type(world, item, "thro") && !is_type(world, item, "mele")) return false;
-    if (swings_both(world, *world.actor) && info->two_handed) return false;
+    if (fills_both(world, *world.actor) && info->two_handed) return false;
     if (cls == d2d::d2s::kPaladin && info->two_handed && !meditates(item)) return false;          // the shield hand stays for Holy Shield
     return true;
 }
@@ -244,7 +244,7 @@ float gain_of(const World& world, const Item& item) {
         const Item* right = worn_at(world, body::kRightArm);
         const Item* left = worn_at(world, body::kLeftArm);
         now = 0;
-        if (swings_both(world, *world.actor)) {
+        if (fills_both(world, *world.actor)) {
             // A weapon for each hand: a shield only while the other one's empty.
             const auto is_weapon = [&](const Item* hand) { return hand && info_of(world, *hand) && info_of(world, *hand)->kind == 2; };
             if (!weapon && left) return 0.f;
@@ -291,6 +291,9 @@ bool has_portal(const World& world) {
 bool throws_javelins(const World& world, const World::Player& hero) { return has_point(world, hero, d2d::d2s::kAmazon, "Lightning Fury"); }
 
 bool swings_both(const World& world, const World::Player& hero) { return has_point(world, hero, d2d::d2s::kBarbarian, "Double Swing"); }
+
+// A singer strikes with neither, but each may be a Spirit.
+bool fills_both(const World& world, const World::Player& hero) { return swings_both(world, hero) || sings(world, hero); }
 
 int javelin_purchase(const World& world, const d2d::rules::Store& store, std::int64_t budget) {
     constexpr std::int64_t kSpareShare = 3;                        // of the budget: a spare is only that
@@ -354,6 +357,12 @@ std::vector<d2d::game::Command> room_for_javelins(const World& world, const d2d:
     return {};
 }
 
+// Whether War Cry is what a Barbarian alone kills with, not what holds a pack for his party.
+bool sings(const World& world, const World::Player& hero) {
+    constexpr int kSinger = 10;
+    return world.players.size() < 2 && points_in(world, hero, d2d::d2s::kBarbarian, "War Cry") >= kSinger;
+}
+
 bool casts_spells(const World& world) { return casts_spells(world, *world.actor); }
 
 bool casts_spells(const World& world, const World::Player& hero) {
@@ -370,6 +379,7 @@ bool casts_spells(const World& world, const World::Player& hero) {
         return index != ids.end() && character.stats.skills[std::size_t(index - ids.begin())] > 0;
     }
     case d2d::d2s::kAssassin: return character.stats.get(d2d::d2s::kLevel) >= 6;        // Fire Blast, then the sentries
+    case d2d::d2s::kBarbarian: return sings(world, hero);
     default: return false;
     }
 }
@@ -882,7 +892,7 @@ bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2
         const auto* info = info_of(world, *item);
         if (!info) return false;
         slot = info->kind == 2 ? body::kRightArm : body::kLeftArm;
-        if (const auto* right = worn_at(world, body::kRightArm); info->kind == 2 && right && swings_both(world, *world.actor)) {
+        if (const auto* right = worn_at(world, body::kRightArm); info->kind == 2 && right && fills_both(world, *world.actor)) {
             const auto* left = worn_at(world, body::kLeftArm);
             const auto* held = left ? info_of(world, *left) : nullptr;
             const auto* wielded = info_of(world, *right);

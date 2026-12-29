@@ -68,7 +68,7 @@ constexpr const Word& kSteel = kWords[5];
 constexpr const Word& kHonor = kWords[6];
 
 // How many of it one hero has use for.
-int copies(const Word& word) { return word.role == Role::both_hands ? 2 : 1; }
+int copies(const World& world, const Hero& hero, const Word& word) { return word.role == Role::both_hands || (word.role == Role::caster && sings(world, hero)) ? 2 : 1; }
 
 int length(const Word& word) { return int(std::ranges::count_if(word.runes, [](std::string_view rune) { return !rune.empty(); })); }
 
@@ -131,7 +131,7 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     const auto made = sample_of(world, word, spirit_shield ? "pa3" : word.sample);
     if (!made.runeword) return false;
     const auto same = [&](const Item& item) { return item.runeword && item.runeword_id == made.runeword_id; };
-    if (std::ranges::count_if(items, same) >= copies(word)) return false;
+    if (std::ranges::count_if(items, same) >= copies(world, hero, word)) return false;
     if (word.role == Role::mercenary) return &hero == &world.lead() && !hero.companion.hired && std::ranges::none_of(hero.character.merc_items, same);
     const int slot = spirit_shield ? int(body::kLeftArm) : word.slot;
     const auto* worn = worn_at(hero, slot);
@@ -140,6 +140,8 @@ bool due(const World& world, const Hero& hero, const Word& word) {
         // In a party he shouts, and the runes are others'. Alone not before he could wear it: Steel wants the same two.
         if (&word == &kHonor && (world.players.size() > 1 || !hero.autopiloted
             || hero.character.stats.get(d2d::d2s::kLevel) < d2d::game::required_level(*world.game_data, made, hero.character.header.cls))) return false;
+    }
+    if (copies(world, hero, word) == 2) {
         const auto* other = worn_at(hero, body::kLeftArm);                        // in place of the weaker
         if (!worn || !other || is_shield(world, *other)) return true;
         if (gear_score(world, hero, *other) < gear_score(world, hero, *worn)) worn = other;
@@ -525,7 +527,7 @@ int runes_wanted(const World& world, std::string_view code) {
         const auto uses = std::ranges::count(word.runes, code);
         if (uses == 0) continue;
         for (const auto& hero : world.players)
-            if (in_party(*hero) && due(world, *hero, word)) wanted += int(uses) * copies(word);
+            if (in_party(*hero) && due(world, *hero, word)) wanted += int(uses) * copies(world, *hero, word);
     }
     return wanted;
 }

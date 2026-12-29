@@ -5,6 +5,7 @@
 // "Eruption" Fissure.
 #include "autopilot.hpp"
 #include "fighter.hpp"
+#include "gear.hpp"
 
 #include <d2s.hpp>
 #include <level.hpp>
@@ -138,12 +139,25 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
 // same saves with this three were past Mephisto within the hour. From the death of Normal's Baal on, wherever he is:
 // one went back to Normal for gold and Akara made him a summoner again there with his last reset, so he sat at
 // Nightmare's High Council for 150 minutes.
+bool sings_alone(const Snapshot& snap) {
+    constexpr int kSingFrom = 60;
+    if (snap.character_class != d2d::d2s::kBarbarian || !snap.world || snap.world->players.size() > 1) return false;
+    return (snap.difficulty >= 2 && snap.level >= kSingFrom) || sings(*snap.world, *snap.world->actor);     // still, back in Nightmare for gold
+}
+
 const std::vector<SkillPlan>& endgame_plan(const Snapshot& snap) {
     static const std::vector<SkillPlan> kBone{
         { "Amplify Damage", 1 }, { "Bone Armor", 1 }, { "Clay Golem", 1 }, { "Bone Spear", 20 }, { "Decrepify", 1 }, { "Bone Spirit", 20 }, { "Teeth", 20 }, { "Bone Prison", 20 },
         { "Bone Wall", 20 },
     };
-    if (snap.character_class != d2d::d2s::kNecromancer || !snap.world || snap.world->players.size() > 1) return endgame_plan(snap.character_class);
+    // Alex's: alone in Hell he sings. War Cry's damage is its own, not a weapon's, and a point in each of the other
+    // cries adds 6%.
+    static const std::vector<SkillPlan> kSinger{
+        { "Battle Orders", 1 }, { "War Cry", 20 }, { "Natural Resistance", 5 }, { "Battle Cry", 20 }, { "Taunt", 20 }, { "Howl", 20 }, { "Battle Orders", 20 },
+    };
+    const bool alone = snap.world && snap.world->players.size() < 2;
+    if (sings_alone(snap)) return kSinger;
+    if (snap.character_class != d2d::d2s::kNecromancer || !alone) return endgame_plan(snap.character_class);
     const auto& normal = snap.world->lead().character.header.quests[0];
     const bool past_normal = snap.difficulty > 0 || d2d::rules::quest::bit(normal, d2d::rules::EveQuest::kQuest, 0);
     return past_normal ? kBone : endgame_plan(snap.character_class);
@@ -184,7 +198,7 @@ int endgame_level(int character_class) {
 int endgame_level(const Snapshot& snap) {
     constexpr int kNever = 100, kFireTill = 30;
     if (!snap.world || snap.world->players.size() > 1) return endgame_level(snap.character_class);
-    if (snap.character_class == d2d::d2s::kBarbarian) return kNever;
+    if (snap.character_class == d2d::d2s::kBarbarian) return sings_alone(snap) ? 1 : kNever;
     if (snap.character_class == d2d::d2s::kSorceress || snap.character_class == d2d::d2s::kAssassin) return kFireTill;
     return endgame_level(snap.character_class);
 }
@@ -284,6 +298,10 @@ int next_stat(const Snapshot& snap) {
     if (snap.strength < want_strength) return 0;
     if (!light && snap.dexterity < want_dexterity) return 2;
     if (caster && snap.energy < std::min(35 + snap.level, 100)) return 1;
+    // Over 150 minutes in Hell's first act, four maps, a singer with two Spirits had 53 million experience on 10 Energy and
+    // 60 on 110, and got past Andariel twice; with Frenzy and his own flails 35 (2026-12-29).
+    constexpr int kSingersEnergy = 110;
+    if (sings_alone(snap) && snap.energy < kSingersEnergy) return 1;
     // Blessed Hammers on a Paladin's mana: a handful, then swings that don't hurt anything.
     if (snap.character_class == d2d::d2s::kPaladin && snap.level >= kEndgameLevel && snap.energy < std::min(snap.level, 60)) return 1;
     return 3;
@@ -307,6 +325,8 @@ const std::vector<Attack>& attacks_of(int character_class) {
         { "Blessed Hammer", AttackStyle::around, 1.6f, 1 }, { "Zeal", AttackStyle::melee, 1.f, 0 },
     };
     static const std::vector<Attack> kBarbarian{
+        // A singer's alone (sings): round him, whatever he holds.
+        { "War Cry", AttackStyle::around, 1.5f, 0 },
         // The first two only with a weapon in each hand (Fight::skill_status).
         { "Frenzy", AttackStyle::melee, 1.f, 0 }, { "Double Swing", AttackStyle::melee, 1.f, 0 },
         { "Concentrate", AttackStyle::melee, 1.f, 0 }, { "Berserk", AttackStyle::melee, 1.f, 1 }, { "Bash", AttackStyle::melee, 1.f, 0 },

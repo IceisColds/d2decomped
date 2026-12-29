@@ -18,12 +18,15 @@ namespace d2d::autopilot {
 
 // A caster lives off its spells: its weapon's damage counts for little.
 [[nodiscard]] bool casts_spells(const d2d::game::World& world);
+[[nodiscard]] bool sings(const d2d::game::World& world, const d2d::game::World::Player& hero);
 [[nodiscard]] bool casts_spells(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether the hero throws Lightning Fury: an Amazon with a point in it. She fights with a stack of javelins, keeps the
 // last kJavelinsKept to strike with, and carries a second stack.
 [[nodiscard]] bool throws_javelins(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether the hero is a Barbarian who strikes with a weapon in each hand.
 [[nodiscard]] bool swings_both(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Whether he holds a weapon in each hand: that, or a Barbarian alone who kills with War Cry.
+[[nodiscard]] bool fills_both(const d2d::game::World& world, const d2d::game::World::Player& hero);
 inline constexpr int kJavelinsKept = 8;
 // A second stack from the open shop for one who throws them and carries none, by its id, -1 none.
 [[nodiscard]] int javelin_purchase(const d2d::game::World& world, const d2d::rules::Store& store, std::int64_t budget);
