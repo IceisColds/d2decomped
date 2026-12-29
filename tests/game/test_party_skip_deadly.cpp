@@ -210,6 +210,26 @@ int main() try {
         std::printf("beset: %d off, %d fought\n", off, stood);
         std::fflush(stdout);
         assert(off > stood * 8 && off > 32);
+        // And off again however often she comes back to the same spot.
+        const auto [back_x, back_y] = temple->nearest_free(across / 4, down / 4);
+        assert(standable(*temple, back_x, back_y));
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        int again = 0;
+        for (int visit = 0; visit < 20; ++visit) {
+            world.arrive(temple, back_x, back_y, "the test");
+            rooms_come_up();
+            lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
+            for (int beast = 0; beast < 3; ++beast) world.fight.add_monster(make_monster(*data, 0, lead.player.x + 3.f, lead.player.y, rng, 0, true, 1, temple->id), world.level);
+            bool gone = false;
+            for (int tick = 0; tick < 20 && !gone; ++tick)
+                for (const auto& command : brain.tick_party(world).commands)
+                    if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && use->skill == teleport) gone = true;
+            again += int(gone);
+        }
+        std::printf("back in the temple: off %d of 20 times\n", again);
+        std::fflush(stdout);
+        assert(again == 20);
     }
     // To Khalim's Brain too, out of a soul's sight when she can.
     auto& eye_held = lead.character.items.emplace_back();

@@ -680,11 +680,13 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // through the tomb: she came to its end with two dozen round her, four deaths in 12 games for one.
     const bool to_tomb = errand.operate == d2d::rules::operate_fn::kOrifice && (errand.kind == Kind::orifice || (errand.kind == Kind::wait && world.level->id != errand.level));
     const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || to_tomb;
-    const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && !walker_.going_nowhere() && walker_.can_jump(world, true);
+    // Not among the vipers: there she's off again however often, and stood up to them she died, five in 12 games for none.
+    const bool stands_up = (to_summoner || to_tomb) && walker_.going_nowhere();
+    const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && !stands_up && walker_.can_jump(world, true);
     walker_.set_jumps(jumping || dashing, dashing);
     // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
     constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
-    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !walker_.going_nowhere() && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
+    const bool beset = (((to_summoner || to_tomb) && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && !stands_up && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0;
     if (beset && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
@@ -702,7 +704,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // range. The full sweep starts in the quest area.
     const bool melee = status_.mode == Mode::leveling && !casts_spells(world);
     const bool approach = melee && errand.kind == Kind::clear && !sweep;
-    const float radius = beset && walker_.hemmed_in() ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
+    const float radius = beset && dashing && walker_.hemmed_in() ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (redeems && !leaving) {

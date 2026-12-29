@@ -49,7 +49,7 @@ private:
     bool open_door(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool step_aside(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
     bool jump(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
-    void count_hop(float from_x, float from_y);
+    void count_hop(const d2d::game::World& world);
 
     PathFinder finder_;
     PathFinder::Path path_;
@@ -65,6 +65,7 @@ private:
     int hemmed_ = 0;                        // and till a dash that's hemmed in tries again
     int hops_ = 0, standing_up_ = 0;        // a dash's hops round (hops_x_, hops_y_), and ticks till it dashes again
     float hops_x_ = 0, hops_y_ = 0;
+    const d2d::game::Level* hops_on_ = nullptr;
     int since_sent_ = 0, no_headway_ = 0, replans_ = 0, door_wait_ = 0, door_asks_ = 0, warp_tries_ = 0, edge_tries_ = 0;
 };
 

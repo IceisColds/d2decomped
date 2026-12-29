@@ -219,9 +219,11 @@ static bool lands(const World& world, const Spot& spot) {
 
 // On past a pack and off again, back where she came from: a Sorceress hopped 8,700 times over the same eight cells of the
 // Arcane Sanctuary, 103 minutes of 150, her life full.
-void Walker::count_hop(float from_x, float from_y) {
-    if (std::hypot(from_x - hops_x_, from_y - hops_y_) > kHopsRound) {
-        hops_x_ = from_x; hops_y_ = from_y;
+void Walker::count_hop(const World& world) {
+    const auto& player = world.actor->player;
+    if (hops_on_ != world.level || std::hypot(player.x - hops_x_, player.y - hops_y_) > kHopsRound) {
+        hops_on_ = world.level;
+        hops_x_ = float(player.x); hops_y_ = float(player.y);
         hops_ = 0;
     }
     if (++hops_ < kHopsNowhere) return;
@@ -260,7 +262,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
         jump_wait_ = dash_ ? kDashTicks : kJumpTicks;
         sent_x_ = -1;
         hemmed_ = 0;
-        if (dash_) count_hop(float(hero.player.x), float(hero.player.y));
+        if (dash_) count_hop(world);
         commands.emplace_back(cmd::UseSkill{ skill, spot.first, spot.second, -1, false });
         return true;
     };
@@ -318,7 +320,7 @@ bool Walker::hop_off(World& world, std::vector<Command>& commands) {
     }
     jump_wait_ = kDashTicks;
     sent_x_ = -1;
-    count_hop(float(hero.player.x), float(hero.player.y));
+    count_hop(world);
     commands.emplace_back(cmd::UseSkill{ teleport_here(world), best->first, best->second, -1, false });
     return true;
 }
