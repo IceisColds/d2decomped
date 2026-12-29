@@ -926,6 +926,22 @@ namespace {
 
 constexpr int kTrialId = 1 << 30;
 
+// Whether all he wore and still wears can be worn on: boots of fifteen strength may hold up his mail, and taken off for
+// better ones they left it on him for nothing.
+bool keeps_the_rest(const World& world, const std::vector<Item>& before, std::vector<Item> after) {
+    const auto& character = world.actor->character;
+    const auto& data = *world.game_data;
+    const int cls = character.header.cls;
+    d2d::game::refresh_set_lists(data, after);
+    d2d::rules::settle_requirements(data.rules, after, [&] { return d2d::game::wearer(data, cls, after, character.stats); },
+                                    [&](const Item& piece) { return d2d::game::required_level(data, piece, cls); });
+    return std::ranges::all_of(after, [&](const Item& piece) {
+        if (piece.location != place::kEquipped || d2d::game::gear_active(piece)) return true;
+        const auto was = std::ranges::find(before, piece.id, &Item::id);
+        return was == before.end() || !d2d::game::gear_active(*was);
+    });
+}
+
 // Preview the same inventory operations for vendor stock, drops and bag items.
 // EquipFromBag only supports head, neck, torso, gloves and boots.
 bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2d::game::Command>* commands = nullptr) {
@@ -941,6 +957,7 @@ bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2
     const auto& layout = data.inv_layout[std::size_t(cls)];
     if (d2d::rules::bag_equip_slot(data.rules, items, hand, id, wearer, needed) >= 0) {
         if (!d2d::rules::equip_from_bag(data.rules, items, hand, id, wearer, needed, layout.cols, layout.rows, nullptr)) return false;
+        if (!keeps_the_rest(world, character.items, items)) return false;
         if (commands) commands->emplace_back(cmd::EquipFromBag{ id });
         return true;
     }
@@ -975,6 +992,7 @@ bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2
         spot = d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true);
         if (spot.first < 0) return false;
     }
+    if (!keeps_the_rest(world, character.items, items)) return false;
     if (commands) {
         commands->emplace_back(cmd::ToCursor{ id });
         commands->emplace_back(cmd::ToBody{ slot });

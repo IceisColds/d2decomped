@@ -337,6 +337,9 @@ int main() try {
     pledge.push_back(shield);
     std::erase_if(follower.character.items, [&](const auto& item) { return std::ranges::contains(pledge, item.id); });
 
+    // The runs above end before she's worn or sold what she bought: that would fill her bags.
+    std::erase_if(lead.character.items, [](const auto& item) { return item.quality == 4 && item.location == d2d::d2s::item_location::kStored; });
+
     // Three Amn and the gem make the Sol; the casters' Spirits wait. Short of gold they're kept too.
     give(lead, "box");
     lead.character.stats.values[d2d::d2s::kGold] = 100;
