@@ -679,6 +679,10 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel || to_summoner || errand.kind == Kind::orifice;
     const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && walker_.can_jump(world, true);
     walker_.set_jumps(jumping || dashing, dashing);
+    // Beset on her way over the Sanctuary's narrow walks, or on the way home from a dash: off first, the portal after.
+    constexpr float kTooShort = 4.f;                              // cells left to walk, for a jump along them
+    if (((to_summoner && dashing && walker_.left() < kTooShort) || (fetches && going_home_ && world.players.size() < 2 && snap.difficulty > 0)) && fighter_.hostiles(world, 3.f) > 0
+        && walker_.hop_off(world, decision.commands)) { phase_ = Phase::travel; return; }
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
     const bool on_spot = leveling && world.level->id == grind_spot(snap);

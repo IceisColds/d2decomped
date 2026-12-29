@@ -39,6 +39,8 @@ public:
     [[nodiscard]] bool can_jump(const d2d::game::World& world, bool dash) const;
     // A dash's hop has just found no spot to land on.
     [[nodiscard]] bool hemmed_in() const { return hemmed_ > 0; }
+    // Beset, off by Teleport to the clear spot furthest from everyone. Whether one was ordered, or just has been.
+    bool hop_off(d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 
 private:
     State follow(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int keep_off_warps_but);

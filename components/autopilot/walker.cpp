@@ -262,6 +262,36 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
     return false;
 }
 
+// Alex's Sorceress stood in the Arcane Sanctuary with a dozen round her, opening a portal home or a few steps from
+// where she was walking to, too few for a jump: 82 of 107 exits there came on one map.
+bool Walker::hop_off(World& world, std::vector<Command>& commands) {
+    if (jump_wait_ > 0) { --jump_wait_; return true; }
+    const auto& hero = *world.actor;
+    if (hero.ghost || hero.pmode >= 0 || !can_jump(world, true)) return false;
+    const auto room = [&](const Spot& spot) {
+        float least = std::numeric_limits<float>::max();
+        for (const auto& monster : world.fight.monsters)
+            if (monster.alive() && monster.align == 0) least = std::min(least, float(std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second)));
+        return least;
+    };
+    if (room({ float(hero.player.x), float(hero.player.y) }) >= kDashTight) return false;
+    std::optional<Spot> best;
+    float most = kJumpClear;
+    for (int turn = 0; turn < 16; ++turn)
+        for (const float reach : { kJumpReach - 0.5f, kJumpReach * 0.6f }) {
+            const float angle = float(turn) * std::numbers::pi_v<float> / 8;
+            const Spot spot{ float(hero.player.x) + std::cos(angle) * reach, float(hero.player.y) + std::sin(angle) * reach };
+            if (spot.first < 0 || spot.second < 0 || spot.first >= float(world.level->ds1.width()) || spot.second >= float(world.level->ds1.height())
+                || world.level->unit_blocked(spot.first, spot.second, hero.player.shape) || on_any_warp(world, spot.first, spot.second)) continue;
+            if (const float clear = room(spot); clear > most) { most = clear; best = spot; }
+        }
+    if (!best) return false;
+    jump_wait_ = kDashTicks;
+    sent_x_ = -1;
+    commands.emplace_back(cmd::UseSkill{ teleport_here(world), best->first, best->second, -1, false });
+    return true;
+}
+
 Walker::State Walker::follow(World& world, std::vector<Command>& commands, int keep_off_warps_but) {
     const auto& player = world.actor->player;
     if (path_.points.empty()) return State::arrived;

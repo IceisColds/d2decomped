@@ -231,6 +231,33 @@ int main() try {
     assert(dashes(areas::kPalaceCellarLevel1, 0, 200) && dashes(areas::kArcaneSanctuary, 0, 200) && dashes(areas::kArcaneSanctuary, 3, 200));
     assert(!dashes(areas::kArcaneSanctuary, 1, 200, d2d::rules::monster_ids::kSummoner));
     std::puts("OK: so to the Summoner");
+
+    // Beset on the Sanctuary's walks, all over it, she's off as well.
+    {
+        const Level* sanctuary = data->level(areas::kArcaneSanctuary);
+        const float across = float(sanctuary->ds1.width()), down = float(sanctuary->ds1.height());
+        int off = 0, stood = 0;
+        for (int spot = 0; spot < 64; ++spot) {
+            const auto [from_x, from_y] = sanctuary->nearest_free(across * (float(spot % 8) + 0.5f) / 8, down * (float(spot / 8) + 0.5f) / 8);
+            lead.character.stats.values[d2d::d2s::kMana] = 200 << 8;
+            world.arrive(sanctuary, from_x, from_y, "the test");
+            world.act_as(lead);
+            world.fight.monsters.clear();
+            for (const auto& [step_x, step_y] : { std::pair{ 1.f, 0.f }, std::pair{ -1.f, 0.f }, std::pair{ 0.f, 1.f } })
+                world.fight.add_monster(make_monster(*data, 0, lead.player.x + step_x, lead.player.y + step_y, rng, 0, true, 1, sanctuary->id), world.level);
+            d2d::autopilot::Brain brain;
+            brain.set_enabled(true);
+            bool gone = false;
+            for (int tick = 0; tick < 20 && !gone; ++tick)
+                for (const auto& command : brain.tick_party(world).commands)
+                    if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && use->skill == teleport) gone = true;
+            off += int(gone);
+            stood += int(!gone);
+        }
+        std::printf("beset in the Sanctuary: %d off, %d stood\n", off, stood);
+        std::fflush(stdout);
+        assert(off > stood * 8);
+    }
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_party_skip_deadly: %s\n", error.what());
