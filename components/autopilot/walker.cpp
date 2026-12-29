@@ -7,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
+#include <optional>
 
 namespace d2d::autopilot {
 
@@ -25,6 +27,10 @@ constexpr float kJumpClear = 4;         // and no monster this near where it lan
 constexpr std::size_t kJumpPoints = 200, kJumpLeast = 18;       // subtiles of path it saves, at most and at least
 constexpr int kJumpTicks = 15;          // between two
 constexpr int kJumpManaLeft = 40;       // percent of the mana kept
+constexpr float kDashClear = 6, kDashTight = 2.5f;              // a dash's landings: clear of everyone if it can, and when it's beset
+constexpr float kDashBeset = 5;         // a monster this near
+constexpr float kSoulSight = 12;        // and a soul's lightning, from as far as it's seen
+constexpr int kDashTicks = 4, kDashManaLeft = 15, kHemmedTicks = 12;
 constexpr int kReplans = 4;             // other paths tried before giving up
 
 float off_player(const World& world, float spot_x, float spot_y) {
@@ -187,29 +193,72 @@ bool Walker::step_aside(World& world, std::vector<Command>& commands) {
     return true;
 }
 
+bool Walker::can_jump(const World& world, bool dash) const {
+    const int skill = teleport_here(world);
+    if (skill < 0) return false;
+    const auto& character = world.actor->character;
+    const int level = d2d::game::skill_level(*world.game_data, character, skill, {});
+    const std::int64_t left = character.stats.get(d2d::d2s::kMana) - d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level);
+    return left * 100 >= character.stats.get(d2d::d2s::kMaxMana) * (dash ? kDashManaLeft : kJumpManaLeft);
+}
+
 // Teleport to the furthest spot of the path within reach that no monsters stand round, while there's mana for a
-// fight left: past packs, doors and the way round a wall. Not away from a hero who's down.
+// fight left: past packs, doors and the way round a wall. Not away from a hero who's down. A dash is Alex's way
+// to the Viper Amulet: one hop after another, each to where the vipers' charge (12 subtiles, FUN_005f1b60) won't reach
+// and, if there's such a spot, round a corner from every soul.
 bool Walker::jump(World& world, std::vector<Command>& commands) {
     if (jump_wait_ > 0) { --jump_wait_; return false; }
     const auto& hero = *world.actor;
     const int skill = jumps_ && !hero.ghost ? teleport_here(world) : -1;
     if (skill < 0 || std::ranges::any_of(world.players, [](const auto& member) { return member->ghost || member->body; })) return false;
-    const int level = d2d::game::skill_level(*world.game_data, hero.character, skill, {});
-    const std::int64_t left = hero.character.stats.get(d2d::d2s::kMana) - d2d::rules::mana_cost(world.game_data->skills.rows[std::size_t(skill)], level);
-    if (left * 100 < hero.character.stats.get(d2d::d2s::kMaxMana) * kJumpManaLeft) return false;
-    const auto crowded = [&](const Spot& spot) {
+    if (!can_jump(world, dash_)) return false;
+    const auto crowded = [&](const Spot& spot, float clear) {
         return std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
-            return monster.alive() && monster.align == 0 && std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second) < kJumpClear; });
+            return monster.alive() && monster.align == 0 && std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second) < clear; });
     };
+    const auto& kinds = world.game_data->monsters.types;
+    const auto seen = [&](const Spot& spot) {
+        return std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {
+            return monster.alive() && monster.align == 0 && kinds[std::size_t(monster.type)].ai_name == "WillOWisp" && std::hypot(monster.unit.x - spot.first, monster.unit.y - spot.second) < kSoulSight
+                && clear_line(*world.level, float(monster.unit.x), float(monster.unit.y), spot.first, spot.second, kMissileMask); });
+    };
+    struct Landing { float clear = kJumpClear; bool hidden = false; };
+    std::vector<Landing> landings;
+    if (dash_) landings = { { kDashClear, true }, { kJumpClear, true }, { kDashClear, false } };
+    landings.push_back({});
+    const bool beset = dash_ && crowded({ float(hero.player.x), float(hero.player.y) }, kDashBeset);
+    if (beset) landings.push_back({ kDashTight, false });
     const std::size_t last = std::min(next_ + kJumpPoints, path_.points.size() - 1);
-    for (std::size_t step = last; step >= next_ + kJumpLeast; --step) {
-        const auto& spot = path_.points[step];
-        if (off_player(world, spot.first, spot.second) > kJumpReach || on_any_warp(world, spot.first, spot.second) || crowded(spot)) continue;
-        jump_wait_ = kJumpTicks;
+    const auto hop = [&](const Spot& spot) {
+        jump_wait_ = dash_ ? kDashTicks : kJumpTicks;
         sent_x_ = -1;
+        hemmed_ = 0;
         commands.emplace_back(cmd::UseSkill{ skill, spot.first, spot.second, -1, false });
         return true;
-    }
+    };
+    for (const auto& landing : landings)
+        for (std::size_t step = last; step >= next_ + kJumpLeast; --step) {
+            const auto& spot = path_.points[step];
+            if (off_player(world, spot.first, spot.second) > kJumpReach || on_any_warp(world, spot.first, spot.second) || crowded(spot, landing.clear) || (landing.hidden && seen(spot))) continue;
+            return hop(spot);
+        }
+    if (!beset || last < next_ + kJumpLeast) return false;             // at its end the altar's in reach
+    // The way ahead's full of them: any clear spot, the nearest to that way's end.
+    const Spot* const end = &path_.points[last];
+    std::optional<Spot> aside;
+    float least = std::numeric_limits<float>::max();
+    for (int turn = 0; turn < 16; ++turn)
+        for (const float reach : { kJumpReach - 0.5f, kJumpReach * 0.6f }) {
+            const float angle = float(turn) * std::numbers::pi_v<float> / 8;
+            const Spot spot{ float(hero.player.x) + std::cos(angle) * reach, float(hero.player.y) + std::sin(angle) * reach };
+            const float off = std::hypot(spot.first - end->first, spot.second - end->second);
+            if (off >= least || spot.first < 0 || spot.second < 0 || spot.first >= float(world.level->ds1.width()) || spot.second >= float(world.level->ds1.height())
+                || world.level->unit_blocked(spot.first, spot.second, hero.player.shape) || on_any_warp(world, spot.first, spot.second) || crowded(spot, kJumpClear)) continue;
+            least = off;
+            aside = spot;
+        }
+    if (aside) return hop(*aside);
+    hemmed_ = kHemmedTicks;
     return false;
 }
 

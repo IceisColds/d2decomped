@@ -34,7 +34,11 @@ public:
     [[nodiscard]] float left() const;
     [[nodiscard]] PathFinder& finder() { return finder_; }
     // Whether it may Teleport along the path, for who has learnt it.
-    void set_jumps(bool jumps) { jumps_ = jumps; }
+    void set_jumps(bool jumps, bool dash = false) { jumps_ = jumps; dash_ = dash; if (hemmed_ > 0) --hemmed_; }
+    // Whether the acting player has mana for one, `dash` or not.
+    [[nodiscard]] bool can_jump(const d2d::game::World& world, bool dash) const;
+    // A dash's hop has just found no spot to land on.
+    [[nodiscard]] bool hemmed_in() const { return hemmed_ > 0; }
 
 private:
     State follow(d2d::game::World& world, std::vector<d2d::game::Command>& commands, int keep_off_warps_but);
@@ -51,8 +55,9 @@ private:
     std::size_t best_ = 0;                  // the furthest it got
     float sent_x_ = -1, sent_y_ = -1;       // the last Move
     float held_x_ = -1, held_y_ = -1;       // where someone stood in the way
-    bool jumps_ = false;
+    bool jumps_ = false, dash_ = false;
     int jump_wait_ = 0;                     // ticks till another Teleport's tried
+    int hemmed_ = 0;                        // and till a dash that's hemmed in tries again
     int since_sent_ = 0, no_headway_ = 0, replans_ = 0, door_wait_ = 0, door_asks_ = 0, warp_tries_ = 0, edge_tries_ = 0;
 };
 

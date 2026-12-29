@@ -668,7 +668,12 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // With a hero down she fights where she is, and no jump is allowed (Walker::jump): passing by left the fallen behind.
     const bool all_up = std::ranges::none_of(world.players, [](const auto& member) { return member->ghost || member->body; });
     const bool jumping = world.party_teleport && skips && all_up && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
-    walker_.set_jumps(jumping);
+    // Alex's: alone from Nightmare on she passes everyone by to the Viper Amulet, to the altar itself, and so to Khalim's
+    // Brain. The vipers are immune to cold in Hell, and a third of her time there went on them and the Lost City's.
+    constexpr int kBrainsLevel = 91;                              // Flayer Dungeon 3
+    const bool fetches = errand.level == d2d::rules::level_ids::kClawViperTempleLevel2 || errand.level == kBrainsLevel;
+    const bool dashing = fetches && world.players.size() < 2 && snap.difficulty > 0 && all_up && !going_home_ && walker_.can_jump(world, true);
+    walker_.set_jumps(jumping || dashing, dashing);
     // A fight that led over the edge of the level is finished there: a Paladin after a Fallen went back at once, saw
     // it again, and changed levels 3,180 times.
     const bool on_spot = leveling && world.level->id == grind_spot(snap);
@@ -677,7 +682,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     // and were broke. Past it 8 games of 24 were in Act 4 within 100 minutes, not 2, and the Durance came at 14 minutes, not 33.
     namespace ids = d2d::rules::level_ids;
     const bool past_council = world.players.size() < 2 && snap.difficulty > 0 && world.level->id == ids::kTravincal && errand.level == ids::kDuranceOfHateLevel3;
-    const bool passing = jumping || past_council || (leveling ? !on_spot && ticks_ - on_spot_at_ > kOverEdgeTicks
+    const bool passing = jumping || dashing || past_council || (leveling ? !on_spot && ticks_ - on_spot_at_ > kOverEdgeTicks
                                               : status_.mode == Mode::farming && errand.level > 0 && world.level->id != errand.level);
     // Home as soon as no one's right on top, or a long fight is fought dry.
     const bool leaving = going_home_ && lead.pmode < 0 && (fleeing_ || fighter_.in_sight(world, 3.f) == 0);
@@ -699,7 +704,8 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         const float off = std::hypot(float(boss.unit.x) - snap.x, float(boss.unit.y) - snap.y);
         if (stalemate_.over(boss.id, boss.hit_points, apart, off)) { restart(decision, "Out of everyone's reach: a new game"); return; }
     }
-    if (!leaving && !holding && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
+    // Dashing she hops out of reach before she fights: standing up to the first viper was five in six of the exits there.
+    if (!leaving && !holding && (!dashing || walker_.hemmed_in()) && fighter_.fight(world, walker_, decision.commands, radius, wanted, sweep, seek_elites)) { phase_ = Phase::combat; return; }
     if (!leaving && fighter_.raise(world, decision.commands)) { phase_ = Phase::combat; return; }
     // A pickup under way is finished, as a shrine or a chest is: the count changes with every step round a corner.
     const bool quiet = fighter_.in_sight(world, 8.f) == 0;
