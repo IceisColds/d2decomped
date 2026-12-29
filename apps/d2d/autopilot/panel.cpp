@@ -851,7 +851,7 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
 
 // --- Statistics ---------------------------------------------------------------------
 
-constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates" };
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records" };
 constexpr int kRows = 7;
 
 Rect view_button(int index) {
@@ -1025,6 +1025,68 @@ void draw_grail(Canvas& canvas, const Model& model, const GrailFilter& filter, i
         control(grail_letter(index), kLetters.substr(std::size_t(index), 1), false, filter.query.size() < 16);
 }
 
+std::string counted(CareerStats::Count value) {
+    auto digits = std::to_string(value);
+    for (auto pos = digits.size(); pos > 3; pos -= 3) digits.insert(pos - 3, 1, ',');
+    return digits;
+}
+
+void draw_career(Canvas& canvas, const CareerStats* stats, bool records) {
+    const auto area = content_rect();
+    if (!stats) {
+        canvas.text(area.mid_x(), area.mid_y(), "Career tracking requires an offline journal.", Face::body, kMuted, Align::centre);
+        return;
+    }
+    const auto& data = *stats;
+    const auto heading = std::format("{}   /   {}", data.hero.name, records ? "Personal records" : "Career");
+    canvas.text(area.x, area.y + 56, fit(canvas, heading, Face::body, area.wide - 196), Face::body, kGold);
+    canvas.text(area.right(), area.y + 56, data.hero.hardcore ? "HARDCORE" : "SOFTCORE", Face::small, kMuted, Align::right);
+    if (!data.highest_level) {
+        canvas.text(area.mid_x(), area.mid_y(), data.warning ? "Could not load career history." : "Waiting for the first journal event.",
+                    Face::body, data.warning ? kRed : kMuted, Align::centre);
+        return;
+    }
+    const auto cell = [&](int column, int row, std::string_view label, CareerStats::Count value, Colour colour) {
+        const Rect rect{ area.x + column * 220, area.y + 80 + row * 58, 212, 54 };
+        box(canvas, rect, kCardFill, kBronzeDim);
+        const auto digits = counted(value);
+        const auto face = canvas.measure(digits, Face::body) > rect.wide - 24 ? Face::small : Face::body;
+        caption(canvas, rect.x + 12, rect.y + 14, label);
+        canvas.text(rect.x + 12, rect.y + 35, fit(canvas, digits, face, rect.wide - 24), face, colour);
+    };
+    if (records) {
+        cell(0, 0, "CURRENT KILL STREAK", data.current.kills, kParchment);
+        cell(0, 1, "ELITES THIS LIFE", data.current.elites, kParchment);
+        cell(0, 2, "BOSSES THIS LIFE", data.current.bosses, kParchment);
+        cell(0, 3, "GOLD THIS LIFE", data.current.gold, kParchment);
+        cell(1, 0, "BEST KILL STREAK", data.best.kills, kGreen);
+        cell(1, 1, "MOST ELITES IN A LIFE", data.best.elites, kGreen);
+        cell(1, 2, "MOST BOSSES IN A LIFE", data.best.bosses, kGreen);
+        cell(1, 3, "MOST GOLD IN A LIFE", data.best.gold, kGreen);
+        cell(2, 0, "LARGEST GOLD PICKUP", data.largest_drop, kGold);
+        cell(2, 1, "LARGEST SALE CREDIT", data.largest_sale, kGold);
+        cell(2, 2, "WORST GOLD LOSS", data.worst_gold_loss, kRed);
+        cell(2, 3, "WORST XP LOSS", data.worst_experience_loss, kRed);
+    } else {
+        cell(0, 0, "TOTAL KILLS", data.total.kills, kGold);
+        cell(0, 1, "BOSSES", data.total.bosses, kParchment);
+        cell(0, 2, "PACK MINIONS", data.minions, kParchment);
+        cell(0, 3, "DEATHS", data.deaths, kRed);
+        cell(1, 0, "TOTAL ELITES", data.total.elites, kGold);
+        cell(1, 1, "CHAMPIONS", data.champions, kParchment);
+        cell(1, 2, "UNIQUES", data.uniques, kParchment);
+        cell(1, 3, "SUPER UNIQUES", data.supers, kParchment);
+        cell(2, 0, "GOLD COLLECTED", data.total.gold, kGold);
+        cell(2, 1, "FROM DROPS", data.drops, kParchment);
+        cell(2, 2, "FROM SALES", data.sales, kParchment);
+        cell(2, 3, "GOLD LOST ON DEATH", data.gold_lost, kRed);
+    }
+    const std::string note = records ? "A life spans games until death. Each record tracks its own best life."
+                                     : std::format("Since tracking began. Bosses may also count as elites. XP lost on death  {}", counted(data.experience_lost));
+    canvas.text(area.x, area.bottom() - 12, data.warning ? "Journal incomplete. Totals may be partial." : fit(canvas, note, Face::small, area.wide),
+                Face::small, data.warning ? kRed : kMuted);
+}
+
 void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y) {
     const auto area = content_rect();
     const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
@@ -1033,6 +1095,10 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     };
     for (int index = 0; index < int(std::size(kViews)); ++index)
         control(view_button(index), kViews[index], index == view, true);
+    if (view >= 5) {
+        draw_career(canvas, model.career, view == 6);
+        return;
+    }
     if (!model.statistics) return;
     const auto& stats = *model.statistics;
     if (view < 2) {
@@ -1625,7 +1691,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
             if (view_button(index).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
-        if (stats_view_ >= 2 && model.statistics) {
+        if (stats_view_ >= 2 && stats_view_ <= 4 && model.statistics) {
             const auto parts = loot_parts();
             if (parts.newer.contains(x, y)) --stats_page_;
             if (parts.older.contains(x, y)) ++stats_page_;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "audio/audio.hpp"
+#include "autopilot/career.hpp"
 #include "autopilot/hud.hpp"
 #include "autopilot/loot_log.hpp"
 #include "autopilot/offline.hpp"
@@ -1037,6 +1038,7 @@ struct ClientSession {
     bool by_autopilot = false;            // send()'s commands are the autopilot's, not a person's
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
     AutopilotHud autopilot_hud;
+    CareerStats career;
     LootLog loot_log;
     OfflineParty offline_party;
     void buy_stock(int index, bool fill = false);   // the open tab's stock item `index`, by its unit id (C->S 0x32)

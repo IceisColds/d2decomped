@@ -269,19 +269,31 @@ auto ClientSession::enter() -> void {
         loot_log.enter(world, character.name, cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "autopilot-stats.cfg");
         world.loot.on_career = {};
         if (!cfg_file.empty() && !net_game && !lan_client && !lan_host) {
-            auto journal = std::make_shared<std::ofstream>(cfg_file.parent_path() / "career.tsv", std::ios::app);
-            if (!*journal) d2d::log::warn("Cannot open career.tsv");
-            else world.loot.on_career = [journal, difficulty = character.header.active_difficulty()](
+            const auto history = cfg_file.parent_path() / "career.tsv";
+            auto journal = std::make_shared<std::ofstream>(history, std::ios::app);
+            career.open(history, { character.name, character.character_class, character.expansion, character.header.hardcore() });
+            if (!*journal) {
+                career.warning = true;
+                d2d::log::warn("Cannot open career.tsv");
+            } else world.loot.on_career = [this, journal, difficulty = character.header.active_difficulty()](
                 const d2d::game::Character& recipient, int area, d2d::game::Loot::CareerEvent event) {
                 if (!*journal) return;
                 const auto stamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
                 *journal << std::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                     stamp, recipient.name, recipient.character_class, int(recipient.expansion), int(recipient.header.hardcore()),
                     difficulty, area, recipient.stats.get(d2d::d2s::kLevel), event.kind, event.amount, event.monster, int(event.boss));
-                if (event.kind == "death") journal->flush();
-                if (!*journal) d2d::log::warn("Cannot write career.tsv");
+                journal->flush();                              // each event: a crash would leave half a line
+                if (!*journal) {
+                    career.warning = true;
+                    d2d::log::warn("Cannot write career.tsv");
+                    return;
+                }
+                const auto& leader = career.hero;
+                if (leader.name == recipient.name && leader.role == recipient.character_class &&
+                    leader.expansion == recipient.expansion && leader.hardcore == recipient.header.hardcore())
+                    career.record(event.kind, std::uint64_t(event.amount), event.boss, int(recipient.stats.get(d2d::d2s::kLevel)));
             };
-        }
+        } else career = {};
         if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
         if (!net_game && !lan_client && !lan_host && stash_shut.empty()) loot_log.import_stash(world);

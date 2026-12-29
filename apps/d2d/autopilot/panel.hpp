@@ -5,6 +5,7 @@
 // preview or test can draw the same panel. docs/autopilot.md "Panel".
 #pragma once
 
+#include "autopilot/career.hpp"
 #include "autopilot/craft_report.hpp"
 #include "autopilot/grail_history.hpp"
 
@@ -92,6 +93,7 @@ struct Model {
     std::span<const GrailEntry> collection;
     bool grail_warning = false, grail_persistent = false;
     const autopilot::FarmStats* statistics = nullptr;
+    const CareerStats* career = nullptr;
 };
 
 enum class Tab { overview, farming, builds, party, loot, statistics, inspector, gear, grail };

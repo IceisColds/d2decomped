@@ -98,6 +98,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.grail_warning = session.loot_log.grail_warning;
     model.grail_persistent = session.loot_log.grail_persistent();
     model.statistics = &session.loot_log.statistics;
+    if (model.local_game && !session.career.hero.name.empty()) model.career = &session.career;
     if (model.party_available) {
         constexpr std::string_view classes[] = { "Amazon", "Sorceress", "Necromancer", "Paladin", "Barbarian", "Druid", "Assassin" };
         const auto level_of = [&](int player_id) {

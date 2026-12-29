@@ -305,6 +305,39 @@ int main() try {
         assert(scans == 5);
     }
 
+    // Career pages use the offline journal, even during manual play.
+    {
+        Panel panel;
+        Brain brain;
+        Model model;
+        Recorder seen;
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Career");
+        draw(seen, panel, model);
+        assert(seen.has("Career tracking requires an offline journal."));
+        d2d::client::CareerStats history;
+        history.hero = { "Lyra", 1, true, false };
+        model.career = &history;
+        draw(seen, panel, model);
+        assert(seen.has("Waiting for the first journal event."));
+        history.highest_level = 40;
+        history.total.gold = 6000015000ULL;
+        history.total.kills = 2048;
+        history.best.kills = 1102;
+        history.current.kills = 45;
+        draw(seen, panel, model);
+        assert(seen.has("Lyra   /   Career") && seen.has("6,000,015,000") && seen.has("2,048"));
+        click_text(panel, model, brain, "Records");
+        draw(seen, panel, model);
+        assert(seen.has("Lyra   /   Personal records") && seen.has("1,102") && seen.has("45"));
+        history.warning = true;
+        draw(seen, panel, model);
+        assert(seen.has("Journal incomplete. Totals may be partial."));
+        click_text(panel, model, brain, "Career");
+        draw(seen, panel, model);
+        assert(seen.has("TOTAL KILLS") && !seen.has("BEST KILL STREAK"));
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;

@@ -241,6 +241,11 @@ Open **Statistics** in the offline Autopilot panel. Collection starts automatica
 
 `python tools/farming/analytics.py <autopilot-stats.cfg> --out farming.html` makes a page of the same file to open in a browser: targets, leaders and difficulties side by side. It connects to nothing, and holds your heroes' names.
 
+- **Career** shows the offline leader's journal totals across difficulties and games, including manual play. Elites are champions, uniques and super uniques. Bosses use the separate monster boss flag and can overlap. Gold counts the hero's own credited share of drops and sales before spending or penalties.
+- **Records** compares this life with the hero's best for kills, elites, bosses and gold. A death ends the streak. Changing games, returning to town and emergency exits keep it going. Each best can come from a different life. The last column tracks individual purse credits and death penalties, so vendor overflow picked up later is a separate credit.
+
+History starts at the first recorded event. The name, class, Classic or Expansion and Hardcore flag identify a hero. Reusing that combination shares the record. An incomplete journal shows a warning.
+
 Offline games also keep a journal beside `d2d.cfg`, `career.tsv`: each kill, death and gold find of each hero, played by hand or not. `python tools/career/report.py <career.tsv>` sums it up by hero and area. It grows as you play; delete it to start over.
 
 Run count follows the brain's completion signal. Only completed attempts contribute to average and fastest times. Restarting a failed attempt or changing target discards its partial run timer. Starting partway through a game measures only active time from that point. Rates use all active time, including failed attempts. XP is the leader's net change and can be negative. Gold counts floor pickups across the party, excluding sales and player-dropped piles. Deaths and chickens (emergency exits) use the leader's counters.
