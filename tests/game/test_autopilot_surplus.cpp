@@ -149,6 +149,38 @@ int main() try {
         party.visit(world, worn);
         assert(worn());
         std::puts("OK: worn once she can");
+
+        // A helm that steals life stays in the stash till her mercenary has the level for it.
+        const auto crest_row = int(std::ranges::find(data->rules.sets, std::string("Tal Rasha's Horadric Crest"), &d2d::rules::Special::index) - data->rules.sets.begin());
+        auto crest = find(*data, "xsk", 5);
+        crest.set_id = crest_row;
+        crest.props = { { .stat = d2d::d2s::kLifeDrainMinDamage, .value = 10 } };
+        auto& hero = world.lead();
+        const auto guard = std::ranges::find_if(data->rules.hirelings, [](const auto& row) { return row.version >= 100 && row.cls == 338 && row.difficulty == 2; });
+        assert(guard != data->rules.hirelings.end());
+        auto& header = hero.character.header;
+        const auto at_level = [&](std::uint32_t level) {
+            header.merc_exp = (level + 1) * std::uint32_t(guard->exp_per_level) * level * level;
+            hero.merc.reset();
+            world.spawn_merc();
+            assert(hero.merc && hero.merc_st.level == int(level));
+        };
+        header.merc_seed = 77;
+        header.merc_type = std::uint16_t(guard->id);
+        pack(world, hero, crest, panel::kStash);
+        const auto his = [&] { return std::ranges::contains(hero.character.merc_items, std::string("xsk"), &d2d::d2s::Item::code); };
+        // In town again for each: she goes on with the story once her chores are done.
+        for (const std::uint32_t level : { 60U, 68U }) {
+            world.arrive(camp, camp->start.first, camp->start.second, "Rogue Encampment");
+            at_level(level);
+            party.runner = {};
+            party.runner.set_enabled(true);
+            party.visit(world, his);
+            std::printf("level %d: crest worn %d, still stashed %d\n", hero.merc_st.level, int(his()), int(std::ranges::any_of(hero.character.items, [](const auto& item) { return item.code == "xsk" && item.panel == panel::kStash; })));
+            std::fflush(stdout);
+            assert(his() == (level == 68U));
+        }
+        std::puts("OK: the mercenary's helm comes out of the stash once he can wear it");
     }
 
     World world(&*data, -1, -1);

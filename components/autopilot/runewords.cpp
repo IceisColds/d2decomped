@@ -236,9 +236,9 @@ std::vector<Claim> claims(const World& world) {
 int merc_slot_for(const World& world, const Hero& hero, const Item& item) {
     if (!hero.merc) return 0;
     const auto gear = world.fight.merc_gear(hero);
-    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level, d2d::game::required_level(*world.game_data, item, -1));
+    const auto* row = d2d::rules::hireling_row(world.game_data->rules, hero.character.header.expansion(), int(hero.character.header.merc_type), hero.merc_st.level);
     return !row ? 0 : d2d::rules::merc_slot(world.game_data->rules, item, row->cls, int(hero.merc_st.str + gear.sum[std::size_t(d2d::d2s::kStr)]),
-                                            int(hero.merc_st.dex + gear.sum[std::size_t(d2d::d2s::kDex)]), hero.merc_st.level);
+                                            int(hero.merc_st.dex + gear.sum[std::size_t(d2d::d2s::kDex)]), hero.merc_st.level, d2d::game::required_level(*world.game_data, item, -1));
 }
 
 int life_stolen(const Item& item) {
@@ -826,6 +826,8 @@ bool holds_own_insight(const World& world) {
 }
 
 }  // namespace
+
+bool leech_helm(const World& world, const Item& item) { return !world.by_hand.has(item) && helm_for(world, item) != nullptr; }
 
 bool for_mercenary(const World& world, const Item& item) {
     if (world.by_hand.has(item)) return false;

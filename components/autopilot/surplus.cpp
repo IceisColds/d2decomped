@@ -34,10 +34,12 @@ bool room_for(const World& world, const d2d::game::StashTab& tab, const Item& it
     return d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true).first >= 0;
 }
 
-// Whether the acting hero would put it on, were it in the bags.
+// Whether the acting hero would put it on, were it in the bags, or a mercenary has grown into a helm for the life it
+// steals: a Tal Rasha's Horadric Crest found before his level 66 stayed in the stash for good.
 bool would_wear(const World& world, const Item& item) {
     constexpr int kInMind = -7;                     // an id nobody's has: weighed as a find
     if (!loose_gear(world, item)) return false;
+    if (leech_helm(world, item)) return true;
     auto find = item;
     find.id = kInMind;
     find.panel = panel::kInventory;

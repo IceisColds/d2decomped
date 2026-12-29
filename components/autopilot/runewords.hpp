@@ -59,6 +59,8 @@ namespace d2d::autopilot {
 // Whether `item` is for a mercenary: the leader's finished runeword for its own, or a helm that steals more life than
 // the leader's or, a follower's find, a follower's.
 [[nodiscard]] bool for_mercenary(const d2d::game::World& world, const d2d::d2s::Item& item);
+// Whether it's such a helm.
+[[nodiscard]] bool leech_helm(const d2d::game::World& world, const d2d::d2s::Item& item);
 // The orders that hand the acting hero's mercenary what's for it, a follower's find brought over first in town.
 [[nodiscard]] std::vector<d2d::game::Command> arm_mercenary(d2d::game::World& world);
 // Whether the hero's mercenary could wear the item now.
