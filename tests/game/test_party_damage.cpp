@@ -126,7 +126,9 @@ int main() try {
     }
     assert(uses(leader) == data->skills.by_name.at("Fire Ball"));
 
-    // Six about, the nearest six cells off: a follower that shoots waits for them only while it's young.
+    // Six about in Nightmare (in Normal nobody waits), the nearest six cells off: a follower that shoots waits for
+    // them only while it's young.
+    leader.character.header.difficulty = { 0, 0x80, 0 };
     const auto grown = [&](int level) { nox.character.stats.values[d2d::d2s::kLevel] = level; };
     const int spear = data->skills.by_name.at("Bone Spear");
     mana(nox, 200, 200);

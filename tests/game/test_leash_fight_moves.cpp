@@ -49,6 +49,12 @@ int main() try {
     partner.player.x = 13;
     world.leash(before);
     assert(partner.player.x == 13 && partner.leap);
+
+    // An offline follower never holds the leader: the picture is the leader's, and it comes after.
+    partner.offline_follower = true;
+    lead.player.x = 30;
+    world.leash(before);
+    assert(lead.player.x == 30 && partner.player.x == 13);
     std::puts("OK: the leash undoes a leap's or a knockback's spread");
     return 0;
 } catch (const std::exception& error) {

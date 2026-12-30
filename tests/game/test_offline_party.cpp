@@ -278,7 +278,8 @@ int main(int argc, char** argv) try {
     const auto rested = [&] {
         return std::ranges::all_of(trip.players, [](const auto& member) { return member->character.stats.get(d2d::d2s::kStamina) > 0; });
     };
-    for (int tick = 0; tick < 200 && !rested(); ++tick) step();
+    // The follower fights beside the leader or further out, so his rest comes later than the leader's.
+    for (int tick = 0; tick < 400 && !rested(); ++tick) step();
     for (const auto& member : trip.players) {
         assert(std::ranges::count(member->character.items, "vps", &d2d::d2s::Item::code) == 2);
         assert(member->character.stats.get(d2d::d2s::kStamina) > 0);

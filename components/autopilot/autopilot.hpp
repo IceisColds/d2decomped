@@ -291,6 +291,8 @@ private:
     bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
     bool baal_stocked_ = false;
     bool stocked_ = false;                         // home for potions before the Ancients, once a game
+    float aim_x_ = 0, aim_y_ = 0;                   // a follower's: where the leader last struck or cast at a monster
+    int aim_at_ = -1000;                            // and when
     int portal_at_ = -1000;
     int portal_asked_ = -1000;                      // the tick he last clicked a portal
     int on_spot_at_ = -1000;                       // when it was last on the level it gains experience on

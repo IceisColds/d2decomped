@@ -551,7 +551,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 orders.push_back({ hero.id, std::move(command) });
             }
             lead_orders.clear();
-            if (offline_party.enabled && !lan_client && !lan_host && !net_game && !autopilot.paused())
+            if (offline_party.enabled && !lan_client && !lan_host && !net_game)     // the bot paused or off: they follow whoever leads
                 offline_party.tick(world, orders);
             for (auto& coop_player : coop) {                // the other co-op players' (their pads')
                 for (auto& command : coop_player.orders) orders.push_back({ coop_player.id, std::move(command) });

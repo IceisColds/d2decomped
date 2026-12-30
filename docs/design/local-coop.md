@@ -77,7 +77,8 @@ PC or Mac with pads works the same way.
 - Camera: the centre of all players, leashed. Nobody walks past the screen
   edge, nor leaps, teleports, charges or is knocked past it: a move that
   spreads the party too far is undone, and a leap or slide stops there
-  (`World::leash`, after the commands and again after the fight).
+  (`World::leash`, after the commands and again after the fight). The offline
+  party's followers are left out: the camera is the leader's alone.
 - Warps, waypoints and portals move the whole party. One screen means one
   level.
 - Panels (inventory, stash, store, skill tree, roster): one player owns the

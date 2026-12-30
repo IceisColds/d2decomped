@@ -21,7 +21,7 @@ Any other softcore expansion character can lead the same seven heroes in a local
 - **View history** shows this companion's personal bests and damage wins with the current leader on the current difficulty, newest first. **Newer** and **Older** page through the journal. Hall totals instead follow the hero name across lineups on that difficulty.
 - Camp titles describe Hall awards. Two consecutive damage wins give **Reigning champion**. Otherwise the most wins in raising time, kills, burst or damage give **Lifeline**, **Slayer**, **Heavy hitter** or **Vanguard** respectively. Raising time includes interrupted attempts. Titles have no gameplay effects.
 
-- **F10** toggles control of Lyra. With autopilot off, lead the party yourself. **F11** pauses bot decisions while autopilot is enabled. Use F8 to freeze the world.
+- **F10** toggles control of Lyra. With autopilot off, lead the party yourself. **F11** pauses bot decisions while autopilot is enabled; the party follows you and fights on, as with it off. Use F8 to freeze the world.
 - Only the leader clicks level entrances. Followers skip moves that would click a return warp.
 - The leader chooses when the party crosses an outdoor boundary. A follower still on the previous map can walk across without pulling everyone back.
 - A follower more than about three steps from the leader who hasn't got two and a half steps away in three seconds, standing or pacing back and forth, jumps next to the leader, as a hireling does. This isn't in the original game, which has no offline party. It doesn't happen during a revival, nor while the follower is swinging at a monster.

@@ -207,8 +207,10 @@ auto World::raise_step(float elapsed, std::uint32_t now_ms) -> void {
 auto World::leash(std::span<const std::pair<float, float>> before) -> void {
     if (before.size() != players.size()) return;
     if (party_teleport && lead().reassigned) land_with_leader();
-    std::vector<std::size_t> party;                     // the players on this screen (a LAN joiner has its own)
-    for (std::size_t slot = 0; slot < players.size(); ++slot) if (!players[slot]->own_screen) party.push_back(slot);
+    // The players on this screen: a LAN joiner has its own, and the picture is the leader's, not an offline
+    // follower's, who comes after by itself (Brain::assist) and never holds the leader back.
+    std::vector<std::size_t> party;
+    for (std::size_t slot = 0; slot < players.size(); ++slot) if (!players[slot]->own_screen && !players[slot]->offline_follower) party.push_back(slot);
     if (party.size() < 2) return;
     // The party on screen: its spread in screen pixels (isometric: a cell is
     // 160 x 80, x - y across, x + y down).
@@ -277,7 +279,7 @@ auto World::catch_up() -> void {
 }
 
 // The leader's Teleport takes the offline followers along, ghosts too: they stand round where it landed, as one
-// catching up does. With one of them left behind the leash would undo it.
+// catching up does. Left behind, they'd walk after it and miss the fight.
 auto World::land_with_leader() -> void {
     each_player([&](Player& player) {
         if (player.offline_follower) stand_by_leader(level);

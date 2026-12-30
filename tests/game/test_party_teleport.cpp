@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The offline party lands with its leader's Teleport (d2d's own: deviations.md 39, World::party_teleport);
-// switched off, the shared screen holds the leader back. The leader's walk through the Countess's first cellar
+// switched off, they come after by themselves and the leader isn't held back. The leader's walk through the Countess's first cellar
 // (Walker::set_jumps) takes less than half as long with it and keeps two fifths of the mana. It doesn't jump away
 // from a hero who's down.
 
@@ -100,7 +100,7 @@ int main() try {
     const auto jumped = walk(true, true);
     assert(jumped.first < kMostTicks && jumped.second > 2);
     const auto held = walk(true, false);
-    assert(jumped.first < held.first);
+    assert(held.first <= jumped.first && held.second == jumped.second);
     const auto walked = walk(false, true);
     assert(walked.second == 0 && walked.first < kMostTicks && jumped.first * 2 < walked.first);
     assert(walk(true, true, true).second == 0);

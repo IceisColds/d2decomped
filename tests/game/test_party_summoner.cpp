@@ -375,7 +375,8 @@ int main() try {
     std::printf("the skeleton follows him, %.1f cells off\n", double(std::hypot(skeleton.x - nox.player.x, skeleton.y - nox.player.y)));
     assert(nox.player.x > 47.f && std::hypot(skeleton.x - nox.player.x, skeleton.y - nox.player.y) < 5.f);
 
-    // The others wait for a crowd to come to them, but not while four skeletons hold it.
+    // From Nightmare on the others wait for a crowd to come to them, but not while four skeletons hold it.
+    leader.character.header.difficulty = { 0, 0x80, 0 };
     const auto goes = [&](int skeletons) {
         scene();
         raised(skeletons);

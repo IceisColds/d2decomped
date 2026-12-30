@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <tuple>
 #include <utility>
 
 namespace d2d::autopilot {
@@ -26,7 +29,12 @@ bool waiting_for_rescue(const d2d::game::World& world) {
 }
 
 constexpr float kFoesAbout = 14.f;             // cells: with a monster nearer a Paladin has his aura for a fight on
-constexpr float kFightLeash = 7.f;
+constexpr float kFightLeash = 7.f;             // cells from a body being raised the leader fights in
+constexpr float kRoamLeash = 10.f;             // cells from the leader a follower fights in
+constexpr float kHelpReach = 5.f;              // cells round what the leader is at, further off
+constexpr float kHelpRange = 16.f;             // cells from the leader that may be
+constexpr int kHelpTicks = 50;                 // how long after the last blow
+constexpr float kLostCells = 20.f;             // further behind than this a follower doesn't walk
 constexpr float kCrowdLeash = 4.f;             // cells from the leader a follower picks its fights in, a crowd about
 constexpr float kCrowdReach = 10.f;            // cells round the leader the crowd is counted in
 constexpr int kCrowd = 6;
@@ -38,7 +46,9 @@ constexpr float kForageLeash = 7.f;            // cells from the leader a Barbar
 // d2d's own (game.exe has no offline party): the monsters round the leader are a crowd. Four in five of Nightmare's dead
 // fell in fights with ten or more about: the followers went out to meet them, and each had its own half dozen.
 // Not with skeletons out there: held back, the melee heroes stood and watched them fight it.
+// Nor in Normal, where hardly anyone dies: behind an Assassin whose traps strike from ten cells off they only watched.
 static bool crowd_about(const d2d::game::World& world) {
+    if (world.lead().character.header.active_difficulty() == 0) return false;
     const auto& by_name = world.game_data->skills.by_name;
     if (const auto raise = by_name.find("Raise Skeleton"); raise != by_name.end()
         && std::ranges::any_of(world.players, [&](const auto& member) {
@@ -46,6 +56,22 @@ static bool crowd_about(const d2d::game::World& world) {
     const auto& spot = world.lead().player;
     return std::ranges::count_if(world.fight.monsters, [&](const d2d::game::Monster& monster) {
         return monster.alive() && monster.align == 0 && monster.targetable() && std::hypot(monster.unit.x - spot.x, monster.unit.y - spot.y) <= kCrowdReach; }) >= kCrowd;
+}
+
+// Where the leader strikes or casts just now, with a monster by it.
+static std::optional<std::pair<float, float>> leader_target(const d2d::game::World& world) {
+    const auto& leader = world.lead();
+    const auto& monsters = world.fight.monsters;
+    if (leader.attack_mon >= 0 && std::size_t(leader.attack_mon) < monsters.size()) {
+        const auto& struck = monsters[std::size_t(leader.attack_mon)];
+        if (struck.alive() && struck.align == 0) return std::pair{ float(struck.unit.x), float(struck.unit.y) };
+    }
+    if (leader.pmode < 0) return std::nullopt;
+    constexpr float kBlast = 3.f;                  // cells: a trap's or a spell's spot is beside what it's meant for
+    const auto beside = [&](const d2d::game::Monster& monster) {
+        return monster.alive() && monster.align == 0 && monster.targetable() && std::hypot(float(monster.unit.x) - leader.cast_x, float(monster.unit.y) - leader.cast_y) <= kBlast; };
+    if (std::ranges::none_of(monsters, beside)) return std::nullopt;
+    return std::pair{ leader.cast_x, leader.cast_y };
 }
 
 // It fights on and drinks within reach of the body. It stood there for the channel's ten seconds, and
@@ -129,10 +155,23 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // A follower fighting beside a standing leader may stand further off than it
     // follows: pulled back at 2.8 cells, it went for the monster again, back and
     // forth, till a ranged hero killed it. Nor is it stuck while it swings.
-    // As far as the shared screen lets them apart (World::leash) and a caster leading kills
-    // from: at 4 cells a Sorceress fought Act 5 alone, the four with her idle.
-    const bool engaged = !leader.player.walking && fighter_.engaged_near(world, leader.player.x, leader.player.y, kFightLeash);
-    const float leash = engaged ? kFightLeash : 2.8f;
+    // As far as a caster leading kills from: at 4 cells a Sorceress fought Act 5 alone, the four with her idle.
+    if (const auto struck = leader_target(world)) {
+        std::tie(aim_x_, aim_y_) = *struck;
+        aim_at_ = ticks_;
+    }
+    // While the leader fights, on the move or not, they do: a target dead, the next one before the walk back.
+    const bool helping = ticks_ - aim_at_ <= kHelpTicks && std::hypot(aim_x_ - leader.player.x, aim_y_ - leader.player.y) <= kHelpRange;
+    const bool standing = !leader.player.walking || helping;
+    const bool engaged = standing && (fighter_.engaged_near(world, leader.player.x, leader.player.y, kRoamLeash)
+                                      || (helping && fighter_.engaged_near(world, aim_x_, aim_y_, kHelpReach)));
+    const float leash = engaged ? kHelpRange : 2.8f;
+    if (distance > kLostCells && member.pmode < 0 && member.raising < 0 && !leader.ghost && !leader.body && !member.body) {
+        behind_ticks_ = 0;
+        walker_.reset();
+        world.catch_up();
+        return;
+    }
     if (distance <= leash || member.raising >= 0 || member.pmode >= 0 || leader.ghost || leader.body || member.body) {
         behind_ticks_ = 0;
     } else if (behind_ticks_ == 0 || std::hypot(member.player.x - behind_x_, member.player.y - behind_y_) >= kPaceCells) {
@@ -311,7 +350,7 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // Few packs leave the leader standing long: a summoner stops for the dead on the way, near enough to catch up.
     if (distance <= kRaiseLeash && fighter_.hostiles(world, kRaiseClear) == 0 && fighter_.raise(world, commands)) { finish(); return; }
     if (distance <= kForageLeash && fighter_.forage(world, walker_, commands)) { finish(); return; }
-    if (distance > leash || (leader.player.walking && distance > 1.6f)) {
+    if (distance > (standing ? kHelpRange : leash) || (!standing && distance > 1.6f)) {
         finish();
         follow();
         return;
@@ -322,8 +361,9 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
     // its staff, and a Necromancer died of that twice as often. An Assassin's traps shoot on without her mana.
     const auto style = attacks_of(member.character.character_class).front().style;
     const bool shoots = (snap.level >= kEndgameLevel || style == AttackStyle::trap) && style != AttackStyle::melee && style != AttackStyle::around;
-    fighter_.guard(leader.player.x, leader.player.y, !shoots && crowd_about(world) ? kCrowdLeash : kFightLeash);
-    const float fight_reach = leader.player.walking ? 4.f : 2.f * kFightLeash;       // the guard's the limit while the leader stands
+    fighter_.guard(leader.player.x, leader.player.y, !shoots && crowd_about(world) ? kCrowdLeash : kRoamLeash);
+    if (helping) fighter_.help(aim_x_, aim_y_, kHelpReach);
+    const float fight_reach = standing ? 2.f * kRoamLeash : 4.f;       // the guard's the limit while the leader stands
     if (!snap.in_town && (fighter_.buff(world, commands, foes_about) || fighter_.fight(world, walker_, commands, fight_reach))) {
         finish();
         return;

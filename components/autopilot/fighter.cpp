@@ -577,7 +577,9 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
-        if (guard_reach_ > 0 && std::hypot(float(monster.unit.x) - guard_x_, float(monster.unit.y) - guard_y_) > guard_reach_) continue;
+        const auto within = [&](float spot_x, float spot_y, float reach) { return std::hypot(float(monster.unit.x) - spot_x, float(monster.unit.y) - spot_y) <= reach; };
+        const bool helps = help_reach_ > 0 && within(help_x_, help_y_, help_reach_);
+        if (guard_reach_ > 0 && !helps && !within(guard_x_, guard_y_, guard_reach_)) continue;
         if (!shoots(world, *world.actor) && about_to_blow(world, monster)) continue;
         if (!sweep && int(index) != wanted && walks_past(world, monster)) continue;
         const float distance = off_player(world, monster);
@@ -588,8 +590,8 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
         if (!sweep && !elite && distance > radius + more && int(index) != wanted) continue;
         float score = elite ? 2.f + distance * 0.1f : distance;
         if (!clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)) {
-            // On a clear errand, path around walls to stragglers even outside the usual radius.
-            if (!sweep && !elite && distance > 5.f + more && int(index) != wanted) continue;
+            // On a clear errand, path around walls to stragglers even outside the usual radius. So too to what the leader fights.
+            if (!sweep && !elite && !helps && distance > 5.f + more && int(index) != wanted) continue;
             score += 5.f;
         } else if (world.level->id == d2d::rules::EveQuest::kChamber && monster.type == d2d::rules::EveQuest::kBaal && distance <= kPartyRange) {
             // A nearer double or tentacle can keep the whole party busy while Baal casts again.

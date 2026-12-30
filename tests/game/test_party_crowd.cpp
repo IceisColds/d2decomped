@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // The offline party's followers and a crowd (d2d's own: game.exe has no offline party): with six monsters about the
-// leader they let it come to them, and each has fewer on it; fewer they go out to meet.
+// leader they let it come to them, and each has fewer on it; fewer they go out to meet. Not in Normal, nor
+// when it's what the leader is fighting; and with its own dead one goes for the next, not back to the leader.
 
 #include <autopilot.hpp>
 #include <gamedata.hpp>
@@ -71,6 +72,7 @@ int main() try {
     world.fight.enter(&open);
     const std::uint32_t now = 3000 * kTickMs;
     world.tick({}, now, now - kTickMs);
+    std::ranges::fill(open.walk, std::uint16_t(0));       // the tick laid its rooms again
     world.fight.monsters.clear();
     const auto fallen = data->monsters.by_id.find("fallen1");
     assert(fallen != data->monsters.by_id.end());
@@ -83,11 +85,12 @@ int main() try {
         foe.unit.x = 40.f + offset;
         foe.unit.y = 40.f + down;
     };
+    float out = 0;                                     // how far from the leader the guard is already
     // Whether the guard goes for one that far off, with `others` more beyond any follower's reach.
     const auto goes = [&](float offset, int others) {
         world.act_as(leader);
         place(leader, 40.f, 40.f);
-        place(guard, 40.f, 41.f);
+        place(guard, 40.f + out, 41.f);
         world.fight.monsters.clear();
         put(offset, 0.f);
         for (int index = 0; index < others; ++index) put(-8.f, float(index));
@@ -96,12 +99,32 @@ int main() try {
         for (int tick = 0; tick < 6; ++tick) brain.assist(world, guard, orders);
         return std::ranges::any_of(orders, [&](const Order& order) {
             const auto* move = std::get_if<cmd::Move>(&order.command);
-            return std::holds_alternative<cmd::UseSkill>(order.command) || (move && move->x > 41.f);
+            return std::holds_alternative<cmd::UseSkill>(order.command) || (move && move->x > 41.f + out);
         });
     };
     assert(goes(6.f, 0));
     assert(goes(6.f, 4));
-    assert(!goes(6.f, 5));                             // the sixth makes it a crowd
+    assert(goes(6.f, 5));                              // the sixth makes it a crowd, but not in Normal
+    leader.character.header.difficulty = { 0, 0x80, 0 };
+    assert(!goes(6.f, 5));
+    // What the leader is at is fought all the same, however far off.
+    leader.pmode = kModeSC;
+    leader.cast_x = 46.f;
+    leader.cast_y = 40.f;
+    assert(goes(6.f, 5));
+    leader.character.header.difficulty = { 0x80, 0, 0 };
+    leader.cast_x = 52.f;
+    assert(goes(12.f, 0));
+    // Round a wall too, not only what he has a clear line to.
+    const int across = open.ds1.width() * 5;
+    for (int down = 190; down <= 215; ++down) open.walk[std::size_t(down) * std::size_t(across) + 230] = 0x0005;
+    assert(goes(12.f, 0));
+    std::ranges::fill(open.walk, std::uint16_t(0));
+    leader.pmode = -1;
+    assert(!goes(12.f, 0));                            // nobody's at it: out of reach
+    // Six cells out, his target dead: the next one before the walk back.
+    out = 6.f;
+    assert(goes(9.f, 0));
     assert(goes(3.f, 5));                              // what has come up is fought
     return 0;
 } catch (const std::exception& error) {
