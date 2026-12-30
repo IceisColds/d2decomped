@@ -772,6 +772,8 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     }
     Audio audio;
     audio.init();
+    // Windows' OpenAL has its own C runtime, so the silent backend main asks for in ALSOFT_DRIVERS never reaches it.
+    if (std::string_view(SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "") == "dummy") audio.silence();
     audio.master_volume = g_master_volume;
     audio.music_volume = g_music_volume;
     audio.sound_mixer = g_sound_mixer;
