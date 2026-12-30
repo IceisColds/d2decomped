@@ -8,6 +8,7 @@
 #include "autopilot/career.hpp"
 #include "autopilot/craft_report.hpp"
 #include "autopilot/grail_history.hpp"
+#include "autopilot/journey.hpp"
 #include "autopilot/recap.hpp"
 
 #include <autopilot.hpp>
@@ -95,6 +96,7 @@ struct Model {
     bool grail_warning = false, grail_persistent = false;
     const autopilot::FarmStats* statistics = nullptr;
     const Recap* recap = nullptr;
+    const Journey* journey = nullptr;
     bool small_screen = false;
     const CareerStats* career = nullptr;
 };

@@ -969,6 +969,10 @@ struct Fight {
     std::vector<d2d::rules::Quake> quakes;         // the shows' since the World last took them
     std::optional<ClientView> screen;              // the one screen this level shows on, set before each tick; none with LAN players
     std::vector<Kill> kills;                       // since the World last looked (its quests' death hooks)
+    // Optional offline observers. Damage is in 256ths of a life point, before self costs.
+    std::function<void(int, std::int64_t)> on_incoming;
+    std::function<void(int)> on_drink;
+    std::function<void(const Monster&)> on_victory;
     std::vector<int> cloaks;                       // Cloak of Shadows' state (153) put on a player or a Shadow since then: its auralen
 
     // The merc as a fighter: its hireling damage, attack rating, defense.

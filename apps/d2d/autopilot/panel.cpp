@@ -853,7 +853,7 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
 
 // --- Statistics ---------------------------------------------------------------------
 
-constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records", "Recap" };
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records", "Recap", "Bosses" };
 constexpr int kRows = 7;
 
 Rect stats_area(const Model& model) {
@@ -1098,6 +1098,82 @@ void draw_career(Canvas& canvas, const CareerStats* stats, bool records) {
                 Face::small, data.warning ? kRed : kMuted);
 }
 
+constexpr int kBossView = 8;
+
+Rect difficulty_button(const Model& model, int index) {
+    const auto area = stats_area(model);
+    return { area.right() - 294 + 100 * index, area.y + 41, 94, 26 };
+}
+
+std::string duration_text(std::int64_t millis) {
+    return millis ? std::format("{:.2f}s", double(millis) / 1000) : "--";
+}
+
+void draw_bosses(Canvas& canvas, const Model& model, int difficulty, int mouse_x, int mouse_y) {
+    const auto area = stats_area(model);
+    if (!model.journey) {
+        canvas.text(area.x, area.y + 56, "Boss records require offline play.", Face::small, kMuted);
+        return;
+    }
+    const auto& journal = *model.journey;
+    const auto heading = journal.hero().name + "   /   Act bosses";
+    canvas.text(area.x, area.y + 54, fit(canvas, heading, Face::body, area.wide - 300), Face::body, kGold);
+    for (int index = 0; index < 3; ++index) {
+        const auto rect = difficulty_button(model, index);
+        button(canvas, rect, autopilot::difficulty_label(index), {}, index == difficulty ? ButtonStyle::active : ButtonStyle::normal,
+               { rect.contains(mouse_x, mouse_y), true, true });
+    }
+    const auto line = [&](int row, const std::array<std::string, 8>& cells) {
+        constexpr int columns[] = { 0, 16, 24, 33, 43, 58, 72, 85, 100 };
+        const int y = area.y + 88 + row * 31;
+        if (row % 2) canvas.fill({ area.x, y - 14, area.wide, 28 }, kCardFill);
+        for (int col = 0; col < 8; ++col) {
+            const int start = area.wide * columns[col] / 100, end = area.wide * columns[col + 1] / 100;
+            const auto colour = !row ? kMuted : !col ? kGold : col == 4 ? kGreen : kParchment;
+            canvas.text(area.x + start + 3, y, fit(canvas, cells[std::size_t(col)], Face::small, end - start - 5), Face::small, colour);
+        }
+    };
+    line(0, { "BOSS", "WIN", "DIED", "LEFT", "FASTEST", "DPS", "HIT IN", "DRINKS" });
+    int interrupted = 0;
+    const auto& rows = journal.records()[std::size_t(difficulty)];
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const auto& row = rows[index];
+        interrupted += row.interrupted;
+        line(int(index) + 1, { std::string(kActBosses[index].name), std::to_string(row.wins), std::to_string(row.deaths),
+               std::to_string(row.retreats), duration_text(row.fastest), row.fastest ? std::format("{:.0f}", row.best_pace) : "--",
+               row.fastest ? std::to_string(row.least_incoming / 256) : "--", row.fastest ? std::to_string(row.least_potions) : "--" });
+    }
+    const auto status = journal.warning() ? "Journal error. Records may be incomplete." :
+                        journal.temporary() ? "Memory only" : std::format("{} interrupted", interrupted);
+    canvas.text(area.x, area.bottom() - 38, "Full kills only for best time, highest average DPS, least incoming damage and fewest drinks.",
+                Face::small, kMuted);
+    canvas.text(area.x, area.bottom() - 14, status, Face::small, journal.warning() ? kRed : kGold);
+}
+
+void draw_battle(Canvas& canvas, const Model& model, const Battle& run) {
+    const auto& journal = *model.journey;
+    const auto index = std::size_t(run.boss);
+    const auto& best = journal.records()[std::size_t(run.difficulty)][index];
+    const bool active = run.result == Result::active, won = run.result == Result::victory;
+    const auto colour = active ? kAmber : won ? kGreen : kRed;
+    const Rect card{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 95 };
+    box(canvas, card, kInk, kBronzeDim, 230);
+    accent(canvas, card, colour);
+    const auto line = [&](int offset, const std::string& text, Colour ink) {
+        canvas.text(card.x + 10, card.y + offset, fit(canvas, text, Face::small, card.wide - 18), Face::small, ink);
+    };
+    const double fraction = std::clamp(double(run.life) / std::max(1, run.maximum), 0.0, 1.0);
+    const auto state = active ? std::format("{:.1f}%", fraction * 100) : won ? (run.record ? "Victory  PB" : "Victory") :
+                       run.result == Result::death ? "Death" : run.result == Result::retreat ? "Retreat" : "Interrupted";
+    line(13, std::format("{}   {}   {}", kActBosses[index].name, state, duration_text(run.millis)), colour);
+    const Rect bar{ card.x + 10, card.y + 25, card.wide - 20, 4 };
+    canvas.fill(bar, kRaised);
+    if (fraction > 0) canvas.fill({ bar.x, bar.y, std::max(1, int(bar.wide * fraction)), bar.high }, colour);
+    line(42, std::format("Boss loss {}   {} DPS {:.0f}", run.loss / 256, active ? "3s" : "Avg", active ? journal.recent_pace() : run.pace()), kParchment);
+    line(61, std::format("Hit in {}   Potions {}", run.incoming / 256, run.potions), kParchment);
+    line(80, std::format("Best {}   {}", duration_text(best.fastest), run.full ? autopilot::difficulty_label(run.difficulty) : "Partial fight"), kGold);
+}
+
 constexpr int kRecapView = 7;
 
 Rect recap_button(int index, const Model& model) {
@@ -1127,6 +1203,10 @@ Description describe(const Model& model, const Moment& event) {
 // A passive extension of the status box. Leave the centre and the pinned inspector clear.
 void draw_live(Canvas& canvas, const Model& model, bool live) {
     if (!model.status.enabled || !model.recap || !model.statistics) return;
+    if (live && model.journey && model.journey->display()) {
+        draw_battle(canvas, model, *model.journey->display());
+        return;
+    }
     const auto& totals = model.statistics->session();
     const Rect header{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 42 };
     const auto label = [&](int y, const std::string& text, Colour colour) {
@@ -1219,6 +1299,10 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     };
     for (int index = 0; index < int(std::size(kViews)); ++index)
         control(view_button(index, model), kViews[index], index == view, true);
+    if (view == kBossView) {
+        draw_bosses(canvas, model, std::clamp(asked, 0, 2), mouse_x, mouse_y);
+        return;
+    }
     if (view == kRecapView) {
         draw_recap(canvas, model, asked, mouse_x, mouse_y, live);
         return;
@@ -1819,7 +1903,11 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::grail: press_grail(x, y, model, grail_); break;
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
-            if (view_button(index, model).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
+            if (view_button(index, model).contains(x, y)) { stats_view_ = index; stats_page_ = index == kBossView ? model.status.difficulty : 0; }
+        if (stats_view_ == kBossView && model.journey) {
+            for (int index = 0; index < 3; ++index)
+                if (difficulty_button(model, index).contains(x, y)) stats_page_ = index;
+        }
         if (stats_view_ == kRecapView && model.recap && model.statistics) {
             if (recap_button(0, model).contains(x, y)) {
                 stats_page_ = 0;

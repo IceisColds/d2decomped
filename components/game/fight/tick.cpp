@@ -1628,6 +1628,8 @@ auto Fight::hurt_side(std::span<Foe> side, std::uint32_t now_ms) -> void {
             d2d::log::info("drained: -{} {}", drained / 256, stat == d2d::d2s::kMana ? "mana" : "stamina");
         }
         const int fine = foe.frac;
+        if (on_incoming && !dead() && (foe.damage > 0 || fine > 0 || foe.crush_fine > 0))
+            on_incoming(actor->id, std::int64_t(foe.damage) * 256 + fine + foe.crush_fine);
         foe.damage += int(actor->self_hurt >> 8);
         actor->self_hurt &= 255;
         using namespace d2d::d2s;
@@ -1672,6 +1674,7 @@ auto Fight::hurt_side(std::span<Foe> side, std::uint32_t now_ms) -> void {
             if (died || dead()) break;
             auto& life = actor->character.stats.values[kLife];
             const std::int64_t crush = crushing_blow(life, divisor, foe.pick.damage_resist);
+            if (on_incoming && crush > 0) on_incoming(actor->id, crush);
             life = std::max<std::int64_t>(life - crush, 0);
             d2d::log::info("crushing blow: -{} life", crush >> 8);
             if (life <= 0) { die(now_ms); died = true; }

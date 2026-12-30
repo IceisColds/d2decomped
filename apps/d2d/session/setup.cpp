@@ -266,6 +266,7 @@ auto ClientSession::enter() -> void {
         lan_places.reset();
         const auto places = d2d::d2s::take_places(character.header);
         if (lan_client) lan_places = places;
+        open_journey();
         loot_log.enter(world, character.name, cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "autopilot-stats.cfg");
         world.loot.on_career = {};
         if (!cfg_file.empty() && !net_game && !lan_client && !lan_host) {
@@ -356,6 +357,11 @@ auto ClientSession::new_game() -> void {
 // FUN_0047e750 (from the game's UI end, FUN_00453de0) writes the run toggle
 // to the registry's "Always Run" beside FUN_0047f130's "Mini Panel".
 auto ClientSession::game_ended() -> void {
+        journey.end(Result::interrupted);
+        watching = false;
+        fight.on_incoming = {};
+        fight.on_drink = {};
+        fight.on_victory = {};
         world.loot.on_career = {};
         loot_log.statistics.save();
         pad_last_panel = kPadFirstPanel;              // the next game's Start opens the inventory first

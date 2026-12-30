@@ -316,6 +316,7 @@ auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> vo
         }
         const int difficulty = world.lead().character.header.active_difficulty()
             + (action == d2d::autopilot::ClientAction::next_difficulty ? 1 : action == d2d::autopilot::ClientAction::previous_difficulty ? -1 : 0);
+        if (watching && autopilot.status().phase == autopilot::Phase::chicken) journey.end(Result::retreat);
         static_cast<Character&>(character) = d2d::autopilot::rejoining(world, difficulty);
         set_map_seed(*scene, scene->map_seed, difficulty);
         enter();

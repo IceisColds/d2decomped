@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// test-sources: apps/d2d/autopilot/panel.cpp apps/d2d/autopilot/recap.cpp
+// test-sources: apps/d2d/autopilot/journey.cpp apps/d2d/autopilot/panel.cpp apps/d2d/autopilot/recap.cpp
 // test-includes: apps/d2d
 // The autopilot panel (apps/d2d/autopilot/panel.cpp): the button and the status box open the
 // tabbed panel, tabs switch and keep their gaps, every press on the panel is
@@ -537,6 +537,45 @@ int main() try {
         assert(seen.centre_of("Equipped Spirit").second > y && recap.visible() == 0);
         panel.show(Tab::statistics);
         assert(click_text(panel, model, brain, "Commentary on").action == Action::toggle_commentary);
+    }
+
+    // Only Live takes over the compact display. Records are available with the HUD off.
+    for (const bool small : { false, true }) {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        model.small_screen = small;
+        model.status.difficulty = 2;
+        d2d::client::Journey journal;
+        journal.open({}, { "Lyra", 1, true, false }, 2, 77);
+        model.journey = &journal;
+        Recap recap;
+        d2d::autopilot::FarmStats stats;
+        model.recap = &recap;
+        model.statistics = &stats;
+        d2d::client::BattleSample fight{ 3, 25, 25600, 12800, 25600 };
+        journal.tick(fight, 1000);
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(!seen.has("Diablo   50.0%   1.00s"));
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Recap");
+        click_text(panel, model, brain, "Live off");
+        panel.collapse();
+        draw(seen, panel, model);
+        assert(seen.has("Diablo   50.0%   1.00s") && seen.has("Boss loss 50   3s DPS 50"));
+        fight.before = fight.after;
+        fight.credited = true;
+        journal.tick(fight, 1000);
+        draw(seen, panel, model);
+        assert(seen.has("Diablo   Victory  PB   2.00s"));
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Bosses");
+        draw(seen, panel, model);
+        assert(seen.has("Andariel") && seen.has("Baal") && seen.has("2.00s"));
+        click_text(panel, model, brain, "Nightmare");
+        draw(seen, panel, model);
+        assert(!seen.has("2.00s"));
     }
 
     // A completed run, the finder and the target are visible on their own pages.

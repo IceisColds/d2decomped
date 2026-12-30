@@ -98,6 +98,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.grail_warning = session.loot_log.grail_warning;
     model.grail_persistent = session.loot_log.grail_persistent();
     if (model.local_game) model.recap = &session.loot_log.recap;
+    if (model.local_game && session.watching) model.journey = &session.journey;
     model.small_screen = !large_screen();
     model.statistics = &session.loot_log.statistics;
     if (model.local_game && !session.career.hero.name.empty()) model.career = &session.career;

@@ -428,6 +428,7 @@ auto Fight::potion(const std::string& code, std::uint32_t now_ms) -> void {
         using namespace d2d::d2s;
         if (code.empty()) return;
         const auto& potion = game_data->rules.potions.at(code);
+        if (on_drink) on_drink(actor->id);
         if (const auto spell = game_data->state_spells.find(code); spell != game_data->state_spells.end()) {
             drink_state(spell->second, now_ms);
             cues.cue("item_potion_drink", now_ms, actor->player.x, actor->player.y);

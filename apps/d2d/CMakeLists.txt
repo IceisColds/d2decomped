@@ -290,9 +290,11 @@ target_sources(d2d PRIVATE
     # One a line, in name order: a new file goes where it sorts. A subsystem
     # split over several files keeps them in its own directory (audio/, devctl/,
     # frontend/, input/ (touch/ in it), items/, panels/, render/, session/, skills/).
+    autopilot/battle_watch.cpp
     autopilot/career.cpp
     autopilot/craft_report.cpp
     autopilot/hud.cpp
+    autopilot/journey.cpp
     autopilot/loot_log.cpp
     autopilot/offline.cpp
     autopilot/panel.cpp
