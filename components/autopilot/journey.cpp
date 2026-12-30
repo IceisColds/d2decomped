@@ -325,11 +325,11 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     const auto hop = next_hop_to(world, graph_, level, can_leave, mustering_ ? muster_from_ : 0);
     auto state = Walker::State::walking;
     // At the spot an object, a portal or a waypoint is used from: `ask` every so often.
-    const auto use = [&](const std::optional<Spot>& spot, float radius, auto&& ask) {
+    const auto use = [&](const std::optional<Spot>& spot, float radius, auto&& ask, bool at_once = false) {
         if (!spot) { if (explore(snap, decision)) state = Walker::State::stuck; return; }
         const float reach = asked_reach(wait_, radius);
         if (off_reach(snap, spot->first, spot->second, reach < radius ? reach + 0.2f : radius + 0.5f) && !to(snap, decision, spot->first, spot->second, reach)) return;
-        if (++wait_ % kAskTicks == 1) ask();
+        if (++wait_ % kAskTicks == 1 || at_once) ask();
         if (wait_ > 25 * kAskTicks) { wait_ = 0; state = Walker::State::stuck; }
     };
     // On the side of the level that doesn't lead there: back out, and in again by another way. With stairs next as well:
@@ -384,7 +384,14 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
                 return false;
             }
         }
-        use(Spot{ entry.x, entry.y }, 2.5f, [&] { decision.commands.emplace_back(cmd::Interact{ -2000 - hop.index }); });
+        // Into it at once: the count between two asks runs on from what he did before, so he stood by an open portal up
+        // to 20 ticks with monsters on him, till his life was gone and he left the game.
+        constexpr int kPortalAskTicks = 5;
+        const bool idle = world.lead().pmode < 0 && world.lead().take_portal != hop.index && ticks_ - portal_asked_ >= kPortalAskTicks;
+        use(Spot{ entry.x, entry.y }, 2.5f, [&] {
+            portal_asked_ = ticks_;
+            decision.commands.emplace_back(cmd::Interact{ -2000 - hop.index });
+        }, idle);
         break;
     }
     case Hop::Kind::waypoint: {

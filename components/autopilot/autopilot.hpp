@@ -292,6 +292,7 @@ private:
     bool baal_stocked_ = false;
     bool stocked_ = false;                         // home for potions before the Ancients, once a game
     int portal_at_ = -1000;
+    int portal_asked_ = -1000;                      // the tick he last clicked a portal
     int on_spot_at_ = -1000;                       // when it was last on the level it gains experience on
     int back_out_ = 0, back_out_level_ = 0;        // the neighbour a dead-end piece of a level is left by
     int respec_trips_ = 0;                 // to Akara for the party's resets, this character

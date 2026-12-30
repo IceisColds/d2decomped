@@ -59,6 +59,7 @@ int main() try {
     auto& rurik = world.lead();
     rurik.autopiloted = true;
     const int scroll_id = std::ranges::find(rurik.character.items, "tsc", &d2d::d2s::Item::code)->id;
+    const auto read = *std::ranges::find(rurik.character.items, "tsc", &d2d::d2s::Item::code);
     auto& open = const_cast<Level&>(*data->level(d2d::rules::level_ids::kBlackMarsh));
     std::ranges::fill(open.walk, std::uint16_t(0));
     world.level = &open;
@@ -86,7 +87,38 @@ int main() try {
     };
     assert(!leaves_at(90) && homeward);                    // he means to go, but fights the one beside him first
     assert(leaves_at(38));
-    std::puts("OK: on his way home already, he still runs when his life is low");
+    // And through his portal at once: he stood by it up to 20 ticks, in 1,400 of 2,400 emergency exits till his life was gone.
+    std::uint32_t now = 100000;
+    for (int trip = 0; trip < 6; ++trip) {
+        world.level = &open;
+        world.fight.enter(&open);
+        rurik.player.x = rurik.target_x = rurik.player.goal_x = 40.f;
+        rurik.player.y = rurik.target_y = rurik.player.goal_y = 41.f;
+        rurik.player.path.clear();
+        rurik.player.walking = false;
+        rurik.pmode = -1;
+        rurik.just_portaled_until = 0;
+        if (std::ranges::none_of(rurik.character.items, [&](const d2d::d2s::Item& item) { return item.id == scroll_id; })) rurik.character.items.push_back(read);
+        int opened = -1, left = -1;
+        for (int tick = 0; tick < 200 && left < 0; ++tick, now += kTickMs) {
+            world.fight.monsters.clear();
+            if (world.level == &open) world.fight.monsters.emplace_back(make_monster(*data, data->monsters.by_id.at("fallen1"), 48.f, 41.f, rng, 0)).id = 1000;
+            rurik.character.stats.values[d2d::d2s::kLife] = most * 38 / 100;
+            std::vector<Order> orders;
+            for (const auto& command : brain.tick_party(world).commands) {
+                if (std::holds_alternative<cmd::UseItem>(command) && opened < 0) opened = tick;
+                orders.push_back({ rurik.id, command });
+            }
+            world.tick(orders, now + kTickMs, now);
+            if (in_town(world.level)) left = tick;
+        }
+        std::printf("trip %d: portal at tick %d, home at %d\n", trip, opened, left);
+        std::fflush(stdout);
+        assert(left >= 0 && left - std::max(opened, 0) <= 4);
+        if (trip % 2 == 0) world.portal[0] = world.portal[1] = {};      // the next one through a new portal, or the one still open
+        for (int tick = 0; tick < 80 + trip * 3; ++tick) static_cast<void>(brain.tick_party(world));      // some of the town's errands
+    }
+    std::puts("OK: on his way home already, he still runs when his life is low, and doesn't wait by his portal");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_way_home: %s\n", error.what());
