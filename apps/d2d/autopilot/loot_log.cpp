@@ -238,6 +238,8 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
             pending_[rows_.size()] = { std::chrono::duration_cast<std::chrono::milliseconds>(now).count(),
                                        world.lead().character.header.active_difficulty(), finder, row.area, character_, statistics.active_target() };
         }
+        row.high_rune = *kind == LootKind::rune && item.code.size() == 3 && item.code >= "r26" && item.code <= "r33"
+                        && item.code[2] >= '0' && item.code[2] <= '9';
         row.target = statistics.active_target();
         const auto high = statistics.session().high_runes;
         statistics.pickup(finder, item.quality, item.code);

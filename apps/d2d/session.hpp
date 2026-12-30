@@ -1044,6 +1044,11 @@ struct ClientSession {
     BattleSample battle_step;
     int boss_index = -1;
     bool watching = false;
+    std::array<std::uint8_t, 96> journey_quests{};
+    std::array<std::uint8_t, 5> journey_waypoints{};
+    std::size_t journey_loot = 0;
+    bool journey_dead = false;
+    void note_progress();
     void open_journey();
     void begin_battle_step();
     void finish_battle_step();

@@ -92,6 +92,39 @@ int main() try {
         memory.tick(fight, 40);
         assert(memory.records()[1][std::size_t(index)].wins == 1);
     }
+    // A pre-timeline J1 fight is still a record. Custom names must stay on one line.
+    const auto old = folder / "old.log";
+    {
+        std::ofstream seed(old);
+        seed << "J1 \"Nox\" 2 1 0 1700000000 2 80 \"Baal\" \"Victory\" 4 1 1 5000 25600 512 1\n";
+        seed.close();
+        assert(seed);
+    }
+    Journey path;
+    path.open(old, hero, 2, 80);
+    assert(path.count(Chapter::bosses) == 1 && path.records()[2][4].fastest == 5000);
+    path.visit(83, "Travincal", 80);
+    path.visit(83, "Travincal", 80);
+    path.visit(83, "Travincal", 81);
+    assert(path.count(Chapter::progress) == 2);
+    assert(path.entry(Chapter::progress, 0).title == "Reached level 81");
+    path.note(Chapter::finds, "Travincal", "Lyra found \"Raven\"\nFrost");
+    path.note(Chapter::setbacks, "Travincal", "Emergency exit");
+    path.open(old, hero, 1, 81);
+    path.visit(83, "Travincal", 81);
+    assert(path.count(Chapter::progress) == 3);
+    for (int index = 0; index < 300; ++index) path.note(Chapter::finds, "Tower", std::to_string(index));
+    Journey loaded;
+    loaded.open(old, hero, 2, 81);
+    loaded.visit(83, "Travincal", 81);
+    assert(!loaded.warning() && loaded.count(Chapter::all) == 306);
+    assert(loaded.count(Chapter::progress) == 3 && loaded.count(Chapter::setbacks) == 1);
+    assert(loaded.entry(Chapter::finds, 300).title == "Lyra found \"Raven\" Frost");
+    assert(loaded.entry(Chapter::all, 0).title == "299");
+    assert(loaded.entry(Chapter::all, 305).battle.boss == 4);
+    assert(loaded.entry(Chapter::all, 305).battle.incoming == 512);
+    assert(loaded.entry(Chapter::setbacks, 0).level == 81);
+    if (!std::filesystem::remove(old)) return 1;
     if (!std::filesystem::remove(file) || !std::filesystem::remove(folder)) return 1;
     std::puts("test_boss_journey: ok");
     return 0;

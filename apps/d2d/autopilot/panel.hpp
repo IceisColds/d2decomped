@@ -75,6 +75,7 @@ struct LootRow {
     LootKind kind = LootKind::unique;
     std::string name;
     Colour colour;                     // the game's for its quality
+    bool high_rune = false;
     std::string target{};              // statistics bucket at pickup, empty for manual play
     std::string finder, area, now;     // who took it, in which area, where it is now
 };
@@ -146,6 +147,7 @@ private:
     bool filter_failed_ = false;
     GrailFilter grail_;
     int stats_view_ = 0, stats_page_ = 0;
+    Chapter chapter_ = Chapter::all;
     int loot_page_ = 0;                     // from the newest
     int mouse_x_ = -1, mouse_y_ = -1;
     std::optional<std::vector<autopilot::GearTip>> gear_;

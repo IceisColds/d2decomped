@@ -853,7 +853,7 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
 
 // --- Statistics ---------------------------------------------------------------------
 
-constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records", "Recap", "Bosses" };
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records", "Recap", "Bosses", "Journey" };
 constexpr int kRows = 7;
 
 Rect stats_area(const Model& model) {
@@ -868,7 +868,7 @@ Rect stats_area(const Model& model) {
 Rect view_button(int index, const Model& model) {
     const auto area = stats_area(model);
     const int pitch = (area.wide + 8) / int(std::size(kViews));
-    return { area.x + index * pitch, area.y, pitch - 8, 32 };
+    return { area.x + index * pitch, area.y, pitch - 4, 32 };
 }
 
 std::string elapsed(std::int64_t millis) {
@@ -1291,7 +1291,67 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
     control(4, "Older", page < last);
 }
 
-void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y, bool live) {
+constexpr int kJourneyView = 9;
+constexpr std::string_view kChapters[] = { "All", "Progress", "Fights", "Finds", "Setbacks" };
+
+Rect chapter_button(const Model& model, int index) {
+    auto rect = recap_button(index, model);
+    rect.y = stats_area(model).y + 41;
+    rect.high = 26;
+    return rect;
+}
+
+int last_chapter_page(const Journey& journal, Chapter chapter) {
+    return std::max(0, (int(journal.count(chapter)) - 1) / kRows);
+}
+
+void draw_journey(Canvas& canvas, const Model& model, Chapter chapter, int asked, int mouse_x, int mouse_y) {
+    const auto area = stats_area(model);
+    if (!model.journey) {
+        canvas.text(area.x, area.y + 56, "Journey requires offline play.", Face::small, kMuted);
+        return;
+    }
+    const auto& journal = *model.journey;
+    const auto total = journal.count(chapter);
+    const int last = last_chapter_page(journal, chapter), page = std::clamp(asked, 0, last);
+    const auto control = [&](const Rect& rect, std::string_view name, bool selected, bool enabled) {
+        button(canvas, rect, name, {}, selected ? ButtonStyle::active : ButtonStyle::normal,
+               { rect.contains(mouse_x, mouse_y), enabled, true });
+    };
+    for (int index = 0; index < int(std::size(kChapters)); ++index)
+        control(chapter_button(model, index), kChapters[index], Chapter(index) == chapter, true);
+    const auto state = journal.warning() ? "Journal incomplete" : journal.temporary() ? "Memory only" : "UTC";
+    const auto title = std::format("{}   /   {} events   /   {}", journal.hero().name, total, state);
+    canvas.text(area.x, area.y + 84, fit(canvas, title, Face::small, area.wide - 10), Face::small, journal.warning() ? kRed : kGold);
+    if (!total) canvas.text(area.mid_x(), area.mid_y(), "No events in this chapter yet.", Face::small, kMuted, Align::centre);
+    for (int row = 0; row < kRows; ++row) {
+        const auto offset = std::size_t(page * kRows + row);
+        if (offset >= total) break;
+        const auto& event = journal.entry(chapter, offset);
+        const int pitch = model.small_screen ? 25 : 29;
+        const int y = area.y + 109 + row * pitch;
+        if (row % 2 == 0) canvas.fill({ area.x, y - pitch / 2, area.wide, pitch - 1 }, kCardFill);
+        const auto time = std::chrono::sys_seconds{ std::chrono::seconds(event.stamp) };
+        const auto stamp = std::format("{:%F %R}", time);
+        const auto location = std::format("{}  L{}  {}", autopilot::difficulty_label(event.difficulty), event.level, event.area);
+        const int split = model.small_screen ? 292 : 326;
+        const auto& run = event.battle;
+        const bool boss = run.boss >= 0;
+        const auto colour = boss ? (run.result == Result::victory ? kGreen : kAmber) :
+                            event.chapter == Chapter::finds ? kGold : event.chapter == Chapter::setbacks ? kRed : kParchment;
+        const auto detail = boss ? std::format("{}   {} in   {} pots", event.title, run.incoming / 256, run.potions) : event.title;
+        canvas.text(area.x + 5, y, fit(canvas, stamp, Face::small, 105), Face::small, kMuted);
+        canvas.text(area.x + 116, y, fit(canvas, location, Face::small, split - 122), Face::small, kBlue);
+        canvas.text(area.x + split, y, fit(canvas, detail, Face::small, area.wide - split - 6), Face::small, colour);
+    }
+    const auto newer = recap_button(3, model);
+    control(recap_button(0, model), "Latest", false, page > 0);
+    control(newer, "Newer", false, page > 0);
+    control(recap_button(4, model), "Older", false, page < last);
+    canvas.text(recap_button(1, model).x + 8, newer.mid_y(), std::format("Page {} / {}", page + 1, last + 1), Face::small, kMuted);
+}
+
+void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y, bool live, Chapter chapter) {
     const auto area = content_rect();
     const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
         button(canvas, rect, label, {}, selected ? ButtonStyle::active : ButtonStyle::normal,
@@ -1299,6 +1359,10 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     };
     for (int index = 0; index < int(std::size(kViews)); ++index)
         control(view_button(index, model), kViews[index], index == view, true);
+    if (view == kJourneyView) {
+        draw_journey(canvas, model, chapter, asked, mouse_x, mouse_y);
+        return;
+    }
     if (view == kBossView) {
         draw_bosses(canvas, model, std::clamp(asked, 0, 2), mouse_x, mouse_y);
         return;
@@ -1841,7 +1905,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
-    case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_, live_); break;
+    case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_, live_, chapter_); break;
     case Tab::loot:
         if (crafts_ && model.local_game) draw_crafts(canvas, *crafts_, recipe_, rune_base_, mouse_x_, mouse_y_);
         else if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
@@ -1904,6 +1968,14 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
             if (view_button(index, model).contains(x, y)) { stats_view_ = index; stats_page_ = index == kBossView ? model.status.difficulty : 0; }
+        if (stats_view_ == kJourneyView && model.journey) {
+            for (int index = 0; index < int(std::size(kChapters)); ++index)
+                if (chapter_button(model, index).contains(x, y)) { chapter_ = Chapter(index); stats_page_ = 0; }
+            if (recap_button(0, model).contains(x, y)) stats_page_ = 0;
+            if (recap_button(3, model).contains(x, y)) --stats_page_;
+            if (recap_button(4, model).contains(x, y)) ++stats_page_;
+            stats_page_ = std::clamp(stats_page_, 0, last_chapter_page(*model.journey, chapter_));
+        }
         if (stats_view_ == kBossView && model.journey) {
             for (int index = 0; index < 3; ++index)
                 if (difficulty_button(model, index).contains(x, y)) stats_page_ = index;

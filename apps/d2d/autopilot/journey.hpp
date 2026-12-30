@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace d2d::client {
 
@@ -48,11 +49,15 @@ struct BattleSample {
     bool credited = false, dead = false, missing = false;
 };
 
+enum class Chapter { all, progress, bosses, finds, setbacks, count };
+
 struct JourneyEntry {
     std::int64_t stamp = 0;
     int difficulty = 0, level = 0;
     std::string area, title;
     Battle battle;
+    Chapter chapter = Chapter::bosses;
+    int place = 0;
 };
 
 class Journey {
@@ -63,7 +68,10 @@ public:
     [[nodiscard]] const Battle* display() const;
     [[nodiscard]] double recent_pace() const;
     [[nodiscard]] const auto& records() const { return records_; }
-    [[nodiscard]] const auto& entries() const { return entries_; }
+    void visit(int place, std::string_view area, int level);
+    void note(Chapter chapter, std::string_view area, std::string title);
+    [[nodiscard]] std::size_t count(Chapter chapter) const;
+    [[nodiscard]] const JourneyEntry& entry(Chapter chapter, std::size_t newest) const;
     [[nodiscard]] const auto& hero() const { return hero_; }
     [[nodiscard]] bool warning() const { return warning_; }
     [[nodiscard]] bool temporary() const { return file_.empty(); }
@@ -76,7 +84,9 @@ private:
     CareerHero hero_;
     std::filesystem::path file_;
     std::array<std::array<BossRecord, kActBosses.size()>, 3> records_{};
-    std::deque<JourneyEntry> entries_;
+    std::vector<JourneyEntry> entries_;
+    std::array<std::vector<std::size_t>, std::size_t(Chapter::count)> pages_;
+    std::array<std::array<bool, 256>, 3> visited_{};
     Battle battle_;
     int difficulty_ = 0, level_ = 0, unit_ = -1, last_kill_ = -1, summary_ms_ = 0;
     bool warning_ = false;

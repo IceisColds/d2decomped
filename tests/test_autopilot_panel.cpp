@@ -578,6 +578,43 @@ int main() try {
         assert(!seen.has("2.00s"));
     }
 
+    // Journey chapters have their own paging and never change the selected difficulty.
+    for (const bool small : { false, true }) {
+        using d2d::client::Chapter;
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        model.small_screen = small;
+        d2d::client::Journey journal;
+        journal.open({}, { "Lyra", 1, true, false }, 2, 77);
+        model.journey = &journal;
+        journal.visit(37, "Catacombs", 77);
+        for (int index = 0; index < 8; ++index)
+            journal.note(Chapter::finds, "Tower", "Rune " + std::to_string(index));
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Journey");
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Rune 7") && !seen.has("First visit"));
+        click_text(panel, model, brain, "Older");
+        draw(seen, panel, model);
+        assert(seen.has("First visit") && !seen.has("Rune 7"));
+        click_text(panel, model, brain, "Latest");
+        click_text(panel, model, brain, "Progress");
+        draw(seen, panel, model);
+        assert(seen.has("First visit") && !seen.has("Rune 7"));
+        click_text(panel, model, brain, "Fights");
+        draw(seen, panel, model);
+        assert(seen.has("No events in this chapter yet."));
+        click_text(panel, model, brain, "Finds");
+        draw(seen, panel, model);
+        assert(seen.has("Rune 7"));
+        for (const auto label : { "Journey", "Setbacks", "Older", "Latest", "Rune 7" }) {
+            const auto [x, y] = seen.centre_of(label);
+            assert(x < (small ? 640 : 800) && y < (small ? 480 : 600));
+        }
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;

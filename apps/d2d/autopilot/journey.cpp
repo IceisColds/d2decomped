@@ -112,20 +112,50 @@ void Journey::accept(JourneyEntry entry) {
         else if (run.result == Result::retreat) ++row.retreats;
         else ++row.interrupted;
     }
-    entries_.push_front(std::move(entry));
-    if (entries_.size() > 256) entries_.pop_back();
+    if (entry.place > 0 && entry.place < 256) visited_[std::size_t(entry.difficulty)][std::size_t(entry.place)] = true;
+    pages_[std::size_t(entry.chapter)].push_back(entries_.size());
+    if (run.result == Result::death || run.result == Result::retreat)
+        pages_[std::size_t(Chapter::setbacks)].push_back(entries_.size());
+    entries_.push_back(std::move(entry));
+}
+
+void Journey::visit(int place, std::string_view area, int level) {
+    if (difficulty_ < 0 || difficulty_ > 2 || level < 1 || level > 99) return;
+    const bool gained = level > level_;
+    level_ = level;
+    if (place > 0 && place < 256 && !visited_[std::size_t(difficulty_)][std::size_t(place)])
+        append({ 0, difficulty_, level_, std::string(area), "First visit", {}, Chapter::progress, place });
+    if (gained) note(Chapter::progress, area, std::format("Reached level {}", level_));
+}
+
+void Journey::note(Chapter chapter, std::string_view area, std::string title) {
+    if (difficulty_ < 0 || difficulty_ > 2 || chapter == Chapter::all || chapter >= Chapter::count || title.empty()) return;
+    append({ 0, difficulty_, level_, std::string(area), std::move(title), {}, chapter });
+}
+
+std::size_t Journey::count(Chapter chapter) const {
+    return chapter == Chapter::all ? entries_.size() : pages_.at(std::size_t(chapter)).size();
+}
+
+const JourneyEntry& Journey::entry(Chapter chapter, std::size_t newest) const {
+    const auto offset = count(chapter) - 1 - newest;
+    return entries_.at(chapter == Chapter::all ? offset : pages_.at(std::size_t(chapter)).at(offset));
 }
 
 void Journey::append(JourneyEntry entry) {
+    for (auto* text : { &entry.area, &entry.title })
+        for (auto& letter : *text)
+            if (letter == '\n' || letter == '\r') letter = ' ';
     entry.stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     if (!file_.empty()) {
         const auto& run = entry.battle;
         std::ofstream output(file_, std::ios::app);
         // A leading newline isolates a partial row left by an interrupted write.
-        output << "\nJ1 " << std::quoted(hero_.name) << ' ' << hero_.role << ' ' << hero_.expansion << ' ' << hero_.hardcore
+        output << "\nJ2 " << std::quoted(hero_.name) << ' ' << hero_.role << ' ' << hero_.expansion << ' ' << hero_.hardcore
                << ' ' << entry.stamp << ' ' << entry.difficulty << ' ' << entry.level << ' ' << std::quoted(entry.area)
                << ' ' << std::quoted(entry.title) << ' ' << run.boss << ' ' << int(run.result) << ' ' << run.full
-               << ' ' << run.millis << ' ' << run.loss << ' ' << run.incoming << ' ' << run.potions << '\n';
+               << ' ' << run.millis << ' ' << run.loss << ' ' << run.incoming << ' ' << run.potions
+               << ' ' << int(entry.chapter) << ' ' << entry.place << '\n';
         output.close();
         if (!output) warning_ = true;
     }
@@ -144,11 +174,14 @@ void Journey::load() {
         CareerHero owner;
         JourneyEntry entry;
         auto& run = entry.battle;
-        int result = 0;
+        int result = 0, chapter = int(Chapter::bosses);
         if (!(fields >> version >> std::quoted(owner.name) >> owner.role >> owner.expansion >> owner.hardcore
               >> entry.stamp >> entry.difficulty >> entry.level >> std::quoted(entry.area) >> std::quoted(entry.title)
               >> run.boss >> result >> run.full >> run.millis >> run.loss >> run.incoming >> run.potions)
-            || !(fields >> std::ws).eof() || version != "J1" || entry.stamp < 0 || entry.stamp > 253402300799LL
+            || (version == "J2" && !(fields >> chapter >> entry.place))
+            || !(fields >> std::ws).eof() || (version != "J1" && version != "J2")
+            || chapter <= 0 || chapter >= int(Chapter::count) || entry.place < 0 || entry.place >= 256
+            || (run.boss < 0 && result != 0) || entry.stamp < 0 || entry.stamp > 253402300799LL
             || entry.difficulty < 0 || entry.difficulty > 2 || entry.level < 1 || entry.level > 99
             || run.boss < -1 || run.boss >= int(kActBosses.size()) || result < 0 || result > int(Result::interrupted)
             || (run.boss >= 0 && (!result || run.millis <= 0)) || run.loss < 0 || run.incoming < 0 || run.potions < 0) {
@@ -156,6 +189,7 @@ void Journey::load() {
             continue;
         }
         if (owner != hero_) continue;
+        entry.chapter = Chapter(chapter);
         run.difficulty = entry.difficulty;
         run.result = Result(result);
         accept(std::move(entry));

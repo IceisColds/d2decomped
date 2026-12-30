@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.hpp"
 
+#include "panels/panels.hpp"
+
 #include <d2s_items.hpp>
+#include <gamedata.hpp>
 #include <level.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
+#include <string_view>
 
 namespace d2d::client {
 
@@ -24,6 +29,11 @@ void ClientSession::open_journey() {
     journey.open(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "journey.log",
                  { leader.name, leader.character_class, leader.expansion, leader.header.hardcore() },
                  leader.header.active_difficulty(), int(leader.stats.get(d2d::d2s::kLevel)));
+    const auto index = std::size_t(std::clamp(int(leader.header.active_difficulty()), 0, 2));
+    journey_quests = leader.header.quests[index];
+    journey_waypoints = leader.header.waypoints[index];
+    journey_dead = fight.dead();
+    journey_loot = loot_log.rows().size();
     fight.on_incoming = [this](int id, std::int64_t damage) {
         if (battle_step.id >= 0 && id == world.lead().id && damage > 0) battle_step.incoming += damage;
     };
@@ -59,14 +69,53 @@ void ClientSession::begin_battle_step() {
     battle_step.maximum = enemy.max_life_fine();
 }
 
+void ClientSession::note_progress() {
+    if (!world.level || !world.game_data) return;
+    const auto& leader = world.lead().character;
+    const auto& header = leader.header;
+    const auto& data = *world.game_data;
+    const int difficulty = header.active_difficulty();
+    if (difficulty < 0 || difficulty > 2) return;
+    const auto index = std::size_t(difficulty);
+    const auto& area = world.level->name;
+    journey.visit(world.level->id, area, int(leader.stats.get(d2d::d2s::kLevel)));
+    if (journey_quests != header.quests[index]) {
+        for (const auto& quest : kQuestLog) {
+            if (!header.quest_flag(difficulty, quest.quest, 0) || (journey_quests[std::size_t(quest.quest) * 2] & 1)) continue;
+            const auto name = d2d::game::string_id(data, std::uint16_t(quest.name));
+            journey.note(Chapter::progress, area, std::format("Quest reward: {}", name));
+        }
+        journey_quests = header.quests[index];
+    }
+    if (journey_waypoints != header.waypoints[index]) {
+        for (const auto& act : data.waypoint_levels) {
+            for (const auto& point : act) {
+                if (header.waypoint(difficulty, point.waypoint)
+                    && !(journey_waypoints[std::size_t(point.waypoint / 8)] & (1 << (point.waypoint % 8))))
+                    journey.note(Chapter::progress, point.name, "Waypoint unlocked");
+            }
+        }
+        journey_waypoints = header.waypoints[index];
+    }
+    const auto rows = loot_log.rows();
+    while (journey_loot < rows.size()) {
+        const auto& item = rows[journey_loot++];
+        using autopilot_ui::LootKind;
+        if (item.kind != LootKind::unique && item.kind != LootKind::set && !item.high_rune) continue;
+        const auto kind = item.high_rune ? "Rune" : item.kind == LootKind::set ? "Set" : "Unique";
+        journey.note(Chapter::finds, item.area, std::format("{} / {} found {}", kind, item.finder, item.name));
+    }
+}
+
 void ClientSession::finish_battle_step() {
     auto& step = battle_step;
     step.dead = fight.dead() || world.lead().ghost || world.lead().body.has_value();
-    if (step.id >= 0 && !step.credited) {
-        if (!world.level || world.level->id != kActBosses[std::size_t(step.boss)].area) {
-            journey.end(step.dead ? Result::death : Result::retreat);
-            return;
-        }
+    note_progress();
+    const auto attempts = journey.count(Chapter::bosses);
+    if (step.id >= 0 && !step.credited && (!world.level || world.level->id != kActBosses[std::size_t(step.boss)].area)) {
+        journey.end(step.dead ? Result::death : Result::retreat);
+        step.id = -1;
+    } else if (step.id >= 0 && !step.credited) {
         const auto& list = fight.monsters;
         if (std::size_t(boss_index) >= list.size() || list[std::size_t(boss_index)].id != step.id)
             boss_index = fight.monster_index(step.id);
@@ -74,6 +123,12 @@ void ClientSession::finish_battle_step() {
         if (!step.missing) step.after = list[std::size_t(boss_index)].life_fine();
     }
     journey.tick(step, int(d2d::game::kTickMs));
+    // Being in the arena is not itself an attempt. Record a death even if the
+    // boss wasn't engaged, or if the team landed the killing blow this tick.
+    if (step.dead && !journey_dead && world.level &&
+        (attempts == journey.count(Chapter::bosses) || journey.entry(Chapter::bosses, 0).battle.result != Result::death))
+        journey.note(Chapter::setbacks, world.level->name, "Death");
+    journey_dead = step.dead;
 }
 
 }  // namespace d2d::client
