@@ -423,6 +423,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
                 key = d2d::game::unit_key(d2d::game::kSoundOnMonster, int(view.monsters[std::size_t(-10 - drawn.npc)].id));
             if (const auto said = key ? subtitles.find(key) : subtitles.end(); said != subtitles.end()) { drawn.says = said->second.string; drawn.said.clear(); }
         }
+        offline_party.pose(*this, extra);
         // A state gone plays its offsound once, where it was; one leaving the
         // view with its unit (the in_view box, 14 cells) hasn't ended.
         for (auto& [key, seen] : state_clock.seen)

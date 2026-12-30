@@ -18,6 +18,7 @@
 #include <inventory.hpp>
 #include <item_text.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <log.hpp>
 #include <palette.hpp>
 #include <save_file.hpp>
@@ -100,6 +101,7 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
 // Not a party game (a network or LAN one): the roster stays as it was, unused.
 void OfflineParty::leave() {
     reset_camp();
+    town_.cancel();
     available = enabled = open = false;
     for (auto& slot : slots) {
         slot.player = -1;
@@ -162,6 +164,91 @@ void OfflineParty::tick(d2d::game::World& world, std::vector<d2d::game::Order>& 
         auto& slot = slots[(index + world.now / 120) % slots.size()];
         if (!slot.active || !slot.brain) continue;
         if (auto* member = world.player_by_id(slot.player)) slot.brain->assist(world, *member, orders);
+    }
+    rest(world, !orders.empty());
+}
+
+namespace {
+constexpr camp::Box kLiving{ 285, 67, 154, 34 };
+}  // namespace
+
+void OfflineParty::rest(const d2d::game::World& world, bool orders) {
+    if (!town_.enabled) return;
+    namespace ids = d2d::rules::level_ids;
+    const auto* map = world.level;
+    if (!map || !ids::is_town(map->id) || world.split_levels) { town_.cancel(); return; }
+    const auto& lead = world.lead().player;
+    const bool busy = orders || std::ranges::any_of(world.players, [](const auto& hero) { return living::busy(*hero); });
+    if (!town_.advance(map->id, { lead.x, lead.y }, busy)) return;
+
+    if (town_.walks.empty() && town_.quiet != living::kSettle) {
+        town_.cancel();
+        return;
+    }
+    auto lanes = living::streets(*map);
+    for (const auto& gate : world.portal)
+        if (gate.level == map) lanes.stops.push_back({ gate.x, gate.y });
+    for (std::size_t i = 0; i < std::min(map->npcs.size(), world.npc_states.size()); ++i)
+        if (map->npcs[i].root == "monsters") {
+            const auto& npc = world.npc_states[i];
+            if (map->npcs[i].interact && (npc.x != map->npcs[i].x || npc.y != map->npcs[i].y))
+                lanes.stops.push_back({ npc.x, npc.y });
+            lanes.occupied.push_back({ npc.x, npc.y });
+        }
+    if (town_.quiet == living::kSettle) {
+        const auto act = std::size_t(ids::act_of(map->id));
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            const auto& slot = slots[i];
+            if (!slot.active || !slot.brain) continue;
+            std::vector<living::Point> others;
+            const d2d::game::World::Player* member = nullptr;
+            for (const auto& hero : world.players) {
+                if (hero->id == slot.player) member = hero.get();
+                else others.push_back({ hero->player.x, hero->player.y });
+            }
+            if (member && member->offline_follower)
+                town_.place(*map, lanes, others, act, member->id, { member->player.x, member->player.y }, i);
+        }
+    } else {
+        for (const auto& walk : town_.walks) {
+            if (!lanes.free(walk.to) || !living::reachable(*map, walk.from, walk.to)
+                || std::ranges::any_of(lanes.occupied, [&](living::Point pos) {
+                    return living::clearance(pos, walk.from, walk.to) < 0.8f;
+                })) {
+                town_.cancel();
+                return;
+            }
+        }
+    }
+    town_.converse(true);
+}
+
+void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) {
+    if (!town_.enabled || town_.walks.empty()) return;
+    const auto& view = session.view;
+    if (!enabled || session.net_game || session.lan_host || session.lan_client
+        || !view.level || view.level->id != town_.level || view.player.walking || view.dead
+        || town_.leader != living::Point{ view.player.x, view.player.y }) {
+        town_.cancel();
+        return;
+    }
+    if (open || !session.focus_free() || session.left_panel_open() || session.scroll.open || session.loot_chooser.open
+        || session.autopilot_hud.open() || session.driving_autopilot() || session.skillbar.wheel_on)
+        town_.converse(false);
+    for (auto& unit : units) {
+        if (unit.npc > -4000 || std::size_t(-4000 - unit.npc) >= view.others.size()) continue;
+        const auto& other = view.others[std::size_t(-4000 - unit.npc)];
+        if (other.dead || other.ghost || other.mode >= 0 || other.unit.walking) continue;
+        const auto pose = town_.pose(int(other.id), { unit.x, unit.y });
+        if (!pose) continue;
+        unit.x = pose->pos.x;
+        unit.y = pose->pos.y;
+        unit.dir = d2d::game::direction16(pose->face.x - unit.x, pose->face.y - unit.y);
+        if (pose->walking) {
+            const int mode = d2d::game::kModeTW;
+            const auto* disguise = session.scene->disguise_anim(other.states, mode);
+            unit.anim = disguise ? disguise : &session.scene->composite(other.cls, mode, other.gfx);
+        } else if (!unit.says && unit.said.empty()) unit.said = pose->text;
     }
 }
 
@@ -300,6 +387,11 @@ void OfflineParty::equipment(ClientSession& session, int x, int y) {
 
 void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     message.clear();
+    town_.cancel();
+    if (selected_ < 0 && kLiving.contains(mouse_x, mouse_y)) {
+        town_.enabled = !town_.enabled;
+        return;
+    }
     if (selected_ >= 0) {
         const camp::Layout layout(ui_width(), ui_height());
         if (layout.close().contains(mouse_x, mouse_y)) open = false;
@@ -515,6 +607,8 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         return;
     }
     box(68, 60, 664, 478, true);
+    box(kLiving.x, kLiving.y, kLiving.width, kLiving.height, true);
+    text(kLiving.x + 8, kLiving.y + 9, town_.enabled ? "Living Towns On" : "Living Towns Off", town_.enabled);
     if (d2d::game::in_town(session.world.level)) {
         const auto rect = camp::kCampButton;
         box(rect.x, rect.y, rect.width, rect.height, true);

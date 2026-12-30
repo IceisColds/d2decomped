@@ -2,6 +2,7 @@
 #pragma once
 
 #include "autopilot/camp_gear.hpp"
+#include "autopilot/living_towns.hpp"
 #include "render/canvas.hpp"
 
 #include <autopilot.hpp>
@@ -17,6 +18,7 @@
 namespace d2d::client {
 
 struct Scene;
+struct Unit;
 struct ClientSession;
 
 struct OfflineParty {
@@ -40,6 +42,7 @@ struct OfflineParty {
     void enter(ClientSession& session);
     void leave();
     void tick(d2d::game::World& world, std::vector<d2d::game::Order>& orders);
+    void pose(const ClientSession& session, std::vector<Unit>& units);
     void draw(const Canvas& framebuffer, const ClientSession& session, int mouse_x, int mouse_y) const;
     bool inspect(const ClientSession& session, int hovered);
     void reset_camp() { selected_ = -1; history_.shown = false; }
@@ -47,6 +50,8 @@ struct OfflineParty {
     static d2d::game::Character load(const Scene& scene, const std::filesystem::path& directory, const std::string& name,
                                      int cls, d2d::rules::Rng& rng);
 private:
+    living::Town town_{ .enabled = true };
+    void rest(const d2d::game::World& world, bool orders);
     void select(const ClientSession& session, int index);
     void equipment(ClientSession& session, int x, int y);
     camp::Fitting fitting_;
