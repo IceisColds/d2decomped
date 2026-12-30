@@ -529,6 +529,11 @@ int main() try {
         model.statistics = &stats;
         panel.show(Tab::statistics);
         click_text(panel, model, brain, "Recap");
+        const auto enable = click_text(panel, model, brain, "Director off");
+        assert(enable.action == Action::toggle_director);
+        model.directed = true;
+        const auto disable = click_text(panel, model, brain, "Director on");
+        assert(disable.action == Action::toggle_director);
         assert(click_text(panel, model, brain, "Commentary off").action == Action::toggle_commentary);
         recap.commentary.toggle();
         recap.commentary.equipped("Spirit", 0);

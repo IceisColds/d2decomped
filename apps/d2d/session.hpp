@@ -6,6 +6,7 @@
 
 #include "audio/audio.hpp"
 #include "autopilot/career.hpp"
+#include "autopilot/director.hpp"
 #include "autopilot/hud.hpp"
 #include "autopilot/journey.hpp"
 #include "autopilot/loot_log.hpp"
@@ -1038,6 +1039,9 @@ struct ClientSession {
     void restart_autopilot(d2d::autopilot::ClientAction action);
     bool by_autopilot = false;            // send()'s commands are the autopilot's, not a person's
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked
+    Director director;
+    std::optional<Director::Offset> undirected_camera;
+    void direct_battle(std::size_t first_drop);
     AutopilotHud autopilot_hud;
     CareerStats career;
     Journey journey;

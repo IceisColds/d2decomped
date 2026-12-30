@@ -212,7 +212,11 @@ auto ClientSession::sync_panel_cam() -> void {
 // ponytail: none when hosting: each LAN player has their own screen and the World keeps one splash for all.
 auto ClientSession::tick_screen() const -> std::optional<d2d::game::ClientView> {
     if (lan_host || !view.level || view.level != world.level) return std::nullopt;
-    const float across = cam_x + float(view.level->world_x), down = cam_y + float(view.level->world_y);
+    // Blood placement in the next simulation tick must still see the
+    // original camera. Input, in contrast, follows the displayed frame.
+    const float x = undirected_camera ? undirected_camera->x + panel_cam_x : cam_x;
+    const float y = undirected_camera ? undirected_camera->y + panel_cam_y : cam_y;
+    const float across = x + float(view.level->world_x), down = y + float(view.level->world_y);
     return d2d::game::ClientView{ .left = int(std::lround((across - down) * (kIsoW / 2))) - g_view_width / 2,
                                   .top = int(std::lround((across + down) * (kIsoH / 2))) - camera_screen_y(),
                                   .width = g_view_width, .height = ui_height() - 0x28 };
@@ -280,6 +284,18 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
         // world unit (including the local player) at its actual position.
         cam_x += float(shake.offset.first) / kIsoW + float(shake.offset.second) / kIsoH;
         cam_y += float(shake.offset.second) / kIsoH - float(shake.offset.first) / kIsoW;
+        undirected_camera.reset();
+        if (director.enabled) {
+            if (jump || !driving_autopilot() || !coop.empty() || !focus_free() || offline_party.open || autopilot_hud.open()
+                || view.dead || view.ghost || !view.level || view.level != world.level || d2d::game::in_town(view.level)
+                || left_panel_open() || scroll.open || loot_chooser.open || pad_playing) director.reset();
+            else {
+                const auto offset = director.frame(blend);
+                undirected_camera = Director::Offset{ cam_x, cam_y };
+                cam_x += offset.x;
+                cam_y += offset.y;
+            }
+        }
         // A side panel open: the world draws a quarter of the view over, so
         // the player stands in the middle of the half left free
         // (FUN_0045aea0; rules/panel_view.hpp). A screen x offset, as the shake's.

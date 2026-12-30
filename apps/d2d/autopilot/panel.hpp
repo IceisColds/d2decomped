@@ -101,6 +101,7 @@ struct Model {
     std::span<const GrailEntry> collection;
     bool grail_warning = false, grail_persistent = false;
     const autopilot::FarmStats* statistics = nullptr;
+    bool directed = false;
     const Recap* recap = nullptr;
     const Journey* journey = nullptr;
     bool small_screen = false;
@@ -116,7 +117,7 @@ struct GrailFilter {
 };
 
 // What a click asks the session to do.
-enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear, toggle_mark, toggle_commentary };
+enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear, toggle_mark, toggle_commentary, toggle_director };
 
 class Panel {
 public:

@@ -25,6 +25,7 @@ void ClientSession::finish_party_game() {
 void ClientSession::open_journey() {
     finish_party_game();  // Before switching the journal to the new leader or difficulty.
     journey.end(Result::interrupted);
+    director.reset();
     watching = !net_game && !lan_client && !lan_host;
     battle_step = {};
     boss_index = -1;
@@ -132,7 +133,9 @@ void ClientSession::note_progress() {
 void ClientSession::finish_battle_step() {
     auto& step = battle_step;
     step.dead = fight.dead() || world.lead().ghost || world.lead().body.has_value();
+    const auto first_drop = journey_loot;
     note_progress();
+    if (director.enabled) direct_battle(first_drop);
     if (step.dead || !world.level || d2d::game::in_town(world.level)) journey.survival(0, {}, 0, 0);
     else {
         const auto& stats = world.lead().character.stats;
@@ -156,6 +159,43 @@ void ClientSession::finish_battle_step() {
         (attempts == journey.count(Chapter::bosses) || journey.entry(Chapter::bosses, 0).battle.result != Result::death))
         journey.note(Chapter::setbacks, world.level->name, "Death");
     journey_dead = step.dead;
+}
+
+// Read only after world.tick. Never move an actor or switch the input owner.
+void ClientSession::direct_battle(std::size_t first_drop) {
+    if (!driving_autopilot() || !coop.empty() || battle_step.dead || !world.level || d2d::game::in_town(world.level)
+        || fight.mon_level != world.level || !focus_free() || autopilot_hud.open() || pad_playing) {
+        director.reset();
+        return;
+    }
+    director.begin(world.level->id);
+    const auto& leader = world.lead().player;
+    const auto relative = [&](const auto& unit) -> Director::Offset { return { unit.x - leader.x, unit.y - leader.y }; };
+    const auto drops = loot_log.rows();
+    for (const auto& person : world.players) {
+        if (!world.here(*person) || person->ghost || person->body || person->out) continue;
+        const auto& stats = person->character.stats;
+        const auto life = stats.fixed(d2d::d2s::kLife);
+        const auto maximum = stats.fixed(d2d::d2s::kMaxLife);
+        if (life <= 0 || maximum <= 0) continue;
+        bool found = false;
+        for (auto i = first_drop; i < drops.size(); ++i)
+            if (drops[i].high_rune && drops[i].finder == person->character.name) found = true;
+        int nearby = 0;
+        if (person->offline_follower) {
+            for (const auto& enemy : fight.monsters) {
+                if (!enemy.alive() || enemy.align != 0) continue;
+                const float dx = enemy.unit.x - person->player.x, dy = enemy.unit.y - person->player.y;
+                if (dx * dx + dy * dy <= 2.25f && ++nearby == 3) break;
+            }
+        }
+        director.hero(person->id, relative(person->player), life <= maximum / 4, nearby >= 3, person->raising >= 0, found);
+    }
+    if (battle_step.id >= 0 && boss_index >= 0 && std::size_t(boss_index) < fight.monsters.size()) {
+        const auto& enemy = fight.monsters[std::size_t(boss_index)];
+        if (enemy.id == battle_step.id && enemy.alive()) director.boss(relative(enemy.unit));
+    }
+    director.finish();
 }
 
 }  // namespace d2d::client

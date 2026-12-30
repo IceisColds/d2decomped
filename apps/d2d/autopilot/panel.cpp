@@ -1325,6 +1325,11 @@ Rect recap_button(int index, const Model& model) {
     return { area.x + index * pitch, area.bottom() - 30, pitch - 8, 30 };
 }
 
+Rect director_button(const Model& model) {
+    const auto area = stats_area(model);
+    return { area.right() - 128, area.bottom() - 60, 128, 26 };
+}
+
 int recap_last(const Recap& recap) {
     return std::max(0, (int(recap.visible()) - 1) / kRows);
 }
@@ -1421,8 +1426,12 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
         canvas.text(area.x + 90, y, fit(canvas, title, Face::small, split - 98), Face::small, colour);
         canvas.text(area.x + split, y, fit(canvas, place, Face::small, area.wide - split - 8), Face::small, kParchment);
     }
-    line(area.high - 50, std::format("Page {} / {}    {}    {}", page + 1, last + 1, log.truncated() ? "Latest 128 only" : "Newest first",
-                          log.marked() ? "Clear mark returns to the whole session." : "Mark now to track what happens while away."), kMuted);
+    const auto camera = director_button(model);
+    const auto info = std::format("Page {} / {}    {}    {}", page + 1, last + 1, log.truncated() ? "Latest 128 only" : "Newest first",
+                                  log.marked() ? "Clear mark returns to the whole session." : "Mark now to track what happens while away.");
+    canvas.text(area.x + 10, camera.mid_y(), fit(canvas, info, Face::small, camera.x - area.x - 18), Face::small, kMuted);
+    button(canvas, camera, model.directed ? "Director on" : "Director off", {}, ButtonStyle::normal,
+           { camera.contains(mouse_x, mouse_y), true, true });
     const auto control = [&](int index, std::string_view text, bool enabled) {
         const auto rect = recap_button(index, model);
         button(canvas, rect, text, {}, ButtonStyle::normal, { rect.contains(mouse_x, mouse_y), enabled, true });
@@ -2136,6 +2145,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
                 stats_page_ = 0;
                 return Action::toggle_mark;
             }
+            if (director_button(model).contains(x, y)) return Action::toggle_director;
             if (recap_button(1, model).contains(x, y)) live_ = !live_;
             if (recap_button(2, model).contains(x, y)) return Action::toggle_commentary;
             if (recap_button(3, model).contains(x, y)) --stats_page_;
