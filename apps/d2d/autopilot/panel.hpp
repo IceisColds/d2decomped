@@ -9,6 +9,7 @@
 #include "autopilot/craft_report.hpp"
 #include "autopilot/grail_history.hpp"
 #include "autopilot/journey.hpp"
+#include "autopilot/party_meter.hpp"
 #include "autopilot/recap.hpp"
 
 #include <autopilot.hpp>
@@ -61,10 +62,6 @@ public:
 };
 
 // One offline party hero, as the Party tab lists it.
-struct PartyTotals {
-    std::int64_t direct = 0, incoming = 0, kills = 0, potions = 0;
-};
-
 struct PartyRow {
     std::string name, hero_class, level, build;
     bool joined = false, leader = false;
@@ -94,6 +91,7 @@ struct Model {
     bool party_available = false;      // the offline party roster can open
     bool party_active = false;         // a hero has joined
     std::vector<PartyRow> party;
+    std::int64_t unassigned = 0;
     CraftScan scan_crafts;
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};
@@ -163,6 +161,7 @@ private:
     bool pinned_ = false;
     bool live_ = false;
     bool meters_ = false;
+    int meter_view_ = 0;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };
 

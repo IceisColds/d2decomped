@@ -191,6 +191,7 @@ auto World::raise_step(float elapsed, std::uint32_t now_ms) -> void {
         raiser->target_x = raiser->player.x; raiser->target_y = raiser->player.y;
         raiser->player.goal_x = raiser->target_x; raiser->player.goal_y = raiser->target_y;   // the path's SP3 with it (Hero::target_x)
         ++body.raisers;
+        if (fight.on_raise_time) fight.on_raise_time(raiser->id, elapsed);
     }
     for (auto& lying : players) {
         if (!lying->body) continue;

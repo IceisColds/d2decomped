@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// test-sources: apps/d2d/autopilot/journey.cpp apps/d2d/autopilot/panel.cpp apps/d2d/autopilot/recap.cpp
+// test-sources: apps/d2d/autopilot/journey.cpp apps/d2d/autopilot/panel.cpp apps/d2d/autopilot/party_meter.cpp apps/d2d/autopilot/recap.cpp
 // test-includes: apps/d2d
 // The autopilot panel (apps/d2d/autopilot/panel.cpp): the button and the status box open the
 // tabbed panel, tabs switch and keep their gaps, every press on the panel is
@@ -630,6 +630,25 @@ int main() try {
         model.party[1].totals.direct = 25600;
         draw(seen, panel, model);
         assert(seen.has("75.0%") && seen.has("25.0%") && seen.has("300") && seen.has("19"));
+        model.small_screen = true;
+        for (int index = 2; index < 8; ++index)
+            model.party.push_back({ "Hero" + std::to_string(index), "Barbarian", "75", "Automatic", true });
+        model.party[1].joined = false;
+        model.party[1].totals.pets = 51200;
+        model.party[0].totals.raising = 1.25;
+        model.unassigned = 768;
+        draw(seen, panel, model);
+        assert(seen.has("50.0%") && seen.has("Hero7"));
+        click_text(panel, model, brain, "Sources");
+        draw(seen, panel, model);
+        assert(seen.has("PETS") && seen.has("200") && seen.has("Hero7"));
+        click_text(panel, model, brain, "Support");
+        draw(seen, panel, model);
+        assert(seen.has("1.25") && seen.has("Hero7"));
+        model.party[1].joined = true;
+        click_text(panel, model, brain, "Totals");
+        draw(seen, panel, model);
+        assert(seen.has("50.0%") && seen.has("5s DPS"));
         click_text(panel, model, brain, "Lineup");
         draw(seen, panel, model);
         assert(seen.has("Sorceress") && !seen.has("DIRECT"));

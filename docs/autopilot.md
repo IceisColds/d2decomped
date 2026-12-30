@@ -143,7 +143,11 @@ With devctl, use `autopilot status`, `autopilot on`, `autopilot off`, `autopilot
 
 ## Panel
 
-In an offline party, select **Party → Meters** for this game’s direct damage share, credited kills, incoming combat damage and drinks. **Lineup** returns to builds. Direct counts hostile life removed by player strikes through Fight::land. It excludes separate mercenary, pet and damage-over-time paths. Kills follow game credit and can include those sources. Benched heroes keep their totals until the next game.
+In an offline party, choose **Party → Meters**. **Lineup** returns to builds. Benching a hero preserves that name's totals until game entry resets the meters.
+
+- **Totals** shows damage and share among the listed heroes. DPS covers the last five seconds of game time, or the time played so far for a new game. Pausing the simulation freezes it. Kills follow game credit.
+- **Sources** splits hostile life removed by strikes into direct, mercenary and confirmed pet hits. DOT combines poison and bleeding after monster regeneration. The meter leaves mixed-owner ticks and unknown attackers unassigned. Totals and shares exclude unassigned damage. Displayed life points are rounded down after summing the fractions.
+- **Support** shows incoming combat hits, player potions and seconds actively spent raising allies, including interrupted attempts. Walking to an ally earns no time. This is a channel timer, not a count of completed revivals.
 
 While the bot is off, the overlay is an **Autopilot** button beside the Party button, at the top left. While it plays, it is a box under them with its state, mode, deaths, goal and area, and **Pause** / **Resume** and **Panel**. A click on either opens the panel. Both are hidden while a shop, the stash or another window is open on the left, and in a joined or hosted network game while the bot is off.
 

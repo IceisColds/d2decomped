@@ -24,8 +24,9 @@ void ClientSession::open_journey() {
     fight.on_incoming = {};
     fight.on_drink = {};
     fight.on_victory = {};
-    fight.on_direct_hit = {};
-    party_totals.clear();
+    fight.on_party_hit = {};
+    fight.on_raise_time = {};
+    party_meter = {};
     if (!watching) return;
     const auto& leader = world.lead().character;
     journey.open(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "journey.log",
@@ -36,24 +37,29 @@ void ClientSession::open_journey() {
     journey_waypoints = leader.header.waypoints[index];
     journey_dead = fight.dead();
     journey_loot = loot_log.rows().size();
-    fight.on_direct_hit = [this](int id, int loss) {
-        if (const auto* source = fight.hero_of(id)) party_totals[source->character.name].direct += loss;
+    fight.on_party_hit = [this](int id, d2d::game::HitSource source, int loss) {
+        if (const auto* owner = fight.hero_of(id)) party_meter.hit(owner->character.name, source, loss);
+        else party_meter.unknown(loss);
+    };
+    fight.on_raise_time = [this](int id, float seconds) {
+        if (const auto* helper = fight.hero_of(id)) party_meter.totals(helper->character.name).raising += seconds;
     };
     fight.on_incoming = [this](int id, std::int64_t damage) {
-        if (const auto* target = fight.hero_of(id); target && damage > 0) party_totals[target->character.name].incoming += damage;
+        if (const auto* target = fight.hero_of(id); target && damage > 0) party_meter.totals(target->character.name).incoming += damage;
         if (battle_step.id >= 0 && id == world.lead().id && damage > 0) battle_step.incoming += damage;
     };
     fight.on_drink = [this](int id) {
-        if (const auto* drinker = fight.hero_of(id)) ++party_totals[drinker->character.name].potions;
+        if (const auto* drinker = fight.hero_of(id)) ++party_meter.totals(drinker->character.name).potions;
         if (battle_step.id >= 0 && id == world.lead().id) ++battle_step.potions;
     };
     fight.on_victory = [this](const Monster& victim) {
-        if (fight.actor) ++party_totals[fight.actor->character.name].kills;
+        if (fight.actor) ++party_meter.totals(fight.actor->character.name).kills;
         if (battle_step.id >= 0 && victim.id == battle_step.id) battle_step.credited = true;
     };
 }
 
 void ClientSession::begin_battle_step() {
+    party_meter.step();
     battle_step = {};
     if (!world.level || world.level != fight.mon_level || !world.game_data || fight.dead()) return;
     const auto arena = std::ranges::find(kActBosses, world.level->id, &ActBoss::area);

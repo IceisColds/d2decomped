@@ -298,6 +298,7 @@ target_sources(d2d PRIVATE
     autopilot/loot_log.cpp
     autopilot/offline.cpp
     autopilot/panel.cpp
+    autopilot/party_meter.cpp
     autopilot/recap.cpp
     common.cpp
     devctl/debug.cpp

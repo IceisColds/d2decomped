@@ -11,6 +11,7 @@
 #include "cues.hpp"
 #include "gamedata.hpp"
 #include "loot.hpp"
+#include "party_hits.hpp"
 #include "spawning.hpp"
 
 #include <chat_commands.hpp>
@@ -973,7 +974,8 @@ struct Fight {
     std::function<void(int, std::int64_t)> on_incoming;
     std::function<void(int)> on_drink;
     std::function<void(const Monster&)> on_victory;
-    std::function<void(int, int)> on_direct_hit;   // hero id, hostile life removed in 256ths
+    std::function<void(int, HitSource, int)> on_party_hit;   // hero id or -1, source, hostile life removed in 256ths
+    std::function<void(int, float)> on_raise_time;       // hero id and seconds actually channelled
     std::vector<int> cloaks;                       // Cloak of Shadows' state (153) put on a player or a Shadow since then: its auralen
 
     // The merc as a fighter: its hireling damage, attack rating, defense.

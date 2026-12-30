@@ -1415,11 +1415,18 @@ auto Fight::land(std::size_t monster_index, const d2d::rules::Blow& blow, bool b
         raise_attack_event();
         if (blow.soft) { target.left_mode = "hit"; target.struck_event = target.struck_event || target.mode != "GH"; }   // event 4 tests mode 3 at the hit
         // A pet's kill raises its event 9 on the pet, which wears no gear (KillRecord::none).
-        const int prior = on_direct_hit && target.align == 0 && striker == player_foe_id() ? target.life_fine() : 0;
+        const int prior = on_party_hit && target.align == 0 ? target.life_fine() : 0;
         const bool fatal = blow_hurt(*game_data, target, blow, now_ms, !blow.no_get_hit);
         if (prior > 0) {
             const int removed = prior - std::max(0, target.life_fine());
-            if (removed > 0) on_direct_hit(actor->id, removed);
+            if (removed > 0) {
+                HitSource source = HitSource::unknown;
+                if (striker == player_foe_id()) source = HitSource::player;
+                else if (striker == merc_foe_id()) source = HitSource::hireling;
+                else if (striker >= 0 && std::ranges::any_of(actor->pets, [striker](const Pet& pet) { return pet.monster.id == striker; }))
+                    source = HitSource::pet;
+                on_party_hit(source == HitSource::unknown ? -1 : actor->id, source, removed);
+            }
         }
         if (fatal) {
             const bool by_pet = std::ranges::any_of(actor->pets, [&](const Pet& each) { return each.monster.id == striker; });
@@ -1515,7 +1522,14 @@ auto Fight::monster_dots(std::uint32_t now_ms, float elapsed) -> void {
             if (whole == 0) continue;
             monster.dot_acc -= whole;
             if (whole < 0) heal(monster, -whole);
-            else monster.hit_points -= whole;
+            else {
+                if (on_party_hit && monster.align == 0) {
+                    const int credited = ongoing_owner(now_ms < monster.poison_until && monster.poison_rate > 0, monster.poison_owner,
+                                                       now_ms < monster.bleed_until && monster.bleed_rate > 0, monster.bleed_owner);
+                    on_party_hit(credited, HitSource::ongoing, ongoing_loss(monster.life_fine(), whole));
+                }
+                monster.hit_points -= whole;
+            }
             if (!monster.alive()) {
                 // The kill is its poison's owner's, else its bleeding's (FUN_0057e7b0 on the state list's owner): that
                 // player's experience and quest credit; a monster's poison, nobody's. The owner is the list's type and

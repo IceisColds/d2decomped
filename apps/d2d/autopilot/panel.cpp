@@ -558,36 +558,55 @@ PartyParts party_parts() {
     return parts;
 }
 
-Rect meters_button() {
+Rect meters_button(int index = 0) {
     const auto note = party_parts().note;
-    return { note.x, note.y, 110, note.high };
+    return { note.x + index * 102, note.y - 12, 96, 34 };
 }
 
-void draw_meters(Canvas& canvas, const Model& model, const Rect& roster) {
-    std::int64_t sum = 0;
-    for (const auto& row : model.party) sum += row.totals.direct;
-    const auto line = [&](int y, const std::array<std::string, 6>& cells, Colour ink) {
-        constexpr int stops[] = { 12, 148, 242, 316, 385, 480, 550 };
-        for (int col = 0; col < 6; ++col)
-            canvas.text(roster.x + stops[col], y, fit(canvas, cells[std::size_t(col)], Face::small, stops[col + 1] - stops[col] - 4),
-                        Face::small, ink);
-    };
-    line(roster.y + 16, { "THIS GAME", "DIRECT", "SHARE", "KILLS", "HIT IN", "DRINKS" }, kGold);
-    int top = roster.y + 32;
-    for (const auto& row : model.party) {
-        if (top + 27 > roster.bottom()) break;
-        const auto& data = row.totals;
-        const double share = sum ? double(data.direct) / double(sum) : 0;
-        canvas.fill({ roster.x + 6, top, 544, 25 }, kCardFill);
-        if (share > 0) canvas.fill({ roster.x + 6, top, std::max(1, int(544 * share)), 25 }, { 40, 59, 54 });
-        line(top + 12, { row.name, std::to_string(data.direct / 256), sum ? std::format("{:.1f}%", share * 100) : "--",
-                         std::to_string(data.kills), std::to_string(data.incoming / 256), std::to_string(data.potions) },
-             row.leader ? kGold : row.joined ? kParchment : kMuted);
-        top += 29;
+void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int view, int mouse_x, int mouse_y) {
+    constexpr std::string_view names[] = { "Totals", "Sources", "Support" };
+    for (int index = 0; index < 3; ++index) {
+        const auto rect = meters_button(index + 1);
+        button(canvas, rect, names[index], {}, index == view ? ButtonStyle::active : ButtonStyle::normal,
+               { rect.contains(mouse_x, mouse_y), true, true });
     }
+    std::int64_t sum = 0;
+    for (const auto& row : model.party) sum += row.totals.total();
+    const int width = model.small_screen ? 548 : roster.wide - 12;
+    const auto line = [&](int y, const std::array<std::string, 6>& cells, Colour ink) {
+        constexpr int stops[] = { 0, 23, 40, 55, 70, 85, 100 };
+        for (int col = 0; col < 6; ++col) {
+            const int start = width * stops[col] / 100, end = width * stops[col + 1] / 100;
+            canvas.text(roster.x + 11 + start, y, fit(canvas, cells[std::size_t(col)], Face::small, end - start - 8),
+                        Face::small, ink);
+        }
+    };
+    if (view == 1) line(roster.y + 16, { "HERO", "DIRECT", "MERC", "PETS", "DOT", "TOTAL" }, kGold);
+    else if (view == 2) line(roster.y + 16, { "HERO", "HIT IN", "DRINKS", "RAISE SEC", "KILLS", "DPS" }, kGold);
+    else line(roster.y + 16, { "THIS GAME", "DAMAGE", "SHARE", "5s DPS", "KILLS", "HIT IN" }, kGold);
+    int top = roster.y + 30;
+    for (const auto& row : model.party) {
+        if (top + 26 > roster.bottom()) break;
+        const auto& data = row.totals;
+        const double share = sum ? double(data.total()) / double(sum) : 0;
+        canvas.fill({ roster.x + 6, top, width, 24 }, kCardFill);
+        if (!view && share > 0) canvas.fill({ roster.x + 6, top, std::max(1, int(width * share)), 24 }, { 40, 59, 54 });
+        const auto ink = row.leader ? kGold : row.joined ? kParchment : kMuted;
+        const auto points = [](std::int64_t fine) { return std::to_string(fine / 256); };
+        if (view == 1) line(top + 12, { row.name, points(data.direct), points(data.hireling), points(data.pets),
+                                        points(data.ongoing), points(data.total()) }, ink);
+        else if (view == 2) line(top + 12, { row.name, points(data.incoming), std::to_string(data.potions),
+                                 std::format("{:.2f}", data.raising), std::to_string(data.kills), std::format("{:.0f}", data.dps) }, ink);
+        else line(top + 12, { row.name, points(data.total()), sum ? std::format("{:.1f}%", share * 100) : "--",
+                              std::format("{:.0f}", data.dps), std::to_string(data.kills), points(data.incoming) }, ink);
+        top += 26;
+    }
+    const auto hint = view == 2 ? "Raise seconds count active channels, including interrupted attempts." :
+                      std::format("Unassigned damage: {}   /   Excluded from totals and shares", model.unassigned / 256);
+    canvas.text(roster.x + 12, roster.bottom() - 14, fit(canvas, hint, Face::small, width - 12), Face::small, kMuted);
 }
 
-void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bool meters) {
+void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bool meters, int meter_view) {
     const PartyParts parts = party_parts();
     box(canvas, parts.roster, kStone, kBronzeDim);
     const int first_x = parts.roster.x + 18;
@@ -599,7 +618,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bo
         int y = parts.roster.mid_y() + 8;
         for (const auto& line : lines) { canvas.text(parts.roster.mid_x(), y, line, Face::small, kMuted, Align::centre); y += 17; }
     } else if (meters) {
-        draw_meters(canvas, model, parts.roster);
+        draw_meters(canvas, model, parts.roster, meter_view, mouse_x, mouse_y);
     } else {
         const int head = parts.roster.y + 22;
         caption(canvas, cols[0], head, "HERO");
@@ -631,7 +650,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bo
     if (model.party_available) {
         const auto rect = meters_button();
         button(canvas, rect, meters ? "Lineup" : "Meters", {}, ButtonStyle::normal, { rect.contains(mouse_x, mouse_y) });
-        const auto hint = meters ? "Direct excludes pets, mercs and damage over time." : note;
+        const auto hint = meters ? "" : note;
         canvas.text(rect.right() + 10, rect.mid_y(), fit(canvas, hint, Face::small, parts.note.wide - 120), Face::small, kMuted);
     }
     button(canvas, parts.open, "Open Roster", "F8", ButtonStyle::normal, { parts.open.contains(mouse_x, mouse_y), model.party_available });
@@ -1939,7 +1958,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::overview: draw_overview(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
-    case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_, meters_); break;
+    case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_, meters_, meter_view_); break;
     case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
     case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_, live_, chapter_); break;
     case Tab::loot:
@@ -2001,6 +2020,9 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::builds: press_builds(x, y, brain); break;
     case Tab::party:
         if (model.party_available && meters_button().contains(x, y)) { meters_ = !meters_; return Action::none; }
+        if (model.party_available && meters_)
+            for (int index = 0; index < 3; ++index)
+                if (meters_button(index + 1).contains(x, y)) { meter_view_ = index; return Action::none; }
         return press_party(x, y, model);
     case Tab::grail: press_grail(x, y, model, grail_); break;
     case Tab::statistics:
