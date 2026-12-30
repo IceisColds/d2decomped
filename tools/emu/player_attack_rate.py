@@ -6,7 +6,8 @@
     uv run python player_attack_rate.py game cases.tsv > g.txt     # `id rate` (unit +0x4c)
 
 A case line is `id mode ias rate68 speed`: the player mode (A1, A2, TH, KK,
-SQ; SQ with Jab as the current skill, UseAttackRate set), stat 93
+SQ, S2; the current skill is Jab, in S2 Lightning Sentry, both with
+UseAttackRate set), stat 93
 item_fasterattackrate (raw), stat 68 attackrate (raw: 100 for a player with
 nothing, minus the weapon's speed, plus a skill's or aura's attackrate) and
 the AnimData speed.
@@ -17,14 +18,15 @@ As run: rate = FUN_00621740(stat 93: 120 v / (120 + v), v != 0) + stat 68,
 sias) with 100 - wsm + sias = rate68 (and sias - 30 in SQ).
 
 Hooked as in skill_attack_rate.py; FUN_006235a0 (dual wield) says no, so the
-two-weapon average isn't covered.
+two-weapon average isn't covered. Stat 105 (faster cast rate) is always 100:
+no mode here reads it, a trap's S2 included.
 """
 import random
 import sys
 
 import skill_attack_rate
 
-MODES = {"A1": 7, "A2": 8, "TH": 11, "KK": 12, "SQ": 18}
+MODES = {"A1": 7, "A2": 8, "TH": 11, "KK": 12, "S2": 14, "SQ": 18}
 AMAZON = 0
 
 
@@ -44,11 +46,11 @@ def game(path):
     e = drlg.boot()
     lines = mpq_cache().read("data\\global\\excel\\skills.txt").decode("latin1").split("\r\n")
     head = lines[0].split("\t")
-    skill = next(int(row[head.index("Id")]) for row in (line.split("\t") for line in lines[1:]) if row[0] == "Jab")
+    ids = {row[0]: int(row[head.index("Id")]) for row in (line.split("\t") for line in lines[1:]) if row[0] in ("Jab", "Lightning Sentry")}
     now = {}
     e.hook(0x620250, lambda e: 0x1000, 1)
-    e.hook(0x643CE0, lambda e: skill, 3)
-    e.hook(0x625500, lambda e: now["ias"] if e.arg(1) == 93 else 0, 3)
+    e.hook(0x643CE0, lambda e: now["skill"], 3)
+    e.hook(0x625500, lambda e: {93: now["ias"], 105: 100}.get(e.arg(1), 0), 3)
     e.hook(0x625480, lambda e: now["rate68"] if e.arg(1) == 68 else 0, 3)
     e.hook(0x6235A0, lambda e: 0, 1)
     e.hook(0x623C80, lambda e: 0, 2)
@@ -56,6 +58,7 @@ def game(path):
     unit, anim = e.alloc(0x100), e.alloc(0x40)
     for line in open(path, encoding="utf-8"):
         word = line.split()
+        now.update(skill=ids["Lightning Sentry" if word[1] == "S2" else "Jab"])
         now.update(ias=int(word[2]) & 0xFFFFFFFF, rate68=int(word[3]) & 0xFFFFFFFF)
         print(word[0], skill_attack_rate.run_mode(e, unit, anim, 0, AMAZON, MODES[word[1]], int(word[4])))
 

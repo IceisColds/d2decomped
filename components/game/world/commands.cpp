@@ -821,7 +821,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         if (std::holds_alternative<cmd::SwapWeapons>(command)) {
             namespace body = d2d::d2s::body_location;
             const int mode = actor->pmode;
-            if (!actor->character.expansion || fight.dead() || attack_mode(mode) || mode == kModeA2 || mode == kModeSC || mode == kModeTH) return;
+            if (!actor->character.expansion || fight.dead() || attack_mode(mode) || mode == kModeA2 || cast_mode(mode) || mode == kModeTH) return;
             // The hands come off first, right then left (FUN_0063d2b0 each),
             // then the switch's go in, right then left (FUN_0063d1d0 each).
             auto& items = actor->character.items;

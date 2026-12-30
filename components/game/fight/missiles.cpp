@@ -509,7 +509,7 @@ auto Fight::cast_missile(int skill, float target_x, float target_y, std::uint32_
         // rate, rules::sequence_sias) and its do on each event (player_modes). One whose sequence counts as a
         // cast (seqtrans SC: Lightning, Chain Lightning; FUN_006216e0) stays on the cast's FCR timing.
         const bool attack_sequence = skill_row->anim == "SQ" && skill_row->seqtrans != "SC";
-        const int mode = attack_sequence && !skill_sequence().empty() ? kModeSQ : skill_row->anim == "A1" || skill_row->anim == "TH" || attack_sequence ? kModeA1 : kModeSC;
+        const int mode = attack_sequence && !skill_sequence().empty() ? kModeSQ : skill_row->anim == "A1" || skill_row->anim == "TH" || attack_sequence ? kModeA1 : mode_of_cast(*skill_row);
         set_pmode(mode, now_ms);
         if (attack_sequence) start_sequence(now_ms);
         actor->pstruck = false;

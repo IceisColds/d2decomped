@@ -103,7 +103,7 @@ auto Fight::cast_summon(int skill, float target_x, float target_y, std::uint32_t
         actor->cast_item = item;
         actor->attack_mon = actor->attack_player = -1;
         turn_toward(target_x, target_y);
-        set_pmode(kModeSC, now_ms);
+        set_pmode(mode_of_cast(*skill_row), now_ms);
         actor->pstruck = false;
         return true;
     }

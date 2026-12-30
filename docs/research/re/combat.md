@@ -988,6 +988,9 @@ V (`tools/emu/swing_start.py`, game.exe's functions run natively, 11,270 cells o
   record a mode 0x12 sequence is counted at is the class's `GH` for the weapon class: FUN_00620f00 -> FUN_0066a9b0 -> FUN_0064f5b0, whose
   override table (0x745900) gives player modes 0x12 and 0x13 the mode token `gh` (compcode.md). d2d: `Fight::start_sequence`'s record;
   `seq_rate.py compare` agrees on all 7600 cells with it (the claws' GH speed, not A1's 208).
+- An Assassin's `anim` S2 skills (Fire Blast, Shock Web, Blade Sentinel and the five traps, all with UseAttackRate) are attacks to
+  `FUN_00623f50` (`FUN_00621580`, mode 0xe): effective IAS + stat 68, no faster cast rate. d2d: `Fight::mode_of_cast`; V:
+  `tools/emu/player_attack_rate.py`, `test_player_attack_rate`, `test_trap_speed`. Until 2026-12-30 d2d played them as casts (SC).
 - The end event's floor in game.exe is 2 ticks (`frame + max(n, 1) + 1`), not 1: the two differ only when one tick covers the whole rest of the
   animation (rate >= 256 (frames - start)), which no player record reaches; d2d's closed form gives the same for the real records.
 - U: which frames the client draws for a swing that starts in; d2d keeps drawing the whole animation over the shorter swing.

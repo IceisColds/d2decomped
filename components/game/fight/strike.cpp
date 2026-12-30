@@ -2711,7 +2711,7 @@ auto Fight::player_modes(bool held, std::uint32_t now_ms, float elapsed) -> bool
                 actor->item_charge = {};                            // the swing's over: skill_level is the character's again
                 if (!held) actor->attack_mon = actor->attack_player = -1;
             }
-        } else if (actor->pmode == kModeSC) {                       // a self cast: its state on the action frame
+        } else if (cast_mode(actor->pmode)) {                       // a self cast: its state on the action frame
             if (!actor->pstruck && now_ms >= actor->player.mode_ms + actor->action_ms) {
                 actor->pstruck = true;
                 const auto* skill = game_data->skills.get(actor->swing_skill);

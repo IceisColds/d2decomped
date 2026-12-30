@@ -846,6 +846,13 @@ auto Fight::player_anim(int mode) const -> const GameData::AnimTiming& {
         return game_data->composite_timing(cls, mode, gfx(), d2d::rules::unit_weapon_class(game_data->rules, actor->character.items, cls, mode));
     }
 
+// Skills.txt's anim S2: Fire Blast, Shock Web, Blade Sentinel and the traps. FUN_00623f50 rates it as an attack
+// (FUN_00621580: UseAttackRate), by IAS, the weapon's speed and Burst of Speed, and reads no faster cast rate
+// (tools/emu/player_attack_rate.py). Only an Assassin has the animation: another's cast stays SC.
+auto Fight::mode_of_cast(const d2d::rules::Skill& skill) const -> int {
+        return skill.anim == "S2" && player_anim(kModeS2).frames ? kModeS2 : kModeSC;
+    }
+
 auto Fight::player_disguise(int mode) const -> std::optional<GameData::Disguise> {
         std::vector<std::string_view> held;
         held.reserve(actor->self_states.size());
@@ -893,7 +900,7 @@ auto Fight::play_player_hit(std::uint32_t now_ms) -> void {
     }
 
 auto Fight::action_at() const -> std::uint32_t {
-        return attack_mode(actor->pmode) ? actor->action_ms : std::uint32_t(float(player_anim(actor->pmode).action_ms()) / actor->prate);
+        return attack_mode(actor->pmode) || actor->pmode == kModeS2 ? actor->action_ms : std::uint32_t(float(player_anim(actor->pmode).action_ms()) / actor->prate);
     }
 
 // A swing takes attack_ticks for the item attack speed and weapon
@@ -906,7 +913,7 @@ auto Fight::set_pmode(int mode, std::uint32_t now_ms) -> void {
         const int from = actor->pmode >= 0 ? actor->pmode : actor->owner_mode;
         actor->pmode = mode;
         actor->seq = {};                                           // a new mode's frames: start_sequence's, or a cast sequence's below
-        if (mode != kModeSC && mode != kModeA1 && mode != kModeSQ) actor->owed = {};   // a cast cut off before its action frame pays nothing
+        if (!cast_mode(mode) && mode != kModeA1 && mode != kModeSQ) actor->owed = {};   // a cast cut off before its action frame pays nothing
         actor->player.mode_ms = now_ms;
         actor->seq_since = now_ms;
         actor->player.walking = false;
@@ -916,7 +923,7 @@ auto Fight::set_pmode(int mode, std::uint32_t now_ms) -> void {
         const auto& anim = player_anim(mode == kModeSQ ? kModeA1 : mode);
         std::uint32_t len = anim.length_ms();
         std::optional<std::uint32_t> strike;   // an attack's action tick in ms
-        if (attack_mode(mode) && anim.frames) {
+        if ((attack_mode(mode) || mode == kModeS2) && anim.frames) {
             // An Amazon's or Sorceress's plain swing starts frames in (FUN_00623b10); a skill that swings another record (a throw plays A1 here) does not.
             const auto* swing_row = game_data->skills.get(actor->swing_skill);
             const bool plain = actor->swing_skill == 0 || (swing_row && swing_row->anim == "A1");
@@ -992,11 +999,11 @@ auto Fight::set_pmode(int mode, std::uint32_t now_ms) -> void {
         // weapon's swing for weaponsnd, and the class's own stsoundclass; stsounddelay holds
         // them back the swing's frames less 3 ticks (FUN_004ca500). Then its castoverlay
         // (ItemCastOverlay from an item), with no delay.
-        if (const auto* skill = game_data->skills.get(actor->swing_skill); skill && (attack_mode(mode) || mode == kModeSC)) {
+        if (const auto* skill = game_data->skills.get(actor->swing_skill); skill && (attack_mode(mode) || cast_mode(mode))) {
             static constexpr std::array<std::string_view, 7> kClassCode = { "ama", "sor", "nec", "pal", "bar", "dru", "ass" };
             const auto swing = d2d::rules::sound_ids::kSwing[std::size_t(actor->player_combat.hit_class & 0xf)];
             const int rate = int(anim.speed ? anim.speed : 256);
-            const int speed = attack_mode(mode) ? d2d::rules::attack_speed(rate, actor->player_combat.ias, actor->player_combat.wsm, actor->player_combat.sias + chill_rate(now_ms) + slow_rate(now_ms)) : rate;
+            const int speed = attack_mode(mode) || mode == kModeS2 ? d2d::rules::attack_speed(rate, actor->player_combat.ias, actor->player_combat.wsm, actor->player_combat.sias + chill_rate(now_ms) + slow_rate(now_ms)) : rate;
             const int swing_ticks = (swing.frames * 256 + 128) / speed;
             const std::uint32_t start_at = now_ms + (skill->st_sound_delay ? std::uint32_t(std::max(swing_ticks - 3, 0)) * 40 : 0);
             const bool item = from_charges(skill->id) && skill->item_cast_sound > 0;   // a charged entry (its owner's guid, FUN_004c6140)

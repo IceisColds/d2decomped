@@ -214,7 +214,7 @@ auto Fight::start_delay(std::uint32_t now_ms) -> void {
     }
 
 // FUN_004c6680's guard runs min(delay, 12) frames from the do (client_skill_guard); a cast's do comes on its
-// SC mode's action frame at the player's cast rate (set_pmode's), so the guard ends that far on. Till then
+// mode's action frame at the player's cast rate, or an S2's attack rate (set_pmode's), so the guard ends that far on. Till then
 // game.exe's client is in its own cast mode, which takes no new skill either.
 auto Fight::ground_cast_guard(int skill, std::uint32_t now_ms) -> std::uint32_t {
         const auto* row = game_data->skills.get(skill);
@@ -222,9 +222,13 @@ auto Fight::ground_cast_guard(int skill, std::uint32_t now_ms) -> std::uint32_t 
         const int lvl = skill_level ? skill_level(row->id) : 1;
         const int delay = d2d::rules::eval_calc(game_data->skills, row->delay, calc_env(), row->id, lvl);
         if (delay <= 0) return 0;
-        const auto& anim = player_anim(kModeSC);
-        const std::uint32_t action = anim.frames && anim.action >= 0
-            ? std::uint32_t(d2d::rules::cast_action_ticks(anim.action, int(anim.speed ? anim.speed : 256), actor->player_combat.fcr)) * 40 : 0;
+        const int mode = mode_of_cast(*row);
+        const auto& anim = player_anim(mode);
+        const int rate = int(anim.speed ? anim.speed : 256);
+        const auto& combat = actor->player_combat;
+        const std::uint32_t action = !anim.frames || anim.action < 0 ? 0
+            : 40 * std::uint32_t(mode == kModeS2 ? d2d::rules::attack_action_tick(anim.action, rate, combat.ias, combat.wsm, combat.sias + chill_rate(now_ms) + slow_rate(now_ms))
+                                                 : d2d::rules::cast_action_ticks(anim.action, rate, combat.fcr));
         return client_skill_guard(now_ms + action + std::uint32_t(delay) * 40, now_ms + action);
     }
 
@@ -1262,7 +1266,7 @@ auto Fight::curse_stats(const Hero::Curse& curse, const d2d::rules::CalcEnv& env
 // scrolls and tomes); the used-skill pointer lives from the skill's start to the end of its swing or cast (idle, walk and run clear it),
 // so only a swing or a cast is held by it. FUN_0057edd0 allows a get-hit from A1, A2, SC, TH, and from KK while its end event is queued.
 auto Fight::skill_in_use() const -> bool {
-        return attack_mode(actor->pmode) || actor->pmode == kModeA2 || actor->pmode == kModeSC || actor->pmode == kModeTH;
+        return attack_mode(actor->pmode) || actor->pmode == kModeA2 || cast_mode(actor->pmode) || actor->pmode == kModeTH;
     }
 
 auto Fight::hit_interrupts() -> bool {

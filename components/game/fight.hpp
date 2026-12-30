@@ -77,6 +77,8 @@ bool weapon_gate(const GameData& game_data, const Character& character, const d2
 // A known skill the character can't use now: drawn greyed, and a cast stops with impossible_1.
 bool skill_refused(const GameData& game_data, const Character& character, int id);
 inline bool attack_mode(int mode) { return mode == kModeA1 || mode == kModeKK || mode == kModeS1 || mode == kModeS3 || mode == kModeS4 || mode == kModeSQ; }
+// A mode whose skill does its work on the action frame, not by a blow: a cast, or an Assassin's S2 (her traps), at the attack's speed.
+inline bool cast_mode(int mode) { return mode == kModeSC || mode == kModeS2; }
 // A finishing move, which releases the charge-ups' charges: Attack, Dragon Talon, Dragon Tail, Dragon Claw.
 bool finisher(const d2d::rules::Skill* skill);
 
@@ -629,6 +631,7 @@ struct Fight {
     [[nodiscard]] const GameData::Appearance& gfx() const;
     // The hero's AnimData record in player mode `mode`: its disguise's monster's, else its class's in its gear.
     [[nodiscard]] const GameData::AnimTiming& player_anim(int mode) const;
+    [[nodiscard]] int mode_of_cast(const d2d::rules::Skill& skill) const;   // kModeS2 or kModeSC
     // The monster look a Werewolf / Werebear state gives the hero in player mode `mode`, none without one.
     [[nodiscard]] std::optional<GameData::Disguise> player_disguise(int mode) const;
     // A shapeshifted hero's swing rate when it starts from player mode `from`, 0 for AnimData's (rules::shifted_attack_speed).

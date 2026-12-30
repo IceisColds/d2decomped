@@ -166,7 +166,7 @@ void HostShows::begin(const Player& player, const Cast& started) {
     hero.cast_y = started.to_y;
     fight.turn_toward(started.to_x, started.to_y);
     const bool swings = skill->anim != "SC";
-    fight.set_pmode(swings ? d2d::game::kModeA1 : d2d::game::kModeSC, started.at_ms);
+    fight.set_pmode(skill->anim == "S2" ? fight.mode_of_cast(*skill) : swings ? d2d::game::kModeA1 : d2d::game::kModeSC, started.at_ms);
     caster.do_at = started.at_ms + (swings ? fight.action_at() : hero.action_ms);
 }
 

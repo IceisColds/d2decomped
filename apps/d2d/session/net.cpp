@@ -904,7 +904,8 @@ auto ClientSession::net_overlay() -> void {
                 auto& shown = net_other_modes[unit.id];
                 auto started = world_ms;
                 if (const auto* skill_row = unit.skill >= 0 ? scene->skills.get(unit.skill) : nullptr) {
-                    const int mode = skill_row->anim == "TH" ? d2d::game::kModeTH : skill_row->anim == "A1" ? kModeA1 : kModeSC;
+                    const int mode = skill_row->anim == "TH" ? d2d::game::kModeTH : skill_row->anim == "A1" ? kModeA1
+                                   : skill_row->anim == "S2" && unit.cls == d2d::d2s::kAssassin ? d2d::game::kModeS2 : kModeSC;
                     const auto elapsed = net_game->steady_now() - unit.skill_ms;
                     if (elapsed < scene->composite(unit.cls, mode, other.gfx).length_ms()) {
                         other.mode = mode;
