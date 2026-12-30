@@ -32,6 +32,7 @@ public:
     // At offline entry, reconcile identified stash copies with existing pickup history.
     void import_stash(const d2d::game::World& world);
     autopilot::FarmStats statistics;
+    autopilot_ui::Recap recap;
     std::vector<GrailEntry> collection;
     bool grail_warning = false;
     [[nodiscard]] bool grail_persistent() const { return !grail_path_.empty(); }

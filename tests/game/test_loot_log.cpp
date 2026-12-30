@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: game autopilot
-// test-sources: apps/d2d/autopilot/loot_log.cpp
+// test-sources: apps/d2d/autopilot/loot_log.cpp apps/d2d/autopilot/recap.cpp
 // test-includes: apps/d2d
 // The autopilot's Loot tab list (apps/d2d/autopilot/loot_log.cpp): what goes on it, once each, and where a
 // find is as it's worn, handed over, socketed or sold. Made-up rows (test_data.hpp); no game data.
@@ -215,6 +215,7 @@ int main() try {
     route_status.paused = false;
     route_status.mode = d2d::autopilot::Mode::farming;
     route_status.farm_target = "chaosbaal";
+    journal.recap.begin(journal.statistics.session(), open.name, 0, 1);
     journal.statistics.begin(route_status, 0, 0);
     auto unique = made("cap", 7, 301);
     unique.unique_id = 0;
@@ -222,6 +223,7 @@ int main() try {
     take(world, std::move(unique));
     assert(!journal.collection.front().copies);
     journal.statistics.finish(route_status, 0, 40);
+    assert(journal.recap.visible() == 1 && journal.recap.events().front().area == "Blood Moor");
     carried(301)->identified = true;
     open.name = "Town";
     journal.look(world);
@@ -236,7 +238,9 @@ int main() try {
     member.set_id = 0;
     member.identified = true;
     take(world, std::move(member));
+    assert(journal.recap.visible() == 1);   // manual finds stay in Loot
     journal.enter(world, "Galen", history);
+    assert(journal.recap.visible() == 0);
     assert(!journal.grail_warning && journal.collection.front().copies == 2 && journal.collection.back().copies == 1);
     assert(journal.collection.front().first.leader == "Lyra" && journal.collection.front().first.target == "0.chaosbaal");
     assert(journal.collection.back().first.target.empty());

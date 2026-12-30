@@ -22,7 +22,7 @@ class AutopilotHud {
 public:
     void draw(const Canvas& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y);
     // A left press. True when the overlay took it. `open_party`: open the offline party roster.
-    bool press(int mouse_x, int mouse_y, const ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party);
+    bool press(int mouse_x, int mouse_y, ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party);
     // A left button let go: true when the press was the overlay's, so what's under it doesn't act on the release.
     bool release();
     // Whether (x, y) is on the overlay, for right presses too.

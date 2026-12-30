@@ -538,6 +538,9 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             std::vector<Order> orders;
             const bool measuring = driving_autopilot();
             if (measuring) {
+                const auto& leader = world.lead().character;
+                loot_log.recap.begin(loot_log.statistics.session(), world.level ? std::string_view(world.level->name) : std::string_view{},
+                                     leader.header.active_difficulty(), int(leader.stats.get(d2d::d2s::kLevel)));
                 loot_log.statistics.begin(autopilot.status(), world.lead().character.header.active_difficulty(),
                                           world.lead().character.stats.get(d2d::d2s::kExp));
                 drive_autopilot();
@@ -563,7 +566,12 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             world.fight.screen = tick_screen();
             world.tick(orders, world_ms + kTickMs, world_ms);
             loot_log.follow(world);
-            if (measuring) loot_log.statistics.finish(autopilot.status(), world.lead().character.stats.get(d2d::d2s::kExp), kTickMs);
+            if (measuring) {
+                const auto& status = autopilot.status();
+                const auto& stats = world.lead().character.stats;
+                loot_log.statistics.finish(status, stats.get(d2d::d2s::kExp), kTickMs);
+                loot_log.recap.finish(loot_log.statistics.session(), int(stats.get(d2d::d2s::kLevel)), status.farm_target);
+            }
             world_ms += kTickMs;
             ticked = true;
         }

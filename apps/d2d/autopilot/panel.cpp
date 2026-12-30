@@ -77,6 +77,7 @@ enum class ButtonStyle { normal, primary, danger, active };
 struct ButtonLook {
     bool hover = false;
     bool enabled = true;
+    bool compact = false;
 };
 
 void button(Canvas& canvas, const Rect& rect, std::string_view label, std::string_view hotkey, ButtonStyle style, ButtonLook look = {}) {
@@ -88,7 +89,8 @@ void button(Canvas& canvas, const Rect& rect, std::string_view label, std::strin
     if (!look.enabled) { fill = kStone; edge = kBronzeDim; text = kFaint; }
     box(canvas, rect, fill, edge);
     if (hotkey.empty()) {
-        canvas.text(rect.mid_x(), rect.mid_y(), label, Face::body, text, Align::centre);
+        const auto face = look.compact ? Face::small : Face::body;
+        canvas.text(rect.mid_x(), rect.mid_y(), label, face, text, Align::centre);
         return;
     }
     // Label and a small hotkey badge, centred together.
@@ -851,11 +853,20 @@ void press_loot(int x, int y, const Model& model, std::optional<LootKind>& only,
 
 // --- Statistics ---------------------------------------------------------------------
 
-constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records" };
+constexpr std::string_view kViews[] = { "Session", "Lifetime", "Targets", "Heroes", "Rates", "Career", "Records", "Recap" };
 constexpr int kRows = 7;
 
-Rect view_button(int index) {
-    const auto area = content_rect();
+Rect stats_area(const Model& model) {
+    auto area = content_rect();
+    if (model.small_screen) {
+        area.wide = 556;
+        area.high = 310;
+    }
+    return area;
+}
+
+Rect view_button(int index, const Model& model) {
+    const auto area = stats_area(model);
     const int pitch = (area.wide + 8) / int(std::size(kViews));
     return { area.x + index * pitch, area.y, pitch - 8, 32 };
 }
@@ -1087,14 +1098,90 @@ void draw_career(Canvas& canvas, const CareerStats* stats, bool records) {
                 Face::small, data.warning ? kRed : kMuted);
 }
 
+constexpr int kRecapView = 7;
+
+Rect recap_button(int index, const Model& model) {
+    const auto area = stats_area(model);
+    const int pitch = (area.wide + 8) / 5;
+    return { area.x + index * pitch, area.bottom() - 30, pitch - 8, 30 };
+}
+
+int recap_last(const Recap& recap) {
+    return std::max(0, (int(recap.visible()) - 1) / kRows);
+}
+
+struct Description {
+    std::string title;
+    Colour colour;
+};
+
+Description describe(const Model& model, const Moment& event) {
+    if (event.kind == Highlight::find && event.row < model.loot.size()) {
+        const auto& item = model.loot[event.row];
+        return { item.finder + " found " + item.name, item.colour };
+    }
+    if (event.kind == Highlight::run) return { std::format("Cleared {}", autopilot::farm_name(event.detail)), kBlue };
+    return { event.detail, event.kind == Highlight::level ? kGreen : event.kind == Highlight::exit ? kAmber : kRed };
+}
+
+void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int mouse_y) {
+    const auto area = stats_area(model);
+    if (!model.recap || !model.statistics) {
+        canvas.text(area.x, area.y + 60, "Recap requires offline play.", Face::small, kMuted);
+        return;
+    }
+    const auto& log = *model.recap;
+    const auto& start = log.baseline();
+    const auto& now = model.statistics->session();
+    const int last = recap_last(log), page = std::clamp(asked, 0, last);
+    const auto line = [&](int y, const std::string& text, Colour colour) {
+        canvas.text(area.x + 10, area.y + y, fit(canvas, text, Face::small, area.wide - 20), Face::small, colour);
+    };
+    const Rect banner{ area.x, area.y + 40, area.wide, 50 };
+    box(canvas, banner, kCardFill, kBronzeDim);
+    accent(canvas, banner, kGold);
+    line(55, std::format("{}   {}     Runs {}     Deaths {}     Exits {}",
+                         log.marked() ? "SINCE MARK" : "SESSION", elapsed(now.active_ms - start.active_ms),
+                         now.runs - start.runs, now.deaths - start.deaths, now.chickens - start.chickens), kGold);
+    line(76, std::format("Net XP {:+}     Gold {}     Unique {}     Set {}     Vex+ {}", now.experience - start.experience,
+                         now.gold - start.gold, now.uniques - start.uniques, now.sets - start.sets, now.high_runes - start.high_runes), kParchment);
+    if (!log.visible()) line(120, "Waiting for a level, completed run, notable find, death or emergency exit.", kMuted);
+    for (int index = 0; index < kRows; ++index) {
+        const auto offset = std::size_t(page * kRows + index);
+        if (offset >= log.visible()) break;
+        const auto& event = log.events()[offset];
+        const auto [title, colour] = describe(model, event);
+        const int y = area.y + 105 + index * (model.small_screen ? 22 : 25);
+        if (index % 2 == 0) canvas.fill({ area.x, y - 10, area.wide, 21 }, kCardFill);
+        const auto place = std::format("{} / {}", autopilot::difficulty_label(event.difficulty), event.area);
+        canvas.text(area.x + 8, y, fit(canvas, elapsed(event.millis - start.active_ms), Face::small, 76), Face::small, kMuted);
+        const int split = model.small_screen ? 340 : 408;
+        canvas.text(area.x + 90, y, fit(canvas, title, Face::small, split - 98), Face::small, colour);
+        canvas.text(area.x + split, y, fit(canvas, place, Face::small, area.wide - split - 8), Face::small, kParchment);
+    }
+    line(area.high - 50, std::format("Page {} / {}    {}    {}", page + 1, last + 1, log.truncated() ? "Latest 128 only" : "Newest first",
+                          log.marked() ? "Clear mark returns to the whole session." : "Mark now to track what happens while away."), kMuted);
+    const auto control = [&](int index, std::string_view text, bool enabled) {
+        const auto rect = recap_button(index, model);
+        button(canvas, rect, text, {}, ButtonStyle::normal, { rect.contains(mouse_x, mouse_y), enabled, true });
+    };
+    control(0, log.marked() ? "Clear mark" : "Mark now", true);
+    control(3, "Newer", page > 0);
+    control(4, "Older", page < last);
+}
+
 void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y) {
     const auto area = content_rect();
     const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
         button(canvas, rect, label, {}, selected ? ButtonStyle::active : ButtonStyle::normal,
-               { rect.contains(mouse_x, mouse_y), enabled });
+               { rect.contains(mouse_x, mouse_y), enabled, true });
     };
     for (int index = 0; index < int(std::size(kViews)); ++index)
-        control(view_button(index), kViews[index], index == view, true);
+        control(view_button(index, model), kViews[index], index == view, true);
+    if (view == kRecapView) {
+        draw_recap(canvas, model, asked, mouse_x, mouse_y);
+        return;
+    }
     if (view >= 5) {
         draw_career(canvas, model.career, view == 6);
         return;
@@ -1690,7 +1777,16 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::grail: press_grail(x, y, model, grail_); break;
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
-            if (view_button(index).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
+            if (view_button(index, model).contains(x, y)) { stats_view_ = index; stats_page_ = 0; }
+        if (stats_view_ == kRecapView && model.recap && model.statistics) {
+            if (recap_button(0, model).contains(x, y)) {
+                stats_page_ = 0;
+                return Action::toggle_mark;
+            }
+            if (recap_button(3, model).contains(x, y)) --stats_page_;
+            if (recap_button(4, model).contains(x, y)) ++stats_page_;
+            stats_page_ = std::clamp(stats_page_, 0, recap_last(*model.recap));
+        }
         if (stats_view_ >= 2 && stats_view_ <= 4 && model.statistics) {
             const auto parts = loot_parts();
             if (parts.newer.contains(x, y)) --stats_page_;

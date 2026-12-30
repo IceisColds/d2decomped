@@ -97,6 +97,8 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     model.collection = session.loot_log.collection;
     model.grail_warning = session.loot_log.grail_warning;
     model.grail_persistent = session.loot_log.grail_persistent();
+    if (model.local_game) model.recap = &session.loot_log.recap;
+    model.small_screen = !large_screen();
     model.statistics = &session.loot_log.statistics;
     if (model.local_game && !session.career.hero.name.empty()) model.career = &session.career;
     if (model.party_available) {
@@ -134,11 +136,12 @@ void AutopilotHud::draw(const Canvas& framebuffer, const Scene& scene, const Cli
     panel_.draw(canvas, model_of(session));
 }
 
-bool AutopilotHud::press(int mouse_x, int mouse_y, const ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party) {
+bool AutopilotHud::press(int mouse_x, int mouse_y, ClientSession& session, d2d::autopilot::Brain& brain, bool& open_party) {
     open_party = pressed_ = false;
     if (!shown(panel_, session)) return false;
     bool taken = false;
     const autopilot_ui::Action action = panel_.press(mouse_x, mouse_y, model_of(session), brain, taken);
+    if (action == autopilot_ui::Action::toggle_mark) session.loot_log.recap.toggle_mark(session.loot_log.statistics.session());
     if (action == autopilot_ui::Action::plan_gear)
         panel_.set_plan(autopilot::plan_party_gear(session.world, panel_.priority()));
     if (action == autopilot_ui::Action::optimize_gear)

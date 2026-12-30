@@ -8,6 +8,7 @@
 #include "autopilot/career.hpp"
 #include "autopilot/craft_report.hpp"
 #include "autopilot/grail_history.hpp"
+#include "autopilot/recap.hpp"
 
 #include <autopilot.hpp>
 #include <farm_stats.hpp>
@@ -93,6 +94,8 @@ struct Model {
     std::span<const GrailEntry> collection;
     bool grail_warning = false, grail_persistent = false;
     const autopilot::FarmStats* statistics = nullptr;
+    const Recap* recap = nullptr;
+    bool small_screen = false;
     const CareerStats* career = nullptr;
 };
 
@@ -105,7 +108,7 @@ struct GrailFilter {
 };
 
 // What a click asks the session to do.
-enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear };
+enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear, toggle_mark };
 
 class Panel {
 public:

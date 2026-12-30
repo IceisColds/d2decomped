@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
-// test-sources: apps/d2d/autopilot/panel.cpp
+// test-sources: apps/d2d/autopilot/panel.cpp apps/d2d/autopilot/recap.cpp
 // test-includes: apps/d2d
 // The autopilot panel (apps/d2d/autopilot/panel.cpp): the button and the status box open the
 // tabbed panel, tabs switch and keep their gaps, every press on the panel is
@@ -336,6 +336,69 @@ int main() try {
         click_text(panel, model, brain, "Career");
         draw(seen, panel, model);
         assert(seen.has("TOTAL KILLS") && !seen.has("BEST KILL STREAK"));
+    }
+
+    // Session highlights use the departure area across a restart and the current Loot name.
+    {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        d2d::autopilot::FarmStats stats;
+        Recap recap;
+        model.statistics = &stats;
+        model.recap = &recap;
+        model.status.mode = Mode::farming;
+        model.status.farm_target = "countess";
+        std::vector<LootRow> items{ { .name = "Ring", .finder = "Lyra" } };
+        model.loot = items;
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Recap");
+        Recorder seen;
+        recap.begin(stats.session(), "Tower", 2, 70);
+        stats.begin(model.status, 2, 10);
+        stats.pickup("Lyra", 7, "rin");
+        recap.find(0, "Tower");
+        ++model.status.runs;
+        stats.finish(model.status, 24, 2000);
+        recap.finish(stats.session(), 71, "countess");
+        draw(seen, panel, model);
+        assert(seen.has("Lyra found Ring") && seen.has("Level 71") && seen.has("Cleared Countess"));
+        model.small_screen = true;
+        draw(seen, panel, model);
+        for (const auto label : { "Recap", "Mark now", "Older", "Newer", "Hell / Tower" }) {
+            const auto [x, y] = seen.centre_of(label);
+            assert(x < 640 && y < 480);
+        }
+        items.front().name = "Stone of Jordan";
+        assert(click_text(panel, model, brain, "Mark now").action == Action::toggle_mark);
+        recap.toggle_mark(stats.session());
+        assert(recap.visible() == 0);
+        recap.begin(stats.session(), "Travincal", 2, 71);
+        stats.begin(model.status, 2, 24);
+        ++model.status.chickens;
+        stats.new_game();
+        stats.finish(model.status, 0, 1000);
+        recap.finish(stats.session(), 71, "countess");
+        draw(seen, panel, model);
+        assert(seen.has("00:00:01") && seen.has("Hell / Travincal") && seen.has("Emergency exit"));
+        assert(!seen.has("Level 71") && recap.visible() == 1);
+        assert(click_text(panel, model, brain, "Clear mark").action == Action::toggle_mark);
+        recap.toggle_mark(stats.session());
+        draw(seen, panel, model);
+        assert(seen.has("Lyra found Stone of Jordan") && seen.has("00:00:03"));
+        for (int i = 0; i < 4; ++i) recap.find(0, "Tower");
+        click_text(panel, model, brain, "Older");
+        draw(seen, panel, model);
+        assert(seen.has("Lyra found Stone of Jordan") && !seen.has("Emergency exit"));
+        click_text(panel, model, brain, "Newer");
+        draw(seen, panel, model);
+        assert(seen.has("Emergency exit"));
+        recap.toggle_mark(stats.session());
+        for (std::size_t i = 0; i <= Recap::capacity; ++i) recap.find(i, "Tower");
+        assert(recap.truncated() && recap.visible() == Recap::capacity && recap.events().back().row == 1);
+        recap.toggle_mark(stats.session());
+        recap.toggle_mark(stats.session());
+        assert(!recap.truncated() && recap.visible() == 0 && recap.baseline().experience == 14);
     }
 
     // A completed run, the finder and the target are visible on their own pages.

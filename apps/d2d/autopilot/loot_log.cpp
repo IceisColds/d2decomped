@@ -237,7 +237,10 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
                                        world.lead().character.header.active_difficulty(), finder, row.area, character_, statistics.active_target() };
         }
         row.target = statistics.active_target();
+        const auto high = statistics.session().high_runes;
         statistics.pickup(finder, item.quality, item.code);
+        if (!row.target.empty() && (*kind == LootKind::unique || *kind == LootKind::set || statistics.session().high_runes > high))
+            recap.find(rows_.size(), row.area);
         if (item.identified && item.quality == 6 && item.code == "rin")
             statistics.ring(row.target, finder, autopilot::rare_ring_points(item));
         name_row(world, item, row);
