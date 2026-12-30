@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "autopilot/camp.hpp"
 #include "render/canvas.hpp"
 
 #include <autopilot.hpp>
@@ -39,11 +40,16 @@ struct OfflineParty {
     void enter(ClientSession& session);
     void leave();
     void tick(d2d::game::World& world, std::vector<d2d::game::Order>& orders);
-    void draw(const Canvas& framebuffer, const ClientSession& session) const;
+    void draw(const Canvas& framebuffer, const ClientSession& session, int mouse_x, int mouse_y) const;
+    bool inspect(const ClientSession& session, int hovered);
+    void reset_camp() { selected_ = -1; history_.shown = false; }
     void click(ClientSession& session, int mouse_x, int mouse_y);
     static d2d::game::Character load(const Scene& scene, const std::filesystem::path& directory, const std::string& name,
                                      int cls, d2d::rules::Rng& rng);
 private:
+    void select(const ClientSession& session, int index);
+    camp::History history_;
+    int selected_ = -1;
     std::string leader_;                      // whose roster `slots` holds
     d2d::game::CharacterStore store_;         // where the heroes are saved
     void join(ClientSession& session, Slot& slot);

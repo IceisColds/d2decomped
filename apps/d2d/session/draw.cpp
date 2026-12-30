@@ -182,7 +182,7 @@ auto ClientSession::draw(const Canvas& framebuffer, const Mouse& mouse, std::uin
         draw_loot(framebuffer);
         draw_coop_portraits(framebuffer, left_panel_open());
         if (scene) autopilot_hud.draw(framebuffer, *scene, *this, mouse.x, mouse.y);
-        if (scene && offline_party.available && !autopilot_hud.open() && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this);
+        if (scene && offline_party.available && !autopilot_hud.open() && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this, mouse.x, mouse.y);
         return;
     }
     const int off = (screen_w - ui_width()) / 2;
@@ -193,7 +193,7 @@ auto ClientSession::draw(const Canvas& framebuffer, const Mouse& mouse, std::uin
     draw_loot(framebuffer);
     draw_coop_portraits(framebuffer, left_panel_open());       // on the whole frame: widescreen's spare width
     if (scene) autopilot_hud.draw(framebuffer, *scene, *this, mouse.x, mouse.y);
-    if (scene && offline_party.available && !autopilot_hud.open() && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this);
+    if (scene && offline_party.available && !autopilot_hud.open() && !net_game && !lan_host && !lan_client) offline_party.draw(framebuffer, *this, mouse.x, mouse.y);
 }
 
 // The side panels' quarter (rules::panel_view_shift) onto the camera, in

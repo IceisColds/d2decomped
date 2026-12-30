@@ -126,6 +126,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
                 if (toggle) offline_party.open = !offline_party.open;
                 else if (std::ranges::contains(keys_this_frame, SDLK_ESCAPE)) offline_party.open = false;
                 else if (mouse.press_this_frame) offline_party.click(*this, mouse.x, mouse.y);
+                if (!offline_party.open || toggle) offline_party.reset_camp();
                 autopilot_hud.close();
                 keys_this_frame.clear();
                 mouse = {};
@@ -1293,8 +1294,14 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
                           || autopilot_hud.covers(mouse.x, mouse.y, *this);
         // A press on the UI stays the UI's while the button is held: no walk
         // starts under a menu that just closed.
-        if (mouse.press_this_frame) press_on_ui = over_ui;
-        else if (!mouse.down) press_on_ui = false;
+        if (mouse.press_this_frame) {
+            press_on_ui = over_ui;
+            if (!over_ui && pad_field() && !pad_playing && !touch_enabled && !net_game && !lan_host && !lan_client
+                && !view.dead && !view.ghost && !autopilot_hud.open() && offline_party.inspect(*this, hovered_npc)) {
+                press_on_ui = true;
+                mouse = {};
+            }
+        } else if (!mouse.down) press_on_ui = false;
         // The right button's: only a press the field took goes on while held (FUN_0044c180 sets
         // 0x7a0654 from the click map's answer; FUN_0044c2c0 sends held frames only while it's set).
         right_hold = hand_hold::right_latch(right_hold, mouse.rpress_this_frame, mouse.rdown, over_ui || press_on_ui);

@@ -12,6 +12,11 @@ Any other softcore expansion character can lead the same seven heroes in a local
 
 - **F8** or the Party button opens the roster and pauses the game. Click a build to cycle Auto and the two native class plans. Choices guide future points. A build change does not refund spent points.
 - **Join** and **Bench** work in town. Benching saves the character. **F8** or **Escape** resumes play.
+- **Visit Camp** is available on the offline roster in town. You can also left-click a joined follower in town with the mouse while the field is clear. The game pauses as it does for the roster. Click one of the seven portraits to switch heroes. **Roster** returns to the lineup. **Close**, Escape and F8 resume play.
+- **Equipment** lists worn items and both weapon sets. Hover over an item for its description. Inspection is read-only. A benched hero's save stays closed. Join the hero using the roster to inspect equipment.
+- **View history** shows this companion's personal bests and damage wins with the current leader on the current difficulty, newest first. **Newer** and **Older** page through the journal. Hall totals instead follow the hero name across lineups on that difficulty.
+- Camp titles describe Hall awards. Two consecutive damage wins give **Reigning champion**. Otherwise the most wins in raising time, kills, burst or damage give **Lifeline**, **Slayer**, **Heavy hitter** or **Vanguard** respectively. Raising time includes interrupted attempts. Titles have no gameplay effects.
+
 - **F10** toggles control of Lyra. With autopilot off, lead the party yourself. **F11** pauses bot decisions while autopilot is enabled. Use F8 to freeze the world.
 - Only the leader clicks level entrances. Followers skip moves that would click a return warp.
 - The leader chooses when the party crosses an outdoor boundary. A follower still on the previous map can walk across without pulling everyone back.

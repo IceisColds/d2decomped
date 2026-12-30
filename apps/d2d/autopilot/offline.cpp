@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "autopilot/offline.hpp"
 
+#include "autopilot/camp.hpp"
 #include "autopilot/hud.hpp"
 #include "common.hpp"
+#include "items/items.hpp"
 #include "load.hpp"
+#include "render/world_view.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 #include "session.hpp"
@@ -12,6 +15,7 @@
 #include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <font.hpp>
+#include <item_text.hpp>
 #include <level.hpp>
 #include <log.hpp>
 #include <palette.hpp>
@@ -19,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <span>
@@ -91,6 +96,7 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
 
 // Not a party game (a network or LAN one): the roster stays as it was, unused.
 void OfflineParty::leave() {
+    reset_camp();
     available = enabled = open = false;
     for (auto& slot : slots) {
         slot.player = -1;
@@ -156,8 +162,35 @@ void OfflineParty::tick(d2d::game::World& world, std::vector<d2d::game::Order>& 
     }
 }
 
+void OfflineParty::select(const ClientSession& session, int index) {
+    selected_ = index;
+    history_.select(session.journey, slots[std::size_t(index)].name, session.party_meter.difficulty());
+}
+
+bool OfflineParty::inspect(const ClientSession& session, int hovered) {
+    if (!available || open || !enabled || !d2d::game::in_town(session.world.level)) return false;
+    const int index = camp::target(hovered, session.view.others, slots);
+    if (index < 0) return false;
+    select(session, index);
+    open = true;
+    return true;
+}
+
 void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     message.clear();
+    if (selected_ >= 0) {
+        const camp::Layout layout(ui_width(), ui_height());
+        if (layout.close().contains(mouse_x, mouse_y)) open = false;
+        else if (layout.roster().contains(mouse_x, mouse_y)) reset_camp();
+        else if (const int index = layout.pick(mouse_x, mouse_y); index >= 0) select(session, index);
+        else history_.click(layout, mouse_x, mouse_y);
+        return;
+    }
+    if (d2d::game::in_town(session.world.level) && camp::kCampButton.contains(mouse_x, mouse_y)) {
+        const auto joined = std::ranges::find_if(slots, [](const Slot& slot) { return slot.player >= 0; });
+        select(session, joined == slots.end() ? 0 : int(joined - slots.begin()));
+        return;
+    }
     if (mouse_x >= 616 && mouse_x < 712 && mouse_y >= 67 && mouse_y < 101) { open = false; return; }
     if (mouse_y < kTop || mouse_y >= kTop + kRow * 8) return;
     const int row = (mouse_y - kTop) / kRow;
@@ -185,7 +218,7 @@ void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     store(session);
 }
 
-void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session) const {
+void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session, int mouse_x, int mouse_y) const {
     const auto& scene = *session.scene;
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto& font = scene.font_small.line_height() > 0 ? scene.font_small : scene.font;
@@ -207,7 +240,126 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session)
         text(89, 50, enabled ? std::format("F8   Party   {} / 8", count) : std::string("Party"), true);
         return;
     }
+    if (d2d::game::in_town(session.world.level) && selected_ >= 0) {
+        const camp::Layout layout(ui_width(), ui_height());
+        const auto card = [&](camp::Box rect, bool active) {
+            box(rect.x, rect.y, rect.width, rect.height, active);
+        };
+        const auto control = [&](camp::Box rect, std::string_view label) {
+            card(rect, rect.contains(mouse_x, mouse_y));
+            text(rect.x + (rect.width - font.measure(label)) / 2, rect.y + 6, label, true);
+        };
+        const auto fit = [&](std::string value, int pixels) {
+            if (font.measure(value) <= pixels) return value;
+            while (!value.empty() && font.measure(value) + font.measure("...") > pixels) {
+                auto start = value.size() - 1;
+                while (start && (static_cast<unsigned char>(value[start]) & 0xc0) == 0x80) --start;
+                value.resize(start);
+            }
+            return value + "...";
+        };
+        const auto member_of = [&](const Slot& slot) {
+            const auto& players = session.world.players;
+            const auto found = std::ranges::find_if(players, [&](const auto& player) {
+                return slot.player >= 0 && player->id == slot.player && player->offline_follower;
+            });
+            return found == players.end() ? nullptr : found->get();
+        };
+        card(layout.frame(), true);
+        const int left = layout.left + 14, top = layout.top;
+        const int difficulty = session.party_meter.difficulty();
+        text(left, top + 14, std::format("CAMP    /    {}    /    Paused", d2d::autopilot::difficulty_label(difficulty)), true);
+        control(layout.roster(), "Roster");
+        control(layout.close(), "Close");
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        for (int index = 0; index < int(slots.size()); ++index) {
+            const auto& slot = slots[std::size_t(index)];
+            const auto rect = layout.portrait(index);
+            card(rect, index == selected_ || rect.contains(mouse_x, mouse_y));
+            const int middle = rect.x + rect.width / 2;
+            if (const auto* member = member_of(slot); member && !member->ghost && !member->body) {
+                const auto& look = member->character.appearance;
+                const auto& anim = scene.composite(slot.cls, d2d::game::kModeTN,
+                    look ? *look : scene.starting_gear[std::size_t(slot.cls)]);
+                draw_composite(framebuffer, anim, pal, index < 3 ? 2 : 0,
+                               std::uint32_t(now) + std::uint32_t(index * 317), middle + offset, rect.y + 89);
+            } else {
+                const auto& icon = scene.class_icons[std::size_t(slot.cls)];
+                if (icon.total_frames()) {
+                    const auto& frame = icon.frame(0, 0);
+                    blit_sprite(framebuffer, frame, pal, middle + offset - int(frame.width) / 2, rect.y + 14);
+                }
+                const std::string_view state = member ? "Fallen" : "Bench";
+                text(middle - font.measure(state) / 2, rect.y + 76, state);
+            }
+            text(middle - font.measure(slot.name) / 2, rect.y + 100, slot.name, selected_ == index);
+        }
+        const auto& slot = slots[std::size_t(selected_)];
+        const auto* member = member_of(slot);
+        const auto record = session.party_meter.career(slot.name);
+        const auto current = session.party_meter.read(slot.name);
+        const std::string level = member ? std::format("  L{}", member->character.stats.get(d2d::d2s::kLevel)) : std::string{};
+        text(left, top + 174, std::format("{}  /  {}{}", slot.name, kClasses[slot.cls], level), true);
+        text(left, top + 195, camp::distinction(record), true);
+        text(left, top + 216, build_name(slot.build, slot.cls));
+        text(left, top + 245, "THIS GAME", true);
+        text(left, top + 263, std::format("{} damage   {} kills", current.total() / 256, current.kills));
+        text(left, top + 291, "HALL OF FAME", true);
+        text(left, top + 309, std::format("{} games   {} kills", record.games, record.kills));
+        text(left, top + 327, std::format("{} damage wins", record.damage_wins));
+        text(left, top + 345, std::format("{} best 5s burst", record.burst / 256));
+        control(layout.switch_view(), history_.shown ? "View equipment" : "View history");
+        const int right = layout.gear(1).x;
+        if (history_.shown) {
+            text(right, top + 171, "PARTY MOMENTS    /    UTC", true);
+            if (history_.positions.empty()) text(right, top + 202, "No party moments yet with this leader.");
+            for (std::size_t row = 0; row < camp::History::kRows; ++row) {
+                const auto* event = history_.entry(session.journey, row);
+                if (!event) break;
+                const int y = top + 193 + 38 * int(row);
+                const auto time = std::chrono::sys_seconds{ std::chrono::seconds(event->stamp) };
+                text(right, y, std::format("{:%F %R}", time), true);
+                text(right, y + 16, fit(event->title, 348));
+            }
+            control(layout.newer(), "Newer");
+            control(layout.older(), "Older");
+            text(right + 136, top + 394, std::format("{} / {}", history_.page + 1, history_.pages()));
+            return;
+        }
+        text(right, top + 171, "EQUIPMENT    /    Hover to inspect", true);
+        if (!member) {
+            text(right, top + 206, "On the bench. Join from Roster to see gear.");
+            return;
+        }
+        const auto& owner = member->character;
+        std::array<const d2d::d2s::Item*, camp::kPlaces.size()> worn{};
+        for (const auto& item : owner.items)
+            if (const int place = camp::worn_slot(item)) worn[std::size_t(place - 1)] = &item;
+        int hover = 0;
+        for (int place = 1; place <= int(worn.size()); ++place) {
+            const auto rect = layout.gear(place);
+            const auto* item = worn[std::size_t(place - 1)];
+            if (item && rect.contains(mouse_x, mouse_y)) hover = place;
+            if (hover == place || place % 2) card(rect, hover == place);
+            text(right + 5, rect.y + 2, camp::kPlaces[std::size_t(place - 1)]);
+            text(right + 93, rect.y + 2, item ? fit(d2d::game::item_label(scene, *item, difficulty).text, 249) : "-", item != nullptr);
+        }
+        if (hover) {
+            const auto rect = layout.gear(hover);
+            const auto lines = d2d::game::item_lines(scene, *worn[std::size_t(hover - 1)],
+                int(owner.stats.get(d2d::d2s::kLevel)), nullptr, &owner.items, { difficulty });
+            draw_hover_text(framebuffer.part(offset, ui_width()), scene, lines, rect.x, rect.x + rect.width,
+                            rect.y + rect.height, rect.y);
+        }
+        return;
+    }
     box(68, 60, 664, 478, true);
+    if (d2d::game::in_town(session.world.level)) {
+        const auto rect = camp::kCampButton;
+        box(rect.x, rect.y, rect.width, rect.height, true);
+        text(rect.x + 20, rect.y + 9, "Visit Camp", true);
+    }
     text(92, 79, std::format("OFFLINE PARTY     {} / 8", count), true);
     box(616, 67, 96, 34, true);
     text(628, 76, "F8  Close", true);
