@@ -1124,7 +1124,32 @@ Description describe(const Model& model, const Moment& event) {
     return { event.detail, event.kind == Highlight::level ? kGreen : event.kind == Highlight::exit ? kAmber : kRed };
 }
 
-void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int mouse_y) {
+// A passive extension of the status box. Leave the centre and the pinned inspector clear.
+void draw_live(Canvas& canvas, const Model& model) {
+    if (!model.status.enabled || !model.recap || !model.statistics) return;
+    const auto& totals = model.statistics->session();
+    const Rect header{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 42 };
+    const auto label = [&](int y, const std::string& text, Colour colour) {
+        canvas.text(header.x + 10, y, fit(canvas, text, Face::small, header.wide - 18), Face::small, colour);
+    };
+    box(canvas, header, kInk, kBronzeDim, 215);
+    accent(canvas, header, kGold);
+    label(header.y + 12, std::format("{}   Lv {}   {}", autopilot::difficulty_label(model.status.difficulty),
+                                     model.status.character_level, elapsed(totals.active_ms)), kGold);
+    label(header.y + 30, std::format("Runs {}   Exits {}   XP {:+}", totals.runs, totals.chickens, totals.experience), kParchment);
+    int count = 0;
+    for (const auto& event : model.recap->events()) {
+        if (count == 3 || totals.active_ms - event.millis >= 8000) break;
+        const auto [title, colour] = describe(model, event);
+        const Rect row{ header.x, header.bottom() + 3 + count * 23, header.wide, 21 };
+        canvas.fill(row, kInk, 205);
+        accent(canvas, row, colour);
+        label(row.mid_y(), title, colour);
+        ++count;
+    }
+}
+
+void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int mouse_y, bool live) {
     const auto area = stats_area(model);
     if (!model.recap || !model.statistics) {
         canvas.text(area.x, area.y + 60, "Recap requires offline play.", Face::small, kMuted);
@@ -1166,11 +1191,12 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
         button(canvas, rect, text, {}, ButtonStyle::normal, { rect.contains(mouse_x, mouse_y), enabled, true });
     };
     control(0, log.marked() ? "Clear mark" : "Mark now", true);
+    control(1, live ? "Live on" : "Live off", true);
     control(3, "Newer", page > 0);
     control(4, "Older", page < last);
 }
 
-void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y) {
+void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, int mouse_x, int mouse_y, bool live) {
     const auto area = content_rect();
     const auto control = [&](Rect rect, std::string_view label, bool selected, bool enabled) {
         button(canvas, rect, label, {}, selected ? ButtonStyle::active : ButtonStyle::normal,
@@ -1179,7 +1205,7 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
     for (int index = 0; index < int(std::size(kViews)); ++index)
         control(view_button(index, model), kViews[index], index == view, true);
     if (view == kRecapView) {
-        draw_recap(canvas, model, asked, mouse_x, mouse_y);
+        draw_recap(canvas, model, asked, mouse_x, mouse_y, live);
         return;
     }
     if (view >= 5) {
@@ -1697,6 +1723,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return;
     if (!expanded_) {
         draw_compact(canvas, model, mouse_x_, mouse_y_);
+        if (live_) draw_live(canvas, model);
         if (pinned_) {
             card_next_lines_ = card_next_lines(canvas, model.status.decision);   // hit tests use the height as drawn
             draw_card(canvas, model, mouse_x_, mouse_y_);
@@ -1715,7 +1742,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
-    case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_); break;
+    case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_, live_); break;
     case Tab::loot:
         if (crafts_ && model.local_game) draw_crafts(canvas, *crafts_, recipe_, rune_base_, mouse_x_, mouse_y_);
         else if (filter_draft_) draw_filter(canvas, *filter_draft_, filter_failed_, mouse_x_, mouse_y_);
@@ -1783,6 +1810,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
                 stats_page_ = 0;
                 return Action::toggle_mark;
             }
+            if (recap_button(1, model).contains(x, y)) live_ = !live_;
             if (recap_button(3, model).contains(x, y)) --stats_page_;
             if (recap_button(4, model).contains(x, y)) ++stats_page_;
             stats_page_ = std::clamp(stats_page_, 0, recap_last(*model.recap));

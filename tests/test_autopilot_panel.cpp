@@ -401,6 +401,52 @@ int main() try {
         assert(!recap.truncated() && recap.visible() == 0 && recap.baseline().experience == 14);
     }
 
+    // The passive feed does not take world clicks. Its clock stops with active time.
+    for (const bool small : { false, true }) {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        model.small_screen = small;
+        d2d::autopilot::FarmStats stats;
+        Recap recap;
+        model.statistics = &stats;
+        model.recap = &recap;
+        recap.begin(stats.session(), "Tower", 2, 70);
+        stats.begin(model.status, 2, 50);
+        ++model.status.deaths;
+        ++model.status.chickens;
+        ++model.status.runs;
+        stats.finish(model.status, 20, 1000);
+        recap.finish(stats.session(), 71, "countess");
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(!seen.has("Emergency exit"));
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Recap");
+        assert(click_text(panel, model, brain, "Live off").action == Action::none);
+        panel.collapse();
+        draw(seen, panel, model);
+        assert(seen.has("Emergency exit") && seen.has("Death") && seen.has("Cleared Countess"));
+        assert(!seen.has("Level 71") && seen.has("Runs 1   Exits 1   XP -30"));
+        const auto [x, y] = seen.centre_of("Death");
+        assert(!panel.covers(x, y, model) && !click(panel, x, y, model, brain).taken);
+        for (const auto& fill : seen.fills)
+            if (fill.rect.y > compact_rect(model).bottom()) assert(fill.rect.right() <= (small ? 300 : 398));
+        model.status.paused = true;
+        draw(seen, panel, model);
+        assert(seen.has("Death"));
+        model.status.paused = false;
+        stats.begin(model.status, 2, 20);
+        stats.finish(model.status, 20, 8000);
+        draw(seen, panel, model);
+        assert(!seen.has("Death") && !seen.has("Emergency exit"));
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Live on");
+        panel.collapse();
+        draw(seen, panel, model);
+        assert(!seen.has("Runs 1   Exits 1   XP -30"));
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;

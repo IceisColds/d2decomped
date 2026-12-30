@@ -152,6 +152,7 @@ private:
     std::string comparison_;
     std::size_t selected_ = 0;
     bool pinned_ = false;
+    bool live_ = false;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };
 
