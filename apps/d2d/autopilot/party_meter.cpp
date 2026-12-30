@@ -6,7 +6,45 @@
 
 namespace d2d::client::autopilot_ui {
 
+void PartyMeter::begin(const std::string& leader, int difficulty) {
+    finish();  // Autopilot can re-enter without going through game_ended.
+    if (leader != leader_) {
+        records_.clear();
+        last_ = {};
+        leader_ = leader;
+    }
+    difficulty_ = difficulty;
+}
+
+void PartyMeter::finish() {
+    if (elapsed_ && (!heroes_.empty() || unassigned_)) {
+        PartySummary summary{ {}, elapsed_, unassigned_, difficulty_ };
+        auto& records = records_[difficulty_];
+        for (const auto& [name, history] : heroes_) {
+            const auto& data = history.totals;
+            PartyResult row{ name, data.total(), data.kills, history.burst, history.when, data.raising };
+            auto [entry, first] = records.try_emplace(name);
+            auto& best = entry->second;
+            row.damage_best = !first && row.damage > best.damage;
+            row.kills_best = !first && row.kills > best.kills;
+            row.burst_best = !first && row.burst > best.burst;
+            best.damage = std::max(best.damage, row.damage);
+            best.kills = std::max(best.kills, row.kills);
+            best.burst = std::max(best.burst, row.burst);
+            summary.results.push_back(std::move(row));
+        }
+        // Equal damage retains name order.
+        std::stable_sort(summary.results.begin(), summary.results.end(),
+                         [](const auto& lhs, const auto& rhs) { return lhs.damage > rhs.damage; });
+        last_ = std::move(summary);
+    }
+    heroes_.clear();
+    elapsed_ = unassigned_ = 0;
+    ticks_ = cursor_ = 0;
+}
+
 void PartyMeter::step() {
+    ++elapsed_;
     ticks_ = std::min(ticks_ + 1, kWindow);
     cursor_ = (cursor_ + 1) % kWindow;
     for (auto& [name, history] : heroes_)
@@ -29,6 +67,11 @@ void PartyMeter::hit(const std::string& name, game::HitSource source, int loss) 
     case game::HitSource::unknown: return;
     }
     history.recent += loss;
+    // Only a hit can increase a trailing window. Keep the earliest tie.
+    if (history.recent > history.burst) {
+        history.burst = history.recent;
+        history.when = elapsed_;
+    }
     history.buckets[cursor_] += loss;
 }
 

@@ -26,9 +26,12 @@ void ClientSession::open_journey() {
     fight.on_victory = {};
     fight.on_party_hit = {};
     fight.on_raise_time = {};
-    party_meter = {};
-    if (!watching) return;
+    if (!watching) {
+        party_meter.finish();
+        return;
+    }
     const auto& leader = world.lead().character;
+    party_meter.begin(leader.name, int(leader.header.active_difficulty()));
     journey.open(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "journey.log",
                  { leader.name, leader.character_class, leader.expansion, leader.header.hardcore() },
                  leader.header.active_difficulty(), int(leader.stats.get(d2d::d2s::kLevel)));

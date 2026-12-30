@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace d2d::client::autopilot_ui {
 
@@ -18,9 +19,25 @@ struct PartyTotals {
     [[nodiscard]] std::int64_t total() const { return direct + hireling + pets + ongoing; }
 };
 
+struct PartyResult {
+    std::string name;
+    std::int64_t damage = 0, kills = 0, burst = 0, when = 0;
+    double raising = 0;
+    bool damage_best = false, kills_best = false, burst_best = false;
+};
+
+struct PartySummary {
+    std::vector<PartyResult> results;
+    std::int64_t ticks = 0, unassigned = 0;
+    int difficulty = 0;
+};
+
 // Names survive a bench/rejoin. Never retain the World's unit pointers.
 class PartyMeter {
 public:
+    void begin(const std::string& leader, int difficulty);
+    void finish();
+    [[nodiscard]] const PartySummary& last() const { return last_; }
     void step();
     void hit(const std::string& name, game::HitSource source, int loss);
     void unknown(int loss);
@@ -33,8 +50,16 @@ private:
     struct History {
         PartyTotals totals;
         std::array<std::int64_t, kWindow> buckets{};
-        std::int64_t recent = 0;
+        std::int64_t recent = 0, burst = 0, when = 0;
     };
+    struct Best {
+        std::int64_t damage = 0, kills = 0, burst = 0;
+    };
+    std::map<int, std::map<std::string, Best>> records_;
+    std::string leader_;
+    PartySummary last_;
+    int difficulty_ = 0;
+    std::int64_t elapsed_ = 0;
     std::map<std::string, History> heroes_;
     std::size_t cursor_ = 0, ticks_ = 0;
     std::int64_t unassigned_ = 0;

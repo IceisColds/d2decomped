@@ -92,6 +92,7 @@ struct Model {
     bool party_active = false;         // a hero has joined
     std::vector<PartyRow> party;
     std::int64_t unassigned = 0;
+    const PartySummary* previous = nullptr;
     CraftScan scan_crafts;
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};

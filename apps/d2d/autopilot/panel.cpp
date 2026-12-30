@@ -558,16 +558,17 @@ PartyParts party_parts() {
     return parts;
 }
 
+constexpr std::string_view kMeters[] = { "Totals", "Sources", "Support", "Last Game" };
+
 Rect meters_button(int index = 0) {
     const auto note = party_parts().note;
-    return { note.x + index * 102, note.y - 12, 96, 34 };
+    return { note.x + index * 84, note.y - 12, 80, 34 };
 }
 
 void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int view, int mouse_x, int mouse_y) {
-    constexpr std::string_view names[] = { "Totals", "Sources", "Support" };
-    for (int index = 0; index < 3; ++index) {
+    for (int index = 0; index < int(std::size(kMeters)); ++index) {
         const auto rect = meters_button(index + 1);
-        button(canvas, rect, names[index], {}, index == view ? ButtonStyle::active : ButtonStyle::normal,
+        button(canvas, rect, kMeters[index], {}, index == view ? ButtonStyle::active : ButtonStyle::normal,
                { rect.contains(mouse_x, mouse_y), true, true });
     }
     std::int64_t sum = 0;
@@ -581,6 +582,48 @@ void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int vie
                         Face::small, ink);
         }
     };
+    if (view == 3) {
+        const auto* summary = model.previous;
+        const auto note = [&](int offset, std::string_view message, Colour ink) {
+            canvas.text(roster.x + 12, roster.y + offset, fit(canvas, message, Face::small, width - 16), Face::small, ink);
+        };
+        if (!summary || !summary->ticks) {
+            note(24, "Finish a game with party activity to see its highlights here.", kMuted);
+            return;
+        }
+        const auto clock_text = [](std::int64_t ticks) {
+            return std::format("{}:{:02}", ticks / 1500, ticks / 25 % 60);
+        };
+        const auto marked = [](std::int64_t value, bool best) {
+            return std::to_string(value) + (best ? "*" : "");
+        };
+        const auto difficulty = summary->difficulty == 2 ? "Hell" : summary->difficulty == 1 ? "Nightmare" : "Normal";
+        std::int64_t damage = 0, kills = 0;
+        for (const auto& row : summary->results) {
+            damage += row.damage;
+            kills += row.kills;
+        }
+        note(15, std::format("{}   /   {}   /   {} damage   /   {} kills   /   {} unassigned",
+                             difficulty, clock_text(summary->ticks), damage / 256, kills, summary->unassigned / 256), kGold);
+        line(roster.y + 40, { "HERO", "DAMAGE", "KILLS", "BEST 5s", "ENDED", "RAISE s" }, kMuted);
+        int top = roster.y + 52;
+        for (const auto& row : summary->results) {
+            if (top + 21 > roster.bottom() - 42) break;
+            const bool leading = damage && row.damage == summary->results.front().damage;
+            canvas.fill({ roster.x + 6, top, width, 20 }, leading ? Colour{ 40, 59, 54 } : kCardFill);
+            line(top + 10, { row.name, marked(row.damage / 256, row.damage_best), marked(row.kills, row.kills_best),
+                            marked(row.burst / 256, row.burst_best), row.burst ? clock_text(row.when) : "--",
+                            std::format("{:.2f}", row.raising) }, leading ? kGold : kParchment);
+            top += 22;
+        }
+        const auto peak = std::ranges::max_element(summary->results, {}, &PartyResult::burst);
+        if (peak != summary->results.end() && peak->burst)
+            note(235, std::format("Strongest burst   /   {} dealt {} damage in 5s ending at {}",
+                                  peak->name, peak->burst / 256, clock_text(peak->when)), kGreen);
+        else note(235, "No damage attributed to a hero.", kMuted);
+        note(256, "* Personal best this session on this difficulty. First games set the baseline.", kMuted);
+        return;
+    }
     if (view == 1) line(roster.y + 16, { "HERO", "DIRECT", "MERC", "PETS", "DOT", "TOTAL" }, kGold);
     else if (view == 2) line(roster.y + 16, { "HERO", "HIT IN", "DRINKS", "RAISE SEC", "KILLS", "DPS" }, kGold);
     else line(roster.y + 16, { "THIS GAME", "DAMAGE", "SHARE", "5s DPS", "KILLS", "HIT IN" }, kGold);
@@ -2021,7 +2064,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::party:
         if (model.party_available && meters_button().contains(x, y)) { meters_ = !meters_; return Action::none; }
         if (model.party_available && meters_)
-            for (int index = 0; index < 3; ++index)
+            for (int index = 0; index < int(std::size(kMeters)); ++index)
                 if (meters_button(index + 1).contains(x, y)) { meter_view_ = index; return Action::none; }
         return press_party(x, y, model);
     case Tab::grail: press_grail(x, y, model, grail_); break;

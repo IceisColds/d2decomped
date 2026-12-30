@@ -125,6 +125,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
             row.build = std::string(build_name(slot.build, slot.cls));
         }
         for (auto& row : model.party) row.totals = session.party_meter.read(row.name);
+        model.previous = &session.party_meter.last();
         model.unassigned = session.party_meter.unassigned();
     }
     return model;
