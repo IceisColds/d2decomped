@@ -544,6 +544,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 loot_log.statistics.begin(autopilot.status(), world.lead().character.header.active_difficulty(),
                                           world.lead().character.stats.get(d2d::d2s::kExp));
                 drive_autopilot();
+                if (world_ms == 0) world_ms = frame_ms - kTickMs;   // it started a new game: this is its first tick, with nothing to catch up
             }
             for (auto& command : net.receive()) orders.push_back({ focus_id(), std::move(command) });   // the screen's player's
             for (auto& command : lead_orders) {                       // the first player's field play meanwhile

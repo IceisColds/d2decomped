@@ -61,7 +61,7 @@ void DebugVerbs::add_net() {
     add("offline", [this](const Args& args) -> Reply {
         auto& party = session.offline_party;
         auto& world = session.world;
-        if (args.size() != 3 || !party.enabled || !session.autopilot.paused() || !session.scene)
+        if (args.size() != 3 || !party.enabled || !session.scene || (args[2] != "clock" && !session.autopilot.paused()))
             return "err pause the offline party first\n";
         using d2d::autopilot::ClientAction;
         if (args[2] == "restart" || args[2] == "next") {
@@ -79,6 +79,20 @@ void DebugVerbs::add_net() {
             session.autopilot.set_paused(true);
             return party.message.empty() ? "ok\n" : "err " + party.message + "\n";
         }
+        if (args[2] == "fall" && party.fixed) {
+            // An hour into the session the party falls: the running loop itself starts the next game.
+            constexpr std::uint32_t hour_ms = 60 * 60 * 1000;
+            session.clock.game_ms += hour_ms;
+            session.world_ms += hour_ms;
+            for (auto& member : world.players) {   // all of them, or one raises the leader
+                member->pmode = d2d::game::kModeDD;
+                world.become_ghost(*member);
+            }
+            session.autopilot.set_paused(false);
+            return "ok\n";
+        }
+        if (args[2] == "clock")   // how far the World's clock is behind the game's: under a tick, or it runs fast to catch up
+            return std::format("{}\nok\n", session.clock.game_ms - session.world_ms);
         if (args[2] == "seed" && party.fixed) {
             int index = 0;
             for (auto& member : world.players) {
@@ -98,7 +112,7 @@ void DebugVerbs::add_net() {
             world.act_as(world.lead());
             return "ok\n";
         }
-        if (args[2] != "status") return "err offline status|seed|restart|timeout|next\n";
+        if (args[2] != "status") return "err offline status|seed|restart|timeout|next|fall|clock\n";
         std::string out;
         for (const auto& member : world.players) {
             const auto& hero = member->character;

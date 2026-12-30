@@ -163,6 +163,47 @@ def run(home, previous=None, ordinary=False):
             proc.wait()
 
 
+def restart_keeps_time(home):
+    """The bot starts a new game from inside the tick loop: the World's clock starts from now, or it races to catch up."""
+    sock = str(home / "ctl")
+    proc = subprocess.Popen([str(exe), "--headless", "--offline-party", "--seed", "4660", "--frame-clock", "stepping", "--fps-cap", "1000",
+                             "--data", str(data), "--devctl", sock], env=dict(os.environ, D2D_USER_DIR=str(home)), cwd=home)
+
+    def cmd(line):
+        with devctl_client.connect(sock, 20) as stream:
+            stream.sendall((line + "\n").encode())
+            out = b""
+            while not out.endswith(b"\n") or not out.splitlines()[-1].startswith((b"ok", b"err")):
+                chunk = stream.recv(65536)
+                assert chunk, (line, out)
+                out += chunk
+        rows = out.decode().splitlines()
+        assert rows[-1] == "ok", (line, rows)
+        return rows
+
+    def fallen():
+        return any(row.split("\t")[6] == "1" for row in cmd("debug players")[:-1])
+
+    try:
+        for _ in range(600):
+            if Path(sock).exists():
+                break
+            assert proc.poll() is None, proc.returncode
+            time.sleep(0.1)
+        cmd("autopilot pause")
+        cmd("debug offline fall")
+        deadline = time.monotonic() + 60
+        while fallen():
+            assert time.monotonic() < deadline, "no new game"
+            time.sleep(0.02)
+        behind = int(cmd("debug offline clock")[0])
+        print("Behind after a new game:", behind, "ms", flush=True)
+        assert behind < 40, behind
+    finally:
+        proc.kill()
+        proc.wait()
+
+
 with tempfile.TemporaryDirectory(prefix="party-", dir=Path.cwd()) as tmp:
     root = Path(tmp)
     (root / "offline-party").mkdir()
@@ -173,3 +214,4 @@ with tempfile.TemporaryDirectory(prefix="party-", dir=Path.cwd()) as tmp:
     baseline = run(root)
     run(root, baseline)
     run(root, baseline, ordinary=True)
+    restart_keeps_time(root)
