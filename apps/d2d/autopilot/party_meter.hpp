@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -32,10 +33,20 @@ struct PartySummary {
     int difficulty = 0;
 };
 
+struct PartyCareer {
+    std::int64_t games = 0, damage = 0, kills = 0;
+    std::int64_t best_damage = 0, best_kills = 0, burst = 0;
+    std::int64_t damage_wins = 0, kill_wins = 0, burst_wins = 0, support_wins = 0;
+    std::int64_t streak = 0, longest = 0;
+};
+
 // Names survive a bench/rejoin. Never retain the World's unit pointers.
 class PartyMeter {
 public:
-    void begin(const std::string& leader, int difficulty);
+    void begin(const std::string& leader, int difficulty, const std::filesystem::path& file = {});
+    [[nodiscard]] PartyCareer career(const std::string& name) const;
+    [[nodiscard]] int difficulty() const { return difficulty_; }
+    [[nodiscard]] bool saved() const { return !file_.empty() && readable_ && !dirty_; }
     void finish();
     [[nodiscard]] const PartySummary& last() const { return last_; }
     void step();
@@ -52,10 +63,13 @@ private:
         std::array<std::int64_t, kWindow> buckets{};
         std::int64_t recent = 0, burst = 0, when = 0;
     };
-    struct Best {
-        std::int64_t damage = 0, kills = 0, burst = 0;
-    };
-    std::map<int, std::map<std::string, Best>> records_;
+    using Records = std::map<int, std::map<std::string, PartyCareer>>;
+    Records records_;
+    std::filesystem::path file_;
+    bool readable_ = true, dirty_ = false;
+    bool load();
+    bool save() const;
+    void awards(const PartySummary& summary);
     std::string leader_;
     PartySummary last_;
     int difficulty_ = 0;

@@ -93,6 +93,7 @@ struct Model {
     std::vector<PartyRow> party;
     std::int64_t unassigned = 0;
     const PartySummary* previous = nullptr;
+    const PartyMeter* hall = nullptr;
     CraftScan scan_crafts;
     std::span<const LootRow> loot;     // the oldest first
     std::array<int, kLootKinds> loot_counts{};
@@ -163,6 +164,7 @@ private:
     bool live_ = false;
     bool meters_ = false;
     int meter_view_ = 0;
+    int hall_view_ = 0;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };
 

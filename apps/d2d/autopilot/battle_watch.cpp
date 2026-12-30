@@ -31,7 +31,8 @@ void ClientSession::open_journey() {
         return;
     }
     const auto& leader = world.lead().character;
-    party_meter.begin(leader.name, int(leader.header.active_difficulty()));
+    party_meter.begin(leader.name, int(leader.header.active_difficulty()),
+                      cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "party-hall.txt");
     journey.open(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "journey.log",
                  { leader.name, leader.character_class, leader.expansion, leader.header.hardcore() },
                  leader.header.active_difficulty(), int(leader.stats.get(d2d::d2s::kLevel)));

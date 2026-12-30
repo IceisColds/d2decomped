@@ -5,8 +5,12 @@
 #include "autopilot/party_meter.hpp"
 
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 int main() try {
     using d2d::client::autopilot_ui::PartyMeter;
@@ -86,6 +90,59 @@ int main() try {
     meter.unknown(512);
     meter.finish();
     assert(last.results.empty() && last.unassigned == 512);
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("d2d-hall-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (!std::filesystem::create_directory(folder)) return 1;
+    const auto file = folder / "hall.txt";
+    PartyMeter hall;
+    hall.begin("Lyra", 2, file);
+    for (int i = 0; i < 2; ++i) {
+        hall.step();
+        hall.hit("Lyra", HitSource::player, 512);
+        hall.hit("Nox", HitSource::pet, 257);
+        hall.totals("Nox").kills = 3;
+        hall.totals("Nox").raising = 0.75;
+        hall.finish();
+        hall.begin("Lyra", 2, file);
+    }
+    assert(hall.saved() && hall.career("Lyra").streak == 2);
+    PartyMeter loaded;
+    loaded.begin("Nox", 2, file);
+    const auto first = loaded.career("Lyra");
+    assert(first.games == 2 && first.best_damage == 512 && first.damage == 1024);
+    assert(first.damage_wins == 2 && first.burst_wins == 2 && first.longest == 2);
+    const auto second = loaded.career("Nox");
+    assert(second.kill_wins == 2 && second.kills == 6 && second.best_kills == 3);
+    assert(second.support_wins == 2 && second.damage == 514 && !second.streak);
+    loaded.step();
+    loaded.hit("Lyra", HitSource::player, 768);
+    loaded.finish();
+    assert(loaded.last().results.front().damage_best && loaded.career("Lyra").streak == 2);
+    assert(loaded.career("Lyra").damage_wins == 2 && loaded.career("Lyra").games == 3);
+    loaded.step();
+    loaded.hit("Nox", HitSource::pet, 512);
+    loaded.hit("Lyra", HitSource::player, 512);
+    loaded.finish();
+    assert(!loaded.career("Lyra").streak && loaded.career("Lyra").longest == 2);
+    assert(loaded.career("Lyra").damage_wins == 2 && !loaded.career("Nox").damage_wins);
+    loaded.begin("Nox", 1, file);
+    assert(!loaded.career("Lyra").games);
+    loaded.step();
+    loaded.hit("Lyra", HitSource::player, 256);
+    loaded.finish();
+    PartyMeter again;
+    again.begin("Nox", 2, file);
+    assert(again.career("Lyra").games == 4 && again.career("Lyra").best_damage == 768);
+    const std::string broken = "party-hall-v1\nhero 2 Lyra 4";
+    std::ofstream(file, std::ios::binary) << broken;
+    PartyMeter damaged;
+    damaged.begin("Nox", 2, file);
+    damaged.step();
+    damaged.hit("Lyra", HitSource::player, 256);
+    damaged.finish();
+    assert(!damaged.saved() && damaged.career("Lyra").games == 1);
+    assert(std::filesystem::file_size(file) == broken.size());
+    if (!std::filesystem::remove(file) || !std::filesystem::remove(folder)) return 1;
     std::puts("test_party_meter: ok");
     return 0;
 } catch (const std::exception& error) {

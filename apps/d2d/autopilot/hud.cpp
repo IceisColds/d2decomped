@@ -126,6 +126,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
         }
         for (auto& row : model.party) row.totals = session.party_meter.read(row.name);
         model.previous = &session.party_meter.last();
+        model.hall = &session.party_meter;
         model.unassigned = session.party_meter.unassigned();
     }
     return model;

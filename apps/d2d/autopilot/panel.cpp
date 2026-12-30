@@ -553,19 +553,26 @@ PartyParts party_parts() {
     PartyParts parts;
     const Rect content = content_rect();
     parts.roster = { content.x, content.y, content.wide, content.high - 70 };
-    parts.open = { content.right() - 220, content.bottom() - 46, 220, 42 };
+    parts.open = { content.right() - 142, content.bottom() - 46, 142, 42 };
     parts.note = { content.x, content.bottom() - 46, content.wide - 240, 42 };
     return parts;
 }
 
-constexpr std::string_view kMeters[] = { "Totals", "Sources", "Support", "Last Game" };
+constexpr std::string_view kMeters[] = { "Totals", "Sources", "Support", "Last Game", "Hall" };
 
 Rect meters_button(int index = 0) {
     const auto note = party_parts().note;
     return { note.x + index * 84, note.y - 12, 80, 34 };
 }
 
-void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int view, int mouse_x, int mouse_y) {
+constexpr std::string_view kHallPages[] = { "Career", "Bests", "Awards" };
+
+Rect hall_button(int index) {
+    const auto roster = party_parts().roster;
+    return { roster.right() - 256 + index * 82, roster.y + 4, 78, 28 };
+}
+
+void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int view, int hall_view, int mouse_x, int mouse_y) {
     for (int index = 0; index < int(std::size(kMeters)); ++index) {
         const auto rect = meters_button(index + 1);
         button(canvas, rect, kMeters[index], {}, index == view ? ButtonStyle::active : ButtonStyle::normal,
@@ -582,6 +589,44 @@ void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int vie
                         Face::small, ink);
         }
     };
+    if (view == 4 && model.hall) {
+        const auto& hall = *model.hall;
+        const auto difficulty = hall.difficulty() == 2 ? "Hell" : hall.difficulty() == 1 ? "Nightmare" : "Normal";
+        canvas.text(roster.x + 12, roster.y + 18, std::format("HALL OF FAME   /   {}", difficulty), Face::small, kGold);
+        for (int index = 0; index < int(std::size(kHallPages)); ++index) {
+            const auto rect = hall_button(index);
+            button(canvas, rect, kHallPages[index], {}, index == hall_view ? ButtonStyle::active : ButtonStyle::normal,
+                   { rect.contains(mouse_x, mouse_y), true, true });
+        }
+        const auto number = [](std::int64_t value) { return std::to_string(value); };
+        if (hall_view == 2) line(roster.y + 47, { "WINS", "DAMAGE", "KILLS", "BURST", "RAISE", "STREAK" }, kGold);
+        else if (hall_view == 1) line(roster.y + 47, { "BESTS", "DAMAGE", "KILLS", "BEST 5s", "STREAK", "GAMES" }, kGold);
+        else line(roster.y + 47, { "HERO", "DAMAGE", "KILLS", "GAMES", "BEST 5s", "WINS" }, kGold);
+        int top = roster.y + 58;
+        for (const auto& hero : model.party) {
+            if (top + 21 > roster.bottom() - 36) break;
+            const auto row = hall.career(hero.name);
+            const auto ink = row.games ? kParchment : kMuted;
+            canvas.fill({ roster.x + 6, top, width, 20 }, row.streak && hall_view == 2 ? Colour{ 40, 59, 54 } : kCardFill);
+            if (hall_view == 2)
+                line(top + 10, { hero.name, number(row.damage_wins), number(row.kill_wins), number(row.burst_wins),
+                                 number(row.support_wins), number(row.streak) }, ink);
+            else if (hall_view == 1)
+                line(top + 10, { hero.name, number(row.best_damage / 256), number(row.best_kills), number(row.burst / 256),
+                                 number(row.longest), number(row.games) }, ink);
+            else
+                line(top + 10, { hero.name, number(row.damage / 256), number(row.kills), number(row.games),
+                                 number(row.burst / 256), number(row.damage_wins) }, ink);
+            top += 22;
+        }
+        const auto hint = hall_view == 2 ? "Raise wins use active seconds. Streak counts consecutive damage wins." :
+                          hall_view == 1 ? "Single-game records and longest damage win streak." :
+                          "Completed games on this difficulty. Wins count outright damage leads.";
+        canvas.text(roster.x + 12, roster.bottom() - 24, fit(canvas, hint, Face::small, width - 16), Face::small, kMuted);
+        if (!hall.saved())
+            canvas.text(roster.x + 12, roster.bottom() - 9, "History unavailable or unsaved. Using memory.", Face::small, kAmber);
+        return;
+    }
     if (view == 3) {
         const auto* summary = model.previous;
         const auto note = [&](int offset, std::string_view message, Colour ink) {
@@ -621,7 +666,7 @@ void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int vie
             note(235, std::format("Strongest burst   /   {} dealt {} damage in 5s ending at {}",
                                   peak->name, peak->burst / 256, clock_text(peak->when)), kGreen);
         else note(235, "No damage attributed to a hero.", kMuted);
-        note(256, "* Personal best this session on this difficulty. First games set the baseline.", kMuted);
+        note(256, "* Personal best on this difficulty. First games set the baseline.", kMuted);
         return;
     }
     if (view == 1) line(roster.y + 16, { "HERO", "DIRECT", "MERC", "PETS", "DOT", "TOTAL" }, kGold);
@@ -649,7 +694,7 @@ void draw_meters(Canvas& canvas, const Model& model, const Rect& roster, int vie
     canvas.text(roster.x + 12, roster.bottom() - 14, fit(canvas, hint, Face::small, width - 12), Face::small, kMuted);
 }
 
-void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bool meters, int meter_view) {
+void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bool meters, int meter_view, int hall_view) {
     const PartyParts parts = party_parts();
     box(canvas, parts.roster, kStone, kBronzeDim);
     const int first_x = parts.roster.x + 18;
@@ -661,7 +706,7 @@ void draw_party(Canvas& canvas, const Model& model, int mouse_x, int mouse_y, bo
         int y = parts.roster.mid_y() + 8;
         for (const auto& line : lines) { canvas.text(parts.roster.mid_x(), y, line, Face::small, kMuted, Align::centre); y += 17; }
     } else if (meters) {
-        draw_meters(canvas, model, parts.roster, meter_view, mouse_x, mouse_y);
+        draw_meters(canvas, model, parts.roster, meter_view, hall_view, mouse_x, mouse_y);
     } else {
         const int head = parts.roster.y + 22;
         caption(canvas, cols[0], head, "HERO");
@@ -2001,7 +2046,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     case Tab::overview: draw_overview(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::farming: draw_farming(canvas, model, mouse_x_, mouse_y_); break;
     case Tab::builds: draw_builds(canvas, model, mouse_x_, mouse_y_); break;
-    case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_, meters_, meter_view_); break;
+    case Tab::party: draw_party(canvas, model, mouse_x_, mouse_y_, meters_, meter_view_, hall_view_); break;
     case Tab::grail: draw_grail(canvas, model, grail_, mouse_x_, mouse_y_); break;
     case Tab::statistics: draw_statistics(canvas, model, stats_view_, stats_page_, mouse_x_, mouse_y_, live_, chapter_); break;
     case Tab::loot:
@@ -2066,6 +2111,9 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         if (model.party_available && meters_)
             for (int index = 0; index < int(std::size(kMeters)); ++index)
                 if (meters_button(index + 1).contains(x, y)) { meter_view_ = index; return Action::none; }
+        if (model.party_available && meters_ && meter_view_ == 4 && model.hall)
+            for (int index = 0; index < int(std::size(kHallPages)); ++index)
+                if (hall_button(index).contains(x, y)) { hall_view_ = index; return Action::none; }
         return press_party(x, y, model);
     case Tab::grail: press_grail(x, y, model, grail_); break;
     case Tab::statistics:
