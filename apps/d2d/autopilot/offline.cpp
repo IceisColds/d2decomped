@@ -15,6 +15,7 @@
 #include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <font.hpp>
+#include <inventory.hpp>
 #include <item_text.hpp>
 #include <level.hpp>
 #include <log.hpp>
@@ -83,6 +84,8 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
         slot.brain = std::make_unique<d2d::autopilot::Brain>();
         slot.brain->set_build(slot.build);
         auto& joined = world.join(character, false, &store_);
+        for (auto& item : joined.character.items)
+            if (camp::worn_slot(item) && world.by_hand.locked.contains(item.uid)) item.camp_locked = true;
         joined.offline_follower = true;   // the leader may outlast a new hero's stamina: they keep up
         slot.player = joined.id;
         slot.active = true;
@@ -163,6 +166,7 @@ void OfflineParty::tick(d2d::game::World& world, std::vector<d2d::game::Order>& 
 }
 
 void OfflineParty::select(const ClientSession& session, int index) {
+    fitting_ = {};
     selected_ = index;
     history_.select(session.journey, slots[std::size_t(index)].name, session.party_meter.difficulty());
 }
@@ -176,6 +180,124 @@ bool OfflineParty::inspect(const ClientSession& session, int hovered) {
     return true;
 }
 
+namespace {
+using CampHero = d2d::game::World::Player;
+
+struct Option {
+    const camp::Item* item;
+    bool gift;
+};
+
+std::vector<Option> options(const d2d::game::World& world, const CampHero& member, int slot) {
+    std::vector<Option> result;
+    for (const auto* owner : std::array<const CampHero*, 2>{ &member, &world.lead() })
+        for (const auto& item : owner->character.items)
+            if (camp::candidate(world.game_data->rules, item, slot)) result.push_back({ &item, owner != &member });
+    return result;
+}
+
+std::string_view assign(d2d::game::World& world, CampHero& member, const Option& option, int slot) {
+    const auto& data = *world.game_data;
+    const auto& item = *option.item;
+    const auto print = item.uid;
+    auto& lead = world.lead();
+    auto& owner = member.character;
+    const int cls = owner.header.cls;
+    const auto& layout = data.inv_layout[std::size_t(cls)];
+    auto trial = owner;
+    auto kept = member.kept_weapon;
+    const auto wearer = d2d::game::wearer(data, cls, owner.items, owner.stats);
+    if (const auto why = camp::try_fit(data.rules, item, option.gift, trial.items, slot, wearer,
+            d2d::game::required_level(data, item, cls), layout.cols, layout.rows, kept); !why.empty()) return why;
+    if (slot == d2d::d2s::body_location::kBelt &&
+        data.belts[std::size_t(d2d::game::belt_index(data, trial.items))].boxes <
+        data.belts[std::size_t(d2d::game::belt_index(data, owner.items))].boxes) return "Cannot shrink the belt.";
+    d2d::game::settle_requirements(data, trial);
+    const auto put = std::ranges::find(trial.items, item.id, &camp::Item::id);
+    if (put == trial.items.end() || !d2d::rules::item_usable(*put) || !camp::kept_others(owner.items, trial.items, slot))
+        return "Would disable or displace other gear.";
+    auto& donor = lead.character.items;
+    const auto given = std::ranges::find(donor, item.id, &camp::Item::id);
+    if (option.gift && (given == donor.end() || &*given != &item)) return "Leader's bag changed.";
+    if (!world.by_hand.set_camp_lock(print, true)) return "Cannot save protection. No change.";
+    if (option.gift) donor.erase(given);
+    owner.items = std::move(trial.items);
+    member.kept_weapon = kept;
+    // The same post-equip refresh as World::tick_level, without advancing a tick.
+    struct Restore {
+        d2d::game::World& world;
+        CampHero& previous;
+        ~Restore() { world.act_as(previous); }
+    } restore{ world, *world.actor };
+    world.act_as(member);
+    world.hand_skills(world.now);
+    world.fight.gear_worn(world.now);
+    const auto* weapon = d2d::rules::wielded_weapon(data.rules, owner.items);
+    const auto base = weapon ? data.rules.item_base.find(weapon->code) : data.rules.item_base.end();
+    member.player_combat.bow = base != data.rules.item_base.end() && base->second.wclass == "bow";
+    return {};
+}
+}  // namespace
+
+void OfflineParty::equipment(ClientSession& session, int x, int y) {
+    auto& world = session.world;
+    const camp::Layout layout(ui_width(), ui_height());
+    auto& edit = fitting_;
+    if (!d2d::game::in_town(world.level) || !world.game_data || !world.actor) return;
+    auto* member = world.player_by_id(slots[std::size_t(selected_)].player);
+    if (!member || !member->offline_follower) return;
+    if (!edit.slot) {
+        for (int place = 1; place <= d2d::d2s::body_location::kLast; ++place)
+            if (layout.gear(place).contains(x, y)) edit.slot = place;
+        return;
+    }
+    const auto clicked = [&](int index) { return camp::Fitting::control(layout, index).contains(x, y); };
+    if (clicked(0)) { edit = {}; return; }
+    const auto& lead = world.lead();
+    if (member->held || member->ghost || member->body || member->away_until || !world.here(*member) ||
+        lead.held || lead.ghost || lead.body || session.held || member->store.npc >= 0 || lead.store.npc >= 0) {
+        edit.notice = "Close shops and clear both hands first.";
+        return;
+    }
+    auto& items = member->character.items;
+    const auto worn = std::ranges::find_if(items, [&](const auto& item) { return camp::worn_slot(item) == edit.slot; });
+    if (clicked(1) && worn != items.end()) {
+        if (!camp::assignable(world.game_data->rules, *worn, edit.slot)) { edit.notice = "This item cannot be locked."; return; }
+        if (!world.by_hand.set_camp_lock(worn->uid, !worn->camp_locked)) { edit.notice = "Cannot save protection."; return; }
+        worn->camp_locked = !worn->camp_locked;
+        edit.candidate = -1;
+        edit.notice = worn->camp_locked ? "Locked. Unlock before replacing." : "Unlocked. Sale protection stays.";
+        return;
+    }
+    if (worn != items.end() && worn->camp_locked) { edit.notice = "Unlock first to change gear."; return; }
+    const auto list = options(world, *member, edit.slot);
+    if (clicked(2)) {
+        edit.page = (edit.page + 1) % std::max(1, (int(list.size()) + 5) / 6);
+        edit.candidate = -1;
+        edit.notice.clear();
+        return;
+    }
+    for (int row = 0; row < camp::Fitting::kRows; ++row) {
+        const auto index = std::size_t(edit.page * camp::Fitting::kRows + row);
+        if (index >= list.size() || !camp::Fitting::option(layout, row).contains(x, y)) continue;
+        edit.candidate = list[index].item->id;
+        edit.fingerprint = list[index].item->uid;
+        edit.gift = list[index].gift;
+        edit.notice = edit.gift ? "Equip transfers from leader and locks." : "Equip replaces this slot and locks it.";
+        return;
+    }
+    if (!clicked(3) || edit.candidate < 0) return;
+    for (const auto& option : list) {
+        if (option.item->id != edit.candidate || option.item->uid != edit.fingerprint || option.gift != edit.gift) continue;
+        const auto why = assign(world, *member, option, edit.slot);
+        if (!why.empty()) edit.notice = why;
+        else { edit = {}; session.publish(); }
+        return;
+    }
+    edit.notice = "Bag changed. Select again.";
+    edit.candidate = -1;
+}
+
 void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     message.clear();
     if (selected_ >= 0) {
@@ -183,7 +305,10 @@ void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
         if (layout.close().contains(mouse_x, mouse_y)) open = false;
         else if (layout.roster().contains(mouse_x, mouse_y)) reset_camp();
         else if (const int index = layout.pick(mouse_x, mouse_y); index >= 0) select(session, index);
-        else history_.click(layout, mouse_x, mouse_y);
+        else if (history_.shown || layout.switch_view().contains(mouse_x, mouse_y)) {
+            fitting_ = {};
+            history_.click(layout, mouse_x, mouse_y);
+        } else equipment(session, mouse_x, mouse_y);
         return;
     }
     if (d2d::game::in_town(session.world.level) && camp::kCampButton.contains(mouse_x, mouse_y)) {
@@ -327,7 +452,42 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
             text(right + 136, top + 394, std::format("{} / {}", history_.page + 1, history_.pages()));
             return;
         }
-        text(right, top + 171, "EQUIPMENT    /    Hover to inspect", true);
+        if (member && fitting_.slot) {
+            const auto& edit = fitting_;
+            const int place = edit.slot;
+            const auto& items = member->character.items;
+            const auto worn = std::ranges::find_if(items, [&](const auto& item) { return camp::worn_slot(item) == place; });
+            const bool locked = worn != items.end() && worn->camp_locked;
+            const auto label = [&](const auto& item) { return d2d::game::item_label(scene, item, difficulty).text; };
+            text(right, top + 171, std::format("{}   /   {}", camp::kPlaces[std::size_t(place - 1)], locked ? "Locked" : "Select from bags"), true);
+            text(right, top + 192, worn == items.end() ? "Empty slot" : fit("Worn: " + label(*worn), 344));
+            const auto list = options(session.world, *member, place);
+            const auto action = [&](int index, std::string_view title) { control(camp::Fitting::control(layout, index), title); };
+            action(0, "Back");
+            if (worn != items.end()) action(1, locked ? "Unlock" : "Lock");
+            if (!locked && list.size() > camp::Fitting::kRows) action(2, "Next");
+            if (!locked && edit.candidate >= 0) action(3, "Equip");
+            const camp::Item* hover = nullptr;
+            if (locked) text(right, top + 227, "The AI cannot replace this item.");
+            else if (list.empty()) text(right, top + 227, "No eligible items in either backpack.");
+            else for (int row = 0; row < camp::Fitting::kRows; ++row) {
+                const auto index = std::size_t(edit.page * camp::Fitting::kRows + row);
+                if (index >= list.size()) break;
+                const auto& choice = list[index];
+                const auto rect = camp::Fitting::option(layout, row);
+                const bool chosen = edit.candidate == choice.item->id && edit.fingerprint == choice.item->uid && edit.gift == choice.gift;
+                card(rect, chosen);
+                text(right + 5, rect.y + 4, choice.gift ? "Leader" : slot.name, true);
+                text(right + 84, rect.y + 4, fit(label(*choice.item), 257), chosen);
+                if (rect.contains(mouse_x, mouse_y)) hover = choice.item;
+            }
+            text(right, top + 365, fit(edit.notice, 346), true);
+            if (hover) draw_hover_text(framebuffer.part(offset, ui_width()), scene,
+                d2d::game::item_lines(scene, *hover, int(member->character.stats.get(d2d::d2s::kLevel)), nullptr,
+                                      &items, { difficulty }), right, right + 350, mouse_y + 12, mouse_y - 12);
+            return;
+        }
+        text(right, top + 171, "Click a slot to change    /    * Locked", true);
         if (!member) {
             text(right, top + 206, "On the bench. Join from Roster to see gear.");
             return;
@@ -342,7 +502,7 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
             const auto* item = worn[std::size_t(place - 1)];
             if (item && rect.contains(mouse_x, mouse_y)) hover = place;
             if (hover == place || place % 2) card(rect, hover == place);
-            text(right + 5, rect.y + 2, camp::kPlaces[std::size_t(place - 1)]);
+            text(right + 5, rect.y + 2, std::format("{}{}", item && item->camp_locked ? "*" : "", camp::kPlaces[std::size_t(place - 1)]));
             text(right + 93, rect.y + 2, item ? fit(d2d::game::item_label(scene, *item, difficulty).text, 249) : "-", item != nullptr);
         }
         if (hover) {

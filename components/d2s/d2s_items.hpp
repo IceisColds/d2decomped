@@ -109,6 +109,7 @@ struct Item {
     // `props` and how long each set list is; an ear's class, level and name.
     int id = -1;                       // the game's unit id while it's in play (not saved)
     bool wielded = false;              // the inventory's wielded id (+0x1c) is this item's (not saved)
+    bool camp_locked = false;          // offline follower only, restored from the leader’s .byhand (not serialized)
     bool charm_short = false;          // an inventory charm short of its requirements at the last settle (not saved)
     int set_on = 0;                    // its set lists switched on (bit = list), as FUN_00663a20 last set them while worn; 0 as made or loaded (not saved)
     bool lists_worn = false;           // worn at the last requirements pass: a piece not is going on (set_lists_going_on; not saved)

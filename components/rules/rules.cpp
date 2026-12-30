@@ -1349,6 +1349,14 @@ int throw_hand(const Tables& tables, const std::vector<d2d::d2s::Item>& items, b
 bool equip(const Tables& tables, std::vector<d2d::d2s::Item>& items, std::optional<d2d::d2s::Item>& held,
            int slot, const Wearer& wearer, int required_level, int cols, int rows, int* kept_weapon) {
     if (!held || !can_wear(tables, *held, slot, wearer, required_level)) return false;   // FUN_0063de60 asks first
+    // Include Camp locks in trial equips too. A two-hander can displace the other hand.
+    for (const auto& worn : items) {
+        if (!worn.camp_locked || worn.location != d2d::d2s::item_location::kEquipped) continue;
+        namespace body = d2d::d2s::body_location;
+        if (worn.slot == slot) return false;
+        if ((slot == body::kRightArm || slot == body::kLeftArm) && worn.slot == body::kRightArm + body::kLeftArm - slot
+            && !hands_ok(tables, *held, worn, wearer)) return false;
+    }
     if (const int stack = hand_stack(tables, items, *held, slot); stack >= 0) {
         stack_onto(tables, items[std::size_t(stack)], held);
         return true;
@@ -1424,6 +1432,7 @@ bool equip_from_bag(const Tables& tables, std::vector<d2d::d2s::Item>& items, co
         if (items[index].location == d2d::d2s::item_location::kEquipped && items[index].slot == slot) worn = int(index);
     int column = 0, row = 0;
     if (worn >= 0) {
+        if (items[std::size_t(worn)].camp_locked) return false;
         std::vector<const d2d::d2s::Item*> placed;
         for (const auto& carried : items)
             if (&carried != &*found && carried.location == d2d::d2s::item_location::kStored && carried.panel == d2d::d2s::item_panel::kInventory)
@@ -2569,6 +2578,7 @@ Rng item_seed(const d2d::d2s::Item& item) {
 }
 
 bool sellable(const Tables& tables, const d2d::d2s::Item& item) {
+    if (item.camp_locked) return false;
     if (item.flags & kItemNoService) return false;
     const auto base = tables.item_base.find(item.code);
     const auto info = tables.item_info.find(item.code);

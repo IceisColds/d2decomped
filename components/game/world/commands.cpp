@@ -828,6 +828,8 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             const auto& rules_tables = game_data->rules;
             const auto worn_at = [&](int slot) { return d2d::rules::hand_index(items, slot); };
             const int hands[2] = { worn_at(body::kRightArm), worn_at(body::kLeftArm) };
+            for (const int index : hands)
+                if (index >= 0 && items[std::size_t(index)].camp_locked) return;
             const int spares[2] = { worn_at(body::kRightArmSwitch), worn_at(body::kLeftArmSwitch) };
             for (const int index : hands)
                 if (index >= 0) {
@@ -1011,6 +1013,8 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         // 0x549150, 0x5492f0, 0x54acd0, 0x54aec0, 0x54b450: C->S item to the cursor: stored, worn, belt.
         if (const auto* to_cursor = std::get_if<cmd::ToCursor>(&command)) {
             const auto found = std::ranges::find(actor->character.items, to_cursor->item, &d2d::d2s::Item::id);
+            if (found != actor->character.items.end() && found->camp_locked &&
+                found->location == d2d::d2s::item_location::kEquipped) return;
             const bool belt = found != actor->character.items.end() && found->location == d2d::d2s::item_location::kEquipped && found->slot == d2d::d2s::body_location::kBelt;
             // One out of a belt box (C->S 0x24, FUN_00562250): its column drops after (FUN_0055edc0).
             const int belt_box = found != actor->character.items.end() && found->location == d2d::d2s::item_location::kBelt ? found->column : -1;

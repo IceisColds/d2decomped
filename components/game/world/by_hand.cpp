@@ -8,13 +8,12 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
-#include <format>
 #include <fstream>
 #include <ios>
 #include <span>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -34,11 +33,12 @@ bool is_gear(const World& world, const Item& item) {
     return info->kind != 0 || std::ranges::any_of(std::array{ "ring", "amul", "char", "jewl" }, [&](const char* type) { return d2d::rules::type_is(tables, info->type, type); });
 }
 
-void write(const ByHand& record) {
-    if (record.file.empty()) return;
-    std::string text;
-    for (const auto print : record.gear) text += std::format("{:08x}\n", print);
-    if (const auto why = d2d::d2s::write_file_atomic(record.file, std::as_bytes(std::span(text))); !why.empty()) d2d::log::warn("by hand: {}", why);
+bool write(const ByHand& record) {
+    if (record.file.empty()) return false;
+    const auto text = record.marks();
+    const auto why = d2d::d2s::write_file_atomic(record.file, std::as_bytes(std::span(text)));
+    if (!why.empty()) d2d::log::warn("by hand: {}", why);
+    return why.empty();
 }
 
 const Item* among(const std::vector<Item>& items, int id) {
@@ -47,6 +47,15 @@ const Item* among(const std::vector<Item>& items, int id) {
 }
 
 }  // namespace
+
+bool ByHand::set_camp_lock(std::uint32_t print, bool enabled) {
+    if (!print || file.empty()) return false;
+    auto next = *this;
+    next.lock(print, enabled);
+    if (!write(next)) return false;
+    *this = std::move(next);
+    return true;
+}
 
 bool ByHand::has(const Item& item) const { return item.uid != 0 && gear.contains(item.uid); }
 
@@ -60,12 +69,11 @@ void open_by_hand(World& world, bool played) {
     std::error_code error;
     if (std::filesystem::exists(record.file, error)) {
         std::ifstream file(record.file, std::ios::binary);
-        for (std::string line; std::getline(file, line);) {
-            std::uint32_t print = 0;
-            if (std::from_chars(line.data(), line.data() + line.size(), print, 16).ec == std::errc{}) record.gear.insert(print);
-        }
+        for (std::string line; std::getline(file, line);) record.read_mark(line);
+        if (file.bad() || !file.eof()) record.file.clear();
         return;
     }
+    if (error) record.file.clear();
     if (error || !played) return;
     for (const auto& item : lead.character.items)
         if (item.panel == panel::kStash && is_gear(world, item)) record.gear.insert(item.uid);
@@ -80,7 +88,10 @@ void note_by_hand(World& world, int player_id, const Command& command) {
         if (item && is_gear(world, *item) && record.gear.insert(item->uid).second) write(record);
     };
     const auto forget = [&](const Item* item) {
-        if (item && record.gear.erase(item->uid) > 0) write(record);
+        if (item && record.gear.erase(item->uid) > 0) {
+            record.locked.erase(item->uid);
+            write(record);
+        }
     };
     // The hand's: a click on it can come before the World has taken the last one, so what was asked for first.
     const auto hand = [&]() -> const Item* {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "autopilot/camp.hpp"
+#include "autopilot/camp_gear.hpp"
 #include "render/canvas.hpp"
 
 #include <autopilot.hpp>
@@ -48,6 +48,8 @@ struct OfflineParty {
                                      int cls, d2d::rules::Rng& rng);
 private:
     void select(const ClientSession& session, int index);
+    void equipment(ClientSession& session, int x, int y);
+    camp::Fitting fitting_;
     camp::History history_;
     int selected_ = -1;
     std::string leader_;                      // whose roster `slots` holds
