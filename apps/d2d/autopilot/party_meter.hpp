@@ -50,6 +50,8 @@ public:
     void finish();
     [[nodiscard]] const PartySummary& last() const { return last_; }
     void step();
+    // Sample after world.tick. Never retain a target or call the game RNG.
+    [[nodiscard]] std::string headline(bool available);
     void hit(const std::string& name, game::HitSource source, int loss);
     void unknown(int loss);
     PartyTotals& totals(const std::string& name) { return heroes_[name].totals; }
@@ -60,6 +62,7 @@ private:
     static constexpr std::size_t kWindow = 125;   // five seconds at 25 Hz
     struct History {
         PartyTotals totals;
+        bool damage_called = false, kills_called = false, burst_called = false;
         std::array<std::int64_t, kWindow> buckets{};
         std::int64_t recent = 0, burst = 0, when = 0;
     };
@@ -70,7 +73,8 @@ private:
     bool load();
     bool save() const;
     void awards(const PartySummary& summary);
-    std::string leader_;
+    std::string leader_, front_, streak_line_;
+    std::int64_t sampled_ = 0;
     PartySummary last_;
     int difficulty_ = 0;
     std::int64_t elapsed_ = 0;

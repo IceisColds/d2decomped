@@ -143,6 +143,62 @@ int main() try {
     assert(!damaged.saved() && damaged.career("Lyra").games == 1);
     assert(std::filesystem::file_size(file) == broken.size());
     if (!std::filesystem::remove(file) || !std::filesystem::remove(folder)) return 1;
+    PartyMeter live;
+    const auto sample = [&](bool available = true) {
+        for (int i = 0; i < 25; ++i) live.step();
+        return live.headline(available);
+    };
+    live.begin("Lyra", 2);
+    live.hit("Lyra", HitSource::player, 2560);
+    live.hit("Nox", HitSource::pet, 1280);
+    auto caption = sample();
+    assert(caption.empty());  // First game sets the baseline.
+    live.hit("Nox", HitSource::player, 1280);
+    caption = sample();
+    assert(caption.empty());  // Tied.
+    live.hit("Nox", HitSource::hireling, 256);
+    caption = sample();
+    assert(caption == "Nox passed Lyra in damage");
+    caption = live.headline(true);
+    assert(caption.empty());
+    live.totals("Nox").kills = 2;
+    live.begin("Lyra", 2);
+    live.hit("Nox", HitSource::pet, 2816);
+    caption = sample();
+    assert(caption.empty());  // Matching the previous best is not a record.
+    live.totals("Nox").kills = 3;
+    caption = sample();
+    assert(caption == "Nox - best kills 3");
+    ++live.totals("Nox").kills;
+    caption = sample();
+    assert(caption.empty());
+    for (int i = 0; i < 4; ++i) caption = sample();
+    live.hit("Nox", HitSource::ongoing, 256);
+    caption = sample();
+    assert(caption == "Nox - best damage 12");
+    live.hit("Nox", HitSource::pet, 3072);
+    caption = sample();
+    assert(caption == "Nox - best 5s burst 13");
+    live.hit("Lyra", HitSource::player, 128);
+    live.begin("Lyra", 2);
+    caption = sample(false);
+    assert(caption.empty());
+    caption = sample();
+    assert(caption == "Nox won 2 straight on damage");
+    caption = sample();
+    assert(caption.empty());
+    live.hit("Lyra", HitSource::player, 256);
+    live.hit("Nox", HitSource::pet, 512);
+    caption = sample();
+    live.hit("Lyra", HitSource::player, 512);
+    caption = sample(false);
+    assert(caption.empty());
+    caption = sample();
+    assert(caption.empty());  // A busy caption does not leave a stale overtake.
+    live.hit("Nox", HitSource::pet, 1024);
+    live.begin("Lyra", 1);
+    caption = sample();
+    assert(caption.empty());  // Streaks cannot cross difficulties.
     std::puts("test_party_meter: ok");
     return 0;
 } catch (const std::exception& error) {

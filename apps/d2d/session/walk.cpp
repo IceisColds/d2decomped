@@ -572,6 +572,11 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 const auto& status = autopilot.status();
                 const auto& stats = world.lead().character.stats;
                 loot_log.statistics.finish(status, stats.get(d2d::d2s::kExp), kTickMs);
+                auto& commentary = loot_log.recap.commentary;
+                if (watching && commentary.enabled()) {
+                    const auto now = loot_log.statistics.session().active_ms;
+                    commentary.hall(party_meter.headline(commentary.hall_ready(now)), now);
+                }
                 loot_log.recap.finish(loot_log.statistics.session(), int(stats.get(d2d::d2s::kLevel)), status.farm_target);
             }
             world_ms += kTickMs;

@@ -2,6 +2,7 @@
 #include "autopilot/party_meter.hpp"
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <locale>
@@ -102,10 +103,12 @@ void PartyMeter::begin(const std::string& leader, int difficulty, const std::fil
         last_ = {};
         leader_ = leader;
     }
+    if (last_.results.empty() || last_.difficulty != difficulty) streak_line_.clear();
     difficulty_ = difficulty;
 }
 
 void PartyMeter::finish() {
+    if (elapsed_) streak_line_.clear();
     if (elapsed_ && (!heroes_.empty() || unassigned_)) {
         PartySummary summary{ {}, elapsed_, unassigned_, difficulty_ };
         auto& records = records_[difficulty_];
@@ -129,13 +132,67 @@ void PartyMeter::finish() {
         std::stable_sort(summary.results.begin(), summary.results.end(),
                          [](const auto& lhs, const auto& rhs) { return lhs.damage > rhs.damage; });
         awards(summary);
+        if (summary.results.size() >= 2) {
+            const auto& winner = summary.results.front();
+            const auto count = records.at(winner.name).streak;
+            if (count >= 2) streak_line_ = std::format("{} won {} straight on damage", winner.name, count);
+        }
         if (!summary.results.empty()) dirty_ = true;
         last_ = std::move(summary);
     }
     if (dirty_ && readable_ && !file_.empty()) dirty_ = !save();
+    sampled_ = 0;
+    front_.clear();
     heroes_.clear();
     elapsed_ = unassigned_ = 0;
     ticks_ = cursor_ = 0;
+}
+
+std::string PartyMeter::headline(bool available) {
+    // One sample per simulated second. Drop busy-window events instead of
+    // announcing stale lead changes when a warning finally clears.
+    if (!elapsed_ || elapsed_ % 25 || sampled_ == elapsed_) return {};
+    if (elapsed_ - sampled_ > 25) {
+        front_.clear();
+        available = false;  // Re-establish the baseline after a gap in commentary.
+    }
+    sampled_ = elapsed_;
+    std::string message;
+    if (elapsed_ > 25 * 20) streak_line_.clear();
+    if (available) message = std::exchange(streak_line_, std::string{});
+
+    const std::string* first = nullptr;
+    std::int64_t highest = 0, second = 0;
+    for (const auto& [name, history] : heroes_) {
+        const auto damage = history.totals.total();
+        if (damage > highest) {
+            second = highest;
+            highest = damage;
+            first = &name;
+        } else second = std::max(second, damage);
+    }
+    if (first && highest > second) {
+        if (available && message.empty() && second && !front_.empty() && front_ != *first)
+            message = std::format("{} passed {} in damage", *first, front_);
+        front_ = *first;
+    }
+
+    for (auto& [name, history] : heroes_) {
+        const auto best = career(name);
+        if (!best.games) continue;
+        const auto record = [&](bool& called, std::int64_t value, std::int64_t old, const char* label, int scale) {
+            if (called || value <= old) return;
+            called = true;
+            if (available && message.empty()) {
+                const auto amount = value < scale ? std::string("<1") : std::to_string(value / scale);
+                message = std::format("{} - best {} {}", name, label, amount);
+            }
+        };
+        record(history.burst_called, history.burst, best.burst, "5s burst", 256);
+        record(history.kills_called, history.totals.kills, best.best_kills, "kills", 1);
+        record(history.damage_called, history.totals.total(), best.best_damage, "damage", 256);
+    }
+    return message;
 }
 
 void PartyMeter::step() {

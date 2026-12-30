@@ -39,6 +39,18 @@ std::string_view Commentary::caption(std::int64_t now) const {
     return text_;
 }
 
+bool Commentary::hall_ready(std::int64_t now) const {
+    return enabled_ && now >= until_ && now >= ready_[std::size_t(Topic::hall)];
+}
+
+void Commentary::hall(std::string message, std::int64_t now) {
+    if (message.empty() || !hall_ready(now)) return;
+    current_ = Topic::hall;
+    text_ = std::move(message);
+    until_ = now + 6000;
+    ready_[std::size_t(Topic::hall)] = now + 15000;
+}
+
 void Commentary::equipped(std::string_view name, std::int64_t now) {
     const auto start = name.find_first_not_of(" \t\r\n");
     if (!enabled_ || start == name.npos || (urgent() && now < until_)) return;

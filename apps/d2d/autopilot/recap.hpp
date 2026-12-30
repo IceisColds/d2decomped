@@ -20,13 +20,15 @@ public:
     void toggle();
     void new_game();
     void observe(const autopilot::DecisionTrace& trace, std::int64_t now);
+    [[nodiscard]] bool hall_ready(std::int64_t now) const;
+    void hall(std::string message, std::int64_t now);
     void equipped(std::string_view name, std::int64_t now);
     [[nodiscard]] bool enabled() const { return enabled_; }
     [[nodiscard]] bool urgent() const;
     [[nodiscard]] std::string_view caption(std::int64_t now) const;
 
 private:
-    enum class Topic { quiet, quest, town, elites, crowd, boss, recovery, gear, rescue, low, retreat, count };
+    enum class Topic { quiet, hall, quest, town, elites, crowd, boss, recovery, gear, rescue, low, retreat, count };
     std::array<std::int64_t, std::size_t(Topic::count)> ready_{};
     Topic current_ = Topic::quiet, previous_ = Topic::quiet;
     std::int64_t until_ = 0;

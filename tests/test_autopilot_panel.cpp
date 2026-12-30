@@ -455,9 +455,16 @@ int main() try {
         trace.reasons = { { "Life", "85%" }, { "Nearby monsters", "9", Severity::caution },
                           { "Nearby elites", "2", Severity::caution }, { "Healing potions", "0" } };
         Commentary voice;
+        voice.hall("Nox passed Lyra in damage", 0);
+        assert(!voice.hall_ready(0) && voice.caption(0).empty());
         voice.observe(trace, 0);
         assert(voice.caption(0).empty());
         voice.toggle();
+        voice.hall("Nox passed Lyra in damage", 0);
+        assert(voice.caption(0) == "Nox passed Lyra in damage" && !voice.urgent());
+        assert(voice.caption(6000).empty() && !voice.hall_ready(14999) && voice.hall_ready(15000));
+        voice.new_game();
+        voice.hall("Nox - best kills 3", 0);
         voice.observe(trace, 0);
         assert(voice.caption(0) == "Nearby: 9 total, 2 elite");
         voice.observe(trace, 5900);
@@ -473,6 +480,8 @@ int main() try {
         trace.reasons.front() = { "Life", "31%", Severity::caution };
         voice.observe(trace, 6600);
         assert(voice.urgent() && voice.caption(6600) == "Life hit 31% - no healing potions");
+        voice.hall("Nox - best kills 4", 6650);
+        assert(voice.caption(6650) == "Life hit 31% - no healing potions");
         voice.equipped("Cap", 6700);
         assert(voice.urgent());
         trace.reasons.front() = { "Life", "74%" };
@@ -529,6 +538,11 @@ int main() try {
         assert(seen.has("Equipped Spirit") && !seen.has("Runs 0   Exits 0   XP +0"));
         const auto [x, y] = seen.centre_of("Equipped Spirit");
         assert(!click(panel, x, y, model, brain).taken);
+        recap.commentary.new_game();
+        recap.commentary.hall("Nox passed Lyra in damage", 0);
+        draw(seen, panel, model);
+        assert(seen.has("Nox passed Lyra in damage") && recap.visible() == 0);
+        recap.commentary.equipped("Spirit", 0);
         panel.show(Tab::statistics);
         click_text(panel, model, brain, "Live off");
         panel.collapse();
