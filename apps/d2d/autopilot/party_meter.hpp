@@ -48,6 +48,7 @@ struct PartyCareer {
 class PartyMeter {
 public:
     void begin(const std::string& leader, int difficulty, const std::filesystem::path& file = {});
+    [[nodiscard]] std::string damage_leader() const;
     [[nodiscard]] PartyCareer career(const std::string& name) const;
     [[nodiscard]] int difficulty() const { return difficulty_; }
     [[nodiscard]] bool saved() const { return !file_.empty() && readable_ && !dirty_; }

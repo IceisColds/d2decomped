@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links:
-// test-includes: apps/d2d
-// test-sources: apps/d2d/autopilot/journey.cpp
+// test-includes: apps/d2d components/d2s
+// test-sources: apps/d2d/autopilot/bonds.cpp apps/d2d/autopilot/journey.cpp
 #include "autopilot/town_stories.hpp"
 
 #include <array>
@@ -58,7 +58,30 @@ void voices() {
         assert(story.opening.size() <= 36 && story.reply.size() <= 36);
         lines.insert(story.opening);
     }
-    assert(lines.size() == 21);
+    assert(lines.size() == 24);
+}
+
+void memories() {
+    Visit visit;
+    visit.journal.open({}, { "Rurik", 4, true, false }, 2, 78);
+    const std::array<Slot, 2> slots{{ { 1, "Lyra" }, { 8, "Nox" } }};
+    Bonds book;
+    for (int i = 0; i < 5; ++i) {
+        book.start({}, "Rurik", false);
+        book.tick();
+        for (const auto& slot : slots) book.bind(slot.player, slot.name);
+        book.channel(1, 8);
+        book.revived(8);
+        book.finish({}, {});
+    }
+    book.start({}, "Rurik", false);
+    ++visit.town.exchange;
+    const auto& story = visit.stories.choose(visit.town, slots, visit.journal, 2, &book);
+    assert(story.first == 1 && story.second == 8);
+    assert(story.opening == "One of us nearly stayed down." && story.reply == "I've got your back.");
+    ++visit.town.exchange;
+    const auto& idle = visit.stories.choose(visit.town, slots, visit.journal, 2, &book);
+    assert(idle.first == 8 && idle.second == 1 && idle.reply != "I've got your back.");
 }
 
 void attribution() {
@@ -116,6 +139,7 @@ void history() {
 
 int main() try {
     voices();
+    memories();
     attribution();
     history();
     return 0;

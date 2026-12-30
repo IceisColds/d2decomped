@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "autopilot/bonds.hpp"
 #include "autopilot/camp_gear.hpp"
 #include "autopilot/living_towns.hpp"
 #include "autopilot/town_stories.hpp"
@@ -38,6 +39,7 @@ struct OfflineParty {
     // fixed: the --offline-party game (Lyra leads, saves in its own folder). Else any local softcore
     // expansion hero may lead: `available` lets the Party button open the roster, `enabled` once a hero joined.
     bool fixed = false, available = false, enabled = false, open = false;
+    living::Bonds bonds;
     std::string message;
     // A new game: the leader's roster (read once per leader), its heroes joined. Off for other games.
     void enter(ClientSession& session);

@@ -1425,7 +1425,7 @@ auto Fight::land(std::size_t monster_index, const d2d::rules::Blow& blow, bool b
                 else if (striker == merc_foe_id()) source = HitSource::hireling;
                 else if (striker >= 0 && std::ranges::any_of(actor->pets, [striker](const Pet& pet) { return pet.monster.id == striker; }))
                     source = HitSource::pet;
-                on_party_hit(source == HitSource::unknown ? -1 : actor->id, source, removed);
+                on_party_hit(source == HitSource::unknown ? -1 : actor->id, source, removed, target.id);
             }
         }
         if (fatal) {
@@ -1526,7 +1526,7 @@ auto Fight::monster_dots(std::uint32_t now_ms, float elapsed) -> void {
                 if (on_party_hit && monster.align == 0) {
                     const int credited = ongoing_owner(now_ms < monster.poison_until && monster.poison_rate > 0, monster.poison_owner,
                                                        now_ms < monster.bleed_until && monster.bleed_rate > 0, monster.bleed_owner);
-                    on_party_hit(credited, HitSource::ongoing, ongoing_loss(monster.life_fine(), whole));
+                    on_party_hit(credited, HitSource::ongoing, ongoing_loss(monster.life_fine(), whole), monster.id);
                 }
                 monster.hit_points -= whole;
             }

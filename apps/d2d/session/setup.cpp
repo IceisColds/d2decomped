@@ -365,6 +365,7 @@ auto ClientSession::game_ended() -> void {
         fight.on_victory = {};
         fight.on_party_hit = {};
         fight.on_raise_time = {};
+        fight.on_raised = {};
         world.loot.on_career = {};
         loot_log.statistics.save();
         pad_last_panel = kPadFirstPanel;              // the next game's Start opens the inventory first

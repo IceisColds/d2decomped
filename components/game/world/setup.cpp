@@ -191,7 +191,7 @@ auto World::raise_step(float elapsed, std::uint32_t now_ms) -> void {
         raiser->target_x = raiser->player.x; raiser->target_y = raiser->player.y;
         raiser->player.goal_x = raiser->target_x; raiser->player.goal_y = raiser->target_y;   // the path's SP3 with it (Hero::target_x)
         ++body.raisers;
-        if (fight.on_raise_time) fight.on_raise_time(raiser->id, elapsed);
+        if (fight.on_raise_time) fight.on_raise_time(raiser->id, elapsed, (*lying)->id);
     }
     for (auto& lying : players) {
         if (!lying->body) continue;
@@ -201,6 +201,7 @@ auto World::raise_step(float elapsed, std::uint32_t now_ms) -> void {
         lying->player.x = body.x; lying->player.y = body.y; lying->player.dir = body.dir;
         for (auto& raiser : players) if (raiser->raising == lying->id) raiser->raising = -1;
         revive(*lying, now_ms);
+        if (fight.on_raised && !lying->body && !lying->ghost) fight.on_raised(lying->id);
     }
 }
 

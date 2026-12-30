@@ -18,8 +18,11 @@
 namespace d2d::client {
 
 void ClientSession::finish_party_game() {
+    auto& bonds = offline_party.bonds;
+    const std::string previous = bonds.active() ? party_meter.damage_leader() : std::string{};
     for (auto& moment : party_meter.finish())
         journey.note(Chapter::moments, moment.hero, std::move(moment.detail));
+    if (bonds.active()) bonds.finish(previous, party_meter.damage_leader());
 }
 
 void ClientSession::open_journey() {
@@ -34,6 +37,7 @@ void ClientSession::open_journey() {
     fight.on_victory = {};
     fight.on_party_hit = {};
     fight.on_raise_time = {};
+    fight.on_raised = {};
     if (!watching) return;
     const auto& leader = world.lead().character;
     party_meter.begin(leader.name, int(leader.header.active_difficulty()),
@@ -46,14 +50,18 @@ void ClientSession::open_journey() {
     journey_waypoints = leader.header.waypoints[index];
     journey_dead = fight.dead();
     journey_loot = loot_log.rows().size();
-    fight.on_party_hit = [this](int id, d2d::game::HitSource source, int loss) {
+    fight.on_party_hit = [this](int id, d2d::game::HitSource source, int loss, int victim) {
+        if (offline_party.bonds.active() && source != d2d::game::HitSource::unknown)
+            offline_party.bonds.hit(id, loss, victim == battle_step.id ? victim : -1);
         if (const auto* owner = fight.hero_of(id)) {
             party_meter.hit(owner->character.name, source, loss);
             auto& voice = loot_log.recap.commentary;
             if (voice.enabled() && source == d2d::game::HitSource::player) voice.battle.hit(owner->character.name, loss);
         } else party_meter.unknown(loss);
     };
-    fight.on_raise_time = [this](int id, float seconds) {
+    fight.on_raised = [this](int fallen) { offline_party.bonds.revived(fallen); };
+    fight.on_raise_time = [this](int id, float seconds, int fallen) {
+        offline_party.bonds.channel(id, fallen);
         if (const auto* helper = fight.hero_of(id)) party_meter.totals(helper->character.name).raising += seconds;
     };
     fight.on_incoming = [this](int id, std::int64_t damage) {
@@ -67,6 +75,7 @@ void ClientSession::open_journey() {
     fight.on_victory = [this](const Monster& victim) {
         if (fight.actor) {
             ++party_meter.totals(fight.actor->character.name).kills;
+            offline_party.bonds.kill(fight.actor->id, victim.id == battle_step.id ? victim.id : -1);
             auto& voice = loot_log.recap.commentary;
             if (voice.enabled()) voice.battle.kill(fight.actor->id, fight.actor->character.name);
         }
@@ -76,6 +85,21 @@ void ClientSession::open_journey() {
 
 void ClientSession::begin_battle_step() {
     party_meter.step();
+    auto& bonds = offline_party.bonds;
+    if (!coop.empty() || net_game || lan_host || lan_client || world.split_levels) bonds.cancel();
+    else if (offline_party.available) {
+        const auto& lead = world.lead();
+        if (!bonds.active()) {
+            bonds.start(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "party-relationships.txt",
+                        lead.character.name, lead.character.header.hardcore());
+        }
+        bonds.tick();
+        if (offline_party.enabled) {
+            bonds.bind(lead.id, lead.character.name);
+            for (const auto& member : world.players)
+                if (member->offline_follower && world.here(*member)) bonds.bind(member->id, member->character.name);
+        }
+    } else bonds.cancel();
     auto& voice = loot_log.recap.commentary;
     if (voice.enabled()) {
         const bool field = driving_autopilot() && world.level && !d2d::game::in_town(world.level) && !fight.dead();
@@ -147,6 +171,18 @@ void ClientSession::note_progress() {
 void ClientSession::finish_battle_step() {
     auto& step = battle_step;
     step.dead = fight.dead() || world.lead().ghost || world.lead().body.has_value();
+    auto& bonds = offline_party.bonds;
+    if (bonds.active()) {
+        if (world.level && !d2d::game::in_town(world.level)) {
+            for (const auto& member : world.players) {
+                if (!world.here(*member) || member->ghost || member->body || member->out
+                    || member->pmode == d2d::game::kModeDT || member->pmode == d2d::game::kModeDD) continue;
+                const auto& stats = member->character.stats;
+                bonds.life(member->id, world.level->id, stats.fixed(d2d::d2s::kLife), stats.fixed(d2d::d2s::kMaxLife));
+            }
+        }
+        bonds.end_tick();
+    }
     const auto first_drop = journey_loot;
     note_progress();
     if (director.enabled) direct_battle(first_drop);

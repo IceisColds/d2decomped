@@ -10,6 +10,22 @@
 
 namespace d2d::client::autopilot_ui {
 
+// The Hall's cumulative damage column on this difficulty. Ties have no leader.
+std::string PartyMeter::damage_leader() const {
+    const auto group = records_.find(difficulty_);
+    if (group == records_.end()) return {};
+    std::int64_t highest = 0;
+    std::string winner;
+    for (const auto& [name, row] : group->second) {
+        if (row.damage == highest) winner.clear();
+        if (row.damage > highest) {
+            highest = row.damage;
+            winner = name;
+        }
+    }
+    return winner;
+}
+
 PartyCareer PartyMeter::career(const std::string& name) const {
     const auto group = records_.find(difficulty_);
     if (group == records_.end()) return {};

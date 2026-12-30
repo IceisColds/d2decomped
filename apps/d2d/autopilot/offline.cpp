@@ -237,7 +237,8 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
         town_.converse(false);
     const living::Exchange* story = nullptr;
     if (town_.line >= 0)
-        story = &stories_.choose(town_, slots, session.journey, session.party_meter.difficulty());
+        story = &stories_.choose(town_, slots, session.journey, session.party_meter.difficulty(),
+                                 bonds.active() && session.coop.empty() ? &bonds : nullptr);
     for (auto& unit : units) {
         if (unit.npc > -4000 || std::size_t(-4000 - unit.npc) >= view.others.size()) continue;
         const auto& other = view.others[std::size_t(-4000 - unit.npc)];
@@ -521,15 +522,30 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         const auto record = session.party_meter.career(slot.name);
         const auto current = session.party_meter.read(slot.name);
         const std::string level = member ? std::format("  L{}", member->character.stats.get(d2d::d2s::kLevel)) : std::string{};
-        text(left, top + 174, std::format("{}  /  {}{}", slot.name, kClasses[slot.cls], level), true);
-        text(left, top + 195, camp::distinction(record), true);
-        text(left, top + 216, build_name(slot.build, slot.cls));
-        text(left, top + 245, "THIS GAME", true);
-        text(left, top + 263, std::format("{} damage   {} kills", current.total() / 256, current.kills));
-        text(left, top + 291, "HALL OF FAME", true);
-        text(left, top + 309, std::format("{} games   {} kills", record.games, record.kills));
-        text(left, top + 327, std::format("{} damage wins", record.damage_wins));
-        text(left, top + 345, std::format("{} best 5s burst", record.burst / 256));
+        const auto detail = [&](int height, const std::string& label, bool gold = false) {
+            text(left, top + height, fit(label, 214), gold);
+        };
+        detail(169, std::format("{}  /  {}{}", slot.name, kClasses[slot.cls], level), true);
+        detail(186, std::format("{} / {}", camp::distinction(record), build_name(slot.build, slot.cls)));
+        detail(204, "THIS GAME", true);
+        detail(220, std::format("{} damage   {} kills", current.total() / 256, current.kills));
+        detail(238, "HALL OF FAME", true);
+        detail(254, std::format("{} games   {} kills", record.games, record.kills));
+        detail(270, std::format("{} wins   {} best 5s", record.damage_wins, record.burst / 256));
+        if (bonds.active() && session.coop.empty() && !session.lan_client && !session.lan_host && !session.net_game) {
+            if (bonds.warning()) text(left + 246, top + 14, "Bonds unsaved", true);
+            for (const bool rival : { false, true }) {
+                const auto [other, link] = bonds.strongest(slot.name, rival);
+                const int row = rival ? 332 : 292;
+                const std::string_view label = rival ? "Rival" : "Friend";
+                if (!link) detail(row, std::format("{}  /  --", label));
+                else {
+                    const std::string_view stage = rival ? (link->rivals() ? "Rivals" : "Contenders") : link->stage();
+                    detail(row, std::format("{}  {}  /  {}", label, other, stage), true);
+                    detail(row + 16, link->reason(rival));
+                }
+            }
+        }
         control(layout.switch_view(), history_.shown ? "View equipment" : "View history");
         const int right = layout.gear(1).x;
         if (history_.shown) {

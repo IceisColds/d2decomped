@@ -3,6 +3,7 @@
 // or record holder only when the producer actually recorded that name.
 #pragma once
 
+#include "autopilot/bonds.hpp"
 #include "autopilot/journey.hpp"
 #include "autopilot/living_towns.hpp"
 
@@ -43,7 +44,10 @@ inline constexpr Voice kVoices[]{
       "One name crossed off.", "We need a second way out.", "Keep that out of sight.", "Clean work." },
     { "Ember", { "I'll light the fire.", "Anyone want hot tea?", "Mind the sparks." },
       { "I'll put the kettle on.", "Only if there's time.", "Try to keep up." },
-      "That calls for a toast.", "I hate those close shaves.", "Let me see the markings!", "Show me how you did that." }
+      "That calls for a toast.", "I hate those close shaves.", "Let me see the markings!", "Show me how you did that." },
+    { "Lyra", { "Checking my map again.", "Walk the perimeter with me?", "Leave a torch at the fork." },
+      { "I'll lend a hand.", "One round, then we rest.", "I'll mark the way back." },
+      "One less shadow on the road.", "Let's get everyone home.", "Save room for that.", "I owe you a drink." }
 };
 
 struct Speaker {
@@ -66,12 +70,37 @@ struct Exchange {
     }
 };
 
+// The first line recalls a shared event. Neither speaker claims the
+// other's credit. The answer changes as the pair grows closer.
+constexpr Exchange reminisce(const Bond& link, int first, int second, std::size_t turn) {
+    const bool compete = link.rivalry && (!link.friendship || turn % 2);
+    const bool alternate = (link.rivalry && link.friendship ? turn / 2 : turn) % 2 != 0;
+    Exchange lines{ first, second, {}, {} };
+    if (compete) {
+        if (link.leads) lines.opening = alternate ? "The Hall lead changed hands." : "Remember that Hall upset?";
+        else if (link.kills) lines.opening = alternate ? "That kill race was close." : "We nearly tied on kills.";
+        else lines.opening = alternate ? "That damage race was close." : "We nearly tied on damage.";
+        if (!link.rivals()) lines.reply = alternate ? "Fancy another round?" : "I was keeping count.";
+        else if (link.friendship >= 25) lines.reply = alternate ? "Still friends. Still rivals." : "Best of three, old friend?";
+        else lines.reply = alternate ? "Try to keep up this time." : "Next round is mine.";
+    } else {
+        if (link.raises) lines.opening = alternate ? "Remember that rescue?" : "One of us nearly stayed down.";
+        else if (link.escapes) lines.opening = alternate ? "We both barely made it." : "Remember our narrow escape?";
+        else lines.opening = alternate ? "A lord fell to us." : "We brought down a lord together.";
+        if (link.stage() == "Sworn") lines.reply = alternate ? "Together to the very end." : "My life is bound to yours.";
+        else if (link.stage() == "Friends") lines.reply = alternate ? "Always at your side, friend." : "I trust you with my life.";
+        else if (link.stage() == "Companions") lines.reply = alternate ? "We make a good team." : "I've got your back.";
+        else lines.reply = alternate ? "A promising start." : "I'm glad we met.";
+    }
+    return lines;
+}
+
 class Stories {
 public:
     // Session-local. Select once at the first visible frame, then keep the
     // same two people and words even if a journal row arrives mid-reply.
     template<class Slots>
-    const Exchange& choose(const Town& town, const Slots& slots, const Journey& journal, int difficulty) {
+    const Exchange& choose(const Town& town, const Slots& slots, const Journey& journal, int difficulty, const Bonds* bonds = nullptr) {
         if (serial_ == town.exchange) return current_;
         serial_ = town.exchange;
         current_ = {};
@@ -86,6 +115,7 @@ public:
         if (count < 2) return current_;
         if (leader_ != journal.hero()) {
             leader_ = journal.hero();
+            memories_ = {};
             heard_ = {};
             recent_ = { Topic::idle, Topic::idle };
         }
@@ -115,6 +145,17 @@ public:
         }
         const auto& speaker = speakers[first];
         const auto& listener = speakers[(first + 1 + ((serial_ - 1) / count) % (count - 1)) % count];
+        if (bonds && topic == Topic::idle) {
+            const auto left = std::size_t(speaker.voice - kVoices);
+            const auto right = std::size_t(listener.voice - kVoices);
+            const auto* link = bonds->lookup(speaker.voice->name, listener.voice->name);
+            auto& visits = memories_[std::min(left, right)][std::max(left, right)];
+            if (link && visits++ % 2 == 0) {
+                current_ = reminisce(*link, speaker.id, listener.id, visits / 2);
+                recent_ = { topic, recent_[0] };
+                return current_;
+            }
+        }
         current_.first = speaker.id;
         current_.second = listener.id;
         const auto& voice = *listener.voice;
@@ -172,6 +213,7 @@ private:
         return {};
     }
 
+    std::array<std::array<std::size_t, std::size(kVoices)>, std::size(kVoices)> memories_{};
     CareerHero leader_;
     Exchange current_;
     std::size_t serial_ = 0;
