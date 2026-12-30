@@ -47,8 +47,11 @@ void ClientSession::open_journey() {
     journey_dead = fight.dead();
     journey_loot = loot_log.rows().size();
     fight.on_party_hit = [this](int id, d2d::game::HitSource source, int loss) {
-        if (const auto* owner = fight.hero_of(id)) party_meter.hit(owner->character.name, source, loss);
-        else party_meter.unknown(loss);
+        if (const auto* owner = fight.hero_of(id)) {
+            party_meter.hit(owner->character.name, source, loss);
+            auto& voice = loot_log.recap.commentary;
+            if (voice.enabled() && source == d2d::game::HitSource::player) voice.battle.hit(owner->character.name, loss);
+        } else party_meter.unknown(loss);
     };
     fight.on_raise_time = [this](int id, float seconds) {
         if (const auto* helper = fight.hero_of(id)) party_meter.totals(helper->character.name).raising += seconds;
@@ -62,13 +65,22 @@ void ClientSession::open_journey() {
         if (battle_step.id >= 0 && id == world.lead().id) ++battle_step.potions;
     };
     fight.on_victory = [this](const Monster& victim) {
-        if (fight.actor) ++party_meter.totals(fight.actor->character.name).kills;
+        if (fight.actor) {
+            ++party_meter.totals(fight.actor->character.name).kills;
+            auto& voice = loot_log.recap.commentary;
+            if (voice.enabled()) voice.battle.kill(fight.actor->id, fight.actor->character.name);
+        }
         if (battle_step.id >= 0 && victim.id == battle_step.id) battle_step.credited = true;
     };
 }
 
 void ClientSession::begin_battle_step() {
     party_meter.step();
+    auto& voice = loot_log.recap.commentary;
+    if (voice.enabled()) {
+        const bool field = driving_autopilot() && world.level && !d2d::game::in_town(world.level) && !fight.dead();
+        voice.battle.begin(field ? world.level->id : 0, loot_log.statistics.session().active_ms);
+    }
     battle_step = {};
     if (!world.level || world.level != fight.mon_level || !world.game_data || fight.dead()) return;
     const auto arena = std::ranges::find(kActBosses, world.level->id, &ActBoss::area);
@@ -123,6 +135,8 @@ void ClientSession::note_progress() {
     const auto rows = loot_log.rows();
     while (journey_loot < rows.size()) {
         const auto& item = rows[journey_loot++];
+        auto& voice = loot_log.recap.commentary;
+        if (voice.enabled() && item.high_rune && !item.target.empty()) voice.battle.rune(item.finder, item.name);
         using autopilot_ui::LootKind;
         if (item.kind != LootKind::unique && item.kind != LootKind::set && !item.high_rune) continue;
         const auto kind = item.high_rune ? "Rune" : item.kind == LootKind::set ? "Set" : "Unique";
@@ -140,6 +154,22 @@ void ClientSession::finish_battle_step() {
     else {
         const auto& stats = world.lead().character.stats;
         journey.survival(world.level->id, world.level->name, stats.fixed(d2d::d2s::kLife), stats.fixed(d2d::d2s::kMaxLife));
+    }
+    auto& voice = loot_log.recap.commentary;
+    if (voice.enabled() && driving_autopilot()) {
+        const auto now = loot_log.statistics.session().active_ms;
+        const bool field = !step.dead && world.level && !d2d::game::in_town(world.level);
+        voice.battle.begin(field ? world.level->id : 0, now);
+        if (field) {
+            for (const auto& member : world.players) {
+                if (!member->offline_follower) continue;   // Inspector already covers the leader.
+                const auto& stats = member->character.stats;
+                const bool alive = world.here(*member) && !member->ghost && !member->body && !member->out;
+                voice.battle.life(member->id, member->character.name, alive ? stats.fixed(d2d::d2s::kLife) : 0,
+                                  stats.fixed(d2d::d2s::kMaxLife));
+            }
+            voice.report_battle(now);
+        }
     }
     const auto attempts = journey.count(Chapter::bosses);
     if (step.id >= 0 && !step.credited && (!world.level || world.level->id != kActBosses[std::size_t(step.boss)].area)) {

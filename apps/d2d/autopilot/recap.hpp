@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "autopilot/battle_calls.hpp"
+
 #include <farm_stats.hpp>
 
 #include <array>
@@ -17,6 +19,8 @@ namespace d2d::client::autopilot_ui {
 // A single temporary caption. It never displaces a find in the session history.
 class Commentary {
 public:
+    BattleCalls battle;
+    void report_battle(std::int64_t now);
     void toggle();
     void new_game();
     void observe(const autopilot::DecisionTrace& trace, std::int64_t now);
@@ -28,7 +32,7 @@ public:
     [[nodiscard]] std::string_view caption(std::int64_t now) const;
 
 private:
-    enum class Topic { quiet, hall, quest, town, elites, crowd, boss, recovery, gear, rescue, low, retreat, count };
+    enum class Topic { quiet, hall, battle, quest, town, elites, crowd, boss, recovery, gear, rescue, low, retreat, count };
     std::array<std::int64_t, std::size_t(Topic::count)> ready_{};
     Topic current_ = Topic::quiet, previous_ = Topic::quiet;
     std::int64_t until_ = 0;

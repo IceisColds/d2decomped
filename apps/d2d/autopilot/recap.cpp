@@ -24,7 +24,17 @@ void Commentary::toggle() {
     new_game();
 }
 
+void Commentary::report_battle(std::int64_t now) {
+    if (!enabled_) return;
+    auto words = battle.take(now >= until_);
+    if (words.empty()) return;
+    current_ = Topic::battle;
+    text_ = std::move(words);
+    until_ = now + 4000;
+}
+
 void Commentary::new_game() {
+    battle = {};
     current_ = previous_ = Topic::quiet;
     ready_.fill(0);
     until_ = 0;
