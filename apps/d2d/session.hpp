@@ -1041,6 +1041,7 @@ struct ClientSession {
     AutopilotHud autopilot_hud;
     CareerStats career;
     Journey journey;
+    std::map<std::string, autopilot_ui::PartyTotals> party_totals;
     BattleSample battle_step;
     int boss_index = -1;
     bool watching = false;

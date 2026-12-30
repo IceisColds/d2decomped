@@ -124,6 +124,10 @@ autopilot_ui::Model model_of(const ClientSession& session) {
             row.level = row.joined ? level_of(slot.player) : std::string("-");
             row.build = std::string(build_name(slot.build, slot.cls));
         }
+        for (auto& row : model.party) {
+            const auto found = session.party_totals.find(row.name);
+            if (found != session.party_totals.end()) row.totals = found->second;
+        }
     }
     return model;
 }

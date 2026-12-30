@@ -615,6 +615,26 @@ int main() try {
         }
     }
 
+    {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        model.party_available = true;
+        model.party = { { "Lyra", "Sorceress", "80", "Orb", true, true }, { "Nox", "Necromancer", "79", "Bone", true } };
+        panel.show(Tab::party);
+        assert(click_text(panel, model, brain, "Meters").action == Action::none);
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("--"));
+        model.party[0].totals = { 76800, 512, 19, 3 };
+        model.party[1].totals.direct = 25600;
+        draw(seen, panel, model);
+        assert(seen.has("75.0%") && seen.has("25.0%") && seen.has("300") && seen.has("19"));
+        click_text(panel, model, brain, "Lineup");
+        draw(seen, panel, model);
+        assert(seen.has("Sorceress") && !seen.has("DIRECT"));
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;

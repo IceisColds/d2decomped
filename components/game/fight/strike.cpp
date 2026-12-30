@@ -1415,7 +1415,13 @@ auto Fight::land(std::size_t monster_index, const d2d::rules::Blow& blow, bool b
         raise_attack_event();
         if (blow.soft) { target.left_mode = "hit"; target.struck_event = target.struck_event || target.mode != "GH"; }   // event 4 tests mode 3 at the hit
         // A pet's kill raises its event 9 on the pet, which wears no gear (KillRecord::none).
-        if (blow_hurt(*game_data, target, blow, now_ms, !blow.no_get_hit)) {
+        const int prior = on_direct_hit && target.align == 0 && striker == player_foe_id() ? target.life_fine() : 0;
+        const bool fatal = blow_hurt(*game_data, target, blow, now_ms, !blow.no_get_hit);
+        if (prior > 0) {
+            const int removed = prior - std::max(0, target.life_fine());
+            if (removed > 0) on_direct_hit(actor->id, removed);
+        }
+        if (fatal) {
             const bool by_pet = std::ranges::any_of(actor->pets, [&](const Pet& each) { return each.monster.id == striker; });
             killed(monster_index, now_ms, true, by_pet ? KillRecord::none : blow.weapon ? KillRecord::weapon : KillRecord::other);
             return true;

@@ -24,6 +24,8 @@ void ClientSession::open_journey() {
     fight.on_incoming = {};
     fight.on_drink = {};
     fight.on_victory = {};
+    fight.on_direct_hit = {};
+    party_totals.clear();
     if (!watching) return;
     const auto& leader = world.lead().character;
     journey.open(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "journey.log",
@@ -34,13 +36,19 @@ void ClientSession::open_journey() {
     journey_waypoints = leader.header.waypoints[index];
     journey_dead = fight.dead();
     journey_loot = loot_log.rows().size();
+    fight.on_direct_hit = [this](int id, int loss) {
+        if (const auto* source = fight.hero_of(id)) party_totals[source->character.name].direct += loss;
+    };
     fight.on_incoming = [this](int id, std::int64_t damage) {
+        if (const auto* target = fight.hero_of(id); target && damage > 0) party_totals[target->character.name].incoming += damage;
         if (battle_step.id >= 0 && id == world.lead().id && damage > 0) battle_step.incoming += damage;
     };
     fight.on_drink = [this](int id) {
+        if (const auto* drinker = fight.hero_of(id)) ++party_totals[drinker->character.name].potions;
         if (battle_step.id >= 0 && id == world.lead().id) ++battle_step.potions;
     };
     fight.on_victory = [this](const Monster& victim) {
+        if (fight.actor) ++party_totals[fight.actor->character.name].kills;
         if (battle_step.id >= 0 && victim.id == battle_step.id) battle_step.credited = true;
     };
 }

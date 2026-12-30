@@ -61,9 +61,14 @@ public:
 };
 
 // One offline party hero, as the Party tab lists it.
+struct PartyTotals {
+    std::int64_t direct = 0, incoming = 0, kills = 0, potions = 0;
+};
+
 struct PartyRow {
     std::string name, hero_class, level, build;
     bool joined = false, leader = false;
+    PartyTotals totals{};
 };
 
 // The Loot tab's groups, in the order of its tiles.
@@ -157,6 +162,7 @@ private:
     std::size_t selected_ = 0;
     bool pinned_ = false;
     bool live_ = false;
+    bool meters_ = false;
     mutable int card_next_lines_ = 2;      // lines of the pinned card's next action as last drawn
 };
 

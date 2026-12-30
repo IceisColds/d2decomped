@@ -143,6 +143,8 @@ With devctl, use `autopilot status`, `autopilot on`, `autopilot off`, `autopilot
 
 ## Panel
 
+In an offline party, select **Party → Meters** for this game’s direct damage share, credited kills, incoming combat damage and drinks. **Lineup** returns to builds. Direct counts hostile life removed by player strikes through Fight::land. It excludes separate mercenary, pet and damage-over-time paths. Kills follow game credit and can include those sources. Benched heroes keep their totals until the next game.
+
 While the bot is off, the overlay is an **Autopilot** button beside the Party button, at the top left. While it plays, it is a box under them with its state, mode, deaths, goal and area, and **Pause** / **Resume** and **Panel**. A click on either opens the panel. Both are hidden while a shop, the stash or another window is open on the left, and in a joined or hosted network game while the bot is off.
 
 The panel has a header (state, **Start** / **Stop** with F10, **Close**), a row of tabs, the tab's content and a footer with the hotkeys. Escape, **Close** or a click outside closes it. Every press on the overlay is taken by it, left or right, and so is the click outside that closes the panel: none walks the character or reaches a shop under it.
