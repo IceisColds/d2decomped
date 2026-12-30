@@ -1348,6 +1348,67 @@ Description describe(const Model& model, const Moment& event) {
     return { event.detail, event.kind == Highlight::level ? kGreen : event.kind == Highlight::exit ? kAmber : kRed };
 }
 
+constexpr int kHighlights = 10;
+
+Rect highlights_button(const Model& model) {
+    const auto area = stats_area(model);
+    return { area.right() - 126, area.y + 48, 116, 34 };
+}
+
+struct Award {
+    std::string_view label;
+    std::string value;
+    Colour colour;
+};
+
+std::array<Award, 4> awards(const Expedition& run, const Model& model) {
+    std::string find = "--";
+    if (run.rank && run.row < model.loot.size()) {
+        const auto& item = model.loot[run.row];
+        find = std::format("{} / {}", item.finder, item.name.substr(0, item.name.find_first_of("\r\n")));
+    }
+    return {{
+        { "MVP", run.damage ? std::format("{} / {} damage", run.tied ? "Tie" : run.mvp, run.damage / 256) : "--", kGold },
+        { "Biggest hit", run.hit ? std::format("{} / {}", run.hitter, run.hit / 256) : "--", kBlue },
+        { "Closest escape", run.survivor.empty() ? "--" : std::format("{} / {}% life", run.survivor,
+            run.lowest ? std::to_string(run.lowest) : std::string("<1")), kGreen },
+        { "Best find", std::move(find), kParchment }
+    }};
+}
+
+void draw_highlights(Canvas& canvas, const Model& model, int asked, int mouse_x, int mouse_y) {
+    const auto area = stats_area(model);
+    const auto control = [&](int index, std::string_view label, bool enabled) {
+        const auto rect = recap_button(index, model);
+        button(canvas, rect, label, {}, ButtonStyle::normal, { rect.contains(mouse_x, mouse_y), enabled, true });
+    };
+    control(0, "Back", true);
+    if (!model.expeditions || model.expeditions->history().empty()) {
+        canvas.text(area.x, area.y + 68, "Complete a farming run to see its highlights.", Face::small, kMuted);
+        return;
+    }
+    const auto& history = model.expeditions->history();
+    const int last = int(history.size()) - 1, page = std::clamp(asked, 0, last);
+    const auto& run = history[std::size_t(page)];
+    const auto title = std::format("Run {}   /   {}   /   {}   /   {}", run.number, autopilot::farm_name(run.target),
+                                   autopilot::difficulty_label(run.difficulty), elapsed(run.duration));
+    canvas.text(area.x + 6, area.y + 57, fit(canvas, title, Face::body, area.wide - 12), Face::body, kGold);
+    int top = area.y + 78;
+    const int pitch = (area.high - 144) / 4;
+    for (const auto& award : awards(run, model)) {
+        const Rect card{ area.x, top, area.wide, pitch - 4 };
+        box(canvas, card, kCardFill, kBronzeDim);
+        accent(canvas, card, award.colour);
+        canvas.text(card.x + 14, card.mid_y(), award.label, Face::small, award.colour);
+        canvas.text(card.x + 148, card.mid_y(), fit(canvas, award.value, Face::body, area.wide - 160), Face::body, kParchment);
+        top += pitch;
+    }
+    canvas.text(area.x + 6, area.bottom() - 51, "MVP by damage with pets and mercenary. Biggest hit is direct damage only.", Face::small, kMuted);
+    control(1, "Latest", page > 0);
+    control(3, "Newer", page > 0);
+    control(4, "Older", page < last);
+}
+
 // A passive extension of the status box. Leave the centre and the pinned inspector clear.
 void draw_live(Canvas& canvas, const Model& model, bool live) {
     if (!model.status.enabled || !model.recap || !model.statistics) return;
@@ -1379,6 +1440,20 @@ void draw_live(Canvas& canvas, const Model& model, bool live) {
         top = strip.bottom() + 3;
     }
     if (!live) return;
+    if (model.expeditions && !model.expeditions->history().empty()) {
+        const auto& run = model.expeditions->history().front();
+        if (totals.active_ms >= run.end && totals.active_ms - run.end < 8000 && !model.status.paused) {
+            const Rect card{ header.x, top, header.wide, 110 };
+            box(canvas, card, kInk, kBronzeDim, 225);
+            label(top + 12, std::format("Run {} / {}", run.number, autopilot::farm_name(run.target)), kGold);
+            int middle = top + 34;
+            for (const auto& award : awards(run, model)) {
+                label(middle, std::format("{}: {}", award.label, award.value), award.colour);
+                middle += 21;
+            }
+            return;
+        }
+    }
     int count = 0;
     for (const auto& event : model.recap->events()) {
         if (count == 3 || totals.active_ms - event.millis >= 8000) break;
@@ -1398,15 +1473,17 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
         return;
     }
     const auto& log = *model.recap;
+    const auto highlights = highlights_button(model);
     const auto& start = log.baseline();
     const auto& now = model.statistics->session();
     const int last = recap_last(log), page = std::clamp(asked, 0, last);
     const auto line = [&](int y, const std::string& text, Colour colour) {
-        canvas.text(area.x + 10, area.y + y, fit(canvas, text, Face::small, area.wide - 20), Face::small, colour);
+        canvas.text(area.x + 10, area.y + y, fit(canvas, text, Face::small, highlights.x - area.x - 18), Face::small, colour);
     };
     const Rect banner{ area.x, area.y + 40, area.wide, 50 };
     box(canvas, banner, kCardFill, kBronzeDim);
     accent(canvas, banner, kGold);
+    button(canvas, highlights, "Highlights", {}, ButtonStyle::normal, { highlights.contains(mouse_x, mouse_y), true, true });
     line(55, std::format("{}   {}     Runs {}     Deaths {}     Exits {}",
                          log.marked() ? "SINCE MARK" : "SESSION", elapsed(now.active_ms - start.active_ms),
                          now.runs - start.runs, now.deaths - start.deaths, now.chickens - start.chickens), kGold);
@@ -1510,7 +1587,11 @@ void draw_statistics(Canvas& canvas, const Model& model, int view, int asked, in
                { rect.contains(mouse_x, mouse_y), enabled, true });
     };
     for (int index = 0; index < int(std::size(kViews)); ++index)
-        control(view_button(index, model), kViews[index], index == view, true);
+        control(view_button(index, model), kViews[index], index == view || (index == kRecapView && view == kHighlights), true);
+    if (view == kHighlights) {
+        draw_highlights(canvas, model, asked, mouse_x, mouse_y);
+        return;
+    }
     if (view == kJourneyView) {
         draw_journey(canvas, model, chapter, asked, mouse_x, mouse_y);
         return;
@@ -2128,6 +2209,21 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
     case Tab::statistics:
         for (int index = 0; index < int(std::size(kViews)); ++index)
             if (view_button(index, model).contains(x, y)) { stats_view_ = index; stats_page_ = index == kBossView ? model.status.difficulty : 0; }
+        if (stats_view_ == kRecapView && model.recap && model.statistics && highlights_button(model).contains(x, y)) {
+            stats_view_ = kHighlights;
+            stats_page_ = 0;
+            return Action::none;
+        }
+        if (stats_view_ == kHighlights) {
+            if (recap_button(0, model).contains(x, y)) { stats_view_ = kRecapView; stats_page_ = 0; }
+            else if (model.expeditions && !model.expeditions->history().empty()) {
+                if (recap_button(1, model).contains(x, y)) stats_page_ = 0;
+                if (recap_button(3, model).contains(x, y)) --stats_page_;
+                if (recap_button(4, model).contains(x, y)) ++stats_page_;
+                stats_page_ = std::clamp(stats_page_, 0, int(model.expeditions->history().size()) - 1);
+            }
+            return Action::none;
+        }
         if (stats_view_ == kJourneyView && model.journey) {
             for (int index = 0; index < int(std::size(kChapters)); ++index)
                 if (chapter_button(model, index).contains(x, y)) { chapter_ = Chapter(index); stats_page_ = 0; }

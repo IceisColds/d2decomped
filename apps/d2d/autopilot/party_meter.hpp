@@ -54,6 +54,8 @@ public:
     std::vector<PartyMoment> finish();
     [[nodiscard]] const PartySummary& last() const { return last_; }
     void step();
+    struct TickDamage { std::int64_t total = 0; int direct_peak = 0; };
+    [[nodiscard]] TickDamage tick_damage(const std::string& name) const;
     // Sample after world.tick. Never retain a target or call the game RNG.
     [[nodiscard]] std::string headline(bool available);
     void hit(const std::string& name, game::HitSource source, int loss);
@@ -66,6 +68,7 @@ private:
     static constexpr std::size_t kWindow = 125;   // five seconds at 25 Hz
     struct History {
         PartyTotals totals;
+        int direct_peak = 0;
         bool damage_called = false, kills_called = false, burst_called = false;
         std::array<std::int64_t, kWindow> buckets{};
         std::int64_t recent = 0, burst = 0, when = 0;

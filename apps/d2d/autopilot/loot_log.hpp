@@ -33,6 +33,7 @@ public:
     void import_stash(const d2d::game::World& world);
     autopilot::FarmStats statistics;
     autopilot_ui::Recap recap;
+    autopilot_ui::Expeditions expeditions;
     void watch_decision(const d2d::game::World& world, const autopilot::Decision& decision);
     std::vector<GrailEntry> collection;
     bool grail_warning = false;

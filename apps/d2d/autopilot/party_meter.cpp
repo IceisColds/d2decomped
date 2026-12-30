@@ -213,8 +213,17 @@ void PartyMeter::step() {
     ++elapsed_;
     ticks_ = std::min(ticks_ + 1, kWindow);
     cursor_ = (cursor_ + 1) % kWindow;
-    for (auto& [name, history] : heroes_)
+    for (auto& [name, history] : heroes_) {
         history.recent -= std::exchange(history.buckets[cursor_], 0);
+        history.direct_peak = 0;
+    }
+}
+
+PartyMeter::TickDamage PartyMeter::tick_damage(const std::string& name) const {
+    const auto found = heroes_.find(name);
+    if (found == heroes_.end()) return {};
+    const auto& history = found->second;
+    return { history.buckets[cursor_], history.direct_peak };
 }
 
 void PartyMeter::unknown(int loss) {
@@ -226,7 +235,10 @@ void PartyMeter::hit(const std::string& name, game::HitSource source, int loss) 
     if (name.empty() || source == game::HitSource::unknown) { unknown(loss); return; }
     auto& history = heroes_[name];
     switch (source) {
-    case game::HitSource::player: history.totals.direct += loss; break;
+    case game::HitSource::player:
+        history.totals.direct += loss;
+        history.direct_peak = std::max(history.direct_peak, loss);
+        break;
     case game::HitSource::hireling: history.totals.hireling += loss; break;
     case game::HitSource::pet: history.totals.pets += loss; break;
     case game::HitSource::ongoing: history.totals.ongoing += loss; break;

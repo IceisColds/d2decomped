@@ -214,6 +214,7 @@ void LootLog::enter(World& world, std::string_view character, const std::filesys
         statistics.open(character, history);
         open_grail(world, history);
     }
+    expeditions.enter();
     statistics.new_game();
     recap.commentary.new_game();
     candidate_ = -1;
@@ -248,6 +249,7 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
         if (item.identified && item.quality == 6 && item.code == "rin")
             statistics.ring(row.target, finder, autopilot::rare_ring_points(item));
         name_row(world, item, row);
+        if (!row.target.empty()) expeditions.find(rows_.size(), item.quality, item.code);
         rows_.push_back(std::move(row));
         ++counts_[std::size_t(*kind)];
     }

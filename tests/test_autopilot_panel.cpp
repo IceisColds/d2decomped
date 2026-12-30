@@ -401,6 +401,62 @@ int main() try {
         assert(!recap.truncated() && recap.visible() == 0 && recap.baseline().experience == 14);
     }
 
+    // Highlights reuse the loot row after identification and stay available
+    // with Live off. Exercise real button positions at both panel sizes.
+    for (const bool small : { false, true }) {
+        Panel panel;
+        Brain brain;
+        Recorder seen;
+        auto model = running_model();
+        model.small_screen = small;
+        Recap recap;
+        Expeditions runs;
+        d2d::autopilot::FarmStats stats;
+        model.statistics = &stats;
+        model.recap = &recap;
+        model.expeditions = &runs;
+        std::vector<LootRow> drops{ { .name = "Unidentified", .finder = "Galen" } };
+        model.loot = drops;
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Recap");
+        click_text(panel, model, brain, "Highlights");
+        draw(seen, panel, model);
+        assert(seen.has("Complete a farming run to see its highlights."));
+        runs.begin("countess", 2, 0, 0);
+        runs.damage("Nox", 200 * 256, 120 * 256);
+        runs.life("Ember", 2, 0, 90, 100);
+        runs.life("Ember", 2, 40, 7, 100);
+        runs.life("Ember", 2, 80, 60, 100);
+        runs.find(0, 7, "rin");
+        runs.finish(120, 1);
+        drops.front().name = "Stone of Jordan";
+        draw(seen, panel, model);
+        assert(seen.has("Nox / 200 damage") && seen.has("Nox / 120"));
+        assert(seen.has("Ember / 7% life") && seen.has("Galen / Stone of Jordan"));
+        runs.begin("countess", 2, 120, 1);
+        runs.damage("Vex", 90 * 256, 0);
+        runs.finish(200, 2);
+        draw(seen, panel, model);
+        assert(seen.has("Vex / 90 damage") && !seen.has("Ember / 7% life"));
+        click_text(panel, model, brain, "Older");
+        draw(seen, panel, model);
+        assert(seen.has("Nox / 120"));
+        click_text(panel, model, brain, "Latest");
+        draw(seen, panel, model);
+        assert(seen.has("Vex / 90 damage"));
+        click_text(panel, model, brain, "Back");
+        click_text(panel, model, brain, "Live off");
+        panel.collapse();
+        stats.begin(model.status, 2, 0);
+        stats.finish(model.status, 0, 200);
+        draw(seen, panel, model);
+        assert(seen.has("MVP: Vex / 90 damage"));
+        stats.begin(model.status, 2, 0);
+        stats.finish(model.status, 0, 8000);
+        draw(seen, panel, model);
+        assert(!seen.has("MVP: Vex / 90 damage"));
+    }
+
     // The passive feed does not take world clicks. Its clock stops with active time.
     for (const bool small : { false, true }) {
         Panel panel;

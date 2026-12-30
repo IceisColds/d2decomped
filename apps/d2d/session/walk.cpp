@@ -537,12 +537,19 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             prev_x = view.player.x; prev_y = view.player.y;
             std::vector<Order> orders;
             const bool measuring = driving_autopilot();
+            auto& highlights = loot_log.expeditions;
+            if (!measuring) highlights.pause();
             if (measuring) {
                 const auto& leader = world.lead().character;
                 loot_log.recap.begin(loot_log.statistics.session(), world.level ? std::string_view(world.level->name) : std::string_view{},
                                      leader.header.active_difficulty(), int(leader.stats.get(d2d::d2s::kLevel)));
                 loot_log.statistics.begin(autopilot.status(), world.lead().character.header.active_difficulty(),
                                           world.lead().character.stats.get(d2d::d2s::kExp));
+                const auto& state = autopilot.status();
+                const auto& totals = loot_log.statistics.session();
+                const std::string_view target = watching && state.mode == d2d::autopilot::Mode::farming
+                    ? std::string_view(state.farm_target) : std::string_view{};
+                highlights.begin(target, leader.header.active_difficulty(), totals.active_ms, totals.runs);
                 drive_autopilot();
                 if (world_ms == 0) world_ms = frame_ms - kTickMs;   // it started a new game: this is its first tick, with nothing to catch up
             }
@@ -573,6 +580,20 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 const auto& status = autopilot.status();
                 const auto& stats = world.lead().character.stats;
                 loot_log.statistics.finish(status, stats.get(d2d::d2s::kExp), kTickMs);
+                const auto& totals = loot_log.statistics.session();
+                if (highlights.sampling()) {
+                    const int area = world.level && !d2d::game::in_town(world.level) ? world.level->id : 0;
+                    for (const auto& member : world.players) {
+                        const auto& name = member->character.name;
+                        const auto damage = party_meter.tick_damage(name);
+                        highlights.damage(name, damage.total, damage.direct_peak);
+                        const bool alive = world.here(*member) && !member->ghost && !member->body && !member->out
+                            && (member.get() != &world.lead() || !fight.dead());
+                        const auto& values = member->character.stats;
+                        highlights.life(name, alive ? area : 0, totals.active_ms, values.fixed(d2d::d2s::kLife), values.fixed(d2d::d2s::kMaxLife));
+                    }
+                }
+                highlights.finish(totals.active_ms, totals.runs);
                 auto& commentary = loot_log.recap.commentary;
                 if (watching && commentary.enabled()) {
                     const auto now = loot_log.statistics.session().active_ms;

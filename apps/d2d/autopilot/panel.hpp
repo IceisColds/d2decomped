@@ -7,6 +7,7 @@
 
 #include "autopilot/career.hpp"
 #include "autopilot/craft_report.hpp"
+#include "autopilot/expedition.hpp"
 #include "autopilot/grail_history.hpp"
 #include "autopilot/journey.hpp"
 #include "autopilot/party_meter.hpp"
@@ -93,6 +94,7 @@ struct Model {
     std::vector<PartyRow> party;
     std::int64_t unassigned = 0;
     const PartySummary* previous = nullptr;
+    const Expeditions* expeditions = nullptr;
     const PartyMeter* hall = nullptr;
     CraftScan scan_crafts;
     std::span<const LootRow> loot;     // the oldest first
