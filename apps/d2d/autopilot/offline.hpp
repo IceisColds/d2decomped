@@ -3,6 +3,7 @@
 
 #include "autopilot/camp_gear.hpp"
 #include "autopilot/living_towns.hpp"
+#include "autopilot/town_stories.hpp"
 #include "render/canvas.hpp"
 
 #include <autopilot.hpp>
@@ -51,6 +52,7 @@ struct OfflineParty {
                                      int cls, d2d::rules::Rng& rng);
 private:
     living::Town town_{ .enabled = true };
+    living::Stories stories_;
     void rest(const d2d::game::World& world, bool orders);
     void select(const ClientSession& session, int index);
     void equipment(ClientSession& session, int x, int y);

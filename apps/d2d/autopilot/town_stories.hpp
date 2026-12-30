@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Read the same leader's journal as Camp. A memory belongs to the finder
+// or record holder only when the producer actually recorded that name.
+#pragma once
+
+#include "autopilot/journey.hpp"
+#include "autopilot/living_towns.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <iterator>
+#include <string_view>
+
+namespace d2d::client::living {
+
+struct Voice {
+    std::string_view name;
+    // A habit, a question and a thought for the road.
+    std::string_view idle[3];
+    std::string_view reply[3];
+    std::string_view victory, danger, find, feat;
+};
+
+inline constexpr Voice kVoices[]{
+    { "Galen", { "I'll take first watch.", "Join me for a prayer?", "Stay close on the road." },
+      { "I'll keep you company.", "Gladly, my friend.", "We go together." },
+      "Light guide us onward.", "No one gets left behind.", "May it serve you well.", "An honor to fight beside you." },
+    { "Rurik", { "Time to hone the axes.", "Care for a wrestle?", "I call the front rank." },
+      { "Save some work for me.", "After supper!", "I'll make us a path." },
+      "Ha! I'd do it again.", "Next time, get behind me.", "Can I hit things with it?", "Now I've got a mark to beat." },
+    { "Nox", { "I'm counting bones.", "Fancy a game of bones?", "The dead can lead the way." },
+      { "A fine way to pass a life.", "Ask again after I'm dead.", "I'll bring up the remains." },
+      "Such interesting bones.", "I prefer a living captain.", "No curse? How dull.", "The dead are impressed." },
+    { "Kira", { "Time to restring my bow.", "A round of target practice?", "I'll take the high ground." },
+      { "Keep an eye on the gate.", "If we keep score.", "Leave me a clear shot." },
+      "One less target.", "I'll cover the retreat.", "Good eye.", "Let's see you do it twice." },
+    { "Rowan", { "The wolves need feeding.", "Come feed the wolves?", "The wind has turned." },
+      { "I'll sit with you.", "When the pack settles.", "The pack stays together." },
+      "The wilds can breathe again.", "Even wolves fall back.", "A gift from the trail.", "The pack is stronger for it." },
+    { "Vex", { "Checking the tripwires.", "Up for a knife trick?", "Watch where you step." },
+      { "Quietly, please.", "Pass. I'm on watch.", "I'll scout ahead." },
+      "One name crossed off.", "We need a second way out.", "Keep that out of sight.", "Clean work." },
+    { "Ember", { "I'll light the fire.", "Anyone want hot tea?", "Mind the sparks." },
+      { "I'll put the kettle on.", "Only if there's time.", "Try to keep up." },
+      "That calls for a toast.", "I hate those close shaves.", "Let me see the markings!", "Show me how you did that." }
+};
+
+struct Speaker {
+    int id;
+    const Voice* voice;
+};
+
+enum class Topic { victory, danger, find, feat, idle };
+
+struct Exchange {
+    int first = -1, second = -1;
+    std::string_view opening;
+    std::string_view reply;
+
+    std::string_view words(int id, int line) const {
+        if (line < 0 || line >= 2 * kLine) return {};
+        if (line < kLine && id == first) return opening;
+        if (line >= kLine && id == second) return reply;
+        return {};
+    }
+};
+
+class Stories {
+public:
+    // Session-local. Select once at the first visible frame, then keep the
+    // same two people and words even if a journal row arrives mid-reply.
+    template<class Slots>
+    const Exchange& choose(const Town& town, const Slots& slots, const Journey& journal, int difficulty) {
+        if (serial_ == town.exchange) return current_;
+        serial_ = town.exchange;
+        current_ = {};
+        std::array<Speaker, std::size(kVoices)> speakers{};
+        std::size_t count = 0;
+        for (const auto& walk : town.walks) {
+            const auto slot = std::ranges::find_if(slots, [&](const auto& row) { return row.player == walk.id; });
+            if (slot == slots.end() || count == speakers.size()) continue;
+            const auto voice = std::ranges::find(kVoices, std::string_view(slot->name), &Voice::name);
+            if (voice != std::end(kVoices)) speakers[count++] = { walk.id, voice };
+        }
+        if (count < 2) return current_;
+        if (leader_ != journal.hero()) {
+            leader_ = journal.hero();
+            heard_ = {};
+            recent_ = { Topic::idle, Topic::idle };
+        }
+        std::size_t first = (serial_ - 1) % count;
+        Topic topic = Topic::idle;
+        const auto total = journal.count(Chapter::all);
+        // Absolute row numbers survive appends. Never quote file text.
+        for (std::size_t i = 0; i < std::min(total, heard_.size()); ++i) {
+            const auto number = total - i;
+            if (heard_[number % heard_.size()] == number) continue;
+            const auto& event = journal.entry(Chapter::all, i);
+            if (event.difficulty != difficulty) continue;
+            const auto memory = recall(event);
+            if (memory.topic == Topic::idle || std::ranges::contains(recent_, memory.topic)) continue;
+            if (!memory.owner.empty()) {
+                const auto end = speakers.begin() + std::ptrdiff_t(count);
+                const auto owner = std::find_if(speakers.begin(), end, [&](const Speaker& person) {
+                    return person.voice->name == memory.owner;
+                });
+                if (owner == end || memory.owner == leader_.name) continue;
+                first = std::size_t(owner - speakers.begin());
+            }
+            current_.opening = memory.words;
+            heard_[number % heard_.size()] = number;
+            topic = memory.topic;
+            break;
+        }
+        const auto& speaker = speakers[first];
+        const auto& listener = speakers[(first + 1 + ((serial_ - 1) / count) % (count - 1)) % count];
+        current_.first = speaker.id;
+        current_.second = listener.id;
+        const auto& voice = *listener.voice;
+        switch (topic) {
+        case Topic::victory: current_.reply = voice.victory; break;
+        case Topic::danger: current_.reply = voice.danger; break;
+        case Topic::find: current_.reply = voice.find; break;
+        case Topic::feat: current_.reply = voice.feat; break;
+        case Topic::idle: {
+            const auto index = std::size_t(speaker.voice - kVoices);
+            const auto turn = turns_[index]++ % 3;
+            current_.opening = speaker.voice->idle[turn];
+            current_.reply = voice.reply[turn];
+            break;
+        }
+        }
+        recent_ = { topic, recent_[0] };
+        return current_;
+    }
+
+private:
+    struct Memory {
+        Topic topic = Topic::idle;
+        std::string_view words, owner;
+    };
+
+    static Memory recall(const JourneyEntry& event) {
+        const std::string_view title = event.title;
+        if (event.chapter == Chapter::bosses && event.battle.boss >= 0 && std::size_t(event.battle.boss) < kActBosses.size()) {
+            constexpr std::string_view victories[]{ "Andariel fell. Still smell poison.", "Duriel fell. I'm still cold.", "Mephisto fell in his own lair.", "Diablo fell. What a roar.", "Baal fell. The real one." };
+            static_assert(std::size(victories) == kActBosses.size());
+            if (event.battle.result == Result::victory) return { Topic::victory, victories[event.battle.boss], {} };
+            if (event.battle.result == Result::death) return { Topic::danger, "Our leader fell in a boss fight.", {} };
+            if (event.battle.result == Result::retreat) return { Topic::danger, "Remember that retreat?", {} };
+        }
+        if (event.chapter == Chapter::moments) {
+            if (title.starts_with("Close call  ")) return { Topic::danger, "We nearly lost our leader.", {} };
+            if (!event.area.empty() && title.starts_with("PB  ")) return { Topic::feat, "I beat my old mark.", event.area };
+            if (!event.area.empty() && title.starts_with("Led damage  ")) return { Topic::feat, "I dealt the most damage.", event.area };
+        }
+        if (event.chapter == Chapter::setbacks) {
+            if (title == "Death") return { Topic::danger, "Our leader fell once.", {} };
+            if (title == "Emergency exit") return { Topic::danger, "That was a narrow escape.", {} };
+        }
+        if (event.chapter == Chapter::finds) {
+            const auto split = title.find(" / ");
+            const auto found = title.find(" found ");
+            if (split == title.npos || found == title.npos || found <= split + 3 || found + 7 >= title.size()) return {};
+            const auto owner = title.substr(split + 3, found - split - 3);
+            const auto kind = title.substr(0, split);
+            if (kind == "Rune") return { Topic::find, "Remember that rune I found?", owner };
+            if (kind == "Unique") return { Topic::find, "Remember my unique find?", owner };
+            if (kind == "Set") return { Topic::find, "Remember that set piece I found?", owner };
+        }
+        return {};
+    }
+
+    CareerHero leader_;
+    Exchange current_;
+    std::size_t serial_ = 0;
+    std::array<std::size_t, std::size(kVoices)> turns_{};
+    std::array<std::size_t, 32> heard_{};
+    std::array<Topic, 2> recent_{ Topic::idle, Topic::idle };
+};
+
+}  // namespace d2d::client::living

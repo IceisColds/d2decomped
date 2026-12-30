@@ -235,6 +235,9 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
     if (open || !session.focus_free() || session.left_panel_open() || session.scroll.open || session.loot_chooser.open
         || session.autopilot_hud.open() || session.driving_autopilot() || session.skillbar.wheel_on)
         town_.converse(false);
+    const living::Exchange* story = nullptr;
+    if (town_.line >= 0)
+        story = &stories_.choose(town_, slots, session.journey, session.party_meter.difficulty());
     for (auto& unit : units) {
         if (unit.npc > -4000 || std::size_t(-4000 - unit.npc) >= view.others.size()) continue;
         const auto& other = view.others[std::size_t(-4000 - unit.npc)];
@@ -248,7 +251,8 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
             const int mode = d2d::game::kModeTW;
             const auto* disguise = session.scene->disguise_anim(other.states, mode);
             unit.anim = disguise ? disguise : &session.scene->composite(other.cls, mode, other.gfx);
-        } else if (!unit.says && unit.said.empty()) unit.said = pose->text;
+        } else if (!unit.says && unit.said.empty()) unit.said = story && story->first >= 0
+            ? story->words(int(other.id), town_.line) : pose->text;
     }
 }
 
