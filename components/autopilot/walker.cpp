@@ -28,7 +28,7 @@ constexpr float kJumpClear = 4;         // and no monster this near where it lan
 constexpr std::size_t kJumpPoints = 200, kJumpLeast = 18;       // subtiles of path it saves, at most and at least
 constexpr int kJumpTicks = 15;          // between two
 constexpr int kJumpManaLeft = 40;       // percent of the mana kept
-constexpr float kDashClear = 6, kDashTight = 2.5f;              // a dash's landings: clear of everyone if it can, and when it's beset
+constexpr float kDashClear = 6, kDashTight = 3.5f;              // a dash's landings: clear of everyone if it can, and when it's beset
 constexpr float kDashBeset = 5;         // a monster this near
 constexpr float kSoulSight = 12;        // and a soul's lightning, from as far as it's seen
 constexpr int kHopsNowhere = 8, kStandUpTicks = 400;  // hops within kHopsRound cells, then so long without

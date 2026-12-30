@@ -175,7 +175,7 @@ int main() try {
             std::fflush(stdout);
             for (const auto& command : decision.commands)
                 if (const auto* use = std::get_if<cmd::UseSkill>(&command); use && use->skill == teleport) {
-                    assert(std::ranges::none_of(world.fight.monsters, [&](const auto& monster) { return monster.alive() && std::hypot(monster.unit.x - use->x, monster.unit.y - use->y) < 2.5f; }));
+                    assert(std::ranges::none_of(world.fight.monsters, [&](const auto& monster) { return monster.alive() && std::hypot(monster.unit.x - use->x, monster.unit.y - use->y) < 3.5f; }));
                     return true;
                 }
         }
