@@ -68,7 +68,8 @@ const std::vector<SkillPlan>& leveling_plan(int character_class) {
     static const std::vector<SkillPlan> kAssassin{
         // Wake of Fire as soon as she may, and Fire Blast, which adds 8% to it a point. Two points for lightning, which
         // she needs at 24 anyway: Witch Doctor Endugu is immune to fire, and she went at him by hand among his dolls.
-        { "Fire Trauma", 1 }, { "Charged Bolt Sentry", 1, 17 }, { "Wake of Fire Sentry", 20 }, { "Fire Trauma", 20 },
+        // Alex's: Burst of Speed, as traps go down at the attack's speed. With one point in 13 ticks, not 15.
+        { "Fire Trauma", 1 }, { "Quickness", 1, 10 }, { "Charged Bolt Sentry", 1, 17 }, { "Wake of Fire Sentry", 20 }, { "Fire Trauma", 20 },
     };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
@@ -120,7 +121,7 @@ const std::vector<SkillPlan>& endgame_plan(int character_class) {
         // the Charged Bolt Sentries, which add as much to Lightning Sentry, do the work.
         // Fire Blast before Shock Field: each trap skill adds 9% a point to it, and every third point in it gives a
         // Death Sentry a shot more (Fighter::choose, for what's immune to lightning).
-        { "Lightning Sentry", 20 }, { "Death Sentry", 20 }, { "Fade", 1 }, { "Charged Bolt Sentry", 20 }, { "Fire Trauma", 20 },
+        { "Quickness", 1 }, { "Lightning Sentry", 20 }, { "Fade", 1 }, { "Death Sentry", 20 }, { "Charged Bolt Sentry", 20 }, { "Fire Trauma", 20 },
         { "Shock Field", 20 }, { "Shadow Master", 1 },
     };
     switch (character_class) {
@@ -364,7 +365,8 @@ const std::vector<Buff>& buffs_of(int character_class) {
     static const std::vector<Buff> kPaladin{ { "Holy Shield", 25 } };
     static const std::vector<Buff> kBarbarian{ { "Battle Command", 10 }, { "Battle Orders", 30 }, { "Shout", 20 } };
     static const std::vector<Buff> kDruid{ { "Cyclone Armor", 5, true }, { "Oak Sage", 5, true }, { "Summon Grizzly", 5, true }, { "Hurricane", 1, true } };
-    static const std::vector<Buff> kAssassin{ { "Fade", 110 }, { "Shadow Master", 120 } };
+    // Of the first two, which put each other out, the one Fighter::wants_fade says.
+    static const std::vector<Buff> kAssassin{ { "Quickness", 5, true }, { "Fade", 5, true }, { "Shadow Master", 120 } };
     switch (character_class) {
     case d2d::d2s::kAmazon: return kAmazon;
     case d2d::d2s::kSorceress: return kSorceress;

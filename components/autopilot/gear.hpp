@@ -20,6 +20,8 @@ namespace d2d::autopilot {
 [[nodiscard]] bool casts_spells(const d2d::game::World& world);
 [[nodiscard]] bool sings(const d2d::game::World& world, const d2d::game::World::Player& hero);
 [[nodiscard]] bool casts_spells(const d2d::game::World& world, const d2d::game::World::Player& hero);
+// Whether an Assassin lays traps, which go down at the attack's speed: hers is attack speed, not faster cast.
+[[nodiscard]] bool lays_traps(const d2d::game::World& world, const d2d::game::World::Player& hero);
 // Whether the hero throws Lightning Fury: an Amazon with a point in it. She fights with a stack of javelins, keeps the
 // last kJavelinsKept to strike with, and carries a second stack.
 [[nodiscard]] bool throws_javelins(const d2d::game::World& world, const d2d::game::World::Player& hero);

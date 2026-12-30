@@ -54,6 +54,8 @@ void measure(const World& world, const Hero& hero, const Items& items, GearReadi
     const auto& own = hero.character;
     const int cls = own.header.cls;
     const auto& gfx = own.appearance ? *own.appearance : data.starting_gear[std::size_t(cls)];
+    // Her traps' animation, the attack's speed, in place of a swing's (Fight::mode_of_cast).
+    const int swing = lays_traps(world, hero) ? game::kModeS2 : game::kModeA1;
     int speed = 0, start = rules::attack_start_frame(cls, {});
     for (int slot : { body::kRightArm, body::kLeftArm }) {
         const auto* item = worn(items, slot);
@@ -74,13 +76,13 @@ void measure(const World& world, const Hero& hero, const Items& items, GearReadi
         start = rules::attack_start_frame(cls, base->second.wclass);
         break;
     }
-    for (int mode : { game::kModeSC, game::kModeGH, game::kModeA1 }) {
+    for (int mode : { game::kModeSC, game::kModeGH, swing }) {
         const auto& anim = data.composite_timing(cls, mode, gfx, rules::unit_weapon_class(data.rules, items, cls, mode));
         if (!anim.frames) continue;
         const int rate = anim.speed ? int(anim.speed) : 256;
         if (mode == game::kModeSC) out.ticks[0] = rules::cast_ticks(int(anim.frames), rate, out.speed[0]);
         if (mode == game::kModeGH) out.ticks[1] = rules::get_hit_ticks(int(anim.frames), rate, out.speed[1]);
-        if (mode == game::kModeA1) out.ticks[2] = rules::attack_ticks(int(anim.frames), rate, out.speed[2], speed, 0, start);
+        if (mode == swing) out.ticks[2] = rules::attack_ticks(int(anim.frames), rate, out.speed[2], speed, 0, mode == game::kModeA1 ? start : 0);
     }
 }
 
@@ -175,8 +177,9 @@ bool replace(const game::GameData& data, int cls, Items& trial, const d2s::Stats
     return std::ranges::all_of(trial, game::gear_active);
 }
 
-std::string explain(const GearReading& was, const GearReading& then, bool caster) {
-    if (caster && then.ticks[0] && then.ticks[0] < was.ticks[0]) return "Faster standard cast";
+std::string explain(const GearReading& was, const GearReading& then, bool caster, bool traps) {
+    if (traps && then.ticks[2] && then.ticks[2] < was.ticks[2]) return "Traps go down faster";
+    if (caster && !traps && then.ticks[0] && then.ticks[0] < was.ticks[0]) return "Faster standard cast";
     if (!caster && then.ticks[2] && then.ticks[2] < was.ticks[2]) return "Faster basic attack";
     if (then.ticks[1] && then.ticks[1] < was.ticks[1]) return "Faster hit recovery";
     if (!caster && then.damage > was.damage) return "Higher weapon damage";
@@ -243,7 +246,7 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
     const auto& own = hero.character;
     const int cls = own.header.cls, level = int(own.stats.get(d2s::kLevel));
     if (cls < 0 || cls >= 7 || level <= 0) return;
-    const bool caster = casts_spells(world, hero);
+    const bool caster = casts_spells(world, hero), traps = lays_traps(world, hero);
     Items active;
     for (const auto& item : own.items)
         if (game::gear_active(item)) active.push_back(item);
@@ -266,12 +269,12 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
             const auto then = read_gear(world, hero, trial, stats);
             // A shield where a Barbarian's only pike was: bare hands swing faster, and it topped the list.
             if (was.damage > 0 && then.damage == 0) continue;
-            const float gain = then.score - was.score + timing_gain(was, then, caster);
+            const float gain = then.score - was.score + timing_gain(was, then, caster && !traps);
             if ((slot == body::kRightRing || slot == body::kLeftRing) && needed <= level &&
                 (rings.empty() || rings.back() != &spare)) rings.push_back(&spare);
             if (gain <= 1.f) continue;
             tips.push_back({ own.name, slots[slot], label(world, worn(active, slot)), label(world, &item),
-                             spare.source, explain(was, then, caster), was, then, gain, needed > level ? needed : 0, false, {}, spare.key, slot });
+                             spare.source, explain(was, then, caster, traps), was, then, gain, needed > level ? needed : 0, false, {}, spare.key, slot });
         }
     }
     if (singles) { merc_options(world, hero, pool, tips); return; }
@@ -284,11 +287,11 @@ void hero_options(const World& world, const Hero& hero, const std::vector<Spare>
         if (!replace(data, cls, trial, own.stats, *right->item, body::kRightRing)
             || !replace(data, cls, trial, own.stats, *left->item, body::kLeftRing)) continue;
         const auto then = read_gear(world, hero, trial, own.stats);
-        const float gain = then.score - before.score + timing_gain(before, then, caster);
+        const float gain = then.score - before.score + timing_gain(before, then, caster && !traps);
         if (gain <= 1.f) continue;
         tips.push_back({ own.name, "Both rings", label(world, worn(active, body::kRightRing)) + " + " + label(world, worn(active, body::kLeftRing)),
                          label(world, right->item) + " + " + label(world, left->item), right->source + " + " + left->source,
-                         explain(before, then, caster), before, then, gain });
+                         explain(before, then, caster, traps), before, then, gain });
     }
     merc_options(world, hero, pool, tips);
 }

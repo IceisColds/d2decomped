@@ -10,6 +10,7 @@
 #include <fighter.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <protocol.hpp>
@@ -171,6 +172,57 @@ int main() try {
     stand("zombie1", 3, 2);
     assert(first() == skill("Death Sentry"));
 
+    // Burst of Speed while her resistances do, Fade when one is short without it, by her own gear and difficulty.
+    {
+        const auto kept_up = [&] {
+            d2d::autopilot::Fighter fighter;
+            std::vector<Command> commands;
+            world.act_as(hero);
+            fighter.buff(world, commands, false);
+            world.act_as(world.lead());
+            const auto* use = commands.empty() ? nullptr : std::get_if<cmd::UseSkill>(&commands.front());
+            return use ? use->skill : -1;
+        };
+        const auto resists = [&](int each) {
+            for (auto& item : hero.character.items)
+                if (item.location == d2d::d2s::item_location::kEquipped) {
+                    item.props.clear();
+                    for (const int stat : { d2d::d2s::kFireResist, d2d::d2s::kColdResist, d2d::d2s::kLightningResist })
+                        if (each > 0) item.props.push_back({ .stat = stat, .param = 0, .value = each });
+                    each = 0;
+                }
+        };
+        learn("Quickness", 1);
+        resists(0);
+        assert(kept_up() == skill("Quickness"));          // no Fade yet
+        learn("Fade", 1);
+        assert(kept_up() == skill("Fade"));
+        resists(60);
+        assert(kept_up() == skill("Quickness"));
+        const auto difficulty = hero.character.header.difficulty;
+        hero.character.header.difficulty = { 0, 0x80, 0 };   // Nightmare takes 40 of them
+        assert(kept_up() == skill("Fade"));
+        // With her Fade on, which gives her enough, she keeps it: it's what she has without it that counts.
+        hero.self_states.push_back({ skill("Fade"), 1, now + 1000000 });
+        assert(kept_up() == -1);
+        resists(95);
+        assert(kept_up() == skill("Quickness"));
+        hero.self_states.clear();
+        hero.character.header.difficulty = difficulty;
+        // Her gear: attack speed is worth more to her than faster cast, as traps go down by it.
+        auto gloves = std::ranges::find(hero.character.items, d2d::d2s::item_location::kEquipped, &d2d::d2s::Item::location);
+        assert(gloves != hero.character.items.end());
+        const auto worth = [&](int stat) {
+            auto piece = *gloves;
+            piece.props = { { .stat = stat, .param = 0, .value = 20 } };
+            return d2d::autopilot::gear_score(world, hero, piece);
+        };
+        resists(0);
+        assert(worth(d2d::d2s::kFasterAttackRate) > worth(d2d::d2s::kFasterCastRate));
+        learn("Fade", 0);
+        learn("Quickness", 0);
+    }
+
     // The plans: Wake of Fire from level 12, a point as soon as she may, with two for lightning by 19; from 24 the lightning, and a reset for one who
     // leveled the old way.
     using namespace d2d::autopilot;
@@ -183,7 +235,7 @@ int main() try {
     };
     for (snap.level = 2; snap.level <= 14; ++snap.level) { ++snap.skill_points; spend(false); }
     snap.level = 14;
-    assert(points("Wake of Fire Sentry") == 3 && points("Fire Trauma") == 10);
+    assert(points("Wake of Fire Sentry") == 3 && points("Fire Trauma") == 8 && points("Quickness") == 1);   // Burst of Speed from 10, and Claw Mastery for it
     // Before the Flayer Dungeon she has a trap for Witch Doctor Endugu, who's immune to fire: she went at him by hand.
     for (snap.level = 15; snap.level <= 19; ++snap.level) { ++snap.skill_points; spend(false); }
     assert(points("Charged Bolt Sentry") == 1 && points("Shock Field") == 1 && points("Wake of Fire Sentry") == 6);
@@ -191,7 +243,7 @@ int main() try {
     snap.level = 45;
     snap.skill_points = 50;
     spend(true);
-    assert(points("Lightning Sentry") == 20 && points("Death Sentry") == 16);
+    assert(points("Lightning Sentry") == 20 && points("Death Sentry") == 16 && points("Quickness") == 1 && points("Fade") == 1);
     assert(!gains_by_reset(snap));
     snap.skills = {};
     for (const auto& [name, count] : { std::pair{ "Fire Trauma", 5 }, std::pair{ "Shock Field", 4 }, std::pair{ "Charged Bolt Sentry", 10 }, std::pair{ "Lightning Sentry", 20 },

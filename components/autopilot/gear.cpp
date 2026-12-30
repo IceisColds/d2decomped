@@ -385,6 +385,12 @@ bool casts_spells(const World& world, const World::Player& hero) {
     }
 }
 
+// Fight::mode_of_cast.
+bool lays_traps(const World& world, const World::Player& hero) {
+    return std::ranges::any_of(std::array{ "Wake of Fire Sentry", "Charged Bolt Sentry", "Lightning Sentry" },
+                               [&](const char* name) { return has_point(world, hero, d2d::d2s::kAssassin, name); });
+}
+
 int stamina_needed(const World& world) {
     const auto& character = world.actor->character;
     if (character.stats.get(d2d::d2s::kLevel) >= 18) return 0;
@@ -828,6 +834,17 @@ int others_give(const World& world, const World::Player& hero, const Item& item,
     return replaces ? sum - least : sum;
 }
 
+// The speed of the weapon in her right hand, 0 with none.
+int held_speed(const World& world, const World::Player& hero) {
+    for (const auto& item : hero.character.items) {
+        const auto* info = info_of(world, item);
+        if (item.location != place::kEquipped || item.slot != d2d::d2s::body_location::kRightArm || !info || info->kind != 2) continue;
+        const auto base = world.game_data->rules.item_base.find(item.code);
+        return base == world.game_data->rules.item_base.end() ? 0 : base->second.speed;
+    }
+    return 0;
+}
+
 // Alex's: faster cast and hit recovery count by the step. An animation takes whole ticks, so a Sorceress casts no faster
 // at 80 than at 63, and next at 105. The rates are FUN_00623f50's, on the class's own AnimData.
 float step_worth(const World& world, const World::Player& hero, const Item& item, int which, bool caster) {
@@ -835,12 +852,15 @@ float step_worth(const World& world, const World::Player& hero, const Item& item
     constexpr float kNearer = 0.3f;                 // of the next step's worth, for coming nearer: else no first piece of two is ever worn
     const int given = given_by(world, item, which);
     if (given == 0) return 0.f;
-    const bool casts = which == stat::kFasterCastRate;
-    const auto anim = world.game_data->anim_data.find(std::string(d2d::game::kCharCode[std::size_t(hero.character.character_class)]) + (casts ? "SC1HS" : "GH1HS"));
+    const bool casts = which == stat::kFasterCastRate, traps = lays_traps(world, hero), lays = which == stat::kFasterAttackRate;
+    if (lays && !traps) return 0.f;
+    const int weapon = lays ? held_speed(world, hero) : 0;
+    const auto anim = world.game_data->anim_data.find(std::string(d2d::game::kCharCode[std::size_t(hero.character.character_class)]) + (casts ? "SC1HS" : lays ? "S21HS" : "GH1HS"));
     if (anim == world.game_data->anim_data.end() || anim->second.speed == 0 || anim->second.frames == 0) return 0.f;
     const int length = int(anim->second.frames) * 256;
     const auto ticks = [&](int value) {
-        const int rate = casts ? d2d::rules::cast_speed(int(anim->second.speed), value) : d2d::rules::get_hit_rate(int(anim->second.speed), value);
+        const int rate = casts ? d2d::rules::cast_speed(int(anim->second.speed), value)
+            : lays ? d2d::rules::attack_speed(int(anim->second.speed), value, weapon, 0) : d2d::rules::get_hit_rate(int(anim->second.speed), value);
         return (length + std::max(rate, 1) - 1) / std::max(rate, 1);
     };
     const auto worth = [&](int value) {
@@ -851,7 +871,8 @@ float step_worth(const World& world, const World::Player& hero, const Item& item
         const float here = float(ticks(0)) / float(now), after = float(ticks(0)) / float(ticks(next));
         return here + (next > from ? kNearer * (after - here) * float(at_least - from) / float(next - from) : 0.f);
     };
-    const float whole = casts ? (caster ? 190.f : 15.f) : 45.f;           // what doing it twice as fast is worth
+    // What doing it twice as fast is worth. She lays five and lets them work, where a Sorceress casts all the while.
+    const float whole = casts ? (caster && !traps ? 190.f : 15.f) : lays ? 95.f : 45.f;
     const int others = others_give(world, hero, item, which);
     return whole * (worth(others + given) - worth(others));
 }
@@ -889,7 +910,7 @@ float gear_score(const World& world, const World::Player& hero, const Item& item
     };
     add(item.props);
     for (const auto& filler : item.socketed_items) add(d2d::rules::socket_props(world.game_data->rules, item, filler));
-    for (const int which : { stat::kFasterCastRate, stat::kFasterGetHitRate }) score += step_worth(world, hero, item, which, caster);
+    for (const int which : { stat::kFasterCastRate, stat::kFasterGetHitRate, stat::kFasterAttackRate }) score += step_worth(world, hero, item, which, caster);
     const auto& bases = world.game_data->rules.item_base;
     const auto base = bases.find(item.code);
     if (info->kind == 1) {

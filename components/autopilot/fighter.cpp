@@ -15,6 +15,7 @@
 #include <uniques.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1368,6 +1369,20 @@ void Fighter::tend_aura(World& world, std::vector<Command>& commands, bool fight
     }
 }
 
+// Alex's: an Assassin keeps Burst of Speed up, for her traps go down at the attack's speed, and Fade instead when her
+// resistances want it: fire, cold or lightning under kFadeUnder without it, the difficulty's penalty counted.
+bool Fighter::wants_fade(const World& world) {
+    constexpr int kFadeUnder = 50, kAskTicks = 125;
+    if (now_ - fade_asked_ < kAskTicks) return fades_;
+    fade_asked_ = now_;
+    const auto& hero = world.actor->character;
+    const int fade = skill_named(world, "Fade");
+    // The panel's own numbers have the Fade that's on in them.
+    const auto bare = d2d::game::panel_stats(*world.game_data, hero.header, hero.items, hero.stats);
+    fades_ = fade >= 0 && learned(world, fade) && std::ranges::any_of(std::array{ 0, 1, 2 }, [&](int which) { return bare.res[std::size_t(which)] < kFadeUnder; });
+    return fades_;
+}
+
 bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) {
     const auto& lead = *world.actor;
     if (d2d::game::in_town(world.level) || lead.pmode >= 0) return false;
@@ -1377,6 +1392,7 @@ bool Fighter::buff(World& world, std::vector<Command>& commands, bool fighting) 
     for (const auto& [name, seconds, till_gone] : buffs_of(lead.character.character_class)) {
         const int skill = skill_named(world, name);
         if (skill < 0 || !learned(world, skill)) continue;
+        if ((name == "Quickness" || name == "Fade") && wants_fade(world) != (name == "Fade")) continue;
         // A summoner's golem stands with his skeletons: another as soon as it falls, not by the clock.
         const bool golem = name == "Clay Golem" && summons(world);
         // And one where he is, when they're cut off from him.

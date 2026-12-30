@@ -113,6 +113,14 @@ int main() try {
         const auto& combat = vex.player_combat;
         assert(burst.ticks == d2d::rules::attack_ticks(int(anim.frames), int(anim.speed), combat.ias, combat.wsm, combat.sias));
     }
+    // One point in Burst of Speed, as the autopilot's Assassin has.
+    vex.character.stats.skills[std::size_t(std::ranges::find(ids, skill("Quickness")) - ids.begin())] = 1;
+    vex.self_states.clear();
+    const int plain = lay("Lightning Sentry").ticks;
+    static_cast<void>(lay("Quickness"));
+    const int one_point = lay("Lightning Sentry").ticks;
+    std::printf("Lightning Sentry: %d ticks, %d with one point in Burst of Speed\n", plain, one_point);
+    assert(one_point < plain);
     vex.self_states.clear();
     wear(kFasterCastRate, 60);
     assert(lay("Fade").ticks < plain_fade.ticks);

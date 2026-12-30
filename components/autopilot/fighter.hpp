@@ -145,6 +145,9 @@ private:
     int fielded_at_ = -100;
     std::unordered_map<int, Left> ignored_;      // by monster id
     std::unordered_map<std::string_view, int> buffed_;   // a buff -> when it was cast
+    bool wants_fade(const d2d::game::World& world);
+    int fade_asked_ = -1000;                             // when wants_fade last looked
+    bool fades_ = false;                                 // and what it found
     Walker approach_;
     struct Perch { int monster = -1; float at_x = 0, at_y = 0, spot_x = 0, spot_y = 0; };
     Perch perch_;                                // where the one it's after, out of any way's reach, can be shot from
