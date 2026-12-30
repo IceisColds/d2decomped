@@ -1125,23 +1125,37 @@ Description describe(const Model& model, const Moment& event) {
 }
 
 // A passive extension of the status box. Leave the centre and the pinned inspector clear.
-void draw_live(Canvas& canvas, const Model& model) {
+void draw_live(Canvas& canvas, const Model& model, bool live) {
     if (!model.status.enabled || !model.recap || !model.statistics) return;
     const auto& totals = model.statistics->session();
     const Rect header{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 42 };
     const auto label = [&](int y, const std::string& text, Colour colour) {
         canvas.text(header.x + 10, y, fit(canvas, text, Face::small, header.wide - 18), Face::small, colour);
     };
-    box(canvas, header, kInk, kBronzeDim, 215);
-    accent(canvas, header, kGold);
-    label(header.y + 12, std::format("{}   Lv {}   {}", autopilot::difficulty_label(model.status.difficulty),
-                                     model.status.character_level, elapsed(totals.active_ms)), kGold);
-    label(header.y + 30, std::format("Runs {}   Exits {}   XP {:+}", totals.runs, totals.chickens, totals.experience), kParchment);
+    int top = header.y;
+    if (live) {
+        box(canvas, header, kInk, kBronzeDim, 215);
+        accent(canvas, header, kGold);
+        label(header.y + 12, std::format("{}   Lv {}   {}", autopilot::difficulty_label(model.status.difficulty),
+                                         model.status.character_level, elapsed(totals.active_ms)), kGold);
+        label(header.y + 30, std::format("Runs {}   Exits {}   XP {:+}", totals.runs, totals.chickens, totals.experience), kParchment);
+        top = header.bottom() + 3;
+    }
+    const auto& voice = model.recap->commentary;
+    if (const auto text = voice.caption(totals.active_ms); !text.empty()) {
+        const auto colour = voice.urgent() ? kAmber : kBlue;
+        const Rect strip{ header.x, top, header.wide, 24 };
+        box(canvas, strip, kInk, kBronzeDim, 225);
+        accent(canvas, strip, colour);
+        canvas.text(strip.x + 10, strip.mid_y(), fit(canvas, text, Face::small, strip.wide - 18), Face::small, colour);
+        top = strip.bottom() + 3;
+    }
+    if (!live) return;
     int count = 0;
     for (const auto& event : model.recap->events()) {
         if (count == 3 || totals.active_ms - event.millis >= 8000) break;
         const auto [title, colour] = describe(model, event);
-        const Rect row{ header.x, header.bottom() + 3 + count * 23, header.wide, 21 };
+        const Rect row{ header.x, top + count * 23, header.wide, 21 };
         canvas.fill(row, kInk, 205);
         accent(canvas, row, colour);
         label(row.mid_y(), title, colour);
@@ -1192,6 +1206,7 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
     };
     control(0, log.marked() ? "Clear mark" : "Mark now", true);
     control(1, live ? "Live on" : "Live off", true);
+    control(2, log.commentary.enabled() ? "Commentary on" : "Commentary off", true);
     control(3, "Newer", page > 0);
     control(4, "Older", page < last);
 }
@@ -1723,7 +1738,7 @@ void Panel::draw(Canvas& canvas, const Model& model) const {
     if (!model.local_game && !model.status.enabled) return;
     if (!expanded_) {
         draw_compact(canvas, model, mouse_x_, mouse_y_);
-        if (live_) draw_live(canvas, model);
+        if (live_ || (model.recap && model.recap->commentary.enabled())) draw_live(canvas, model, live_);
         if (pinned_) {
             card_next_lines_ = card_next_lines(canvas, model.status.decision);   // hit tests use the height as drawn
             draw_card(canvas, model, mouse_x_, mouse_y_);
@@ -1811,6 +1826,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
                 return Action::toggle_mark;
             }
             if (recap_button(1, model).contains(x, y)) live_ = !live_;
+            if (recap_button(2, model).contains(x, y)) return Action::toggle_commentary;
             if (recap_button(3, model).contains(x, y)) --stats_page_;
             if (recap_button(4, model).contains(x, y)) ++stats_page_;
             stats_page_ = std::clamp(stats_page_, 0, recap_last(*model.recap));

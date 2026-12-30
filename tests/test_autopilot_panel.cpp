@@ -447,6 +447,98 @@ int main() try {
         assert(!seen.has("Runs 1   Exits 1   XP -30"));
     }
 
+    // The caption reads the Inspector's warnings. One transition, one line.
+    {
+        using d2d::autopilot::Severity;
+        d2d::autopilot::DecisionTrace trace;
+        trace.state = "Fighting";
+        trace.reasons = { { "Life", "85%" }, { "Nearby monsters", "9", Severity::caution },
+                          { "Nearby elites", "2", Severity::caution }, { "Healing potions", "0" } };
+        Commentary voice;
+        voice.observe(trace, 0);
+        assert(voice.caption(0).empty());
+        voice.toggle();
+        voice.observe(trace, 0);
+        assert(voice.caption(0) == "Nearby: 9 total, 2 elite");
+        voice.observe(trace, 5900);
+        assert(voice.caption(6000).empty());
+        trace.state = "Traveling";
+        voice.observe(trace, 6100);
+        trace.state = "Fighting";
+        voice.observe(trace, 6200);
+        assert(voice.caption(6200).empty());    // repeated pack within 30 seconds
+        trace.next_action = "Fight the nearby boss";
+        voice.observe(trace, 6400);
+        assert(voice.caption(6400) == "Boss nearby - taking the fight");
+        trace.reasons.front() = { "Life", "31%", Severity::caution };
+        voice.observe(trace, 6600);
+        assert(voice.urgent() && voice.caption(6600) == "Life hit 31% - no healing potions");
+        voice.equipped("Cap", 6700);
+        assert(voice.urgent());
+        trace.reasons.front() = { "Life", "74%" };
+        voice.observe(trace, 7000);
+        assert(voice.caption(7000) == "Life recovered from 31% to 74%");
+        trace.state = "Retreating";
+        trace.reasons.front() = { "Life below threshold", "25%", Severity::critical };
+        voice.observe(trace, 7200);
+        assert(voice.caption(7200) == "Fell back at 25% life");
+        voice.new_game();
+        assert(voice.enabled() && voice.caption(7300).empty());
+        trace.state = "Running";
+        trace.next_action = "Find and kill Andariel";
+        voice.observe(trace, 7400);
+        assert(voice.caption(7400) == trace.next_action);
+        voice.equipped("  Raven Frost\nRing", 7500);
+        assert(voice.caption(7500) == "Equipped Raven Frost");
+        voice.toggle();
+        assert(voice.caption(7500).empty());
+        voice.toggle();
+        trace.state = "Fighting";
+        voice.observe(trace, 8000);
+        trace.state = "Recovering";
+        voice.observe(trace, 8100);
+        trace.state = "Fighting";
+        trace.reasons.clear();
+        voice.observe(trace, 8200);
+        assert(voice.caption(8200).empty());   // no false recovery after death
+
+        namespace cmd = d2d::game::cmd;
+        assert(equip_candidate({ cmd::EquipFromBag{ 91 } }) == 91);
+        assert(equip_candidate({ cmd::ToCursor{ 92 }, cmd::ToBody{ 4 } }) == 92);
+        assert(equip_candidate({ cmd::ToBody{ 4 } }) == -1);
+        assert(equip_candidate({ cmd::ToCursor{ 93 }, cmd::Run{ true }, cmd::ToBody{ 4 } }) == -1);
+    }
+
+    for (const bool small : { false, true }) {
+        Panel panel;
+        Brain brain;
+        auto model = running_model();
+        model.small_screen = small;
+        Recap recap;
+        d2d::autopilot::FarmStats stats;
+        model.recap = &recap;
+        model.statistics = &stats;
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Recap");
+        assert(click_text(panel, model, brain, "Commentary off").action == Action::toggle_commentary);
+        recap.commentary.toggle();
+        recap.commentary.equipped("Spirit", 0);
+        panel.collapse();
+        Recorder seen;
+        draw(seen, panel, model);
+        assert(seen.has("Equipped Spirit") && !seen.has("Runs 0   Exits 0   XP +0"));
+        const auto [x, y] = seen.centre_of("Equipped Spirit");
+        assert(!click(panel, x, y, model, brain).taken);
+        panel.show(Tab::statistics);
+        click_text(panel, model, brain, "Live off");
+        panel.collapse();
+        draw(seen, panel, model);
+        assert(seen.has("Equipped Spirit") && seen.has("Runs 0   Exits 0   XP +0"));
+        assert(seen.centre_of("Equipped Spirit").second > y && recap.visible() == 0);
+        panel.show(Tab::statistics);
+        assert(click_text(panel, model, brain, "Commentary on").action == Action::toggle_commentary);
+    }
+
     // A completed run, the finder and the target are visible on their own pages.
     {
         Panel panel;

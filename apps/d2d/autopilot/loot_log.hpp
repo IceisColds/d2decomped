@@ -33,6 +33,7 @@ public:
     void import_stash(const d2d::game::World& world);
     autopilot::FarmStats statistics;
     autopilot_ui::Recap recap;
+    void watch_decision(const d2d::game::World& world, const autopilot::Decision& decision);
     std::vector<GrailEntry> collection;
     bool grail_warning = false;
     [[nodiscard]] bool grail_persistent() const { return !grail_path_.empty(); }
@@ -65,6 +66,7 @@ private:
     std::array<int, autopilot_ui::kLootKinds> counts_{};
     std::int64_t gold_ = 0;
     int ticks_ = 0;
+    int candidate_ = -1;
 };
 
 }  // namespace d2d::client

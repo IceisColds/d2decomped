@@ -299,6 +299,7 @@ void ClientSession::net_step_shows() {
 auto ClientSession::drive_autopilot() -> void {
         const d2d::autopilot::Decision decision = offline_party.enabled ? autopilot.tick_party(world)
             : autopilot.tick(d2d::autopilot::snapshot_from(world));
+        loot_log.watch_decision(world, decision);
         by_autopilot = true;
         for (const auto& command : decision.commands) send(command);
         by_autopilot = false;

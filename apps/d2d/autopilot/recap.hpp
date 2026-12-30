@@ -3,14 +3,39 @@
 
 #include <farm_stats.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace d2d::client::autopilot_ui {
+
+// A single temporary caption. It never displaces a find in the session history.
+class Commentary {
+public:
+    void toggle();
+    void new_game();
+    void observe(const autopilot::DecisionTrace& trace, std::int64_t now);
+    void equipped(std::string_view name, std::int64_t now);
+    [[nodiscard]] bool enabled() const { return enabled_; }
+    [[nodiscard]] bool urgent() const;
+    [[nodiscard]] std::string_view caption(std::int64_t now) const;
+
+private:
+    enum class Topic { quiet, quest, town, elites, crowd, boss, recovery, gear, rescue, low, retreat, count };
+    std::array<std::int64_t, std::size_t(Topic::count)> ready_{};
+    Topic current_ = Topic::quiet, previous_ = Topic::quiet;
+    std::int64_t until_ = 0;
+    bool enabled_ = false;
+    std::string text_, low_;
+};
+
+// Recognise both command sequences emitted by gear.cpp's goes_on.
+[[nodiscard]] int equip_candidate(const std::vector<d2d::game::Command>& commands);
 
 enum class Highlight { level, run, exit, death, find };
 
@@ -26,6 +51,7 @@ struct Moment {
 class Recap {
 public:
     static constexpr std::size_t capacity = 128;
+    Commentary commentary;
 
     // A restart during drive_autopilot can replace the level before the counters advance.
     void begin(const autopilot::FarmTotals& totals, std::string_view area, int difficulty, int level);

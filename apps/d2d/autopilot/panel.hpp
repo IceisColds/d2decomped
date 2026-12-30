@@ -108,7 +108,7 @@ struct GrailFilter {
 };
 
 // What a click asks the session to do.
-enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear, toggle_mark };
+enum class Action { none, toggle_enabled, toggle_pause, open_party, scan_gear, plan_gear, optimize_gear, toggle_mark, toggle_commentary };
 
 class Panel {
 public:

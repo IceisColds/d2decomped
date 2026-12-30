@@ -222,6 +222,18 @@ int main() try {
     unique.ethereal = true;
     take(world, std::move(unique));
     assert(!journal.collection.front().copies);
+    // Only the same item actually leaving the leader's bag for a body slot counts.
+    journal.recap.commentary.toggle();
+    d2d::autopilot::Decision change;
+    change.commands.emplace_back(cmd::EquipFromBag{ carried(301)->id });
+    journal.watch_decision(world, change);
+    journal.follow(world);
+    assert(journal.recap.commentary.caption(0).empty());
+    journal.watch_decision(world, change);
+    carried(301)->location = location::kEquipped;
+    journal.follow(world);
+    assert(journal.recap.commentary.caption(0).starts_with("Equipped "));
+    carried(301)->location = location::kStored;
     journal.statistics.finish(route_status, 0, 40);
     assert(journal.recap.visible() == 1 && journal.recap.events().front().area == "Blood Moor");
     carried(301)->identified = true;

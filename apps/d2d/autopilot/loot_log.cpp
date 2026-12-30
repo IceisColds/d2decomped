@@ -215,6 +215,8 @@ void LootLog::enter(World& world, std::string_view character, const std::filesys
         open_grail(world, history);
     }
     statistics.new_game();
+    recap.commentary.new_game();
+    candidate_ = -1;
     found_.clear();
     for (auto& had : followed_) had.id = -1;
     world.loot.on_taken = [this, &world](const d2d::game::Loot::Taken& taken) { take(world, taken); };
@@ -252,7 +254,29 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
         followed_.push_back({ found->second, item.id, item.uid, item.code, finder, item.identified });
 }
 
+void LootLog::watch_decision(const World& world, const autopilot::Decision& decision) {
+    candidate_ = -1;
+    auto& voice = recap.commentary;
+    if (!voice.enabled() || statistics.active_target().empty() || decision.action != autopilot::ClientAction::none) return;
+    voice.observe(decision.status.decision, statistics.session().active_ms);
+    const int id = autopilot_ui::equip_candidate(decision.commands);
+    if (id < 0) return;
+    const auto& items = world.lead().character.items;
+    const auto found = std::ranges::find(items, id, &Item::id);
+    if (found != items.end() && found->location == d2d::d2s::item_location::kStored
+        && found->panel == d2d::d2s::item_panel::kInventory) candidate_ = id;
+}
+
 void LootLog::follow(const World& world) {
+    // A command can fail. Confirm the same unit went from the leader's bag to a body slot this step.
+    if (const int id = std::exchange(candidate_, -1); id >= 0 && world.game_data) {
+        const auto& leader = world.lead().character;
+        const auto found = std::ranges::find(leader.items, id, &Item::id);
+        if (found != leader.items.end() && found->location == d2d::d2s::item_location::kEquipped) {
+            const auto label = d2d::game::item_label(*world.game_data, *found, leader.header.active_difficulty());
+            recap.commentary.equipped(label.text, statistics.session().active_ms);
+        }
+    }
     if (ticks_++ % kLookTicks == 0) look(world);
 }
 

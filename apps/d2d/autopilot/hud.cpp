@@ -142,6 +142,7 @@ bool AutopilotHud::press(int mouse_x, int mouse_y, ClientSession& session, d2d::
     bool taken = false;
     const autopilot_ui::Action action = panel_.press(mouse_x, mouse_y, model_of(session), brain, taken);
     if (action == autopilot_ui::Action::toggle_mark) session.loot_log.recap.toggle_mark(session.loot_log.statistics.session());
+    if (action == autopilot_ui::Action::toggle_commentary) session.loot_log.recap.commentary.toggle();
     if (action == autopilot_ui::Action::plan_gear)
         panel_.set_plan(autopilot::plan_party_gear(session.world, panel_.priority()));
     if (action == autopilot_ui::Action::optimize_gear)
