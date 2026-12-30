@@ -49,7 +49,7 @@ struct BattleSample {
     bool credited = false, dead = false, missing = false;
 };
 
-enum class Chapter { all, progress, bosses, finds, setbacks, count };
+enum class Chapter { all, progress, bosses, finds, setbacks, moments, count };
 
 struct JourneyEntry {
     std::int64_t stamp = 0;
@@ -68,6 +68,7 @@ public:
     [[nodiscard]] const Battle* display() const;
     [[nodiscard]] double recent_pace() const;
     [[nodiscard]] const auto& records() const { return records_; }
+    void survival(int place, std::string_view area, std::int64_t life, std::int64_t maximum);
     void visit(int place, std::string_view area, int level);
     void note(Chapter chapter, std::string_view area, std::string title);
     [[nodiscard]] std::size_t count(Chapter chapter) const;
@@ -90,6 +91,11 @@ private:
     Battle battle_;
     int difficulty_ = 0, level_ = 0, unit_ = -1, last_kill_ = -1, summary_ms_ = 0;
     bool warning_ = false;
+    struct Recovery {
+        int place = 0, remaining = 0, lowest = 100;
+        bool above = false;
+    } recovery_;
+    int quiet_ticks_ = 0;
     struct Pulse { std::int64_t millis; int loss; };
     std::deque<Pulse> recent_;
     std::int64_t rolling_ = 0;

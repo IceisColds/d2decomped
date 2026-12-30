@@ -22,6 +22,8 @@ void Journey::open(const std::filesystem::path& file, const CareerHero& hero, in
         file_ = file;
         if (!file_.empty()) load();
     }
+    recovery_ = {};
+    quiet_ticks_ = 0;
     battle_ = {};
     last_kill_ = -1;
     difficulty_ = difficulty;
@@ -114,9 +116,36 @@ void Journey::accept(JourneyEntry entry) {
     }
     if (entry.place > 0 && entry.place < 256) visited_[std::size_t(entry.difficulty)][std::size_t(entry.place)] = true;
     pages_[std::size_t(entry.chapter)].push_back(entries_.size());
+    // Also index existing J1/J2 history without writing duplicate entries.
+    if (entry.chapter != Chapter::moments && (run.result == Result::victory || entry.chapter == Chapter::finds))
+        pages_[std::size_t(Chapter::moments)].push_back(entries_.size());
     if (run.result == Result::death || run.result == Result::retreat)
         pages_[std::size_t(Chapter::setbacks)].push_back(entries_.size());
     entries_.push_back(std::move(entry));
+}
+
+// One sample at the end of each 25 Hz tick. An invalid place cancels the attempt.
+void Journey::survival(int place, std::string_view area, std::int64_t life, std::int64_t maximum) {
+    if (quiet_ticks_ > 0) --quiet_ticks_;
+    if (place <= 0 || life <= 0 || maximum <= 0) {
+        recovery_ = {};
+        return;
+    }
+    if (place != recovery_.place) recovery_ = { place };
+    const auto fraction = double(life) / double(maximum);
+    if (recovery_.remaining && --recovery_.remaining == 0) recovery_.lowest = 100;
+    if (!quiet_ticks_ && !recovery_.remaining && recovery_.above && fraction <= 0.25)
+        recovery_.remaining = 251;  // Include the 250th tick after crossing.
+    recovery_.above = fraction > 0.25;
+    if (!recovery_.remaining) return;
+    if (fraction < 0.5) {
+        recovery_.lowest = std::min(recovery_.lowest, int(fraction * 100));
+        return;
+    }
+    const auto low = recovery_.lowest ? std::to_string(recovery_.lowest) : std::string("<1");
+    note(Chapter::moments, area, std::format("Close call  {}% to {}% life", low, int(std::min(fraction, 1.0) * 100)));
+    recovery_ = { place, 0, 100, true };
+    quiet_ticks_ = 25 * 60;
 }
 
 void Journey::visit(int place, std::string_view area, int level) {

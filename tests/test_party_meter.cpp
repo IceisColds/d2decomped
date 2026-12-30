@@ -102,7 +102,11 @@ int main() try {
         hall.hit("Nox", HitSource::pet, 257);
         hall.totals("Nox").kills = 3;
         hall.totals("Nox").raising = 0.75;
-        hall.finish();
+        const auto moments = hall.finish();
+        assert(moments.size() == 1 && moments.front().hero == "Lyra");
+        assert(moments.front().detail == (i ? "Led damage  2  /  2 straight" : "Led damage  2"));
+        const auto repeated = hall.finish();
+        assert(repeated.empty());
         hall.begin("Lyra", 2, file);
     }
     assert(hall.saved() && hall.career("Lyra").streak == 2);
@@ -116,13 +120,16 @@ int main() try {
     assert(second.support_wins == 2 && second.damage == 514 && !second.streak);
     loaded.step();
     loaded.hit("Lyra", HitSource::player, 768);
-    loaded.finish();
+    const auto personal = loaded.finish();
+    assert(personal.size() == 1 && personal.front().hero == "Lyra");
+    assert(personal.front().detail == "PB  3 dmg  3 in 5s");
     assert(loaded.last().results.front().damage_best && loaded.career("Lyra").streak == 2);
     assert(loaded.career("Lyra").damage_wins == 2 && loaded.career("Lyra").games == 3);
     loaded.step();
     loaded.hit("Nox", HitSource::pet, 512);
     loaded.hit("Lyra", HitSource::player, 512);
-    loaded.finish();
+    const auto tied = loaded.finish();
+    assert(tied.size() == 1 && tied.front().hero == "Nox" && tied.front().detail.starts_with("PB"));
     assert(!loaded.career("Lyra").streak && loaded.career("Lyra").longest == 2);
     assert(loaded.career("Lyra").damage_wins == 2 && !loaded.career("Nox").damage_wins);
     loaded.begin("Nox", 1, file);

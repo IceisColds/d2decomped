@@ -27,6 +27,10 @@ struct PartyResult {
     bool damage_best = false, kills_best = false, burst_best = false;
 };
 
+struct PartyMoment {
+    std::string hero, detail;
+};
+
 struct PartySummary {
     std::vector<PartyResult> results;
     std::int64_t ticks = 0, unassigned = 0;
@@ -47,7 +51,7 @@ public:
     [[nodiscard]] PartyCareer career(const std::string& name) const;
     [[nodiscard]] int difficulty() const { return difficulty_; }
     [[nodiscard]] bool saved() const { return !file_.empty() && readable_ && !dirty_; }
-    void finish();
+    std::vector<PartyMoment> finish();
     [[nodiscard]] const PartySummary& last() const { return last_; }
     void step();
     // Sample after world.tick. Never retain a target or call the game RNG.

@@ -13,10 +13,17 @@
 #include <filesystem>
 #include <format>
 #include <string_view>
+#include <utility>
 
 namespace d2d::client {
 
+void ClientSession::finish_party_game() {
+    for (auto& moment : party_meter.finish())
+        journey.note(Chapter::moments, moment.hero, std::move(moment.detail));
+}
+
 void ClientSession::open_journey() {
+    finish_party_game();  // Before switching the journal to the new leader or difficulty.
     journey.end(Result::interrupted);
     watching = !net_game && !lan_client && !lan_host;
     battle_step = {};
@@ -26,10 +33,7 @@ void ClientSession::open_journey() {
     fight.on_victory = {};
     fight.on_party_hit = {};
     fight.on_raise_time = {};
-    if (!watching) {
-        party_meter.finish();
-        return;
-    }
+    if (!watching) return;
     const auto& leader = world.lead().character;
     party_meter.begin(leader.name, int(leader.header.active_difficulty()),
                       cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "party-hall.txt");
@@ -129,6 +133,11 @@ void ClientSession::finish_battle_step() {
     auto& step = battle_step;
     step.dead = fight.dead() || world.lead().ghost || world.lead().body.has_value();
     note_progress();
+    if (step.dead || !world.level || d2d::game::in_town(world.level)) journey.survival(0, {}, 0, 0);
+    else {
+        const auto& stats = world.lead().character.stats;
+        journey.survival(world.level->id, world.level->name, stats.fixed(d2d::d2s::kLife), stats.fixed(d2d::d2s::kMaxLife));
+    }
     const auto attempts = journey.count(Chapter::bosses);
     if (step.id >= 0 && !step.credited && (!world.level || world.level->id != kActBosses[std::size_t(step.boss)].area)) {
         journey.end(step.dead ? Result::death : Result::retreat);

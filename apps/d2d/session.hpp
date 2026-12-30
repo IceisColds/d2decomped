@@ -1050,6 +1050,7 @@ struct ClientSession {
     std::size_t journey_loot = 0;
     bool journey_dead = false;
     void note_progress();
+    void finish_party_game();
     void open_journey();
     void begin_battle_step();
     void finish_battle_step();

@@ -1435,13 +1435,12 @@ void draw_recap(Canvas& canvas, const Model& model, int asked, int mouse_x, int 
 }
 
 constexpr int kJourneyView = 9;
-constexpr std::string_view kChapters[] = { "All", "Progress", "Fights", "Finds", "Setbacks" };
+constexpr std::string_view kChapters[] = { "All", "Progress", "Fights", "Finds", "Setbacks", "Moments" };
 
 Rect chapter_button(const Model& model, int index) {
-    auto rect = recap_button(index, model);
-    rect.y = stats_area(model).y + 41;
-    rect.high = 26;
-    return rect;
+    const auto area = stats_area(model);
+    const int pitch = (area.wide + 6) / int(std::size(kChapters));
+    return { area.x + index * pitch, area.y + 41, pitch - 6, 26 };
 }
 
 int last_chapter_page(const Journey& journal, Chapter chapter) {
@@ -1481,7 +1480,8 @@ void draw_journey(Canvas& canvas, const Model& model, Chapter chapter, int asked
         const auto& run = event.battle;
         const bool boss = run.boss >= 0;
         const auto colour = boss ? (run.result == Result::victory ? kGreen : kAmber) :
-                            event.chapter == Chapter::finds ? kGold : event.chapter == Chapter::setbacks ? kRed : kParchment;
+                            event.chapter == Chapter::finds ? kGold : event.chapter == Chapter::setbacks ? kRed :
+                            event.chapter == Chapter::moments ? kGreen : kParchment;
         const auto detail = boss ? std::format("{}   {} in   {} pots", event.title, run.incoming / 256, run.potions) : event.title;
         canvas.text(area.x + 5, y, fit(canvas, stamp, Face::small, 105), Face::small, kMuted);
         canvas.text(area.x + 116, y, fit(canvas, location, Face::small, split - 122), Face::small, kBlue);

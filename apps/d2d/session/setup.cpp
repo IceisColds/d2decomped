@@ -358,7 +358,7 @@ auto ClientSession::new_game() -> void {
 // to the registry's "Always Run" beside FUN_0047f130's "Mini Panel".
 auto ClientSession::game_ended() -> void {
         journey.end(Result::interrupted);
-        party_meter.finish();
+        finish_party_game();
         watching = false;
         fight.on_incoming = {};
         fight.on_drink = {};

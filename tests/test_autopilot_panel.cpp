@@ -623,7 +623,16 @@ int main() try {
         click_text(panel, model, brain, "Finds");
         draw(seen, panel, model);
         assert(seen.has("Rune 7"));
-        for (const auto label : { "Journey", "Setbacks", "Older", "Latest", "Rune 7" }) {
+        journal.note(Chapter::moments, "Lyra", "Led damage  1234");
+        click_text(panel, model, brain, "Moments");
+        draw(seen, panel, model);
+        assert(seen.has("Led damage  1234") && seen.has("Rune 7") && !seen.has("First visit"));
+        click_text(panel, model, brain, "Older");
+        draw(seen, panel, model);
+        assert(seen.has("Rune 0") && !seen.has("First visit"));
+        click_text(panel, model, brain, "Latest");
+        draw(seen, panel, model);
+        for (const auto label : { "Journey", "Setbacks", "Moments", "Older", "Latest", "Rune 7" }) {
             const auto [x, y] = seen.centre_of(label);
             assert(x < (small ? 640 : 800) && y < (small ? 480 : 600));
         }

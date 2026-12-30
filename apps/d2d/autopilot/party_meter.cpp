@@ -107,7 +107,8 @@ void PartyMeter::begin(const std::string& leader, int difficulty, const std::fil
     difficulty_ = difficulty;
 }
 
-void PartyMeter::finish() {
+std::vector<PartyMoment> PartyMeter::finish() {
+    std::vector<PartyMoment> moments;
     if (elapsed_) streak_line_.clear();
     if (elapsed_ && (!heroes_.empty() || unassigned_)) {
         PartySummary summary{ {}, elapsed_, unassigned_, difficulty_ };
@@ -126,6 +127,13 @@ void PartyMeter::finish() {
             record.best_damage = std::max(record.best_damage, row.damage);
             record.best_kills = std::max(record.best_kills, row.kills);
             record.burst = std::max(record.burst, row.burst);
+            if (row.damage_best || row.kills_best || row.burst_best) {
+                std::string text = "PB";
+                if (row.damage_best) text += std::format("  {} dmg", row.damage / 256);
+                if (row.kills_best) text += std::format("  {} kills", row.kills);
+                if (row.burst_best) text += std::format("  {} in 5s", row.burst / 256);
+                moments.push_back({ name, std::move(text) });
+            }
             summary.results.push_back(std::move(row));
         }
         // Equal damage retains name order.
@@ -135,6 +143,11 @@ void PartyMeter::finish() {
         if (summary.results.size() >= 2) {
             const auto& winner = summary.results.front();
             const auto count = records.at(winner.name).streak;
+            if (count > 0) {
+                auto text = std::format("Led damage  {}", winner.damage / 256);
+                if (count >= 2) text += std::format("  /  {} straight", count);
+                moments.push_back({ winner.name, std::move(text) });
+            }
             if (count >= 2) streak_line_ = std::format("{} won {} straight on damage", winner.name, count);
         }
         if (!summary.results.empty()) dirty_ = true;
@@ -146,6 +159,7 @@ void PartyMeter::finish() {
     heroes_.clear();
     elapsed_ = unassigned_ = 0;
     ticks_ = cursor_ = 0;
+    return moments;
 }
 
 std::string PartyMeter::headline(bool available) {
