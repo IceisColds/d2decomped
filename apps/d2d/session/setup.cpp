@@ -321,6 +321,8 @@ auto ClientSession::enter() -> void {
         open_shared_stash();                            // before the party: a save cut off is finished first
         if (world.shared_stash && std::ranges::any_of(world.shared_stash->tabs, [&](const auto& tab) { return d2d::game::past_small_bags(tab.items, character.expansion); })) keep_big_bags();
         if (!net_game && !lan_client && !lan_host && stash_shut.empty()) loot_log.import_stash(world);
+        if (std::exchange(autopilot_hero, character.name) != character.name) autopilot.new_hero();
+        autopilot.new_game();                         // the last game's dead bosses and lit waypoints are this one's again
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();
         // FUN_0047e720 (from the game's UI start, FUN_00453d90): the run toggle

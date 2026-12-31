@@ -538,7 +538,10 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             std::vector<Order> orders;
             const bool measuring = driving_autopilot();
             auto& highlights = loot_log.expeditions;
-            if (!measuring) highlights.pause();
+            if (!measuring) {
+                highlights.pause();
+                world.lead().autopiloted = false;            // a person's again: what it has isn't the party's to use
+            }
             if (measuring) {
                 const auto& leader = world.lead().character;
                 loot_log.recap.begin(loot_log.statistics.session(), world.level ? std::string_view(world.level->name) : std::string_view{},

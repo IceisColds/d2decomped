@@ -1021,6 +1021,7 @@ struct ClientSession {
     GameMenu game_menu;                    // Esc's menu (UI 9)
     d2d::rules::LightQuality light_quality;    // the Video Options row and the frame rate (FUN_00475780)
     MiniPanel mini;                        // the mini-panel (UI 0x15) and the HUD's button for it
+    std::string autopilot_hero;            // whose the brain's memory is
     d2d::autopilot::Brain autopilot;       // native autopilot (docs/autopilot.md); off until toggled
     std::function<void(std::size_t extra, bool enabled)> on_extra;   // main applies one of the menu's D2D Options (extras::kExtras)
     bool auto_party = true;                // the "autoparty" option, the World's from the next game (enter)
@@ -1038,7 +1039,7 @@ struct ClientSession {
     // keeps the client's tab and buttons.
     void publish();
     void send(const Command& command);    // to the World, and to a joined host
-    bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client && !lan_host; }
+    bool driving_autopilot() const { return autopilot.enabled() && !autopilot.paused() && !net_game && !lan_client && !lan_host && coop.empty(); }     // a second player's screen would get its orders
     void restart_autopilot(d2d::autopilot::ClientAction action);
     bool by_autopilot = false;            // send()'s commands are the autopilot's, not a person's
     void drive_autopilot();               // one brain tick: commands onto the World, restart if asked

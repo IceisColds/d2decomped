@@ -119,6 +119,7 @@ void OfflineParty::enter(ClientSession& session) {
     message.clear();
     const auto& world = session.world;
     const auto& lead = world.lead().character;
+    if (session.autopilot_hero != leader_) leader_.clear();       // another led since: the roster's read again
     if (!world.characters || !session.scene || lead.header.hardcore() || !lead.expansion || lead.name.empty()) return;
     if (fixed && lead.name != "Lyra") return;
     available = true;

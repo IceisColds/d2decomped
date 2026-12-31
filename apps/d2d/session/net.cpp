@@ -310,7 +310,7 @@ auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> vo
         // Going on unsaved, a hero would keep what the shared stash's file has too.
         if (const auto error = save(); (offline_party.enabled || world.shared_stash) && !error.empty()) {
             offline_party.message = "Save failed. Restart cancelled.";
-            offline_party.open = true;
+            offline_party.open = offline_party.available;          // one that isn't drawn would only stop the game
             autopilot.set_paused(true);
             return;
         }
@@ -323,7 +323,6 @@ auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> vo
         static_cast<Character&>(character) = d2d::autopilot::rejoining(world, difficulty);
         set_map_seed(*scene, scene->map_seed, difficulty);
         enter();
-        autopilot.new_game();
 }
 
 auto ClientSession::send(const Command& command) -> void {
@@ -331,7 +330,7 @@ auto ClientSession::send(const Command& command) -> void {
         // A pick-up asks for the hand while the inventory's open (C->S 0x16's third word,
         // FUN_00480930 0x480afd: FUN_004538d0(1)). game.exe's client reads it as it sends,
         // once up to the item; d2d's host walks the player there, so it's read at the click.
-        if (const auto* pickup = std::get_if<cmd::Pickup>(&command); pickup && pickup->to_cursor != inv_open) {
+        if (const auto* pickup = std::get_if<cmd::Pickup>(&command); pickup && !by_autopilot && pickup->to_cursor != inv_open) {
             send(cmd::Pickup{ pickup->item, inv_open });
             return;
         }
