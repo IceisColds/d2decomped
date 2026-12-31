@@ -34,7 +34,7 @@ public:
     void tick();
     void bind(int id, const std::string& name);
     void channel(int helper, int fallen);
-    void revived(int fallen);
+    int revived(int fallen);  // Sole confirmed helper, or -1 when unclear.
     void hit(int id, int loss, int boss);
     void kill(int id, int boss);
     void life(int id, int area, std::int64_t value, std::int64_t maximum);

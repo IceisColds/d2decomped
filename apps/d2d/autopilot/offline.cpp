@@ -169,7 +169,8 @@ void OfflineParty::tick(d2d::game::World& world, std::vector<d2d::game::Order>& 
 }
 
 namespace {
-constexpr camp::Box kLiving{ 285, 67, 154, 34 };
+constexpr camp::Box kLines{ 178, 67, 124, 34 };
+constexpr camp::Box kLiving{ 308, 67, 131, 34 };
 }  // namespace
 
 void OfflineParty::rest(const d2d::game::World& world, bool orders) {
@@ -237,7 +238,7 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
         town_.converse(false);
     const living::Exchange* story = nullptr;
     if (town_.line >= 0)
-        story = &stories_.choose(town_, slots, session.journey, session.party_meter.difficulty(),
+        story = &stories.choose(town_, slots, session.journey, session.party_meter.difficulty(),
                                  bonds.active() && session.coop.empty() ? &bonds : nullptr);
     for (auto& unit : units) {
         if (unit.npc > -4000 || std::size_t(-4000 - unit.npc) >= view.others.size()) continue;
@@ -393,6 +394,10 @@ void OfflineParty::equipment(ClientSession& session, int x, int y) {
 void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
     message.clear();
     town_.cancel();
+    if (selected_ < 0 && kLines.contains(mouse_x, mouse_y)) {
+        stories.toggle();
+        return;
+    }
     if (selected_ < 0 && kLiving.contains(mouse_x, mouse_y)) {
         town_.enabled = !town_.enabled;
         return;
@@ -627,6 +632,8 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         return;
     }
     box(68, 60, 664, 478, true);
+    box(kLines.x, kLines.y, kLines.width, kLines.height, true);
+    text(kLines.x + 8, kLines.y + 9, stories.overhead ? "Reactions On" : "Reactions Off", stories.overhead);
     box(kLiving.x, kLiving.y, kLiving.width, kLiving.height, true);
     text(kLiving.x + 8, kLiving.y + 9, town_.enabled ? "Living Towns On" : "Living Towns Off", town_.enabled);
     if (d2d::game::in_town(session.world.level)) {
@@ -634,7 +641,7 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         box(rect.x, rect.y, rect.width, rect.height, true);
         text(rect.x + 20, rect.y + 9, "Visit Camp", true);
     }
-    text(92, 79, std::format("OFFLINE PARTY     {} / 8", count), true);
+    text(85, 79, std::format("Party {} / 8", count), true);
     box(616, 67, 96, 34, true);
     text(628, 76, "F8  Close", true);
     text(92, 116, "Hero", true);

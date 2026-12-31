@@ -10,7 +10,11 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 
 namespace d2d::client::living {
@@ -95,8 +99,24 @@ constexpr Exchange reminisce(const Bond& link, int first, int second, std::size_
     return lines;
 }
 
+enum class Reaction { saved, rescue, escape, death, third, boss, unique, set, rune, taking, losing, home, count };
+
 class Stories {
 public:
+    bool overhead = true;
+    void restart(std::size_t baseline = 0);
+    void toggle();
+    void begin(std::uint32_t now);
+    void bind(int id, std::string_view name);
+    void status(int id, bool dead, std::int64_t life, std::int64_t maximum, bool field);
+    void finish(bool town, std::string_view front);
+    void rescue(int helper, int fallen);
+    void victory(int id);
+    void found(std::string_view name, Reaction kind);
+    void caption(std::string_view text);
+    [[nodiscard]] Exchange show(std::uint32_t now, bool busy, const Bonds& bonds, bool strip = false);
+    static std::string phrase(std::string_view name, Reaction event, std::size_t turn, const Bond* link);
+
     // Session-local. Select once at the first visible frame, then keep the
     // same two people and words even if a journal row arrives mid-reply.
     template<class Slots>
@@ -119,12 +139,14 @@ public:
             heard_ = {};
             recent_ = { Topic::idle, Topic::idle };
         }
+        if (bonds && recall_party(std::span(speakers).first(count), *bonds)) return current_;
         std::size_t first = (serial_ - 1) % count;
         Topic topic = Topic::idle;
         const auto total = journal.count(Chapter::all);
         // Absolute row numbers survive appends. Never quote file text.
         for (std::size_t i = 0; i < std::min(total, heard_.size()); ++i) {
             const auto number = total - i;
+            if (number <= baseline_) break;
             if (heard_[number % heard_.size()] == number) continue;
             const auto& event = journal.entry(Chapter::all, i);
             if (event.difficulty != difficulty) continue;
@@ -177,6 +199,30 @@ public:
     }
 
 private:
+    static constexpr std::size_t kCount = std::size(kVoices);
+    struct Actor {
+        int id = -1;
+        bool present = false, known = false, dead = false, low = false;
+        std::array<std::size_t, std::size_t(Reaction::count)> turns{};
+        std::array<std::optional<std::uint32_t>, std::size_t(Reaction::count)> last{};
+    };
+    struct Cue {
+        Reaction event = Reaction::count;
+        std::size_t speaker = kCount, other = kCount;
+        std::uint32_t time = 0;
+    };
+    std::array<Actor, kCount> actors_{};
+    Cue pending_, playing_, memory_;
+    std::string live_text_, town_text_;
+    std::size_t baseline_ = 0, front_ = kCount, deaths_ = 0;
+    std::uint32_t now_ = 0;
+    std::optional<std::uint32_t> started_;
+    bool fresh_ = true;
+    bool rough_ = false, field_ = false, helper_turn_ = false, loser_turn_ = false;
+    [[nodiscard]] std::size_t actor(int id) const;
+    void offer(Reaction event, std::size_t speaker, std::size_t other = kCount);
+    std::string tell(const Cue& cue, const Bonds& bonds);
+    bool recall_party(std::span<const Speaker> speakers, const Bonds& bonds);
     struct Memory {
         Topic topic = Topic::idle;
         std::string_view words, owner;

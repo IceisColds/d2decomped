@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace d2d::client::autopilot_ui {
@@ -48,6 +49,7 @@ struct PartyCareer {
 class PartyMeter {
 public:
     void begin(const std::string& leader, int difficulty, const std::filesystem::path& file = {});
+    [[nodiscard]] std::string_view game_leader() const;
     [[nodiscard]] std::string damage_leader() const;
     [[nodiscard]] PartyCareer career(const std::string& name) const;
     [[nodiscard]] int difficulty() const { return difficulty_; }

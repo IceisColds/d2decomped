@@ -301,6 +301,7 @@ target_sources(d2d PRIVATE
     autopilot/panel.cpp
     autopilot/party_meter.cpp
     autopilot/recap.cpp
+    autopilot/town_stories.cpp
     common.cpp
     devctl/debug.cpp
     devctl/debug_fight.cpp

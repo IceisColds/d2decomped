@@ -186,12 +186,16 @@ void Bonds::channel(int helper, int fallen) {
     if (auto* hero = member(helper); hero && helper != fallen && member(fallen)) hero->raising = fallen;
 }
 
-void Bonds::revived(int fallen) {
+int Bonds::revived(int fallen) {
+    int helper = -1, count = 0;
     if (const auto* saved = member(fallen))
         for (auto& hero : heroes_) if (hero.present && hero.raising == fallen) {
+            helper = hero.id;
+            ++count;
             add(pair(hero, *saved).counts.raises);
             hero.raising = -1;
         }
+    return count == 1 ? helper : -1;
 }
 
 void Bonds::hit(int id, int loss, int boss) {

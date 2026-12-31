@@ -440,6 +440,26 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
             if (const auto said = key ? subtitles.find(key) : subtitles.end(); said != subtitles.end()) { drawn.says = said->second.string; drawn.said.clear(); }
         }
         offline_party.pose(*this, extra);
+        if (offline_party.enabled && offline_party.bonds.active() && coop.empty() && !net_game && !lan_host && !lan_client) {
+            auto& stories = offline_party.stories;
+            const bool strip = autopilot.enabled() && loot_log.recap.commentary.enabled();
+            if (strip) stories.caption(loot_log.recap.commentary.caption(loot_log.statistics.session().active_ms));
+            const bool busy = offline_party.open || speech.npc >= 0 || replay_speech || player_look.says || !player_look.said.empty()
+                || std::ranges::any_of(extra, [](const Unit& drawn) { return drawn.says || !drawn.said.empty(); })
+                || std::ranges::any_of(view.npc_states, [](const auto& state) { return state.says != 0; });
+            const auto line = stories.show(frame_ms, busy, offline_party.bonds, strip);
+            if (line.first >= 0) {
+                if (line.first == hero.id && !view.dead && !view.ghost) player_look.said = line.opening;
+                else for (auto& drawn : extra) {
+                    if (drawn.npc > -4000 || std::size_t(-4000 - drawn.npc) >= view.others.size()) continue;
+                    const auto& other = view.others[std::size_t(-4000 - drawn.npc)];
+                    if (int(other.id) == line.first && !other.dead && !other.ghost) {
+                        drawn.said = line.opening;
+                        break;
+                    }
+                }
+            }
+        }
         // A state gone plays its offsound once, where it was; one leaving the
         // view with its unit (the in_view box, 14 cells) hasn't ended.
         for (auto& [key, seen] : state_clock.seen)

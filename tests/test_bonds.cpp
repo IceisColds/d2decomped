@@ -232,7 +232,10 @@ void hall() {
     meter.begin("Lyra", 1);
     meter.step();
     meter.totals("Nox").direct = 100;
+    meter.totals("Galen").direct = 100;
+    assert(meter.game_leader().empty());
     meter.totals("Galen").direct = 90;
+    assert(meter.game_leader() == "Nox");
     meter.finish();
     assert(meter.damage_leader() == "Nox");
     meter.step();

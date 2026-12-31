@@ -40,6 +40,7 @@ struct OfflineParty {
     // expansion hero may lead: `available` lets the Party button open the roster, `enabled` once a hero joined.
     bool fixed = false, available = false, enabled = false, open = false;
     living::Bonds bonds;
+    living::Stories stories;
     std::string message;
     // A new game: the leader's roster (read once per leader), its heroes joined. Off for other games.
     void enter(ClientSession& session);
@@ -54,7 +55,6 @@ struct OfflineParty {
                                      int cls, d2d::rules::Rng& rng);
 private:
     living::Town town_{ .enabled = true };
-    living::Stories stories_;
     void rest(const d2d::game::World& world, bool orders);
     void select(const ClientSession& session, int index);
     void equipment(ClientSession& session, int x, int y);
