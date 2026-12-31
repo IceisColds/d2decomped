@@ -3,6 +3,7 @@
 // Each chore waits till the player has walked there. A vendor window opens
 // once per shop and stays open until the shopping there is done.
 #include "autopilot.hpp"
+#include "charms.hpp"
 #include "crafting.hpp"
 #include "gear.hpp"
 #include "mercenaries.hpp"
@@ -740,6 +741,7 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
     for (auto* chore : { &arm_mercenary, &make_word, &fill_socket, &use_cube })
         if (const auto orders = chore(world); !orders.empty()) { commands.insert(commands.end(), orders.begin(), orders.end()); return true; }
     if (equip_upgrade(world, commands)) return true;
+    if (d2d::game::in_town(world.level) && settle_charm(world, commands)) return true;
     // Potions to the belt: healing in columns 0 and 1, mana in 2 and 3, as
     // long as a box is free.
     const int boxes = world.game_data->belts[std::size_t(d2d::game::belt_index(*world.game_data, items))].boxes;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "surplus.hpp"
 
+#include "charms.hpp"
 #include "gear.hpp"
 #include "runewords.hpp"
 #include "sharing.hpp"
@@ -38,6 +39,7 @@ bool room_for(const World& world, const d2d::game::StashTab& tab, const Item& it
 // steals: a Tal Rasha's Horadric Crest found before his level 66 stayed in the stash for good.
 bool would_wear(const World& world, const Item& item) {
     constexpr int kInMind = -7;                     // an id nobody's has: weighed as a find
+    if (loose_charm(world, item)) return charm_carried(world, item);
     if (!loose_gear(world, item)) return false;
     if (leech_helm(world, item)) return true;
     auto find = item;

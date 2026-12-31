@@ -2,6 +2,7 @@
 #include "sharing.hpp"
 
 #include "autopilot.hpp"
+#include "charms.hpp"
 #include "evaluation.hpp"
 #include "gear.hpp"
 #include "runewords.hpp"
@@ -94,6 +95,21 @@ Hero* heir_to(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& 
     return best;
 }
 
+// Whose charm half has a place for a charm its finder has none for, whoever it does most for.
+Hero* charm_heir(d2d::game::World& world, const Hero& owner, const d2d::d2s::Item& item) {
+    auto& before = *world.actor;
+    Hero* best = nullptr;
+    float most = 0.f;
+    for (const auto& hero : world.players) {
+        if (hero.get() == &owner || !shares_gear(world, *hero)) continue;
+        world.act_as(*hero);
+        if (!charm_carried(world, item)) continue;
+        if (const float worth = gear_score(world, item); worth > most) { most = worth; best = hero.get(); }
+    }
+    world.act_as(before);
+    return best;
+}
+
 }  // namespace
 
 // A follower's graded spare, while the leader has a place for it.
@@ -118,12 +134,14 @@ bool share_gear(d2d::game::World& world) {
         std::vector<int> spare;
         for (const auto& item : owner->character.items)
             if (owner.get() != &world.lead() && prize_base(world, item)) spare.push_back(item.id);
+            else if (loose_charm(world, item)) { if (!charm_carried(world, item)) spare.push_back(item.id); }
             else if (loose_gear(world, item))
                 if (const auto fate = fate_of(world, item); fate == ItemFate::sell || fate == ItemFate::stash || (fate == ItemFate::keep && owner.get() != &world.lead() && world.by_hand.has(item))) spare.push_back(item.id);
         for (const int id : spare) {
             auto& items = owner->character.items;
             const auto item = std::ranges::find(items, id, &d2d::d2s::Item::id);
-            auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead() : heir_to(world, *owner, *item);
+            auto* heir = item == items.end() ? nullptr : prize_base(world, *item) ? &world.lead()
+                : loose_charm(world, *item) ? charm_heir(world, *owner, *item) : heir_to(world, *owner, *item);
             // A follower has no stash: what nobody wears goes by the leader's bags into the shared one.
             if (!heir && item != items.end() && owner.get() != &world.lead() && (world.by_hand.has(*item) || (shares_out(world) && keepsake(*item)) || graded_for_stash(world, *item))) heir = &world.lead();
             if (!heir) continue;

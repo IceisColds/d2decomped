@@ -2,6 +2,7 @@
 #include "gear.hpp"
 
 #include "autopilot.hpp"
+#include "charms.hpp"
 #include "crafting.hpp"
 #include "evaluation.hpp"
 #include "fighter.hpp"
@@ -1259,7 +1260,8 @@ ItemFate fate_of(const World& world, const Item& item) {
     if (is_type(world, item, "char")) {                                        // it works from the bags, while there's room
         if (!item.identified) return ItemFate::identify;
         const float score = gear_score(world, item);
-        if (score >= 6.f && free_cells(world) >= 16) return ItemFate::keep;
+        if (item.panel == panel::kInventory && charm_carried(world, item)) return ItemFate::keep;
+        if (!charm_half(world) && score >= 6.f && free_cells(world) >= 16) return ItemFate::keep;
         if (protected_charm(item, loot_filter())) {
             if (item.panel == panel::kStash) return ItemFate::stash;
             if (world.actor != &world.lead() || (!shares_out(world) && room_in(world, panel::kStash, item).first < 0)) return ItemFate::keep;
