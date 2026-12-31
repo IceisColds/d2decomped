@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.hpp"
 
+#include "autopilot/memories.hpp"
 #include "panels/panels.hpp"
 
 #include <d2s_items.hpp>
@@ -12,8 +13,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace d2d::client {
 
@@ -22,7 +25,12 @@ void ClientSession::finish_party_game() {
     const std::string previous = bonds.active() ? party_meter.damage_leader() : std::string{};
     for (auto& moment : party_meter.finish())
         journey.note(Chapter::moments, moment.hero, std::move(moment.detail));
-    if (bonds.active()) bonds.finish(previous, party_meter.damage_leader());
+    if (bonds.active()) {
+        auto& memories = offline_party.memories;
+        memories.before(bonds);
+        bonds.finish(previous, party_meter.damage_leader());
+        memories.finish(bonds, offline_party.stories.party_deaths(), living::Memories::today());
+    }
 }
 
 void ClientSession::open_journey() {
@@ -62,7 +70,10 @@ void ClientSession::open_journey() {
     };
     fight.on_raised = [this](int fallen) {
         const int helper = offline_party.bonds.revived(fallen);
-        if (helper >= 0) offline_party.stories.rescue(helper, fallen);
+        if (helper >= 0) {
+            offline_party.stories.rescue(helper, fallen);
+            offline_party.memories.revive(helper, fallen, living::Memories::today());
+        }
     };
     fight.on_raise_time = [this](int id, float seconds, int fallen) {
         offline_party.bonds.channel(id, fallen);
@@ -79,8 +90,18 @@ void ClientSession::open_journey() {
     fight.on_victory = [this](const Monster& victim) {
         if (fight.actor) {
             ++party_meter.totals(fight.actor->character.name).kills;
-            if (offline_party.bonds.active() && battle_step.id >= 0 && victim.id == battle_step.id)
+            if (offline_party.bonds.active() && battle_step.id >= 0 && victim.id == battle_step.id) {
                 offline_party.stories.victory(fight.actor->id);
+                std::vector<living::Witness> present;
+                for (const auto& member : world.players) {
+                    if (!world.here(*member) || member->out || member->ghost || member->body
+                        || member->pmode == d2d::game::kModeDT || member->pmode == d2d::game::kModeDD) continue;
+                    const auto& stats = member->character.stats;
+                    present.push_back({ member->character.name, int(stats.get(d2d::d2s::kLevel)),
+                                        stats.fixed(d2d::d2s::kLife) > 0 });
+                }
+                offline_party.memories.win(battle_step.boss, present, living::Memories::today());
+            }
             offline_party.bonds.kill(fight.actor->id, victim.id == battle_step.id ? victim.id : -1);
             auto& voice = loot_log.recap.commentary;
             if (voice.enabled()) voice.battle.kill(fight.actor->id, fight.actor->character.name);
@@ -98,8 +119,11 @@ void ClientSession::begin_battle_step() {
         if (!bonds.active()) {
             bonds.start(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "party-relationships.txt",
                         lead.character.name, lead.character.header.hardcore());
+            offline_party.memories.start(cfg_file.empty() ? std::filesystem::path{} : cfg_file.parent_path() / "party-memories.txt",
+                                         lead.character.name, lead.character.header.hardcore(), party_meter.difficulty());
         }
         bonds.tick();
+        offline_party.memories.begin();
         auto& stories = offline_party.stories;
         stories.begin(world_ms + d2d::game::kTickMs);
         if (offline_party.enabled) {
@@ -107,9 +131,11 @@ void ClientSession::begin_battle_step() {
                 if (member.get() != &lead && (!member->offline_follower || !world.here(*member))) continue;
                 bonds.bind(member->id, member->character.name);
                 stories.bind(member->id, member->character.name);
+                offline_party.memories.bind(member->id, member->character.name);
             }
         }
     } else bonds.cancel();
+    if (!bonds.active()) offline_party.memories.cancel();
     auto& voice = loot_log.recap.commentary;
     if (voice.enabled()) {
         const bool field = driving_autopilot() && world.level && !d2d::game::in_town(world.level) && !fight.dead();
@@ -174,6 +200,8 @@ void ClientSession::note_progress() {
         using autopilot_ui::LootKind;
         if (item.kind != LootKind::unique && item.kind != LootKind::set && !item.high_rune) continue;
         if (offline_party.bonds.active()) {
+            const int rank = item.high_rune ? item.rune_number : item.kind == LootKind::unique ? 2 : 1;
+            offline_party.memories.find(item.finder, rank, item.name, item.area, living::Memories::today());
             using living::Reaction;
             offline_party.stories.found(item.finder, item.high_rune ? Reaction::rune
                                          : item.kind == LootKind::set ? Reaction::set : Reaction::unique);
@@ -205,7 +233,8 @@ void ClientSession::finish_battle_step() {
                 const bool dead = member->ghost || member->body || member->pmode == d2d::game::kModeDT
                     || member->pmode == d2d::game::kModeDD || (member.get() == &world.lead() && step.dead);
                 const auto& stats = member->character.stats;
-                stories.status(member->id, dead, stats.fixed(d2d::d2s::kLife), stats.fixed(d2d::d2s::kMaxLife), !town);
+                stories.status(member->id, dead, stats.fixed(d2d::d2s::kLife), stats.fixed(d2d::d2s::kMaxLife), !town,
+                               &offline_party.memories, world.level->name);
             }
             stories.finish(town, party_meter.game_leader());
         }

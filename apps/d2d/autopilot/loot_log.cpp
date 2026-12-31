@@ -241,6 +241,7 @@ void LootLog::take(const World& world, const d2d::game::Loot::Taken& taken) {
         }
         row.high_rune = *kind == LootKind::rune && item.code.size() == 3 && item.code >= "r26" && item.code <= "r33"
                         && item.code[2] >= '0' && item.code[2] <= '9';
+        if (row.high_rune) row.rune_number = (item.code[1] - '0') * 10 + item.code[2] - '0';
         row.target = statistics.active_target();
         const auto high = statistics.session().high_runes;
         statistics.pickup(finder, item.quality, item.code);

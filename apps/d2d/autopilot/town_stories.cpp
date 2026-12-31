@@ -2,6 +2,8 @@
 #include "autopilot/town_stories.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <string_view>
 #include <utility>
 
 namespace d2d::client::living {
@@ -193,13 +195,14 @@ void Stories::begin(std::uint32_t now) {
         fresh_ = false;
     }
     now_ = now;
+    unnamed_.present = false;
     for (auto& hero : actors_) hero.present = false;
 }
 
 void Stories::bind(int id, std::string_view name) {
     const auto index = voice_index(name);
-    if (id < 0 || index == kCount) return;
-    auto& hero = actors_[index];
+    if (id < 0) return;
+    auto& hero = index == kCount ? unnamed_ : actors_[index];
     if (hero.present) {
         hero.id = -1;
         return;
@@ -244,11 +247,13 @@ void Stories::found(std::string_view name, Reaction kind) {
     if (kind == Reaction::unique || kind == Reaction::set || kind == Reaction::rune) offer(kind, voice_index(name));
 }
 
-void Stories::status(int id, bool dead, std::int64_t life, std::int64_t maximum, bool field) {
+void Stories::status(int id, bool dead, std::int64_t life, std::int64_t maximum, bool field,
+                     Memories* book, std::string_view area) {
     const auto index = actor(id);
-    if (index == kCount) return;
-    auto& hero = actors_[index];
-    if (dead && hero.known && !hero.dead) {
+    if (index == kCount && (!book || !unnamed_.present || unnamed_.id != id)) return;
+    auto& hero = index == kCount ? unnamed_ : actors_[index];
+    if (index == kCount && dead && hero.known && !hero.dead) ++extra_deaths_;
+    if (index != kCount && dead && hero.known && !hero.dead) {
         ++deaths_;
         rough_ = true;
         for (std::size_t offset = 1; offset < kCount; ++offset) {
@@ -263,9 +268,17 @@ void Stories::status(int id, bool dead, std::int64_t life, std::int64_t maximum,
     hero.dead = dead;
     hero.known = true;
     if (dead || !field || life <= 0 || maximum <= 0) hero.low = false;
-    else if (life <= maximum / 10) hero.low = true;
-    else if (hero.low && life >= maximum - maximum / 2) {
+    else if (life <= maximum / 10) {
+        const int percent = int(double(life) * 100 / double(maximum));
+        if (!hero.low || percent < hero.lowest) {
+            hero.lowest = percent;
+            hero.area = area;
+        }
+        hero.low = true;
+    } else if (hero.low && life >= maximum - maximum / 2) {
         hero.low = false;
+        if (book) book->escape(id, hero.lowest, hero.area, Memories::today());
+        if (index == kCount) return;
         rough_ = true;
         offer(Reaction::escape, index);
     }
@@ -283,6 +296,7 @@ void Stories::finish(bool town, std::string_view front) {
         loser_turn_ = !loser_turn_;
     }
     front_ = next;
+    if (!unnamed_.present) unnamed_.known = unnamed_.low = false;
     for (auto& hero : actors_) if (!hero.present) hero.known = hero.low = false;
     if (town && field_ && rough_) {
         for (std::size_t i = 0; i < kCount; ++i)

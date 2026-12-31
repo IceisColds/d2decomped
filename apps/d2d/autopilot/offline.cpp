@@ -239,7 +239,8 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
     const living::Exchange* story = nullptr;
     if (town_.line >= 0)
         story = &stories.choose(town_, slots, session.journey, session.party_meter.difficulty(),
-                                 bonds.active() && session.coop.empty() ? &bonds : nullptr);
+                                 bonds.active() && session.coop.empty() ? &bonds : nullptr,
+                                 bonds.active() && session.coop.empty() ? &memories : nullptr);
     for (auto& unit : units) {
         if (unit.npc > -4000 || std::size_t(-4000 - unit.npc) >= view.others.size()) continue;
         const auto& other = view.others[std::size_t(-4000 - unit.npc)];
@@ -261,7 +262,9 @@ void OfflineParty::pose(const ClientSession& session, std::vector<Unit>& units) 
 void OfflineParty::select(const ClientSession& session, int index) {
     fitting_ = {};
     selected_ = index;
-    history_.select(session.journey, slots[std::size_t(index)].name, session.party_meter.difficulty());
+    const auto* name = slots[std::size_t(index)].name;
+    history_.select(session.journey, name, session.party_meter.difficulty());
+    personal_.select(memories.read(name), session.party_meter.career(name));
 }
 
 bool OfflineParty::inspect(const ClientSession& session, int hovered) {
@@ -407,10 +410,19 @@ void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
         if (layout.close().contains(mouse_x, mouse_y)) open = false;
         else if (layout.roster().contains(mouse_x, mouse_y)) reset_camp();
         else if (const int index = layout.pick(mouse_x, mouse_y); index >= 0) select(session, index);
-        else if (history_.shown || layout.switch_view().contains(mouse_x, mouse_y)) {
+        else if (layout.switch_view().contains(mouse_x, mouse_y)) {
             fitting_ = {};
-            history_.click(layout, mouse_x, mouse_y);
-        } else equipment(session, mouse_x, mouse_y);
+            if (personal_.shown) personal_.shown = false;
+            else if (history_.shown) {
+                history_.shown = false;
+                personal_.shown = true;
+                personal_.page = 0;
+            } else history_.shown = true;
+        } else if (personal_.shown) {
+            if (layout.newer().contains(mouse_x, mouse_y) && personal_.page) --personal_.page;
+            if (layout.older().contains(mouse_x, mouse_y) && personal_.page + 1 < personal_.pages()) ++personal_.page;
+        } else if (history_.shown) history_.click(layout, mouse_x, mouse_y);
+        else equipment(session, mouse_x, mouse_y);
         return;
     }
     if (d2d::game::in_town(session.world.level) && camp::kCampButton.contains(mouse_x, mouse_y)) {
@@ -551,8 +563,21 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
                 }
             }
         }
-        control(layout.switch_view(), history_.shown ? "View equipment" : "View history");
+        control(layout.switch_view(), personal_.shown ? "View equipment" : history_.shown ? "View journal" : "View history");
         const int right = layout.gear(1).x;
+        if (personal_.shown) {
+            text(right, top + 171, memories.warning() ? "Memories unsaved" : "PERSONAL JOURNAL    /    UTC", true);
+            for (std::size_t row = 0; row < camp::Journal::kRows; ++row) {
+                const auto index = personal_.page * camp::Journal::kRows + row;
+                if (index >= personal_.lines.size()) break;
+                const auto& line = personal_.lines[index];
+                text(right, top + 193 + int(row) * 19, fit(line.text, 348), line.gold);
+            }
+            control(layout.newer(), "Previous");
+            control(layout.older(), "Next");
+            text(right + 112, top + 394, fit(std::format("{} / {}", personal_.page + 1, personal_.pages()), 136));
+            return;
+        }
         if (history_.shown) {
             text(right, top + 171, "PARTY MOMENTS    /    UTC", true);
             if (history_.positions.empty()) text(right, top + 202, "No party moments yet with this leader.");

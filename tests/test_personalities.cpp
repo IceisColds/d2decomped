@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links:
 // test-includes: apps/d2d components/d2s
-// test-sources: apps/d2d/autopilot/bonds.cpp apps/d2d/autopilot/journey.cpp apps/d2d/autopilot/town_stories.cpp
+// test-sources: apps/d2d/autopilot/bonds.cpp apps/d2d/autopilot/journey.cpp apps/d2d/autopilot/memories.cpp apps/d2d/autopilot/memory_talk.cpp apps/d2d/autopilot/town_stories.cpp
 #include "autopilot/town_stories.hpp"
 
 #include <array>

@@ -292,11 +292,14 @@ target_sources(d2d PRIVATE
     # frontend/, input/ (touch/ in it), items/, panels/, render/, session/, skills/).
     autopilot/battle_watch.cpp
     autopilot/bonds.cpp
+    autopilot/camp_journal.cpp
     autopilot/career.cpp
     autopilot/craft_report.cpp
     autopilot/hud.cpp
     autopilot/journey.cpp
     autopilot/loot_log.cpp
+    autopilot/memories.cpp
+    autopilot/memory_talk.cpp
     autopilot/offline.cpp
     autopilot/panel.cpp
     autopilot/party_meter.cpp

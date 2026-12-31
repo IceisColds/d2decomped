@@ -6,6 +6,7 @@
 #include "autopilot/bonds.hpp"
 #include "autopilot/journey.hpp"
 #include "autopilot/living_towns.hpp"
+#include "autopilot/memories.hpp"
 
 #include <algorithm>
 #include <array>
@@ -108,19 +109,23 @@ public:
     void toggle();
     void begin(std::uint32_t now);
     void bind(int id, std::string_view name);
-    void status(int id, bool dead, std::int64_t life, std::int64_t maximum, bool field);
+    void status(int id, bool dead, std::int64_t life, std::int64_t maximum, bool field,
+                Memories* book = nullptr, std::string_view area = {});
+    [[nodiscard]] int party_deaths() const { return int(deaths_) + extra_deaths_; }
     void finish(bool town, std::string_view front);
     void rescue(int helper, int fallen);
     void victory(int id);
     void found(std::string_view name, Reaction kind);
     void caption(std::string_view text);
     [[nodiscard]] Exchange show(std::uint32_t now, bool busy, const Bonds& bonds, bool strip = false);
+    static std::string_view memory_line(std::string_view name, MemoryKind kind, std::size_t part);
     static std::string phrase(std::string_view name, Reaction event, std::size_t turn, const Bond* link);
 
     // Session-local. Select once at the first visible frame, then keep the
     // same two people and words even if a journal row arrives mid-reply.
     template<class Slots>
-    const Exchange& choose(const Town& town, const Slots& slots, const Journey& journal, int difficulty, const Bonds* bonds = nullptr) {
+    const Exchange& choose(const Town& town, const Slots& slots, const Journey& journal, int difficulty,
+                           const Bonds* bonds = nullptr, Memories* book = nullptr) {
         if (serial_ == town.exchange) return current_;
         serial_ = town.exchange;
         current_ = {};
@@ -139,7 +144,10 @@ public:
             heard_ = {};
             recent_ = { Topic::idle, Topic::idle };
         }
-        if (bonds && recall_party(std::span(speakers).first(count), *bonds)) return current_;
+        if (bonds && recall_party(std::span(speakers).first(count), *bonds)) {
+            if (book) static_cast<void>(book->talk({}, 0, false));  // Count this fresh exchange.
+            return current_;
+        }
         std::size_t first = (serial_ - 1) % count;
         Topic topic = Topic::idle;
         const auto total = journal.count(Chapter::all);
@@ -165,6 +173,7 @@ public:
             topic = memory.topic;
             break;
         }
+        if (book && recall_old(*book, std::span(speakers).first(count), topic == Topic::idle)) return current_;
         const auto& speaker = speakers[first];
         const auto& listener = speakers[(first + 1 + ((serial_ - 1) / count) % (count - 1)) % count];
         if (bonds && topic == Topic::idle) {
@@ -172,7 +181,7 @@ public:
             const auto right = std::size_t(listener.voice - kVoices);
             const auto* link = bonds->lookup(speaker.voice->name, listener.voice->name);
             auto& visits = memories_[std::min(left, right)][std::max(left, right)];
-            if (link && visits++ % 2 == 0) {
+            if (link && visits++ % 2 == 0 && (!book || book->shared(speaker.voice->name, listener.voice->name))) {
                 current_ = reminisce(*link, speaker.id, listener.id, visits / 2);
                 recent_ = { topic, recent_[0] };
                 return current_;
@@ -201,7 +210,8 @@ public:
 private:
     static constexpr std::size_t kCount = std::size(kVoices);
     struct Actor {
-        int id = -1;
+        int id = -1, lowest = 11;
+        std::string area;
         bool present = false, known = false, dead = false, low = false;
         std::array<std::size_t, std::size_t(Reaction::count)> turns{};
         std::array<std::optional<std::uint32_t>, std::size_t(Reaction::count)> last{};
@@ -212,6 +222,8 @@ private:
         std::uint32_t time = 0;
     };
     std::array<Actor, kCount> actors_{};
+    Actor unnamed_;
+    int extra_deaths_ = 0;
     Cue pending_, playing_, memory_;
     std::string live_text_, town_text_;
     std::size_t baseline_ = 0, front_ = kCount, deaths_ = 0;
@@ -222,6 +234,7 @@ private:
     [[nodiscard]] std::size_t actor(int id) const;
     void offer(Reaction event, std::size_t speaker, std::size_t other = kCount);
     std::string tell(const Cue& cue, const Bonds& bonds);
+    bool recall_old(Memories& book, std::span<const Speaker> speakers, bool idle);
     bool recall_party(std::span<const Speaker> speakers, const Bonds& bonds);
     struct Memory {
         Topic topic = Topic::idle;

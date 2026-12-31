@@ -79,6 +79,7 @@ struct LootRow {
     std::string name;
     Colour colour;                     // the game's for its quality
     bool high_rune = false;
+    int rune_number = 0;
     std::string target{};              // statistics bucket at pickup, empty for manual play
     std::string finder, area, now;     // who took it, in which area, where it is now
 };

@@ -3,7 +3,9 @@
 
 #include "autopilot/bonds.hpp"
 #include "autopilot/camp_gear.hpp"
+#include "autopilot/camp_journal.hpp"
 #include "autopilot/living_towns.hpp"
+#include "autopilot/memories.hpp"
 #include "autopilot/town_stories.hpp"
 #include "render/canvas.hpp"
 
@@ -41,6 +43,7 @@ struct OfflineParty {
     bool fixed = false, available = false, enabled = false, open = false;
     living::Bonds bonds;
     living::Stories stories;
+    living::Memories memories;
     std::string message;
     // A new game: the leader's roster (read once per leader), its heroes joined. Off for other games.
     void enter(ClientSession& session);
@@ -49,7 +52,7 @@ struct OfflineParty {
     void pose(const ClientSession& session, std::vector<Unit>& units);
     void draw(const Canvas& framebuffer, const ClientSession& session, int mouse_x, int mouse_y) const;
     bool inspect(const ClientSession& session, int hovered);
-    void reset_camp() { selected_ = -1; history_.shown = false; }
+    void reset_camp() { selected_ = -1; history_.shown = personal_.shown = false; }
     void click(ClientSession& session, int mouse_x, int mouse_y);
     static d2d::game::Character load(const Scene& scene, const std::filesystem::path& directory, const std::string& name,
                                      int cls, d2d::rules::Rng& rng);
@@ -60,6 +63,7 @@ private:
     void equipment(ClientSession& session, int x, int y);
     camp::Fitting fitting_;
     camp::History history_;
+    camp::Journal personal_;
     int selected_ = -1;
     std::string leader_;                      // whose roster `slots` holds
     d2d::game::CharacterStore store_;         // where the heroes are saved
