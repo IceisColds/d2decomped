@@ -424,7 +424,8 @@ constexpr std::array kWards{
 };
 
 bool boss_dead(const World& world, const Ward& ward) {
-    const auto& header = world.lead().character.header;
+    const auto& traveller = world.split_levels ? *world.actor : world.lead();
+    const auto& header = traveller.character.header;
     const auto& bits = header.quests[std::size_t(std::clamp(header.active_difficulty(), 0, 2))];
     return d2d::rules::quest::bit(bits, ward.quest, 0) || d2d::rules::quest::bit(bits, ward.quest, 1);
 }
