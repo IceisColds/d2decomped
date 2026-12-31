@@ -121,7 +121,10 @@ bool has_waypoint(const d2d::game::GameData& game_data, int level) { return d2d:
 
 bool waypoint_lit(const World& world, int level) {
     const int index = d2d::game::waypoint_index(*world.game_data, level);
-    const auto& header = world.lead().character.header;
+    // An assistant still buys wards for the shared route. A traveller
+    // must own the waypoint at their own active difficulty.
+    const auto& traveller = world.actor->offline_follower && !world.split_levels ? world.lead() : *world.actor;
+    const auto& header = traveller.character.header;
     return index >= 0 && header.waypoint(std::clamp(header.active_difficulty(), 0, 2), index);
 }
 

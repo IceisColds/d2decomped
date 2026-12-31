@@ -50,7 +50,7 @@ Spot spot_of(const World& world, int npc) {
 
 // The nearest of the level's objects and townsfolk that `wanted` takes, -1 none.
 int nearest_npc(const World& world, auto&& wanted) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     int best = -1;
     float best_off = std::numeric_limits<float>::max();
     for (std::size_t npc = 0; npc < world.level->npcs.size(); ++npc) {
@@ -68,13 +68,13 @@ float asked_reach(int waited, float radius) { return std::min(radius, waited > 6
 // The level's object with that OperateFn: its index if its room is up, and its spot either way.
 struct Placed { int npc = -1; std::optional<Spot> spot; };
 Placed operated_by(const World& world, int operate) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     const int npc = nearest_npc(world, [&](const auto& object) { return object.operate_fn == operate; });
     return { npc, npc >= 0 ? std::optional<Spot>(spot_of(world, npc)) : placed_operate(*world.game_data, *world.level, operate, float(player.x), float(player.y)) };
 }
 
 const d2d::d2s::Item* carried(const World& world, std::string_view code) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (lead.held && lead.held->code == code) return &*lead.held;
     const auto found = std::ranges::find(lead.character.items, code, &d2d::d2s::Item::code);
     return found == lead.character.items.end() ? nullptr : &*found;
@@ -392,10 +392,10 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
         const auto& entry = world.portal[std::size_t(hop.index)];
         // Diablo's bone prison between him and the portal he came by: another where he stands. A Necromancer who had
         // brought Diablo down to 3% stood in one for two minutes, on his way home, till a new game made Diablo whole.
-        if (going_home_ && can_leave && hop.index < 2 && off_reach(snap, entry.x, entry.y, 2.5f)) {
+        if (going_home_ && can_leave && std::size_t(hop.index) / 2 == world.actor->portal_pair / 2 && off_reach(snap, entry.x, entry.y, 2.5f)) {
             constexpr int kHeldTicks = 50;
             if (off_reach(snap, held_x_, held_y_, 1.f)) { held_x_ = snap.x; held_y_ = snap.y; held_ticks_ = 0; }
-            else if (++held_ticks_ > kHeldTicks && world.lead().pmode < 0 && ticks_ - portal_at_ > 75) {
+            else if (++held_ticks_ > kHeldTicks && world.actor->pmode < 0 && ticks_ - portal_at_ > 75) {
                 held_ticks_ = 0;
                 portal_at_ = ticks_;
                 decision.commands.emplace_back(cmd::UseItem{ scroll->id });
@@ -405,7 +405,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
         // Into it at once: the count between two asks runs on from what he did before, so he stood by an open portal up
         // to 20 ticks with monsters on him, till his life was gone and he left the game.
         constexpr int kPortalAskTicks = 5;
-        const bool idle = world.lead().pmode < 0 && world.lead().take_portal != hop.index && ticks_ - portal_asked_ >= kPortalAskTicks;
+        const bool idle = world.actor->pmode < 0 && world.actor->take_portal != hop.index && ticks_ - portal_asked_ >= kPortalAskTicks;
         use(Spot{ entry.x, entry.y }, 2.5f, [&] {
             portal_asked_ = ticks_;
             decision.commands.emplace_back(cmd::Interact{ -2000 - hop.index });
@@ -418,7 +418,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
         break;
     }
     case Hop::Kind::town_portal:
-        if (world.lead().pmode < 0 && ticks_ - portal_at_ > 75) { portal_at_ = ticks_; decision.commands.emplace_back(cmd::UseItem{ scroll->id }); }
+        if (world.actor->pmode < 0 && ticks_ - portal_at_ > 75) { portal_at_ = ticks_; decision.commands.emplace_back(cmd::UseItem{ scroll->id }); }
         break;
     }
     if (state == Walker::State::stuck) {
@@ -431,7 +431,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
 int Brain::grind_spot(const Snapshot& snap) {
     // Short of both potions and gold: somewhere easier, till there's some again. Not at first: easier is
     // the moor it has just emptied, and the healer asks nothing.
-    const bool poor = snap.level >= 10 && potion_count(snap, true) < 2 && snap.gold + snap.world->lead().character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(snap.level) * 20;
+    const bool poor = snap.level >= 10 && potion_count(snap, true) < 2 && snap.gold + snap.world->actor->character.stats.get(d2d::d2s::kGoldBank) < std::int64_t(snap.level) * 20;
     const bool gearing = ticks_ < gear_up_till_;
     // Back in Nightmare from Hell without a potion, a hero alone earns them around its third act: in the last he left
     // the game 10 times over 150 minutes, there 6, for about the same experience.
