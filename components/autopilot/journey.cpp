@@ -126,7 +126,7 @@ bool lay_down(const World& world, std::vector<d2d::game::Command>& commands) {
 }
 
 bool stow_part(const World& world, std::vector<d2d::game::Command>& commands) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (lead.held || !carried(world, "box")) return false;
     for (const std::string_view made : { std::string_view("hst"), std::string_view("qf2") })
         for (const auto part : parts_of(made)) {
@@ -599,7 +599,7 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
         if (++wait_ > 1500) failed(errand, decision);
         return;
     }
-    const auto& held = world.lead().held;
+    const auto& held = world.actor->held;
     if (errand.kind == Errand::Kind::orifice && world.operated.contains({ world.level, object.npc })) {
         const auto* staff = carried(world, errand.code);
         if (held && held->code == errand.code) {
@@ -608,7 +608,7 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
         else if (staff) decision.commands.emplace_back(cmd::ToCursor{ staff->id });
         return;
     }
-    if (world.lead().pmode < 0 && wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::Interact{ object.npc });
+    if (world.actor->pmode < 0 && wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::Interact{ object.npc });
     // The journal's page read to the end is what opens the portal.
     if (errand.operate == operate_fn::kJournal && wait_ % kAskTicks == kAskTicks / 2) decision.commands.emplace_back(cmd::QuestMessage{ object.npc, d2d::rules::ArcaneQuest::kJournal });
     if (wait_ > kTries * 3 * kAskTicks) failed(errand, decision);
@@ -617,7 +617,7 @@ void Brain::operate(const Snapshot& snap, Decision& decision, const Errand& erra
 void Brain::cube(const Snapshot& snap, Decision& decision, const Errand& errand) {
     auto& world = *snap.world;
     if (errand.level > 0 && !travel(snap, decision, errand.level)) return;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (++wait_ > 500) { failed(errand, decision); return; }
     const auto parts = parts_of(errand.code);
     if (lead.held) {
@@ -652,7 +652,7 @@ void Brain::cube(const Snapshot& snap, Decision& decision, const Errand& errand)
 // to Diablo with an axe or a wand, which none of her skills work with.
 void Brain::wield_and_strike(const Snapshot& snap, Decision& decision, const Errand& errand) {
     auto& world = *snap.world;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto* weapon = carried(world, errand.code);
     if (!weapon) {                                             // the hammer: Hephasto has it
         if (world.level->id == errand.level && std::ranges::any_of(world.loot.ground, [&](const auto& lying) { return lying.item.code == errand.code; })) pick(snap, decision, errand);
@@ -682,7 +682,7 @@ void Brain::pick(const Snapshot& snap, Decision& decision, const Errand& errand)
     auto& world = *snap.world;
     if (!travel(snap, decision, errand.level)) return;
     const auto lying = std::ranges::find_if(world.loot.ground, [&](const auto& item) { return item.item.code == errand.code; });
-    if (lying == world.loot.ground.end() || world.lead().held) return;
+    if (lying == world.loot.ground.end() || world.actor->held) return;
     if (off_reach(snap, lying->x, lying->y, 2.f) && !to(snap, decision, lying->x, lying->y, 1.f)) return;
     if (room_in(world, panel::kInventory, lying->item).first < 0) {          // no room: what is worth least makes way
         if (!make_way(world, lying->item, decision.commands)) failed(errand, decision);
@@ -724,7 +724,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
         if (++tries_ >= 3 || (errand.quest == d2d::rules::DenQuest::kQuest && std::ranges::none_of(world.fight.monsters, &d2d::game::Monster::alive))) failed(errand, decision);
         return;
     case Kind::use:
-        if (const auto* item = carried(world, errand.code); item && !world.lead().held && wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::UseItem{ item->id });
+        if (const auto* item = carried(world, errand.code); item && !world.actor->held && wait_++ % kAskTicks == 0) decision.commands.emplace_back(cmd::UseItem{ item->id });
         if (wait_ > kTries * kAskTicks) failed(errand, decision);
         return;
     case Kind::caravan: {

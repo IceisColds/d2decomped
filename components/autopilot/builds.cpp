@@ -162,7 +162,7 @@ const std::vector<SkillPlan>& endgame_plan(const Snapshot& snap) {
     const bool alone = snap.world && snap.world->players.size() < 2;
     if (sings_alone(snap)) return kSinger;
     if (snap.character_class != d2d::d2s::kNecromancer || !alone) return endgame_plan(snap.character_class);
-    const auto& normal = snap.world->lead().character.header.quests[0];
+    const auto& normal = snap.world->actor->character.header.quests[0];
     const bool past_normal = snap.difficulty > 0 || d2d::rules::quest::bit(normal, d2d::rules::EveQuest::kQuest, 0);
     return past_normal ? kBone : endgame_plan(snap.character_class);
 }

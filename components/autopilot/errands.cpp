@@ -32,12 +32,12 @@ namespace rules = d2d::rules;
 class Story {
 public:
     Story(const World& world, const std::function<bool(const Errand&)>& skip)
-        : world_(world), skip_(skip), bits_(world.lead().character.header.quests[std::size_t(std::clamp(world.lead().character.header.active_difficulty(), 0, 2))]),
-          difficulty_(std::clamp(world.lead().character.header.active_difficulty(), 0, 2)), level_(int(world.lead().character.stats.get(d2d::d2s::kLevel))) {}
+        : world_(world), skip_(skip), bits_(world.actor->character.header.quests[std::size_t(std::clamp(world.actor->character.header.active_difficulty(), 0, 2))]),
+          difficulty_(std::clamp(world.actor->character.header.active_difficulty(), 0, 2)), level_(int(world.actor->character.stats.get(d2d::d2s::kLevel))) {}
 
     [[nodiscard]] Errand next(int act) {
         // A completed save may reopen in an earlier town. No need to ride each caravan again.
-        if (world_.lead().character.expansion && done(rules::EveQuest::kQuest)) {
+        if (world_.actor->character.expansion && done(rules::EveQuest::kQuest)) {
             if (difficulty_ < 2) return { .kind = Kind::next_difficulty, .label = "The next difficulty" };
             return { .kind = Kind::finished, .label = "Story done" };
         }
@@ -278,7 +278,7 @@ private:
     void act4() {
         const int town = ids::kPandemoniumFortress;
         const int izual = rules::IzualQuest::kQuest, terror = rules::TerrorQuest::kQuest, forge = rules::HellforgeQuest::kQuest;
-        const bool expansion = world_.lead().character.header.expansion();
+        const bool expansion = world_.actor->character.header.expansion();
         if (!done(rules::Act4Opening::kQuest)) talk("Tyrael", rules::Act4Opening::kQuest, town, rules::Act4Opening::kTyrael, true);
         if (!done(izual) && !passes_by(izual)) {
             if (bit(izual, 1)) {
@@ -438,7 +438,7 @@ constexpr GrindSpot kGrind[] = {
 }  // namespace
 
 bool carries(const World& world, std::string_view code) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     return std::ranges::contains(lead.character.items, code, &d2d::d2s::Item::code) || (lead.held && lead.held->code == code);
 }
 
@@ -487,7 +487,7 @@ bool no_way_home(const World& world) {
 // shut door for the better part of an hour, one new game after another.
 bool keep_shut(const World& world, int level) {
     if (level < ids::kWorldstoneKeepLevel1 || level > ids::kWorldstoneKeepLevel3 || world.rite.done) return false;
-    const auto& header = world.lead().character.header;
+    const auto& header = world.actor->character.header;
     return !rules::quest::bit(header.quests[std::size_t(header.active_difficulty())], rules::RiteQuest::kQuest, 0);
 }
 
