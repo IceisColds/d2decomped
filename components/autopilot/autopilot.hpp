@@ -227,7 +227,8 @@ private:
     static constexpr int exit_life(int difficulty) { return difficulty >= 2 ? 30 : 25; }
     static constexpr int retreat_life(int difficulty) { return exit_life(difficulty) + 18; }
     Decision decide(const Snapshot& snap, bool independent);
-    void survive(const Snapshot& snap, Decision& decision);
+    void protect_member(const Snapshot& snap, Decision& decision);
+    void survive(const Snapshot& snap, Decision& decision, bool independent = false);
     // Its turn as the leader while a hero raises another.
     [[nodiscard]] Decision hold(d2d::game::World& world);
     void spend_points(const Snapshot& snap, Decision& decision);

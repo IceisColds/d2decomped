@@ -54,7 +54,7 @@ int percent(std::int64_t part, std::int64_t whole) { return int(part * 100 / std
 // Nightmare's Act 2, twelve parties on maps of their own, 120,000 ticks: 215 deaths past these against 249, and five
 // in Act 3 against none. Past everyone they came to the bosses a level short and died there: 195 against 157.
 bool deadly_near(const d2d::game::World& world) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     int pack = 0;
     for (const auto& monster : world.fight.monsters) {
         if (!monster.alive() || monster.align != 0) continue;
@@ -84,7 +84,7 @@ bool left_to_follower(const d2d::game::World& world, float gold_x, float gold_y,
 // down to 48, 32 and 31 in a hundred left him each time. From Baal himself however whole he is: his five waves would
 // be back too. A party's leader as well: twelve fights with him won of twelve, not ten.
 bool worth_staying(const d2d::game::World& world, const Errand& errand) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (lead.character.header.hardcore()) return false;
     const auto close_by = [&](const auto& unit) { return std::hypot(unit.x - lead.player.x, unit.y - lead.player.y) <= 12.f; };
     const bool raised = std::ranges::any_of(world.players, [&](const auto& member) {
@@ -229,13 +229,52 @@ void Brain::note_danger(const Snapshot& snap) {
     if (errand_.kind == Errand::Kind::level_up && grind_spot_ > 0 && grind_spot_ != snap.level_id) note(grind_spot_);
 }
 
+// An independent hero can request a local retreat, never a session exit.
+// Interact already walks up to a portal. Never rely on another hero's pair.
+void Brain::protect_member(const Snapshot& snap, Decision& decision) {
+    if (snap.in_town) {
+        going_home_ = fleeing_ = false;
+        return;
+    }
+    auto& world = *snap.world;
+    const auto& hero = *world.actor;
+    const int life = percent(snap.life, snap.max_life);
+    if (life <= exit_life(snap.difficulty)
+        || (life <= retreat_life(snap.difficulty) && fighter_.threats(world, 10.f) > 0)) {
+        going_home_ = fleeing_ = true;
+    }
+    survive(snap, decision, true);
+    if (!fleeing_) return;
+    phase_ = Phase::travel;
+    status_.objective = "Retreat to town";
+    if (hero.pmode >= 0 || hero.held || no_way_home(world)) return;
+    const auto pair = hero.portal_pair;
+    if (pair < world.portal.size() && pair + 1 < world.portal.size() && world.portal[pair].level == world.level
+        && world.portal[pair + 1].level && d2d::game::in_town(world.portal[pair + 1].level)) {
+        if (hero.take_portal != int(pair) && ticks_ - portal_asked_ >= 5) {
+            portal_asked_ = ticks_;
+            decision.commands.emplace_back(cmd::Interact{ -2000 - int(pair) });
+        }
+        return;
+    }
+    if (ticks_ - portal_at_ <= 75) return;
+    for (const auto& item : snap.items) {
+        if (item.location != d2d::d2s::item_location::kStored || item.panel != d2d::d2s::item_panel::kInventory || item.id < 0) continue;
+        if (item.code != "tsc" && !(item.code == "tbk" && item.quantity > 0)) continue;
+        portal_at_ = ticks_;
+        decision.commands.emplace_back(cmd::UseItem{ item.id });
+        return;
+    }
+    status_.objective = "Retreat blocked: no portal";
+}
+
 // Potions, and out of the game before it's too late.
-void Brain::survive(const Snapshot& snap, Decision& decision) {
+void Brain::survive(const Snapshot& snap, Decision& decision, bool independent) {
     if (snap.in_town) return;
     const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
     if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(snap, decision, false, false, true)) { heal_at_ = ticks_; return; }
     const int leave_at = exit_life(snap.difficulty);
-    if (life <= leave_at && (snap.world == nullptr || (fighter_.threats(*snap.world, 10.f) > 0
+    if (!independent && life <= leave_at && (snap.world == nullptr || (fighter_.threats(*snap.world, 10.f) > 0
                                                        && !(status_.mode == Mode::leveling && worth_staying(*snap.world, errand_))))) {
         ++status_.chickens;
         note_danger(snap);
@@ -247,7 +286,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     // Back through a portal while there's time: what's dead stays dead, as it doesn't in a new game. Already on the way
     // home, for potions say, too: that waits till no one's near.
     const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
-    if (life <= retreat_life(snap.difficulty) && !fleeing_ && snap.world && !no_way_home(*snap.world)
+    if (!independent && life <= retreat_life(snap.difficulty) && !fleeing_ && snap.world && !no_way_home(*snap.world)
         && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
         && fighter_.threats(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
@@ -792,6 +831,7 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
         was_dead_ = false;
         phase_ = snap.in_town ? Phase::town : Phase::idle;
         status_.objective = snap.in_town ? "In town" : "Waiting";
+        protect_member(snap, decision);
         return done();
     }
     if (was_dead_) {                               // up again in town: a new game lays the corpse there

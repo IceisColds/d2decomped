@@ -287,7 +287,7 @@ bool penniless(const World& world) {
 }
 
 bool has_portal(const World& world) {
-    return std::ranges::any_of(world.lead().character.items, [](const Item& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
+    return std::ranges::any_of(world.actor->character.items, [](const Item& item) { return item.code == "tsc" || (item.code == "tbk" && item.quantity > 0); });
 }
 
 bool throws_javelins(const World& world, const World::Player& hero) { return has_point(world, hero, d2d::d2s::kAmazon, "Lightning Fury"); }
