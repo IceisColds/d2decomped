@@ -23,6 +23,7 @@
 #include "panels/party.hpp"
 #include "panels/storage_close.hpp"
 #include "panels/store.hpp"
+#include "panels/wide_hud.hpp"
 #include "platform.hpp"
 #include "render/canvas.hpp"
 #include "render/ingame.hpp"
@@ -120,7 +121,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         Mouse mouse = frame_mouse;             // the menu / mini-panel take their clicks from the rest
         if (offline_party.available && !net_game && !lan_client && !lan_host && !game_menu.open && !controls.open && !gold_box && !chat_typing) {
             const bool party_button = !offline_party.open && !hireling.open && !left_panel_open() && !autopilot_hud.open() && mouse.press_this_frame &&
-                mouse.x >= 80 && mouse.x < 235 && mouse.y >= 46 && mouse.y < 69;
+                HudEdges{ g_view_width, ui_width() }.party(mouse.x, mouse.y);
             // F8 is a skill key (F1-F8) until a hero has joined: the button opens the roster before that.
             const bool toggle = party_button || ((offline_party.enabled || offline_party.open) && std::ranges::contains(keys_this_frame, SDLK_F8));
             if (toggle || offline_party.open) {
@@ -211,7 +212,8 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         // and shows its hint; a right-click opens the Hireling screen; a
         // potion let go on it goes to the merc (0x61 slot 0).
         {
-            const bool over = merc_portrait_x >= 0 && mouse.x >= merc_portrait_x && mouse.x <= merc_portrait_x + 0x2e && mouse.y >= 0x18 && mouse.y <= 0x3c;
+            const int portrait_x = HudEdges{ g_view_width, ui_width() }.left_mouse(mouse.x);
+            const bool over = merc_portrait_x >= 0 && portrait_x >= merc_portrait_x && portrait_x <= merc_portrait_x + 0x2e && mouse.y >= 0x18 && mouse.y <= 0x3c;
             if (!over) merc_hover_at = 0;
             else if (merc_hover_at == 0) merc_hover_at = std::max<std::uint32_t>(frame_ms, 1);
             merc_hovered = over && !held && frame_ms - merc_hover_at >= 700;
@@ -1279,7 +1281,9 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
             run_down = false;
         }
         // A press on a globe turns its text on or off for good (FUN_00499500).
-        const int globe = !coop_hud_hidden() && !view.dead && mouse.press_this_frame ? d2d::rules::globe_clicked(mouse.x, mouse.y, ui_width(), ui_height()) : 0;
+        const bool pad_strip = pad_playing && skillbar.mode_on && (looting() || skillpad::tray_visible(skillbar.legend_on, skillbar.wheel_on, skillbar.picking));
+        const HudEdges bar_edges{ large_screen() && !pad_strip && !touch_hides_classic_hud() ? g_view_width : ui_width(), ui_width() };
+        const int globe = !coop_hud_hidden() && !view.dead && mouse.press_this_frame ? d2d::rules::globe_clicked(bar_edges.left_mouse(mouse.x), mouse.y, bar_edges.width, ui_height()) : 0;
         if (globe != 0) {
             bool& globe_text = globe == 1 ? life_text : mana_text;
             globe_text = !globe_text;
@@ -1287,7 +1291,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
                 d2d::log::warn("d2d.cfg: the globe's text not saved");
         }
         // Holding an item, a click on the world drops it (C→S 0x17).
-        const bool bar_click = (!coop_hud_hidden() || skillbar.picking) && skillbar.click(mouse);
+        const bool bar_click = (!coop_hud_hidden() || skillbar.picking) && skillbar.click(mouse, bar_edges.width);
         if (held && mouse.press_this_frame && !item_click && !over_panel && !over_belt && !menu_click && !bar_click && !level_click && !help_click && !run_click && globe == 0
             && npc_menu.npc < 0 && speech.npc < 0 && store.npc < 0 && have_world)
             send(cmd::Drop{ held->id });

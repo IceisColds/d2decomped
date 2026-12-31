@@ -462,7 +462,7 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const auto& font = scene.font_small.line_height() > 0 ? scene.font_small : scene.font;
     const int width = fb_width(framebuffer);
-    const int offset = (width - ui_width()) / 2;   // ponytail: laid out for 800x600; at 640x480 its edges are cut off
+    const int offset = open ? (width - ui_width()) / 2 : 0;   // ponytail: laid out for 800x600; at 640x480 its edges are cut off
     const auto text = [&](int left, int top, std::string_view value, bool gold = false) {
         font.draw_tinted(framebuffer, std::uint32_t(width), std::uint32_t(fb_height()), pal, left + offset, top, value,
                          gold ? 249 : 222, gold ? 211 : 229, gold ? 129 : 231);

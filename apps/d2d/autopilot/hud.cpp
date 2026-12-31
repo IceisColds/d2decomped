@@ -3,6 +3,7 @@
 
 #include "autopilot/offline.hpp"
 #include "common.hpp"
+#include "panels/wide_hud.hpp"
 #include "render/canvas.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
@@ -30,12 +31,12 @@ using autopilot_ui::Rect;
 using d2d::autopilot::Build;
 
 // Draws the panel on the game's RGBA frame with the game's own fonts.
-// Widescreen: the UI sits in the centre 800 columns, as the mouse counts from them.
+// Widescreen: centre the expanded panel and anchor the status strip on the left.
 // ponytail: laid out for 800x600; at 640x480 its edges are cut off.
 class FrameCanvas final : public autopilot_ui::Canvas {
 public:
-    FrameCanvas(const client::Canvas& framebuffer, const Scene& scene)
-        : framebuffer_(framebuffer), scene_(scene), width_(fb_width(framebuffer)), offset_((width_ - ui_width()) / 2) {}
+    FrameCanvas(const client::Canvas& framebuffer, const Scene& scene, bool expanded)
+        : framebuffer_(framebuffer), scene_(scene), width_(fb_width(framebuffer)), offset_(expanded ? HudEdges{ width_, ui_width() }.centre() : 0) {}
 
     void fill(const Rect& rect, Colour colour, int alpha) override {
         framebuffer_.box(rect.x + offset_, rect.y, rect.right() + offset_, rect.bottom(),
@@ -138,8 +139,8 @@ autopilot_ui::Model model_of(const ClientSession& session) {
 
 void AutopilotHud::draw(const Canvas& framebuffer, const Scene& scene, const ClientSession& session, int mouse_x, int mouse_y) {
     if (!shown(panel_, session)) return;
-    FrameCanvas canvas(framebuffer, scene);
-    panel_.point(mouse_x, mouse_y);
+    FrameCanvas canvas(framebuffer, scene, open());
+    panel_.point(HudEdges{ fb_width(framebuffer), ui_width() }.overlay_mouse(mouse_x, open()), mouse_y);
     panel_.draw(canvas, model_of(session));
 }
 
@@ -147,7 +148,7 @@ bool AutopilotHud::press(int mouse_x, int mouse_y, ClientSession& session, d2d::
     open_party = pressed_ = false;
     if (!shown(panel_, session)) return false;
     bool taken = false;
-    const autopilot_ui::Action action = panel_.press(mouse_x, mouse_y, model_of(session), brain, taken);
+    const autopilot_ui::Action action = panel_.press(HudEdges{ g_view_width, ui_width() }.overlay_mouse(mouse_x, open()), mouse_y, model_of(session), brain, taken);
     if (action == autopilot_ui::Action::toggle_mark) session.loot_log.recap.toggle_mark(session.loot_log.statistics.session());
     if (action == autopilot_ui::Action::toggle_director) {
         session.director.reset();
@@ -170,7 +171,7 @@ bool AutopilotHud::press(int mouse_x, int mouse_y, ClientSession& session, d2d::
 bool AutopilotHud::release() { return std::exchange(pressed_, false); }
 
 bool AutopilotHud::covers(int mouse_x, int mouse_y, const ClientSession& session) const {
-    return shown(panel_, session) && panel_.covers(mouse_x, mouse_y, model_of(session));
+    return shown(panel_, session) && panel_.covers(HudEdges{ g_view_width, ui_width() }.overlay_mouse(mouse_x, open()), mouse_y, model_of(session));
 }
 
 }  // namespace d2d::client

@@ -249,7 +249,7 @@ void draw_ammo_icons(const Canvas& framebuffer, const Scene& scene, const std::v
 void draw_char_tooltips(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Stats& stats,
                         const PanelStats& panel, const Hud& hud, int mouse_x, int mouse_y);
 void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Stats& stats,
-              const Hud& hud = {}, int mouse_x = -1, int mouse_y = -1);
+              const Hud& hud = {}, int mouse_x = -1, int mouse_y = -1, const Canvas* wide = nullptr);
 // The run button's hit box (FUN_00497440): x W/2-145..W/2-128 by
 // H-28..H-8. A press plays Sounds.txt 4 (FUN_004b9a00); the release over
 // it toggles run (FUN_004996a0 → FUN_0044be80).
@@ -394,7 +394,7 @@ int automap_cel(const Scene& scene, const Level& level, int orientation, int mai
 void automap_icons(const GameData& game_data, const Level& level, Automap& automap, float player_x, float player_y,
                    const std::vector<UnitState>& states, std::span<const d2d::game::Monster> monsters = {}, const d2d::game::Spawning* spawning = nullptr);
 
-void draw_automap(const Canvas& framebuffer, const Scene& scene, const Automap& automap, float player_x, float player_y);
+void draw_automap(const Canvas& framebuffer, const Scene& scene, const Automap& automap, float player_x, float player_y, const Canvas* wide = nullptr);
 
 // The layer's saved cells into `automap` (FUN_00458750), and its new ones
 // out (FUN_004584c0); `dir` "" saves nothing.

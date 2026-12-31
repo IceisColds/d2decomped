@@ -4,9 +4,11 @@
 
 #include "common.hpp"
 #include "items/items.hpp"
+#include "panels/hud_frame.hpp"
 #include "panels/pad_prompt.hpp"
 #include "panels/storage_close.hpp"
 #include "panels/tall_panels.hpp"
+#include "panels/wide_hud.hpp"
 #include "render/canvas.hpp"
 #include "render/draw_list.hpp"
 #include "scene.hpp"
@@ -434,19 +436,22 @@ void draw_char_panel(const Canvas& framebuffer, const Scene& scene, const d2d::d
     }
 }
 
-void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Stats& stats, const Hud& hud, int mouse_x, int mouse_y) {
+void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Stats& stats, const Hud& hud, int mouse_x, int mouse_y, const Canvas* wide) {
     using namespace d2d::d2s;
+    const auto& ends = wide ? *wide : framebuffer;
+    const HudEdges edges{ ends.width(), ui_width() };
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const int width = ui_width(), height = ui_height();
-    auto at_bottom = [&](const d2d::dc6::Sprite& spr, int frame, int x, int bottom) {
+    auto at_bottom = [&](const d2d::dc6::Sprite& spr, int frame, int x, int bottom, bool glass = false) {
         if (frame >= int(spr.frames_per_direction())) return;
         const auto& frame_ref = spr.frame(0, std::uint32_t(frame));
-        blit_sprite(framebuffer, frame_ref, pal, x, bottom - int(frame_ref.height));
+        blit_sprite(glass ? ends : framebuffer, frame_ref, pal, x, bottom - int(frame_ref.height));
     };
     // The bar (rules::control_panel_cels): 800ctrlpnl7 at 800x600, Panel\CtrlPnl7 at 640x480.
     const auto cels = d2d::rules::control_panel_cels(g_ui_screen);
     const auto& bar_art = large_screen() ? scene.ctrl_panel : scene.ctrl_panel_small;
-    if (int(bar_art.frames_per_direction()) >= cels.count)
+    if (wide) draw_wide_frame(ends, edges, height);
+    else if (int(bar_art.frames_per_direction()) >= cels.count)
         for (int i = 0; i < cels.count; ++i) at_bottom(bar_art, i, cels.x[std::size_t(i)], height);
     // What the globes, the stamina bar and their texts show (FUN_00496dd0:
     // rules::glide), a slot a stat as game.exe's globals at 0x7bef30.
@@ -464,7 +469,7 @@ void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Sta
         if (frame >= int(scene.globes.frames_per_direction())) return;
         const auto& frame_ref = scene.globes.frame(0, std::uint32_t(frame));
         const int cel_height = int(frame_ref.height);
-        framebuffer.rows_of_picture(frame_ref, pal, x, height - 13 - cel_height, { std::max(cel_height - to_row, 0), cel_height - from_row }, quarter ? kQuarter : kOver);
+        ends.rows_of_picture(frame_ref, pal, x, height - 13 - cel_height, { std::max(cel_height - to_row, 0), cel_height - from_row }, quarter ? kQuarter : kOver);
     };
     auto fill = [&](int frame, int preview_frame, int x, std::int64_t cur, std::int64_t max, int preview) {
         if (max <= 0) return;
@@ -474,9 +479,9 @@ void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Sta
         blit_rows(frame, x, 0, rows, false);
     };
     fill(hud.poisoned ? 2 : 0, 0, 29, life_shown, stats.values[kMaxLife], hud.life_preview);
-    fill(1, 1, width - 0x6f, mana_shown, stats.values[kMaxMana], hud.mana_preview);
-    at_bottom(scene.globe_glass, 0, 28, height - 5);
-    at_bottom(scene.globe_glass, 1, width - 0x6e, height - 9);
+    fill(1, 1, edges.width - 0x6f, mana_shown, stats.values[kMaxMana], hud.mana_preview);
+    at_bottom(scene.globe_glass, 0, 28, height - 5, true);
+    at_bottom(scene.globe_glass, 1, edges.width - 0x6e, height - 9, true);
     auto str = [&](int id) {
         const auto found = lookup_string(scene, std::uint16_t(id));
         return found ? u16_to_utf8(*found) : std::string{};
@@ -560,22 +565,22 @@ void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Sta
     // FUN_004a6da0 / 6e60), so with hud.globe_texts the text waits for the frame to draw it over them.
     std::vector<GlobeText> globes;
     auto globe_text = [&](int centre, std::string text) { globes.push_back({ centre, std::move(text) }); };
-    if (hud.life_text || over(0x1e, height - 0x4b, 0x6e, height - 0xf)) {
+    if (hud.life_text || over(0x1e - edges.centre(), height - 0x4b, 0x6e - edges.centre(), height - 0xf)) {
         auto life = life_shown >> 8;
         if (life_shown > 0 && life < 1) life = 1;
         globe_text(0x41, game::d2_format(str(0x1045), { life, stats.values[kMaxLife] >> 8 }));
     }
-    if (hud.mana_text || over(width - 0x6f, height - 0x4b, width - 0x1f, height - 0xf))
-        globe_text(width - 0x50, game::d2_format(str(0x1046), { mana_shown >> 8, stats.values[kMaxMana] >> 8 }));
+    if (hud.mana_text || over(edges.width - edges.centre() - 0x6f, height - 0x4b, edges.width - edges.centre() - 0x1f, height - 0xf))
+        globe_text(edges.width - 0x50, game::d2_format(str(0x1046), { mana_shown >> 8, stats.values[kMaxMana] >> 8 }));
     if (hud.globe_texts) hud.globe_texts->insert(hud.globe_texts->end(), std::make_move_iterator(globes.begin()), std::make_move_iterator(globes.end()));
-    else draw_globe_texts(framebuffer, scene, globes);
+    else draw_globe_texts(ends, scene, globes);
 }
 
 void draw_globe_texts(const Canvas& framebuffer, const Scene& scene, const std::vector<GlobeText>& texts) {
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     for (const auto& globe : texts) {
         const int text_y = ui_height() - 0x5f - int(scene.font.sheet().frame(0, 0).height) + 1;
-        scene.font.draw(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, globe.centre - scene.font.measure(globe.text) / 2, text_y, globe.text);
+        scene.font.draw(framebuffer, std::uint32_t(framebuffer.width()), std::uint32_t(ui_height()), pal, globe.centre - scene.font.measure(globe.text) / 2, text_y, globe.text);
     }
 }
 
@@ -1006,7 +1011,7 @@ void automap_icons(const GameData& game_data, const Level& level, Automap& autom
 // The automap (FUN_00459700 / FUN_00459440 / FUN_0045a860): its cels
 // scrolled round the player, full screen or (mini) at half size in a
 // third of the screen's corner, faded by the option, then the marks.
-void draw_automap(const Canvas& framebuffer, const Scene& scene, const Automap& automap, float player_x, float player_y) {
+void draw_automap(const Canvas& centred, const Scene& scene, const Automap& automap, float player_x, float player_y, const Canvas* wide) {
     const bool mini = automap.mini == 1;
     const auto& cels = mini && scene.automap_cels_small.frames_per_direction() > 0 ? scene.automap_cels_small : scene.automap_cels;
     if (!automap.open || cels.frames_per_direction() == 0) return;
@@ -1016,6 +1021,8 @@ void draw_automap(const Canvas& framebuffer, const Scene& scene, const Automap& 
     // A panel open on one side: the full map moves a quarter over, the mini
     // one goes to the other corner (FUN_00459700).
     const bool on_left = automap.panel_side == 1 ? true : automap.panel_side == 2 ? false : automap.left;
+    const HudEdges edges{ wide ? wide->width() : screen_w, screen_w };
+    const auto framebuffer = wide ? wide->part(edges.map_origin(mini, on_left), screen_w) : centred;
     const int shift = mini ? 0 : automap.panel_side == 1 ? -screen_w / 4 : automap.panel_side == 2 ? screen_w / 4 : 0;
     // The player's cell on their feet, full size (rules/automap_scroll.hpp).
     const auto [scroll_x, scroll_y] = d2d::rules::automap_scroll(int(std::lround((player_x - player_y) * 80)), int(std::lround((player_x + player_y) * 40)),
@@ -1100,9 +1107,10 @@ void draw_automap(const Canvas& framebuffer, const Scene& scene, const Automap& 
     mark(player_x, player_y, nearest(0, 0, 0xff));                  // you: blue
     // The top right's lines (FUN_0045ad60): font16 in gold, right-aligned
     // 16 in from the edge, baselines from 0x18 every 0x10.
+    const auto labels = wide ? wide->part(edges.right(), screen_w) : centred;
     int baseline = 0x18;   // 0x459ff0
     for (const auto& line : automap.lines) {
-        scene.font.draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, screen_w - scene.font.measure(line) - 0x10, baseline - scene.font.line_height() + 1,
+        scene.font.draw_tinted(labels, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, screen_w - scene.font.measure(line) - 0x10, baseline - scene.font.line_height() + 1,
                                line, 199, 179, 119);
         baseline += 0x10;
     }

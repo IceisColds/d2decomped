@@ -37,6 +37,7 @@
 #include "input/pad_glyph.hpp"
 #include "items/items.hpp"
 #include "panels/pad_prompt.hpp"
+#include "panels/wide_hud.hpp"
 #include "render/canvas.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
@@ -75,6 +76,7 @@ struct SkillBar {
     int left = 0, right = 0;               // Skills.txt ids (0: Attack)
     int left_item = -1, right_item = -1;   // a charged entry's item (Item::id), -1 the character's own skill
     int picking = 0;                       // the picker open: 1 left, 2 right, 0 none
+    int extent = 0;                        // the bar's width, end to end (0: the UI's)
     bool coop = false;                     // local co-op: Resurrect (kResurrectSkill) on the right, its icon Prayer's
     std::vector<std::pair<int, int>> tome_counts;   // the scroll and tome skills' counts (View::tome_counts)
     std::array<int, 2> hand_status{};      // the World's status of the hands' skills (View::hand_status)
@@ -210,11 +212,17 @@ struct SkillBar {
         const int x = on_left ? kPickerLeftX + col * kIcon : picker_right_x() - col * kIcon;
         return { x, ui_height() - kIcon * (row + 1) };
     }
+    // The mouse from the picker's own end of a wide bar: it opens over its button.
+    [[nodiscard]] int picker_mouse(int mouse_x) const {
+        const HudEdges edges{ std::max(extent, ui_width()), ui_width() };
+        return picking == 1 ? edges.left_mouse(mouse_x) : edges.right_mouse(mouse_x);
+    }
     // The skill under (mx, my) in the open picker, or skill -1.
     // 0x4a9a00: an icon kept with its skill and item, the next 0x30 on.
     [[nodiscard]] Pick picked(int mouse_x, int mouse_y) const {
         if (!picking) return {};
         const bool on_left = picking == 1;
+        mouse_x = picker_mouse(mouse_x);
         const auto row_list = rows(on_left);
         for (std::size_t row = 0; row < row_list.size(); ++row)
             for (std::size_t column = 0; column < row_list[row].size(); ++column) {
@@ -229,7 +237,9 @@ struct SkillBar {
 
     // A click: on a button, open (or close) its picker; in an open picker,
     // choose; elsewhere, close it. True when the bar took the click.
-    bool click(const Mouse& mouse) {
+    bool click(const Mouse& mouse, int bar_width = ui_width()) {
+        extent = bar_width;
+        const HudEdges edges{ bar_width, ui_width() };
         if (picking == 3) { if (mouse.press_this_frame) picking = 0; return true; }   // the wheel: a click closes it
         if (!mouse.press_this_frame) return picking != 0;
         if (const auto pick = picked(mouse.x, mouse.y); pick.skill >= 0) {
@@ -239,8 +249,8 @@ struct SkillBar {
         }
         const int was = picking;
         picking = 0;
-        if (on_button(mouse.x, mouse.y, kButtonLeftX)) { picking = was == 1 ? 0 : 1; return true; }
-        if (on_button(mouse.x, mouse.y, button_right_x())) { picking = was == 2 ? 0 : 2; return true; }
+        if (on_button(edges.left_mouse(mouse.x), mouse.y, kButtonLeftX)) { picking = was == 1 ? 0 : 1; return true; }
+        if (on_button(edges.right_mouse(mouse.x), mouse.y, button_right_x())) { picking = was == 2 ? 0 : 2; return true; }
         return was != 0;
     }
     // Skill hotkey `slot` (0..15, the key config's Skill 1..16): with a
@@ -310,16 +320,19 @@ struct SkillBar {
      * Display unavailable portal entries with a disabled palette and use the current remapped
      * destination labels.
      */
-    void draw(const Canvas& framebuffer, int mouse_x, int mouse_y, const d2d::rules::CalcEnv& env) const {
+    void draw(const Canvas& framebuffer, int mouse_x, int mouse_y, const d2d::rules::CalcEnv& env, const Canvas* wide = nullptr) const {
+        const HudEdges edges{ wide ? wide->width() : ui_width(), ui_width() };
+        const auto end_canvas = [&](bool left_end) { return wide ? wide->part(left_end ? 0 : edges.right(), ui_width()) : framebuffer; };
         // A hovered button's or picker icon's tooltip (FUN_004a8d50 -> FUN_004ef990).
         const auto tip = [&](Pick pick, int x, int y) {
+            const auto target = end_canvas(picking ? picking == 1 : x == kButtonLeftX);
             const int id = pick.skill;
             if (id < 0 || id == kResurrectSkill) return;
             std::vector<TextLine> corner;   // a scroll's or tome's count, its own box first (FUN_004ed3f0)
             const int lvl = pick.item >= 0 ? level(pick) : env.level ? env.level(id) : 1;
             const auto lines = d2d::game::skill_button_tip(*scene, env, id, lvl, &corner, cls());
-            if (!corner.empty()) draw_hover_text(framebuffer, *scene, corner, ui_width() - 0x80, ui_width() - 0x80, ui_height() - 0x34, ui_height() - 0x34);
-            draw_hover_text(framebuffer, *scene, lines, x, x + kIcon, y, y - kIcon);
+            if (!corner.empty()) draw_hover_text(target, *scene, corner, ui_width() - 0x80, ui_width() - 0x80, ui_height() - 0x34, ui_height() - 0x34);
+            draw_hover_text(target, *scene, lines, x, x + kIcon, y, y - kIcon);
         };
         const auto& pal = scene->act_pal.entries().empty() ? scene->pal : scene->act_pal;
         // A skill it can't use now draws in text colour 1 (hand_colour, icon_colour).
@@ -346,13 +359,14 @@ struct SkillBar {
             if (skill->icon < 0 || spr.frames_per_direction() <= std::uint32_t(skill->icon)) return;
             const auto& frame = spr.frame(0, std::uint32_t(skill->icon));
             const bool portal_disabled = mode_on && !portal_available && skillpad::portal_name(skill->name);
-            blit_sprite(framebuffer, frame, portal_disabled ? disabled_pal : colour == IconColour::kRed ? refused_pal : colour == IconColour::kGold ? aura_pal : pal, x, y - int(frame.height) + 1);
+            const auto target = end_canvas(button ? x == kButtonLeftX : picking == 1);
+            blit_sprite(target, frame, portal_disabled ? disabled_pal : colour == IconColour::kRed ? refused_pal : colour == IconColour::kGold ? aura_pal : pal, x, y - int(frame.height) + 1);
             const auto charged = entry(pick);
             const int thrown = button ? d2d::game::throw_count(*scene, character.items, id) : 0;   // the buttons' own (FUN_004a9690), not the picker's
             if (const int left_over = thrown > 0 ? thrown : charged ? charged->left : 0; left_over > 0) {   // SPELLSEL_DrawSkillLevel (FUN_004a9260)
                 std::string count = std::to_string(left_over);
                 while (scene->font_small.measure(count) > 0x28) count.pop_back();
-                scene->font_small.draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, x + 4, y - 1 - scene->font_small.line_height(), count,
+                scene->font_small.draw_tinted(target, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, x + 4, y - 1 - scene->font_small.line_height(), count,
                                               d2d::game::kTxtBlue[0], d2d::game::kTxtBlue[1], d2d::game::kTxtBlue[2]);
             }
         };
@@ -503,11 +517,12 @@ struct SkillBar {
         }
         if (picking == 3) return;
         if (!picking) {
-            if (on_button(mouse_x, mouse_y, kButtonLeftX)) tip(hand(true), kButtonLeftX, ui_height());
-            if (on_button(mouse_x, mouse_y, button_right_x())) tip(hand(false), button_right_x(), ui_height());
+            if (on_button(edges.left_mouse(mouse_x), mouse_y, kButtonLeftX)) tip(hand(true), kButtonLeftX, ui_height());
+            if (on_button(edges.right_mouse(mouse_x), mouse_y, button_right_x())) tip(hand(false), button_right_x(), ui_height());
             return;
         }
         const bool on_left = picking == 1;
+        const auto grid = end_canvas(on_left);
         const auto row_list = rows(on_left);
         for (std::size_t row = 0; row < row_list.size(); ++row)
             for (std::size_t column = 0; column < row_list[row].size(); ++column) {
@@ -518,15 +533,16 @@ struct SkillBar {
                     if (bound(k) == row_list[row][column] && ((hotkey & 0x8000) != 0) == on_left) {
                         const auto& label = hotkey_names[k];
                         const int width = scene->font.measure(label);
-                        scene->font.draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, icon_x + 0x22 + std::min(0, 13 - width),
+                        scene->font.draw_tinted(grid, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, icon_x + 0x22 + std::min(0, 13 - width),
                                                 icon_y - 0x23 - scene->font.line_height(), label, 199, 179, 119);
                     }
                 }
             }
+        const int tip_x = wide ? (on_left ? edges.left_mouse(mouse_x) : edges.right_mouse(mouse_x)) : mouse_x;
         if (const auto pick = picked(mouse_x, mouse_y); pick.skill == kResurrectSkill)
-            scene->font.draw(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, std::clamp(mouse_x - scene->font.measure("Resurrect") / 2, 0, ui_width() - scene->font.measure("Resurrect")),
+            scene->font.draw(grid, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, std::clamp(tip_x - scene->font.measure("Resurrect") / 2, 0, ui_width() - scene->font.measure("Resurrect")),
                              mouse_y - 30, "Resurrect");
-        else if (pick.skill >= 0) tip(pick, mouse_x - kIcon / 2, mouse_y);
+        else if (pick.skill >= 0) tip(pick, tip_x - kIcon / 2, mouse_y);
     }
 };
 

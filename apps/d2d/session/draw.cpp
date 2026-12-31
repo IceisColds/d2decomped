@@ -517,6 +517,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
         automap_frame();
         const bool touch_compact = touch_hides_classic_hud();
         const bool pad_bar = pad_playing && skillbar.mode_on && (looting() || skillpad::tray_visible(skillbar.legend_on, skillbar.wheel_on, skillbar.picking));
+        const Canvas* bar_frame = large_screen() && !pad_bar && !touch_compact ? wide : nullptr;
         const bool pad_tips = pad_playing && (pad_screen() != kPadNone || gold_box);   // descriptions stay in one place (draw_pad_tips)
         auto belt_names = belt_key_names;
         if (pad_bar) {
@@ -701,7 +702,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
         view_overlays(framebuffer, *scene, view, hovered_monster(), cam_x, cam_y, unit.x, unit.y, &light, bar_span,
                       d2d::rules::unique_label_made(view_state(), talk_open));
         if ((!coop_hud_hidden() || skillbar.picking) && (!touch_hides_classic_hud() || skillbar.picking != 0))
-            skillbar.draw(framebuffer, held ? -1 : mouse.x, held ? -1 : mouse.y, tip_env());
+            skillbar.draw(framebuffer, held ? -1 : mouse.x, held ? -1 : mouse.y, tip_env(), bar_frame);
         if (net_game && net_game->trade.state != 0) {
             std::vector<d2d::d2s::Item> theirs;
             for (const auto& [id, stocked] : net_game->store_items) {
@@ -716,7 +717,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
             draw_trade(framebuffer, *scene, trade.state, with.empty() ? std::string("Another player") : with, character.name, theirs, trade.ours, trade.their_gold,
                        trade.our_gold, nullptr, held ? -1 : mouse.x, held ? -1 : mouse.y, nullptr, character.header.active_difficulty());
         }
-        draw_portraits(framebuffer, left_panel_open());
+        draw_portraits(wide ? wide->part(0, ui_width()) : framebuffer, left_panel_open());
         use_item::draw(framebuffer, *scene, use_item, held ? &*held : nullptr, mouse.x, mouse.y, frame_ms);
         if (gold_box) draw_gold_box(framebuffer, *scene, *gold_box, frame_ms, mouse.x, mouse.y);
         draw_chat(framebuffer, left_panel_open(), inv_open || tree_open);
@@ -761,7 +762,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
                 const int bottom = ui_height() - 0x32 - 0x1a;
                 draw_hover_text(framebuffer, *scene, { { std::move(tip), kTextWhite } }, button_x - 3, button_x - 3, bottom, bottom);
             }
-        draw_globe_texts(framebuffer, *scene, globe_texts);   // FUN_00498120, after the buttons and the mini-panel, before FUN_00503000
+        draw_globe_texts(bar_frame ? *bar_frame : framebuffer, *scene, globe_texts);   // FUN_00498120, after the buttons and the mini-panel, before FUN_00503000
         if (!pad_tips) draw_kept_hover(framebuffer, *scene, item_tip);   // over the panels' gold and close buttons and the stash (FUN_00503000)
         draw_skill_tree_tip(framebuffer, *scene, tree_tip);
         draw_hud_hovers(framebuffer, *scene, hud_hovers);

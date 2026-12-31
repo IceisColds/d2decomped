@@ -560,7 +560,7 @@ void render_ingame(const Canvas& framebuffer,
         if (automap && !automap->covered) {
             if (dim_automap && !wide) framebuffer.darken(0, 0, ui_width(), ui_height(), 3, 4);
             const float unshift = float(d2d::rules::panel_view_shift(automap->panel_side, world_w)) / kIsoW;
-            draw_automap(framebuffer, scene, *automap, cam_x - unshift + float(level.world_x), cam_y + unshift + float(level.world_y));
+            draw_automap(framebuffer, scene, *automap, cam_x - unshift + float(level.world_x), cam_y + unshift + float(level.world_y), wide);
         }
         // The 800x600 border round an open side panel, under the panels
         // (FUN_00499450: FUN_00498630 left, FUN_00498700 right; bottom-left
@@ -657,7 +657,7 @@ void render_ingame(const Canvas& framebuffer,
         if (speech && d2d::rules::speech_option(g_npc_speech).text) draw_speech(framebuffer, scene, *speech, elapsed_ms, hud.touch_compact);
         // FUN_00456ee0 calls FUN_0049ff10 and FUN_004a0e70 in stock's panel/text draw order;
         // d2d's typed item descriptions, speech and NPC menus are drawn by the surrounding frame code.
-        if (hud_stats && !hud.hidden) draw_hud(framebuffer, scene, *hud_stats, hud, mouse_x, mouse_y);
+        if (hud_stats && !hud.hidden) draw_hud(framebuffer, scene, *hud_stats, hud, mouse_x, mouse_y, large_screen() && !hud.pad_bar && !hud.touch_compact ? wide : nullptr);
         if (belt && !hud.hidden) draw_belt(framebuffer, scene, *belt, mouse_x, mouse_y, hover_wearer,
                             belt_popup, hud.belt_keys, hud.pad_bar, &sell_price);
         if (!hud.hidden) draw_held_mark(framebuffer, scene, hud.held_mark, HeldMark::kBelt);
