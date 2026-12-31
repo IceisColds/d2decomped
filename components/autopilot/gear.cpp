@@ -519,14 +519,15 @@ int mend_want(const World& world, const d2d::rules::Store& store, std::int64_t b
         || !std::ranges::contains(kSmiths, town->npcs[std::size_t(store.npc)].hc_idx)) return -1;
     int worst = -1, worst_left = 75;
     for (const auto& item : world.actor->character.items) {
-        // Javelins are counted, not worn, the spare stack's too.
+        // Javelins are counted, the spare stack's too, and wear out as well.
         const bool javelins = throws_javelins(world, *world.actor) && is_type(world, item, "jave");
         if (!d2d::rules::repair_all_takes(world.game_data->rules, item) && !(javelins && &item == spare_stack(world) && d2d::rules::needs_repair(world.game_data->rules, item))) continue;
         const int whole = javelins ? d2d::rules::stack_most(world.game_data->rules, item) : item.max_durability, have = javelins ? item.quantity : item.durability;
         if (whole <= 0) continue;
         const auto* info = info_of(world, item);
-        const int left = have * 100 / whole - (info && info->kind == 2 ? 100 : 0);
-        if (left >= worst_left || have * 4 >= whole * 3) continue;
+        const int share = std::min(have * 100 / whole, item.max_durability > 0 ? item.durability * 100 / item.max_durability : 100);
+        const int left = share - (info && info->kind == 2 ? 100 : 0);
+        if (left >= worst_left || share >= 75) continue;
         const int price = d2d::rules::repair_cost(world.game_data->rules, item, store.npc_id, store.header, store.reduced);
         if (price <= 0 || price > budget) continue;
         worst = item.id;

@@ -165,6 +165,13 @@ int main() try {
     items.front().quantity = 60;
     const int none = d2d::autopilot::mend_want(world, store, 50000);
     assert(first == 4 && second == 1 && none == -1);
+    // A full stack that's worn through is broken all the same.
+    const int whole = items.front().max_durability;
+    assert(whole > 0);
+    items.front().durability = 0;
+    const int worn_through = d2d::autopilot::mend_want(world, store, 50000);
+    items.front().durability = whole;
+    assert(worn_through == 1);
 
     // The field: four together are worth a javelin, three aren't, nor is her last handful.
     Level open = *data->level(d2d::rules::level_ids::kBloodMoor);
