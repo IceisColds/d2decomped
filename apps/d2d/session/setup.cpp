@@ -21,10 +21,12 @@
 #include "skills/list.hpp"
 #include "ui.hpp"
 
+#include <big_bags.hpp>
 #include <cues.hpp>
 #include <d2s_items.hpp>
 #include <extras.hpp>
 #include <hotkey.hpp>
+#include <inventory.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <log.hpp>
@@ -205,6 +207,25 @@ std::filesystem::path automap_dir(const World& world) { return world.characters 
  * Initialize the client view and input presentation when entering the current world. Refresh the
  * controller panel shortcuts alongside other screen state.
  */
+// The bigger stash and the charm half (big_bags.hpp), before a character is in. Turned off, whoever has
+// an item out there keeps them. In a network game everyone has the original's: its other players do.
+auto ClientSession::lay_out_bags(const std::vector<d2d::d2s::Item>& items) -> void {
+    const bool alone = !net_game && !lan_client && !lan_host;
+    g_big_bags = alone && (big_stash || d2d::game::past_small_bags(items, character.expansion));
+    if (scene) d2d::game::set_big_bags(*scene, g_big_bags);
+}
+
+// ... or finds one in a shared tab, opened once the first player is in.
+auto ClientSession::keep_big_bags() -> void {
+    if (g_big_bags || !scene) return;
+    g_big_bags = true;
+    d2d::game::set_big_bags(*scene, true);
+    world.each_player([&](d2d::game::World::Player& player) {
+        d2d::game::pack_charms(*scene, player.character);
+        d2d::game::settle_requirements(*scene, player.character);
+    });
+}
+
 auto ClientSession::enter() -> void {
         // The camp can survive a new game with the same map seed and difficulty.
         if (scene && scene->town.rooms.empty()) {
@@ -261,6 +282,7 @@ auto ClientSession::enter() -> void {
             scene->game_seed.reset();
             if (!fixed_seed && !net_game && !lan_client && !lan_host) scene->game_seed = std::random_device{}();
         }
+        lay_out_bags(character.items);
         world.auto_party = auto_party;
         world.enter(character);
         lan_places.reset();
@@ -297,6 +319,7 @@ auto ClientSession::enter() -> void {
         } else career = {};
         if (!net_game && !lan_client) d2d::game::open_by_hand(world, !autopilot.enabled());
         open_shared_stash();                            // before the party: a save cut off is finished first
+        if (world.shared_stash && std::ranges::any_of(world.shared_stash->tabs, [&](const auto& tab) { return d2d::game::past_small_bags(tab.items, character.expansion); })) keep_big_bags();
         if (!net_game && !lan_client && !lan_host && stash_shut.empty()) loot_log.import_stash(world);
         if (!net_game && !lan_client && !lan_host) offline_party.enter(*this);
         else offline_party.leave();

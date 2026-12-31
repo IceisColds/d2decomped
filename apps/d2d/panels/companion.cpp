@@ -48,7 +48,7 @@ Area page_button(int index) { return { panel_dx() + index * 80, panel_dy() - kTa
 
 // The Paladin's inventory, moved from the right panel's place to the left's.
 Scene::InvLayout gear_layout(const Scene& scene) {
-    auto layout = scene.layouts().inv_layout[std::size_t(d2d::rules::kPaladinClass)];
+    auto layout = (big_panels() ? scene.small_inv_layout : scene.layouts().inv_layout)[std::size_t(d2d::rules::kPaladinClass)];
     const int moved = panel_dx() - layout.panel_x;
     layout.panel_x += moved;
     layout.grid_x += moved;

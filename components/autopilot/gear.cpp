@@ -1043,8 +1043,7 @@ static std::pair<int, int> spot_among(const World& world, const std::vector<Item
     std::vector<const Item*> placed;
     for (const auto& other : items)
         if (other.location == place::kStored && other.panel == panel::kInventory) placed.push_back(&other);
-    const auto [width, height] = d2d::rules::item_size(world.game_data->rules, item.code);
-    return d2d::rules::free_spot(world.game_data->rules, placed, layout.cols, layout.rows, width, height, true);
+    return d2d::rules::bag_spot(world.game_data->rules, placed, layout.cols, layout.rows, item);
 }
 
 bool improves(const World& world, const Item& item) {
@@ -1076,6 +1075,7 @@ std::pair<int, int> room_in(const World& world, int grid, const Item& item) {
     std::vector<const Item*> placed;
     for (const auto& other : character.items)
         if (other.location == place::kStored && other.panel == grid) placed.push_back(&other);
+    if (grid == panel::kInventory) return d2d::rules::bag_spot(data.rules, placed, layout.cols, layout.rows, item);
     const auto [width, height] = d2d::rules::item_size(data.rules, item.code);
     return d2d::rules::free_spot(data.rules, placed, layout.cols, layout.rows, width, height, true);
 }

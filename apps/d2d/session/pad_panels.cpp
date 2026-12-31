@@ -2,6 +2,7 @@
 // The pad on the item screens and panels: where the d-pad steps, what each
 // button does to the item under the cursor, and the action bar that says so.
 // d2d's own (deviations.md): game.exe 1.14d has no pad.
+#include "panels/tall_panels.hpp"
 #include "session.hpp"
 
 #include "common.hpp"
@@ -256,13 +257,13 @@ auto ClientSession::pad_boxes() const -> std::vector<pad::SnapBox> {
         if (!held && character.expansion)                           // the I / II tabs over the hands
             for (const int slot : { d2d::d2s::body_location::kRightArm, d2d::d2s::body_location::kLeftArm })
                 if (const auto& rect = inv.slots[std::size_t(slot)]; rect[2] > 0) add_button(rect[0], rect[1] - 0x18, rect[2], 0x15, Side::Body, "Swap weapons");
-        if (!held && store.npc < 0 && !trading) add_button(panel_at_x(403), panel_at_y(411) - 17, 20, 18, Side::Bag, stash_open ? "Deposit gold" : "Drop gold");
-        if (!held) add_button(inv.panel_x + 0x12, inv.panel_y + 416 - 31, 32, 32, Side::Bag, "Close");
+        if (!held && store.npc < 0 && !trading) add_button(panel_at_x(403), panel_at_y(411) + bag_gold_drop() - 17, 20, 18, Side::Bag, stash_open ? "Deposit gold" : "Drop gold");
+        if (!held) add_button(inv.panel_x + 0x12, bag_close_bottom(inv.panel_y) - 31, 32, 32, Side::Bag, "Close");
     }
     if (stash_open && !cube_open) {
-        if (!held) add_button(panel_at_x(73), panel_at_y(42) + stash_gold_drop(character.expansion) - 17, 20, 18, Side::Left, "Withdraw gold");
-        const auto close = stash_close(character.expansion, panel_dx(), panel_foot());
-        if (!held) add_button(close.left, close.bottom - 32, 32, 32, Side::Left, "Close");
+        const auto spots = stash_spots(character.expansion);
+        if (!held) add_button(spots.coin[0] - 2, spots.coin[1] - 15, 20, 18, Side::Left, "Withdraw gold");
+        if (!held) add_button(spots.close[0], spots.close[1] - 32, 32, 32, Side::Left, "Close");
     }
     if (cube_open && !held) {
         const auto transmute = transmute_box(*scene);

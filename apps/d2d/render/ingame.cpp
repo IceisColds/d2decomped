@@ -11,6 +11,7 @@
 #include "panels/panels.hpp"
 #include "panels/stash_pages.hpp"
 #include "panels/store.hpp"
+#include "panels/tall_panels.hpp"
 #include "render/canvas.hpp"
 #include "render/overhead.hpp"
 #include "render/perspective.hpp"
@@ -585,7 +586,7 @@ void render_ingame(const Canvas& framebuffer,
             {
                 Scene::InvLayout layout = scene.layouts().inv_layout[std::size_t(kUiToSaveClass[class_idx])];
                 if (hud.touch_inv_anchor) {
-                    const int dx = touch::kTouchInvPanelX - layout.panel_x, dy = touch::kTouchInvPanelY - layout.panel_y;
+                    const int dx = touch::kTouchInvPanelX - layout.panel_x, dy = big_panels() ? 0 : touch::kTouchInvPanelY - layout.panel_y;
                     layout.panel_x += dx;
                     layout.panel_y += dy;
                     layout.grid_x += dx;

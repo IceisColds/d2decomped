@@ -80,10 +80,9 @@ inline bool stow_in_bags(const GameData& game_data, int cls, std::vector<d2d::d2
     if (!held) return false;
     std::vector<const d2d::d2s::Item*> inv;
     for (const auto& item : items) if (item.location == d2d::d2s::item_location::kStored && item.panel == d2d::d2s::item_panel::kInventory) inv.push_back(&item);
-    const auto [width, height] = d2d::rules::item_size(game_data.rules, held->code);
     const auto& grid = game_data.inv_layout[std::size_t(cls % 7)];
     const int cols = grid.cols > 0 ? grid.cols : 10, rows = grid.rows > 0 ? grid.rows : 4;
-    const auto [column, row] = d2d::rules::free_spot(game_data.rules, inv, cols, rows, width, height, true);
+    const auto [column, row] = d2d::rules::bag_spot(game_data.rules, inv, cols, rows, *held);
     return column >= 0 && d2d::rules::put_in_grid(game_data.rules, items, held, d2d::d2s::item_panel::kInventory, cols, rows, column, row);
 }
 

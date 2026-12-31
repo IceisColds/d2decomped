@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game
-// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/items/items.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/panels/tall_panels.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp
 // test-includes: apps/d2d
 // The shared stash's window at 800x600: every box is on the panel or the strip above it, none
 // over another or the close button, and each box answers for its own middle. A missing grail
@@ -10,8 +10,9 @@
 #include "common.hpp"
 #include "panels/panels.hpp"
 #include "panels/stash_pages.hpp"
-#include "panels/storage_close.hpp"
+#include "panels/tall_panels.hpp"
 #include "scene.hpp"
+#include "screen.hpp"
 
 #include <d2s_items.hpp>
 #include <dc6.hpp>
@@ -82,15 +83,27 @@ void test_boxes() {
                 for (std::size_t i = 0; i < boxes.size(); ++i) {
                     const auto& rect = boxes[i].rect;
                     assert(rect[2] > 0 && rect[3] > 0);
-                    assert(rect[0] >= 80 && rect[0] + rect[2] <= 400 && rect[1] >= 36 && rect[1] + rect[3] <= 540);
+                    assert(rect[0] >= 80 && rect[0] + rect[2] <= 400 && rect[1] >= (big_panels() ? kTallStashTop : 36) && rect[1] + rect[3] <= 540);
                     for (std::size_t j = i + 1; j < boxes.size(); ++j) assert(!overlap(rect, boxes[j].rect));
                     const auto hit = stash_hit(view, first_tab, rect[0] + rect[2] / 2, rect[1] + rect[3] / 2);
                     assert(hit.hit == boxes[i].click.hit && hit.index == boxes[i].click.index);
                     for (int y = rect[1]; y < rect[1] + rect[3]; ++y)
                         for (int x = rect[0]; x < rect[0] + rect[2]; ++x)
-                            assert(!over_stash_close(true, x, y) && !over_stash_close(false, x, y));
+                            assert(!over_stash_close_at(true, x, y) && !over_stash_close_at(false, x, y));
                 }
             }
+}
+
+// The bigger stash: its gold and its close button under the grid, on the panel, and nothing else on them.
+void test_big_stash() {
+    g_big_bags = true;
+    test_boxes();
+    const auto spots = stash_spots(true);
+    for (const auto& [left, bottom] : { spots.coin, spots.gold, spots.hint, spots.most, spots.close })
+        assert(left >= 80 && left < 400 && bottom > kTallStashFoot && bottom < kTallStashTop + kTallStashHeight + 16);
+    assert(over_stash_close_at(true, spots.close[0] + 9, spots.close[1] - 9) && !over_stash_close_at(true, 0x160 + 5, 470));
+    g_big_bags = false;
+    assert(stash_spots(true).coin == (std::array{ 155, 100 }) && stash_spots(true).close == (std::array{ 80 + 0x110, 540 - 0x40 }));
 }
 
 void test_tabs_shown() {
@@ -235,6 +248,7 @@ const d2d::dc6::Sprite* d2d::client::Scene::item_sprite(const d2d::d2s::Item&) c
 int main() try {
     d2d::palette::Palette::set_ramp(100, 100);   // file colours, not the shipped gamma
     test_boxes();
+    test_big_stash();
     test_tabs_shown();
     test_scroll();
     test_name_typed();

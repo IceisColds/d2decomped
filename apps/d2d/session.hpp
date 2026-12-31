@@ -922,6 +922,9 @@ struct ClientSession {
     bool have_world = false;
     bool  stash_open = false;
     bool shared_stash = false;            // the switch (main sets it): the shared stash opens with each game of our own
+    bool big_stash = false;               // the switch (main sets it): the bigger stash and the charm half, from the next game
+    void lay_out_bags(const std::vector<d2d::d2s::Item>& items);
+    void keep_big_bags();
     std::string stash_shut;               // why it couldn't, said as the stash window opens
     StashTabs stash_tabs;                 // the shared stash's strip: where it's scrolled to, a tab being renamed
     std::optional<d2d::d2s::Item> held;   // the item on the cursor (the View's)

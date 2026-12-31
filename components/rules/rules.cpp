@@ -73,12 +73,13 @@ std::pair<int, int> item_size(const Tables& tables, const std::string& code) {
 // orders. FUN_0063b850 picks by the item's height: 1 FUN_0063b5e0, else
 // FUN_0063b790 / FUN_0063b7d0 / FUN_0063b810 (the same bytes); each asks
 // whether the grid's owner (inventory +8) is a player (unit type 0).
-std::pair<int, int> free_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed,
-                              int cols, int rows, int width, int height, bool players) {
+// `top` rows down the grid (d2d's: the bag's halves).
+static std::pair<int, int> spot_in(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed, int top,
+                                   int cols, int rows, int width, int height, bool players) {
     std::vector<bool> used(std::size_t(cols * rows));
     for (const auto* placed_item : placed) {
         const auto [item_width, item_height] = item_size(tables, placed_item->code);
-        for (int row = placed_item->row; row < std::min(placed_item->row + item_height, rows); ++row)
+        for (int row = std::max(placed_item->row - top, 0); row < std::min(placed_item->row - top + item_height, rows); ++row)
             for (int column = placed_item->column; column < std::min(placed_item->column + item_width, cols); ++column) used[std::size_t(row * cols + column)] = true;
     }
     const auto taken = [&](int column, int row) { return bool(used[std::size_t(row * cols + column)]); };
@@ -123,6 +124,28 @@ std::pair<int, int> free_spot(const Tables& tables, const std::vector<const d2d:
                 if (consider(column, row)) return spot;
     }
     return spot;
+}
+
+// With d2d's charm half on (Tables::charm_row), the bag's first rows fill before it.
+std::pair<int, int> free_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed,
+                              int cols, int rows, int width, int height, bool players) {
+    constexpr int kBagColumns = 10;
+    if (players && tables.charm_row > 0 && cols == kBagColumns && rows == 2 * tables.charm_row)
+        if (const auto spot = spot_in(tables, placed, 0, cols, tables.charm_row, width, height, players); spot.first >= 0) return spot;
+    return spot_in(tables, placed, 0, cols, rows, width, height, players);
+}
+
+std::pair<int, int> charm_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed, int cols, int rows, int width, int height) {
+    if (tables.charm_row > 0 && rows > tables.charm_row) {
+        const auto [column, row] = spot_in(tables, placed, tables.charm_row, cols, rows - tables.charm_row, width, height, true);
+        if (column >= 0) return { column, row + tables.charm_row };
+    }
+    return free_spot(tables, placed, cols, rows, width, height, true);
+}
+
+std::pair<int, int> bag_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed, int cols, int rows, const d2d::d2s::Item& item) {
+    const auto [width, height] = item_size(tables, item.code);
+    return is_charm(tables, item) ? charm_spot(tables, placed, cols, rows, width, height) : free_spot(tables, placed, cols, rows, width, height, true);
 }
 
 bool store_place(const Tables& tables, Store& store, int tab, d2d::d2s::Item item) {
@@ -1314,10 +1337,16 @@ bool requirements_hold(const Tables& tables, const std::vector<d2d::d2s::Item>& 
         || (base != tables.item_base.end() && type_is(tables, base->second.type2, type->second.quiver));
 }
 
-bool inventory_charm(const Tables& tables, const d2d::d2s::Item& item) {
-    if (item.location != d2d::d2s::item_location::kStored || item.panel != d2d::d2s::item_panel::kInventory || !item_usable(item)) return false;
+bool is_charm(const Tables& tables, const d2d::d2s::Item& item) {
     const auto* info = info_of(tables, item);
     return info && type_is(tables, info->type, "char");
+}
+
+bool charm_rests(const Tables& tables, const d2d::d2s::Item& item) { return item.row < tables.charm_row && inventory_charm(tables, item); }
+
+bool inventory_charm(const Tables& tables, const d2d::d2s::Item& item) {
+    if (item.location != d2d::d2s::item_location::kStored || item.panel != d2d::d2s::item_panel::kInventory || !item_usable(item)) return false;
+    return is_charm(tables, item);
 }
 
 int throw_hand(const Tables& tables, const std::vector<d2d::d2s::Item>& items, bool* wielded, bool left) {
@@ -3216,8 +3245,7 @@ Pickup pick_up(const Tables& tables, std::vector<d2d::d2s::Item>& items, d2d::d2
     }
     std::vector<const Item*> inventory;
     for (const auto& carried : items) if (in_inventory(carried)) inventory.push_back(&carried);
-    const auto [width, height] = item_size(tables, item.code);
-    const auto [column, row] = free_spot(tables, inventory, cols, rows, width, height, true);
+    const auto [column, row] = bag_spot(tables, inventory, cols, rows, item);
     if (column < 0) return Pickup::kNoRoom;
     item.location = d2d::d2s::item_location::kStored; item.panel = d2d::d2s::item_panel::kInventory; item.column = column; item.row = row;
     items.push_back(std::move(item));

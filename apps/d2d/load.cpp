@@ -8,6 +8,7 @@
 #include "input/keyconfig.hpp"
 #include "load_ahead.hpp"
 #include "panels/gamemenu.hpp"
+#include "panels/tall_panels.hpp"
 #include "scene.hpp"
 #include "ui.hpp"
 
@@ -311,6 +312,7 @@ void load_ui_sprites(Scene& scene, const d2d::mpq::Stack& mpqs) {
     sprite(R"(data\global\ui\PANEL\runbutton.dc6)", scene.run_button);
     if (auto bytes = mpqs.try_read(R"(data\global\ui\PANEL\invchar6.dc6)"))
         scene.inv_panel = d2d::dc6::Sprite(*bytes);
+    scene.tall_panels = make_tall_panels(scene.inv_panel);
     sprite(R"(data\global\ui\PANEL\invchar6Tab.dc6)", scene.inv_tab);
     sprite(R"(data\global\ui\PANEL\800BorderFrame.dc6)", scene.border_frame);
     sprite(d2d::rules::loading_screen_path(scene.language), scene.loading_screen);

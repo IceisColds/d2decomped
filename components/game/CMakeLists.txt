@@ -40,6 +40,7 @@ add_library(game STATIC
     fight/strike.cpp
     fight/summons.cpp
     fight/tick.cpp
+    gamedata/big_bags.cpp
     gamedata/function_ids.cpp
     gamedata/gamedata.cpp
     gamedata/gamedata_load.cpp

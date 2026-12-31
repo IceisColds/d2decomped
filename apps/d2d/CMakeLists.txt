@@ -350,6 +350,7 @@ target_sources(d2d PRIVATE
     panels/stash_pages.cpp
     panels/store.cpp
     panels/store_selection.cpp
+    panels/tall_panels.cpp
     render/canvas.cpp
     render/draw_list.cpp
     render/gpu_renderer.cpp

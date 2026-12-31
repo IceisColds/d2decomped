@@ -6,6 +6,7 @@
 #include "items/items.hpp"
 #include "panels/pad_prompt.hpp"
 #include "panels/storage_close.hpp"
+#include "panels/tall_panels.hpp"
 #include "render/canvas.hpp"
 #include "render/draw_list.hpp"
 #include "scene.hpp"
@@ -17,6 +18,7 @@
 #include <automap_cells.hpp>
 #include <automap_miniature.hpp>
 #include <automap_scroll.hpp>
+#include <big_bags.hpp>
 #include <d2s.hpp>
 #include <d2s_automap.hpp>
 #include <d2s_items.hpp>
@@ -127,7 +129,11 @@ void draw_inventory(const Canvas& framebuffer, const Scene& scene, const Scene::
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     // invchar6.dc6 holds two 2x2 panels (256+64 wide, 256+176 tall);
     // frames 4..7 are the inventory, 0..3 the character-stats page.
-    if (scene.inv_panel.frames_per_direction() >= 8) {
+    const bool tall = layout.rows > d2d::game::kBagRows;
+    if (tall && scene.tall_panels.bag.width > 0) {
+        blit_sprite(framebuffer, scene.tall_panels.bag, pal, layout.panel_x, layout.panel_y);
+        draw_charm_half(framebuffer, scene, layout, items);
+    } else if (scene.inv_panel.frames_per_direction() >= 8) {
         const auto& frame = scene.inv_panel.frame(0, 4);
         blit_sprite(framebuffer, frame, pal, layout.panel_x, layout.panel_y);
         blit_sprite(framebuffer, scene.inv_panel.frame(0, 5), pal, layout.panel_x + int(frame.width), layout.panel_y);
@@ -199,7 +205,8 @@ void draw_inventory(const Canvas& framebuffer, const Scene& scene, const Scene::
         if (rect[2] <= 0) continue;
         if (item.location == d2d::d2s::item_location::kStored && wearer) {
             const bool under_cursor = hand_empty && mouse_x >= rect[0] && mouse_x < rect[0] + rect[2] && mouse_y >= rect[1] && mouse_y < rect[1] + rect[3];
-            const bool marked = use_marks && d2d::rules::use_marked(*use_marks, item.id);   // FUN_00625760(item, 2): its use mark
+            const bool marked = (use_marks && d2d::rules::use_marked(*use_marks, item.id))   // FUN_00625760(item, 2): its use mark
+                || d2d::rules::charm_rests(scene.rules, item);                               // d2d's: red, a charm that doesn't work there
             tint_cells(framebuffer, scene, item, *wearer, rect, header, under_cursor, marked, player_state_36);
         }
         draw_in(item, rect[0], rect[1], rect[2], rect[3]);
@@ -679,7 +686,9 @@ void draw_storage(const Canvas& framebuffer, const Scene& scene, const std::vect
                   int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, bool transmute_down, KeptHover* tip,
                   const d2d::game::HoverPlace& place, const Hud* grid) {
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
-    if (panel == d2d::d2s::item_panel::kStash) {
+    if (panel == d2d::d2s::item_panel::kStash && big_panels() && scene.tall_panels.stash.width > 0)
+        blit_sprite(framebuffer, scene.tall_panels.stash, pal, panel_dx(), kTallStashTop);
+    else if (panel == d2d::d2s::item_panel::kStash) {
         for (std::uint32_t quarter = 0; quarter < 4 && quarter < art.frames_per_direction(); ++quarter) {
             const auto& frame = art.frame(0, quarter);
             const StorageClose spot = stash_art_spot(int(quarter), panel_dx(), panel_foot());

@@ -5,9 +5,11 @@
 #include "common.hpp"
 #include "items/items.hpp"
 #include "panels/panels.hpp"
+#include "panels/tall_panels.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
 
+#include <big_bags.hpp>
 #include <d2s_items.hpp>
 #include <font.hpp>
 #include <grail.hpp>
@@ -33,14 +35,19 @@ using d2d::game::StashPage;
 using d2d::game::StashView;
 using Rect = std::array<int, 4>;
 
-constexpr int kStripTop = 36, kStripHeight = 22, kCell = 29;
+constexpr int kStripHeight = 22, kCell = 29;
 constexpr int kMaterialsLeft = 96, kMaterialsTop = 123;
 // The grail's three rows end over the panel's close button (stash_close), so they start right under the header.
 constexpr int kGrailLeft = 95, kGrailTop = 88, kGrailWidth = 58, kGrailHeight = 116, kHeaderTop = 66, kHeaderHeight = 18;
-constexpr Rect kStrip{ 80, kStripTop, 320, kStripHeight };
-constexpr int kPanelTop = 60;   // the stash's own panel: no gap an item in hand falls through
-constexpr Rect kPageArea{ 90, 64, 300, 374 };
-constexpr Rect kCategoryName{ 108, kHeaderTop, 136, kHeaderHeight }, kFound{ 258, kHeaderTop, 72, kHeaderHeight }, kPageNumber{ 344, kHeaderTop, 28, kHeaderHeight };
+// The strip over the panel, on the bigger stash's stone; what's under it as much higher there.
+int strip_top() { return big_panels() ? 6 : 36; }
+int raised(int top) { return top - 36 + strip_top(); }
+Rect strip_area() { return { 80, strip_top(), 320, kStripHeight }; }
+int panel_top() { return big_panels() ? d2d::game::kBigStashGridTop : 60; }   // the stash's own panel: no gap an item in hand falls through
+Rect page_area() { return big_panels() ? Rect{ 96, 31, 295, kTallStashFoot - 28 } : Rect{ 90, 64, 300, 374 }; }
+Rect category_name() { return { 108, raised(kHeaderTop), 136, kHeaderHeight }; }
+Rect found_count() { return { 258, raised(kHeaderTop), 72, kHeaderHeight }; }
+Rect page_number() { return { 344, raised(kHeaderTop), 28, kHeaderHeight }; }
 constexpr int kMissing = 64;                         // blit_sprite's shade: a quarter
 constexpr std::array<std::uint8_t, 3> kLit{ 255, 200, 60 }, kPlain{ 255, 255, 255 }, kDim{ 150, 150, 150 };
 
@@ -101,7 +108,7 @@ std::vector<StashBox> stash_boxes(const StashView& view, int first_tab) {
     if (!stash_strip_shown(view)) return boxes;
     int left = 80;                                      // the words fit in the game's font, whole
     const auto strip = [&](StashHit hit, int width, int index, bool shown) {
-        if (shown) boxes.push_back({ { hit, index }, { left, kStripTop, width, kStripHeight } });
+        if (shown) boxes.push_back({ { hit, index }, { left, strip_top(), width, kStripHeight } });
         left += width;
     };
     strip(StashHit::kLeft, 14, -1, true);
@@ -117,17 +124,17 @@ std::vector<StashBox> stash_boxes(const StashView& view, int first_tab) {
     if (view.page == StashPage::kMaterials) {
         const auto slots = d2d::rules::material_slots();
         for (std::size_t i = 0; i < slots.size(); ++i)
-            boxes.push_back({ { StashHit::kMaterialCell, int(i) }, { kMaterialsLeft + slots[i].col * kCell, kMaterialsTop + slots[i].row * kCell, kCell, kCell } });
+            boxes.push_back({ { StashHit::kMaterialCell, int(i) }, { kMaterialsLeft + slots[i].col * kCell, raised(kMaterialsTop) + slots[i].row * kCell, kCell, kCell } });
     }
     if (view.page == StashPage::kGrail) {
-        const auto arrow = [&](StashHit hit, int arrow_left) { boxes.push_back({ { hit, -1 }, { arrow_left, kHeaderTop, 14, kHeaderHeight } }); };
-        arrow(StashHit::kCategoryBack, kCategoryName[0] - 14);
-        arrow(StashHit::kCategoryNext, kCategoryName[0] + kCategoryName[2]);
-        arrow(StashHit::kPageBack, kPageNumber[0] - 14);
-        arrow(StashHit::kPageNext, kPageNumber[0] + kPageNumber[2]);
+        const auto arrow = [&](StashHit hit, int arrow_left) { boxes.push_back({ { hit, -1 }, { arrow_left, raised(kHeaderTop), 14, kHeaderHeight } }); };
+        arrow(StashHit::kCategoryBack, category_name()[0] - 14);
+        arrow(StashHit::kCategoryNext, category_name()[0] + category_name()[2]);
+        arrow(StashHit::kPageBack, page_number()[0] - 14);
+        arrow(StashHit::kPageNext, page_number()[0] + page_number()[2]);
         for (int cell = 0; cell < d2d::rules::kGrailPageSize; ++cell)
             boxes.push_back({ { StashHit::kGrailCell, cell }, { kGrailLeft + cell % d2d::rules::kGrailColumns * kGrailWidth,
-                                                              kGrailTop + cell / d2d::rules::kGrailColumns * kGrailHeight, kGrailWidth, kGrailHeight } });
+                                                              raised(kGrailTop) + cell / d2d::rules::kGrailColumns * kGrailHeight, kGrailWidth, kGrailHeight } });
     }
     return boxes;
 }
@@ -137,15 +144,18 @@ StashClick stash_hit(const StashView& view, int first_tab, int mouse_x, int mous
     return {};
 }
 
-bool over_stash_strip(int mouse_x, int mouse_y) { return mouse_x >= kStrip[0] && mouse_x < kStrip[0] + kStrip[2] && mouse_y >= kStrip[1] && mouse_y < kPanelTop; }
+bool over_stash_strip(int mouse_x, int mouse_y) {
+    const auto strip = strip_area();
+    return mouse_x >= strip[0] && mouse_x < strip[0] + strip[2] && mouse_y >= strip[1] && mouse_y < panel_top();
+}
 
 std::optional<Rect> stash_name_box(const StashView& view, const StashTabs& tabs) {
     if (tabs.naming < 0) return std::nullopt;
     for (const auto& box : stash_boxes(view, tabs.first)) if (box.click.hit == StashHit::kTab && box.click.index == tabs.naming) return box.rect;
-    return kStrip;
+    return strip_area();
 }
 
-bool over_stash_page(int mouse_x, int mouse_y) { return inside(kPageArea, mouse_x, mouse_y); }
+bool over_stash_page(int mouse_x, int mouse_y) { return inside(page_area(), mouse_x, mouse_y); }
 
 int stash_first_tab(int first, int index, int tabs) {
     if (index >= 0) first = std::clamp(first, index - kStashTabsShown + 1, index);
@@ -162,7 +172,7 @@ void draw_stash_tabs(const Canvas& framebuffer, const Scene& scene, const StashV
                      int mouse_x, int mouse_y, KeptHover* tip) {
     const int count = int(view.tab_names.size());
     for (const auto& [click, rect] : stash_boxes(view, tabs.first)) {
-        if (rect[1] != kStripTop) continue;
+        if (rect[1] != strip_top()) continue;
         std::string text;
         bool lit = false, usable = true;
         switch (click.hit) {
@@ -186,8 +196,8 @@ void draw_stash_tabs(const Canvas& framebuffer, const Scene& scene, const StashV
 
 void draw_materials(const Canvas& framebuffer, const Scene& scene, const StashView& view, bool expansion,
                     int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place) {
-    paint(framebuffer, kPageArea, 0);
-    label(framebuffer, scene, { kPageArea[0], kHeaderTop, kPageArea[2], kHeaderHeight }, "Materials", kLit);
+    paint(framebuffer, page_area(), 0);
+    label(framebuffer, scene, { page_area()[0], raised(kHeaderTop), page_area()[2], kHeaderHeight }, "Materials", kLit);
     const auto slots = d2d::rules::material_slots();
     for (const auto& [click, rect] : stash_boxes(view, 0)) {
         if (click.hit != StashHit::kMaterialCell) continue;
@@ -210,12 +220,12 @@ void draw_materials(const Canvas& framebuffer, const Scene& scene, const StashVi
 
 void draw_grail(const Canvas& framebuffer, const Scene& scene, const StashView& view, const d2d::rules::Grail& grail,
                 int mouse_x, int mouse_y, const d2d::rules::Wearer* wearer, KeptHover* tip, const d2d::game::HoverPlace& place) {
-    paint(framebuffer, kPageArea, 0);
+    paint(framebuffer, page_area(), 0);
     const int category = view.index / d2d::game::kGrailCategory, page = view.index % d2d::game::kGrailCategory;
     const auto [first, last] = grail.page_slots(category, page);
-    if (category >= 0 && std::size_t(category) < grail.categories.size()) label(framebuffer, scene, kCategoryName, grail.categories[std::size_t(category)], kLit);
-    label(framebuffer, scene, kFound, std::to_string(view.grail_found) + "/" + std::to_string(view.grail_total), kPlain);
-    label(framebuffer, scene, kPageNumber, std::to_string(page + 1) + "/" + std::to_string(std::max(grail.pages(category), 1)), kPlain);
+    if (category >= 0 && std::size_t(category) < grail.categories.size()) label(framebuffer, scene, category_name(), grail.categories[std::size_t(category)], kLit);
+    label(framebuffer, scene, found_count(), std::to_string(view.grail_found) + "/" + std::to_string(view.grail_total), kPlain);
+    label(framebuffer, scene, page_number(), std::to_string(page + 1) + "/" + std::to_string(std::max(grail.pages(category), 1)), kPlain);
     for (const auto& [click, rect] : stash_boxes(view, 0)) {
         if (click.hit == StashHit::kCategoryBack || click.hit == StashHit::kPageBack) label(framebuffer, scene, rect, "<", kPlain);
         if (click.hit == StashHit::kCategoryNext || click.hit == StashHit::kPageNext) label(framebuffer, scene, rect, ">", kPlain);

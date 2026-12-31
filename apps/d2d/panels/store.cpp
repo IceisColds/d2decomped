@@ -6,6 +6,7 @@
 #include "items/items.hpp"
 #include "panels/panels.hpp"
 #include "panels/storage_close.hpp"
+#include "panels/tall_panels.hpp"
 #include "render/canvas.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
@@ -172,9 +173,9 @@ void draw_gold(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::St
     if (!store) {
         if (scene.gold_coin.frames_per_direction() > 0) {
             const auto& frame = scene.gold_coin.frame(0, 0);
-            blit_sprite(framebuffer, frame, pal, panel_at_x(404), panel_at_y(409) - int(frame.height) + 1);
+            blit_sprite(framebuffer, frame, pal, panel_at_x(404), panel_at_y(409) + bag_gold_drop() - int(frame.height) + 1);
         }
-        text(panel_at_x(428), panel_at_y(408), std::to_string(stats.get(d2d::d2s::kGold)));
+        text(panel_at_x(428), panel_at_y(408) + bag_gold_drop(), std::to_string(stats.get(d2d::d2s::kGold)));
         return;
     }
     text(panel_at_x(21), panel_at_y(374), string_id(scene, 0xcf3));
@@ -238,29 +239,28 @@ void draw_gold_box(const Canvas& framebuffer, const Scene& scene, const GoldBox&
 }
 
 bool stash_coin_at(int mouse_x, int mouse_y, bool expansion) {
-    const int bottom = panel_at_y(42) + stash_gold_drop(expansion);
-    return mouse_x >= panel_at_x(73) && mouse_x < panel_at_x(93) && mouse_y > bottom - 18 && mouse_y <= bottom;
+    const auto [left, bottom] = stash_spots(expansion).coin;
+    return mouse_x >= left - 2 && mouse_x < left + 18 && mouse_y > bottom - 16 && mouse_y <= bottom + 2;
 }
 bool inventory_coin_at(int mouse_x, int mouse_y) {
-    return mouse_x >= panel_at_x(403) && mouse_x < panel_at_x(423) && mouse_y > panel_at_y(411) - 18 && mouse_y <= panel_at_y(411);
+    return mouse_x >= panel_at_x(403) && mouse_x < panel_at_x(423) && mouse_y > panel_at_y(411) + bag_gold_drop() - 18 && mouse_y <= panel_at_y(411) + bag_gold_drop();
 }
 
 void draw_stash_gold(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Stats& stats, int mouse_x, int mouse_y,
                      bool expansion) {
-    const int drop = stash_gold_drop(expansion);
+    const auto spots = stash_spots(expansion);
     const auto& pal = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
     const int cell = scene.font.sheet().frames_per_direction() > 0 ? int(scene.font.sheet().frame(0, 0).height) : 16;
     auto text = [&](int x, int baseline, const std::string& label) { scene.font.draw(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, x, baseline - cell + 1, label); };
     if (scene.gold_coin.frames_per_direction() > 0) {
         const auto& frame = scene.gold_coin.frame(0, 0);
-        blit_sprite(framebuffer, frame, pal, panel_at_x(75), panel_at_y(40) + drop - int(frame.height) + 1);
+        blit_sprite(framebuffer, frame, pal, spots.coin[0], spots.coin[1] - int(frame.height) + 1);
     }
-    text(panel_at_x(165), panel_at_y(40) + drop, std::to_string(stats.get(d2d::d2s::kGoldBank)));
+    text(spots.gold[0], spots.gold[1], std::to_string(stats.get(d2d::d2s::kGoldBank)));
     // The most the stash holds (stash_max_line: string 0xfd3 through swprintf, 100 characters).
     // FUN_0048edf0 sets no font for it: Font16 as the stash's gold; the frame's font there is not traced.
-    const StorageClose max_line = stash_max_line(expansion, panel_dx(), panel_foot());
-    text(max_line.left, max_line.bottom, d2d::game::d2_format(string_id(scene, 0xfd3), { std::int64_t(kStashGoldMax) }));
-    if (stash_coin_at(mouse_x, mouse_y, expansion)) text(panel_at_x(53), panel_at_y(22) + drop, string_id(scene, 0x101c));
+    text(spots.most[0], spots.most[1], d2d::game::d2_format(string_id(scene, 0xfd3), { std::int64_t(kStashGoldMax) }));
+    if (stash_coin_at(mouse_x, mouse_y, expansion)) text(spots.hint[0], spots.hint[1], string_id(scene, 0x101c));
 }
 
 }  // namespace d2d::client

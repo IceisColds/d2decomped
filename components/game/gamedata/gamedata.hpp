@@ -338,6 +338,9 @@ struct GameData : ScreenLayouts {
     std::set<int> prest_automap;
     // inventory.txt's and belts.txt's 640x480 rows (the 800x600 ones are this struct's own ScreenLayouts).
     ScreenLayouts small_screen;
+    // The 800x600 bags' and stashes' own places while the big ones are in (big_bags.hpp).
+    std::array<InvLayout, 7> small_inv_layout{};
+    std::array<InvLayout, 2> small_stash_layout{};
     std::array<d2d::rules::ClassGains, 7> class_gains{};   // by d2s class (CharStats)
     // A new character's start (CharStats.txt): str, dex, int (energy), vit,
     // stamina, hpadd; item1..10 with their loc and count; StartSkill;

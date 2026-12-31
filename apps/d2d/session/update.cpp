@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ClientSession (session.hpp): the frame's update. The rest is in this directory.
+#include "panels/tall_panels.hpp"
 #include "session.hpp"
 
 #include "audio/audio.hpp"
@@ -630,7 +631,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         };
         if (inv_open && !held) {
             bool still_open = true;
-            close_button(inv_close_down, still_open, lay.panel_x + 0x12, lay.panel_y + 416);
+            close_button(inv_close_down, still_open, lay.panel_x + 0x12, bag_close_bottom(lay.panel_y));
             // With the stash, the Cube or a store up, it shuts that one (storage_close.hpp).
             if (!still_open) {
                 inv_open = false;
@@ -646,7 +647,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         // over it, a release over it shuts the stash, an item in hand or not.
         if (!stash_open || cube_open) stash_close_down = false;
         else {
-            const bool over = d2d::client::over_stash_close(character.expansion, mouse.x, mouse.y, panel_dx(), panel_foot());
+            const bool over = over_stash_close_at(character.expansion, mouse.x, mouse.y);
             if (mouse.press_this_frame && over) { stash_close_down = true; press_on_ui = true; mouse.press_this_frame = false; }
             if (mouse.release_this_frame && stash_close_down) {
                 stash_close_down = false;
@@ -679,10 +680,11 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         }
         if (char_open && !held) close_button(char_close_down, char_open, panel_dx() + 0x80, panel_dy() + 420);
         const int tree_hit_right = tree_right();
-        const bool over_panel = (stash_open && !cube_open && stash_strip_shown(view.stash) && over_stash_strip(mouse.x, mouse.y)) ||
+        const bool over_tall_stash = big_panels() && stash_open && !cube_open && mouse.x >= panel_dx() && mouse.x < panel_dx() + 320 && mouse.y >= kTallStashTop && mouse.y < kTallStashTop + kTallStashHeight;
+        const bool over_panel = over_tall_stash || (stash_open && !cube_open && stash_strip_shown(view.stash) && over_stash_strip(mouse.x, mouse.y)) ||
             (tree_open && mouse.x >= tree_hit_right - 320 && mouse.x < tree_hit_right && mouse.y >= tree_bottom() - 480 && mouse.y < tree_bottom()) ||
             (inv_open && mouse.x >= lay.panel_x && mouse.x < lay.panel_x + 320
-                      && mouse.y >= lay.panel_y && mouse.y < lay.panel_y + 432) ||
+                      && mouse.y >= lay.panel_y && mouse.y < lay.panel_y + bag_height()) ||
             ((char_open || stash_open || cube_open || store.npc >= 0 || waypoint.open || quest_log.open || hireling.open) && in_left_panel()) ||
             // 800x600's border round the inventory's and the character panel's half (FUN_00486e60, FUN_004a76c0).
             (large_screen() && g_view_width <= ui_width() && !touch_enabled && mouse.y <= ui_height() - 0x30 && ((inv_open && mouse.x >= ui_width() / 2) || (char_open && mouse.x <= ui_width() / 2)));

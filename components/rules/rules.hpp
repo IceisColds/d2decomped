@@ -251,6 +251,7 @@ struct Tables {
     };
     std::vector<Runeword> runewords;
     bool ladder_runewords = false;                         // d2d: the `ladder` rows too (deviations.md, --toggle ladder_runewords)
+    int charm_row = 0;                                     // d2d: the bag's first charm row (deviations.md, --toggle big_stash); 0: none, every charm works
     // QualityItems rows (superior): which bases take it (armor, weapon,
     // shield, scepter, wand, staff, bow, boots, gloves, belt: the record's
     // flags, FUN_0065e7d0) and its mods.

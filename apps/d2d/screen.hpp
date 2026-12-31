@@ -18,6 +18,9 @@ inline bool g_resolution_picked = false;
 [[nodiscard]] inline int ui_height() { return g_ui_screen.height; }
 // DAT_007a5218: 800x600's rows of inventory.txt and belts.txt, not 640x480's.
 [[nodiscard]] inline bool large_screen() { return g_ui_screen.large; }
+// The game under way has the bigger stash and bag (big_bags.hpp), and the screen has room for their panels.
+inline bool g_big_bags = false;
+[[nodiscard]] inline bool big_panels() { return g_big_bags && large_screen(); }
 
 // The panels' offset (rules::panel_offset): (0x50, 0x3c) at 800x600, none at 640x480.
 [[nodiscard]] inline int panel_dx() { return d2d::rules::panel_offset(g_ui_screen)[0]; }

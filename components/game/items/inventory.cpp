@@ -55,7 +55,7 @@ Store open_store(const GameData& game_data, const Level& level, int npc, int act
 // in d2d reads it, and d2d saves only between ticks, where game.exe's update pass (FUN_00553220 -> FUN_00597b00 ->
 // FUN_005979b0) has cleared it. Only a game.exe save written before that pass holds it, and take_character drops it.
 void charm_identified(const GameData& game_data, Character& character, d2d::d2s::Item& item) {
-    if (!d2d::rules::inventory_charm(game_data.rules, item)) return;
+    if (!d2d::rules::inventory_charm(game_data.rules, item) || d2d::rules::charm_rests(game_data.rules, item)) return;
     const int cls = character.header.cls;
     const auto who = wearer(game_data, cls, character.items, character.stats);
     if (!d2d::rules::requirements_hold(game_data.rules, character.items, item, who, required_level(game_data, item, cls))) return;

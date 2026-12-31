@@ -31,6 +31,7 @@ inline constexpr std::size_t kMaxLabel = 26;
 inline constexpr Extra kExtras[] = {
     { "autoloot", Group::Play, "Pick up gold by walking", "Walking over gold picks it up. Off: click it, as in the original.", true },
     { "autoparty", Group::Play, "Join parties by itself", "In a network game, invites the other players and accepts their invites.", true, When::NextGame },
+    { "big_stash", Group::Party, "Bigger stash, charm bag", "A 10 by 15 stash and four more bag rows. Charms work only in those rows. Items there can't be opened by the original game.", true, When::NextGame },
     { "coop_lobby", Group::Play, "Local co-op lobby", "With two or more gamepads, each player picks a character before the game starts.", true, When::NextGame },
     { "cow_portal", Group::Party, "Cow Portal again", "The Cow Portal opens again after the Cow King's death.", true },
     { "direct_casts", Group::Play, "Cast without a target", "Touch and gamepad can aim Charge, Leap Attack and melee skills at the ground. Counts only in games you host.", true },

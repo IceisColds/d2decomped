@@ -4,6 +4,7 @@
 
 #include "common.hpp"
 #include "input/keyconfig.hpp"
+#include "panels/tall_panels.hpp"
 #include "screen.hpp"
 
 #include <blend.hpp>
@@ -202,6 +203,7 @@ struct Scene : GameData {
     d2d::dc6::Sprite transmute_button;                 // PANEL\miniconvert.dc6: the Cube's Transmute, 0 up / 1 held
     d2d::dc6::Sprite transmute_flash;                  // MENU\horadric.dc6: the flash over the screen as the staff is made (FUN_0048a540)
     d2d::dc6::Sprite inv_panel;                       // PANEL\invchar6.dc6
+    TallPanels tall_panels;                           // the bigger bag's and stash's, made of inv_panel
     d2d::dc6::Sprite inv_tab;                         // PANEL\invchar6Tab.dc6: weapon switch set II's tabs
     d2d::dc6::Sprite border_frame;                    // PANEL\800BorderFrame.dc6: frames 0..4 round a left panel, 5..9 a right one
     d2d::dc6::Sprite loading_screen;                  // the act's loading screen (FUN_00456550: Loading\Loadingscreen, a local LoadingScreen)

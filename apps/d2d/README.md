@@ -32,6 +32,7 @@ Or use [the launcher](../launcher/README.md), which finds them for you.
 | Don't touch your saves | `--no-save` |
 | A txt mod unpacked into the game folder (`data\global\excel\*.txt`), read before the MPQs as game.exe's `-direct -txt` | `--direct --txt` (or `-direct -txt`); without `--txt` each table is read from its `.bin`, as game.exe does |
 | Unlimited shared stash tabs, a materials tab and a grail tab (on; also in the launcher) | off: `--toggle shared_stash=off` (or `shared_stash = 0` in `d2d.cfg`): [Shared stash](#shared-stash) |
+| A 10 x 15 stash and four more bag rows for charms, which work only there (on) | off: `--toggle big_stash=off` (or `big_stash = 0` in `d2d.cfg`): [Bigger stash and charm bag](#bigger-stash-and-charm-bag) |
 | Native autopilot (off by default; F10 in game) | `--autopilot` or `--toggle autopilot=on` ([docs/autopilot.md](../../docs/autopilot.md)) |
 | Turn a d2d extra on or off | Esc, Options, D2D Options in game, or the launcher's **Game options...** (kept in `d2d.cfg`, `autoloot = 0`). For one run: `--toggle autoloot=off,trans_roof=off,autoparty=off` |
 | The look of the original's Glide and Direct3D: coloured light, smooth floors, struck monsters that flash, Perspective (with a graphics card renderer) and Glide's brighter nights. A Contrast or Perspective you've picked in Video Options stays yours | D2D Options, Display, 3D graphics card look (or `--toggle look_3d=on`; without one of them: `look_3d=on,hit_flash=off`) |
@@ -194,6 +195,18 @@ necessary before claiming device support.
 Settings live in `d2d.cfg`: `~/Library/Preferences/d2d` (macOS),
 `~/.config/d2d` (Linux), `Documents\My Games\d2d` (Windows). The log,
 `d2d.log`, is in the same folder.
+
+## Bigger stash and charm bag
+
+Every stash page is 10 x 15, and the bag has four shaded rows under its own.
+Anything fits in either half of the bag, or across the line between them, but a
+charm works only when it's wholly in the shaded half; above it, it's red. Charms
+you pick up go there, and a character's first game with it moves the charms it
+has.
+
+Saves keep their format, but the original game can't open a character with an
+item outside its own smaller stash and bag: move those back first. Network games
+use the original sizes, where every charm works.
 
 ## Shared stash
 

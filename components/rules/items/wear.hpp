@@ -36,6 +36,12 @@ std::pair<int, int> item_size(const Tables& tables, const std::string& code);
 // free.
 std::pair<int, int> free_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed,
                               int cols, int rows, int width, int height, bool players);
+// The bag's: a charm goes to the charm half (Tables::charm_row) while there's room.
+std::pair<int, int> charm_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed, int cols, int rows, int width, int height);
+std::pair<int, int> bag_spot(const Tables& tables, const std::vector<const d2d::d2s::Item*>& placed, int cols, int rows, const d2d::d2s::Item& item);
+bool is_charm(const Tables& tables, const d2d::d2s::Item& item);
+// A charm above the charm half, which doesn't work there. One across the line doesn't either.
+bool charm_rests(const Tables& tables, const d2d::d2s::Item& item);
 
 void wield_enters(const Tables& tables, std::vector<d2d::d2s::Item>& items, d2d::d2s::Item& item);
 
@@ -273,7 +279,7 @@ inline void settle_requirements(const Tables& tables, std::vector<d2d::d2s::Item
         return item.location == d2d::d2s::item_location::kEquipped && item.slot >= d2d::d2s::body_location::kFirst
             && item.slot <= d2d::d2s::body_location::kLast;
     };
-    for (auto& item : items) item.charm_short = inventory_charm(tables, item) && !requirements_hold(tables, items, item, wearer(), level(item));
+    for (auto& item : items) item.charm_short = inventory_charm(tables, item) && (charm_rests(tables, item) || !requirements_hold(tables, items, item, wearer(), level(item)));
     for (int slot = d2d::d2s::body_location::kFirst; slot <= d2d::d2s::body_location::kLast; ++slot)
         for (auto& item : items)
             if (worn(item) && item.slot == slot && item_usable(item) && !requirements_hold(tables, items, item, wearer(), level(item))) {

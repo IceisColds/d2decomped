@@ -468,7 +468,7 @@ try:
     keys("Up", "Up", "Return", "Up", "Up", "Return")
     assert state()["gamemenu"] == "6:6", state()
     keys("Up", "Return")                            # the fork's own page, Party, comes last; and back
-    assert state()["gamemenu"] == "11:5", state()
+    assert state()["gamemenu"] == "11:6", state()
     keys("Return")
     assert state()["gamemenu"] == "6:6", state()
     keys("Up", "Up", "Return")

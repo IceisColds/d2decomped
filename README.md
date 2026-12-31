@@ -189,6 +189,9 @@ The shared stash is on (`shared_stash = 0` in `d2d.cfg`, or the launcher's
 Shared stash box, turns it off): unlimited tabs shared by your characters, a
 materials tab and a grail tab beside the original stash
 ([how it works](apps/d2d/README.md#shared-stash)).
+Every page is 10 by 15, and the bag has four more rows, where charms work
+([how it works](apps/d2d/README.md#bigger-stash-and-charm-bag); `big_stash = 0`
+turns it off).
 
 d2d looks for the game data in this order, and the first hit wins:
 1. `--data` (or `$D2_MPQ_DIR`).

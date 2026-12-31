@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: dcc font game
-// test-sources: apps/d2d/common.cpp apps/d2d/items/cursor.cpp apps/d2d/items/items.cpp apps/d2d/panels/panels.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp apps/d2d/ui.cpp
+// test-sources: apps/d2d/common.cpp apps/d2d/items/cursor.cpp apps/d2d/items/items.cpp apps/d2d/panels/panels.cpp apps/d2d/panels/stash_pages.cpp apps/d2d/panels/tall_panels.cpp apps/d2d/render/canvas.cpp apps/d2d/render/draw_list.cpp apps/d2d/ui.cpp
 // test-includes: apps/d2d
 // A click with the stash open: on the original page it is what it was; on a shared page the grid,
 // the materials and the grail take and give through the shared stash's own commands, and nothing

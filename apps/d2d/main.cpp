@@ -465,6 +465,7 @@ static bool        g_offline_party = false;
 static bool        g_autopilot = false;       // native autopilot; off by default (--toggle autopilot=on, --autopilot)
 static bool        g_click_keys = true;   // Configure Controls' Attack / Use and Right-hand Skill keys (deviations.md); off: --toggle click_keys=off
 static keys::Clicks g_click_bindings = keys::kNoClicks;   // d2d.cfg click_attack / click_skill
+static bool        g_big_stash = true;       // a 10 x 15 stash and the bag's charm half (deviations.md); off: --toggle big_stash=off
 static bool        g_shared_stash = true;    // unlimited shared tabs, materials and the grail beside the stash (deviations.md); off: d2d.cfg shared_stash = 0 or --toggle shared_stash=off
 static bool        g_coop_lobby = true;   // the title's "SINGLE PLAYER / COOP" and character select's co-op lobby; off: --toggle coop_lobby=off // Configure Controls' gamepad page (deviations.md); off: --toggle pad_controls=off
 static bool        g_paladin_companion = false;  // Paladin hireling companion, archived; on: --toggle paladin_companion=on
@@ -474,6 +475,7 @@ static bool        g_perspective_picked = false, g_contrast_picked = false;   //
 static constexpr std::pair<std::string_view, bool*> kExtraFlags[] = {
     { "autoloot", &g_autoloot },
     { "autoparty", &g_autoparty },
+    { "big_stash", &g_big_stash },
     { "coop_lobby", &g_coop_lobby },
     { "cow_portal", &g_cow_portal },
     { "direct_casts", &g_direct_casts },
@@ -501,6 +503,7 @@ static_assert(std::ranges::equal(kExtraFlags, d2d::extras::kExtras, {}, &std::pa
 // The options a session or its World keeps its own copy of.
 static void give_extras(ClientSession& session) {
     session.auto_party = g_autoparty;         // from the next game on (ClientSession::enter)
+    session.big_stash = g_big_stash;          // from the next game on
     session.shared_stash = g_shared_stash;    // from the next game on, as the lobby
     session.world.autoloot_gold = g_autoloot;
     session.world.cow_portal_again = g_cow_portal;

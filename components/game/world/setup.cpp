@@ -6,6 +6,7 @@
 
 #include "ai.hpp"
 #include "ai/units.hpp"
+#include "big_bags.hpp"
 #include "character.hpp"
 #include "companion.hpp"
 #include "cues.hpp"
@@ -404,6 +405,7 @@ auto World::take_character(const Character& entering) -> void {
         actor->tomes = d2d::rules::tome_load(game_data->rules, actor->character.items);   // the save's items in (FUN_00531040)
         for (auto& item : actor->character.items) d2d::rules::replenish_arm(game_data->rules, item);   // each saved item made: FUN_00558cb0 -> FUN_00558530 / FUN_00558580
         for (auto& item : actor->character.merc_items) d2d::rules::replenish_arm(game_data->rules, item);   // the merc's "JM" list: the same item loader
+        pack_charms(*game_data, actor->character);           // d2d's charm half
         settle_requirements(*game_data, actor->character);   // the join: FUN_0052d440 -> FUN_0055df00 -> FUN_0055dbc0
         // The merc is made with unit flag 0x200 (FUN_00573270), so its items' load ends with the pass too
         // (FUN_0056ac10 -> FUN_0055df00): its set pieces go on again, so their hooks are filed last.
