@@ -711,7 +711,13 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     const bool approach = melee && errand.kind == Kind::clear && !sweep;
     // No hop to make: she fights when she's hemmed in, or when they're a little way off where she waits for the Summoner.
     const bool stays = beset && nearly_there && (walker_.hemmed_in() || wait_ > 0);
-    const float radius = stays ? 4.f : passing ? 1.5f : approach ? 4.f : hunting ? 11.f : 7.5f;
+    // What the errand is after is close by: to it, past all but those in the way. From pack to pack a party was led off
+    // from the Tree of Inifuss, seven screens and two trips to town, before anyone touched it.
+    constexpr float kCloseBy = 14.f;
+    const bool close_by = errand.kind == Kind::operate && world.level->id == errand.level && world.players.size() > 1
+        && std::ranges::any_of(world.level->npcs, [&](const auto& npc) {
+               return npc.root == "objects" && npc.object_id == errand.object && std::hypot(npc.x - snap.x, npc.y - snap.y) < kCloseBy; });
+    const float radius = stays ? 4.f : passing ? 1.5f : approach || close_by ? 4.f : hunting ? 11.f : 7.5f;
     // Fight through the nearby pack before chasing an elite beyond it.
     const bool seek_elites = leveling && !passing && (!melee || fighter_.hostiles(world, radius) == 0);
     if (redeems && !leaving) {

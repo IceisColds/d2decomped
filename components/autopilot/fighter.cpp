@@ -812,6 +812,15 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         else leave(monster.id, kIgnoreTicks);
         return true;
     }
+    // Out of mana, a party's leader stood till it came back, a twentieth of the time, up to twelve seconds on end. What
+    // the others are on he leaves to them and goes on his way; alone, in Hell or with a curse to cast he holds,
+    // and where all have to fall: walking on, a party came through the Den of Evil with some left and gave it up.
+    if (!sweep && world.players.size() > 1 && index != wanted && lead.pmode < 0 && distance > 1.5f && casts_spells(world) && lead.character.character_class != d2d::d2s::kNecromancer
+        && lead.character.header.active_difficulty() < 2) {
+        int unused = 0;
+        bool short_of_mana = false;
+        if (attack_for(world, monster, distance, unused, short_of_mana)->style == AttackStyle::melee && short_of_mana) { approach_.reset(); return false; }
+    }
     walker.reset();                                   // the walk after a fight starts from where it ended
     const std::int64_t life = lead.character.stats.fixed(d2d::d2s::kLife);
     std::int64_t peak = life;
@@ -849,7 +858,8 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     if (yields && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Its spells waiting for mana, a caster doesn't wade in with its staff: it stands, and
     // strikes only what's on it. Swinging into the pack it went home for healing instead.
-    if (saving && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
+    // An Amazon's spear or bow is no staff: she fights on with it.
+    if (saving && casts_spells(world) && attack->style == AttackStyle::melee && distance > 1.5f) { approach_.reset(); return true; }
     // Five skeletons with what they fight up to six steps from him did 220 damage a second, from seven none at all: he
     // stood at seven, where he'd throw Teeth from. Stepping back takes them along, so not while he's well.
     // Over a teleport pad of the Arcane Sanctuary they stand across the void from him till he's ten steps off, and he
