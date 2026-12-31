@@ -13,6 +13,7 @@
 #include <item_price.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
+#include <monster_ids.hpp>
 #include <runewords.hpp>
 #include <world.hpp>
 
@@ -356,6 +357,46 @@ int main() try {
     purse(world, 12, 0);
     assert(casts_spells(world));
     std::puts("OK: a Druid arms himself as a fighter till Fissure");
+    {
+        // Rich, broken in the hand and her bags full: potions that wouldn't go in kept her from the healer's javelins.
+        World laden(&*data, -1, -1);
+        laden.enter(make(d2d::d2s::kAmazon, "Laden"));
+        laden.lead().autopiloted = true;
+        purse(laden, 40, 90000);
+        laden.lead().character.stats.values[d2d::d2s::kStr] = 80;
+        laden.lead().character.stats.values[d2d::d2s::kDex] = 80;
+        const auto* harrogath = data->level(d2d::rules::level_ids::kHarrogath);
+        assert(harrogath);
+        laden.arrive(harrogath, harrogath->start.first, harrogath->start.second, "Harrogath");
+        auto& bags = laden.lead().character.items;
+        for (auto& item : bags)
+            if (item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm) { item.ethereal = true; item.durability = 0; }
+        std::erase_if(bags, [](const d2d::d2s::Item& item) { return item.location != place::kEquipped; });
+        for (int filled = 0; filled < 40; ++filled) {
+            auto potion = thing(filled < 8 ? "mp5" : "rvl");
+            potion.id = 9100 + filled;
+            potion.durability = potion.max_durability = 0;
+            potion.column = filled / 4;
+            potion.row = filled % 4;
+            bags.push_back(std::move(potion));
+        }
+        assert(unarmed(laden) && d2d::autopilot::free_cells(laden) == 0);
+        d2d::autopilot::Brain shopper;
+        shopper.set_enabled(true);
+        std::uint32_t clock = 60 * kTickMs;
+        int ticks = 0, seller = -1;
+        for (; ticks < 4000 && in_town(laden.level) && unarmed(laden); ++ticks, clock += kTickMs) {
+            std::vector<Order> orders;
+            if (const int npc = laden.lead().store.npc; npc >= 0) seller = harrogath->npcs[std::size_t(npc)].hc_idx;
+            auto decision = shopper.tick_party(laden);
+            for (auto& command : decision.commands) orders.push_back({ laden.lead().id, std::move(command) });
+            laden.tick(orders, clock + kTickMs, clock);
+        }
+        std::printf("bags full: armed %d after %d ticks, by %d\n", int(!unarmed(laden)), ticks, seller);
+        std::fflush(stdout);
+        assert(!unarmed(laden) && seller == d2d::rules::monster_ids::kMalah);
+        std::puts("OK: a weapon before potions, bags full or not");
+    }
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_penniless: %s\n", error.what());

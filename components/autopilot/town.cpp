@@ -173,7 +173,7 @@ const StoreGood* shop_want(const Snapshot& snap) {
 
 // Arms on the shelf better than what's worn, at a price that leaves the potions' money.
 // `gear_gold` pays for them all: two fifths of the purse for half an hour (Brain::tick), never the potions' reserve.
-int gear_want(const Snapshot& snap, std::int64_t& gear_gold, bool leader_stock = false) {
+int gear_want(const Snapshot& snap, std::int64_t& gear_gold, bool leader_stock = false, bool arms_only = false) {
     if (!snap.world) return -1;
     const auto& store = leader_stock ? snap.world->lead().store : snap.world->actor->store;
     const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
@@ -186,7 +186,7 @@ int gear_want(const Snapshot& snap, std::int64_t& gear_gold, bool leader_stock =
     for (const auto& tab : store.tabs)
         for (const auto& good : tab) {
             const auto* info = d2d::rules::info_of(snap.game_data->rules, good);
-            if (!info || info->kind == 0 || !improves(*snap.world, good)) continue;
+            if (!info || info->kind == 0 || (arms_only && info->kind != 2) || !improves(*snap.world, good)) continue;
             const int price = d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced);
             if (price > (info->kind == 2 ? rearm : budget)) continue;
             const float worth = gear_score(*snap.world, good);
@@ -281,6 +281,15 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
             }
         }
     } else {
+        // A fighter's weapon before all else. Baal's healer had ten javelins an Amazon could use, but with her bags full three
+        // potions wouldn't go in, nothing more was bought there, and seven hours long she fought with a broken one (2026-12-31).
+        if (snap.world && may_buy && !town.refilling && !town.bought_gear && town.pieces < kMaxPieces && unarmed(*snap.world) && !casts_spells(*snap.world))
+            if (const int weapon = gear_want(snap, town.gear_gold, false, true); weapon >= 0) {
+                town.bought_gear = true;
+                ++town.pieces;
+                town.sold_potions |= buy_with_room(*snap.world, snap.world->actor->store, weapon, commands);
+                return;
+            }
         if (const int portal = may_buy ? portal_purchase(snap) : -1; portal >= 0) { commands.emplace_back(cmd::Buy{ portal, false }); return; }
         if (snap.world && may_buy && potion_count(snap, true) >= 2) {
             const int stamina = stamina_purchase(*snap.world, snap.world->actor->store);
