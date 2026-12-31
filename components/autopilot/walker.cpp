@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "walker.hpp"
 
+#include "local_party.hpp"
+
 #include <level.hpp>
 #include <spawning.hpp>
 
@@ -248,7 +250,7 @@ bool Walker::jump(World& world, std::vector<Command>& commands) {
     if (jump_wait_ > 0) { --jump_wait_; return false; }
     const auto& hero = *world.actor;
     const int skill = jumps_ && !hero.ghost ? teleport_here(world) : -1;
-    if (skill < 0 || std::ranges::any_of(world.players, [](const auto& member) { return member->ghost || member->body; })) return false;
+    if (skill < 0 || rescue_here(world)) return false;
     if (!can_jump(world, dash_)) return false;
     const auto crowded = [&](const Spot& spot, float clear) {
         return std::ranges::any_of(world.fight.monsters, [&](const auto& monster) {

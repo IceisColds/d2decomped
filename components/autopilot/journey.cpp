@@ -234,7 +234,7 @@ bool straight_to_cages(const Snapshot& snap, const Errand& errand) {
 bool off_reach(const Snapshot& snap, float spot_x, float spot_y, float reach) { return std::hypot(spot_x - snap.x, spot_y - snap.y) > reach; }
 
 int quarry(const World& world, int monster) {
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     const bool council = monster == kSuperUnique + d2d::rules::BlackenedTempleQuest::kCouncil[0];
     const bool ancient = std::ranges::contains(d2d::rules::RiteQuest::kAncients, monster);
     int best = -1;

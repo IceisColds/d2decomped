@@ -3,6 +3,7 @@
 
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "local_party.hpp"
 
 #include <ai.hpp>
 #include <character.hpp>
@@ -25,6 +26,25 @@
 #include <utility>
 
 namespace d2d::autopilot {
+
+bool fighting_alone(const d2d::game::World& world) {
+    if (!world.split_levels) return world.players.size() < 2;
+    return std::ranges::none_of(world.players, [&](const auto& member) {
+        return member.get() != world.actor && world.here(*member) && !member->ghost && !member->body;
+    });
+}
+
+bool follower_here(const d2d::game::World& world) {
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return member->offline_follower && (!world.split_levels || world.here(*member));
+    });
+}
+
+bool rescue_here(const d2d::game::World& world) {
+    return std::ranges::any_of(world.players, [&](const auto& member) {
+        return (member->ghost || member->body) && (!world.split_levels || world.here(*member));
+    });
+}
 
 namespace {
 
@@ -196,7 +216,7 @@ int points_in(const World& world, std::string_view name) {
 bool blasts_immunes(const World& world) {
     constexpr int kFull = 20;
     return world.actor->character.character_class == d2d::d2s::kAssassin && points_in(world, "Fire Trauma") >= kFull
-        && points_in(world, "Death Sentry") > 1 && std::ranges::none_of(world.players, &World::Player::offline_follower);
+        && points_in(world, "Death Sentry") > 1 && !follower_here(world);
 }
 
 // How much later its turn comes than the weakest's of its pack, in cells: the first corpse of those immune to lightning.
@@ -235,7 +255,7 @@ bool shrugs_off(const World& world, const Monster& monster) {
 // (2026-12-28) without them, not 4.
 bool walks_past(const World& world, const Monster& monster) {
     if (monster.boss != d2d::rules::Boss::none || world.level->id == d2d::rules::EveQuest::kThrone
-        || std::ranges::any_of(world.players, &World::Player::offline_follower)) return false;
+        || follower_here(world)) return false;
     if (world.actor->character.character_class != d2d::d2s::kAssassin) return world.fight.game_difficulty == 2 && shrugs_off(world, monster);
     return monster.target(*world.game_data).res[3] >= 100 && points_in(world, "Lightning Sentry") > 1 && !blasts_immunes(world);
 }
@@ -450,7 +470,7 @@ bool left_to_party(const World& world, const Monster& monster) {
 // Barbarian, a Necromancer or an Amazon he stood there for eight seconds and more.
 // ponytail: an act's bosses only: a unique dies in a few blows, whoever's.
 bool Fighter::leaves_kill(const World& world) {
-    if (world.players.size() < 2) return false;
+    if (fighting_alone(world)) return false;
     const auto& hero = *world.actor;
     const auto boss = std::ranges::find_if(world.fight.monsters, [&](const auto& monster) {
         return hostile(world, monster) && act_boss(world, monster) && std::int64_t(monster.hit_points) * kFinishPart <= std::int64_t(monster.stats.hit_points)
@@ -485,7 +505,7 @@ void Fighter::forget() {
 // (2026-12-28) he died 10 times, not 42, and went to town 413 times, not 624. For the Ancients only: 11 and 554.
 bool Fighter::cage(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
-    if (lead.character.character_class != d2d::d2s::kNecromancer || world.players.size() > 1 || lead.pmode >= 0) return false;
+    if (lead.character.character_class != d2d::d2s::kNecromancer || !fighting_alone(world) || lead.pmode >= 0) return false;
     const int skill = skill_named(world, "Bone Prison");
     if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
     const int level = d2d::game::skill_level(*world.game_data, lead.character, skill, {});
@@ -588,7 +608,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
     const bool wades_in = character_class == d2d::d2s::kBarbarian || character_class == d2d::d2s::kDruid;
     const bool corpse_first = !sweep && blasts_immunes(world);
     const bool hunts_raisers = world.level->id != d2d::rules::EveQuest::kThrone
-        && (!sweep || wades_in || std::ranges::any_of(world.players, &World::Player::offline_follower));
+        && (!sweep || wades_in || follower_here(world));
     for (std::size_t index = 0; index < world.fight.monsters.size(); ++index) {
         const auto& monster = world.fight.monsters[index];
         if (!hostile(world, monster) || ignores(monster.id)) continue;
@@ -708,7 +728,7 @@ bool Fighter::draw_out(World& world, std::vector<Command>& commands) {
     constexpr int kAtOnce = 2, kHurt = 70, kDraws = 8;               // percent of his life; and no more, till one falls
     constexpr float kAbout = 6.f, kKnown = 32.f, kTouch = 3.f, kBack = 14.f, kLeast = 4.f;       // cells
     constexpr int kWalkTicks = 200, kWaitTicks = 100;
-    if (world.players.size() > 1) return false;
+    if (!fighting_alone(world)) return false;
     const auto& hero = *world.actor;
     const auto here_x = float(hero.player.x), here_y = float(hero.player.y);
     const auto off_here = [&](const std::pair<float, float>& spot) { return std::hypot(spot.first - here_x, spot.second - here_y); };
@@ -829,7 +849,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // Out of mana, a party's leader stood till it came back, a twentieth of the time, up to twelve seconds on end. What
     // the others are on he leaves to them and goes on his way; alone, in Hell or with a curse to cast he holds,
     // and where all have to fall: walking on, a party came through the Den of Evil with some left and gave it up.
-    if (!sweep && world.players.size() > 1 && index != wanted && lead.pmode < 0 && distance > 1.5f && casts_spells(world) && lead.character.character_class != d2d::d2s::kNecromancer
+    if (!sweep && !fighting_alone(world) && index != wanted && lead.pmode < 0 && distance > 1.5f && casts_spells(world) && lead.character.character_class != d2d::d2s::kNecromancer
         && lead.character.header.active_difficulty() < 2) {
         int unused = 0;
         bool short_of_mana = false;
@@ -909,7 +929,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     }
     // Leading a party it comes as near as its followers go with it (Brain::assist): from
     // further off it fought alone.
-    const bool leading = !lead.offline_follower && std::ranges::any_of(world.players, &World::Player::offline_follower);
+    const bool leading = !lead.offline_follower && follower_here(world);
     const float range = waits ? std::min(attack->range, kSkeletonRange) : stormy ? kStormRange : leading ? std::min(attack->range, kPartyRange) : attack->range;
     const bool in_range = attack->style == AttackStyle::melee ? distance <= 4.f && sight : distance <= range && sight;
     const bool shoots_far = index == wanted && (attack->style == AttackStyle::missile || attack->style == AttackStyle::spot);
@@ -971,7 +991,7 @@ bool Fighter::curse(World& world, std::vector<Command>& commands) {
     const auto& lead = *world.actor;
     if (lead.character.character_class != d2d::d2s::kNecromancer || now_ - cursed_at_ < kCurseTicks) return false;
     const bool hell = lead.character.header.active_difficulty() == 2;
-    const bool duel = world.players.size() < 2 && summons(world) && learned(world, skill_named(world, "Decrepify"))
+    const bool duel = fighting_alone(world) && summons(world) && learned(world, skill_named(world, "Decrepify"))
         && std::ranges::any_of(world.fight.monsters, [&](const Monster& other) { return hostile(world, other) && act_boss(world, other) && off_player(world, other) <= kCurseReach; });
     const int skill = skill_named(world, hell || duel ? "Decrepify" : "Amplify Damage");
     if (skill < 0 || !learned(world, skill) || world.fight.skill_status(skill, world.now) != 0) return false;
@@ -1198,7 +1218,7 @@ constexpr float kRedeemReach = 3.f;                                // cells: its
 bool Fighter::redeems(const World& world) {
     constexpr float kFarthest = 10.f, kCompany = 8.f;              // cells: as far as he goes for one, and who'd come
     const auto& lead = *world.actor;
-    const int skill = lead.character.character_class == d2d::d2s::kPaladin && world.players.size() < 2 ? skill_named(world, "Redemption") : -1;
+    const int skill = lead.character.character_class == d2d::d2s::kPaladin && fighting_alone(world) ? skill_named(world, "Redemption") : -1;
     const auto& stats = lead.character.stats;
     const auto under = [&](int tenths) {
         return stats.get(d2d::d2s::kLife) * 10 < stats.get(d2d::d2s::kMaxLife) * tenths || stats.get(d2d::d2s::kMana) * 10 < stats.get(d2d::d2s::kMaxMana) * tenths; };

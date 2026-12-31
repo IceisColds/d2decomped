@@ -50,7 +50,7 @@ bool short_of(const d2d::d2s::Stats& stats, int now, int most, int percent) { re
 
 // How far to go for it now, 0 not at all.
 float reach_for(const World& world, const d2d::game::Npc& object) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto& stats = lead.character.stats;
     const bool normal = lead.character.header.active_difficulty() == 0;
     using namespace d2d::d2s;

@@ -3,6 +3,7 @@
 // next errand. journey.cpp carries the errands out.
 #include "autopilot.hpp"
 #include "gear.hpp"
+#include "local_party.hpp"
 #include "runewords.hpp"
 #include "sharing.hpp"
 
@@ -420,7 +421,7 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const bool normal = snap.difficulty == 0;
-    if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.lead().character.expansion) return story;
+    if (snap.difficulty > 1 || snap.level < kStealthLevel || !world.actor->character.expansion) return story;
     const auto countess = farm_errand(world, "countess", slain_, cleared_);
     // One of her kills in three has the Ral a shield waits for. A Paladin killed her eight times, 50 minutes, without one.
     const bool lows_short = rune_runs_[2] < kLowRuns && (insight_low_runes_short(world) || (rune_runs_[2] < kPledgeRuns && pledge_low_runes_short(world)));
@@ -441,7 +442,7 @@ Errand Brain::rune_run(const Snapshot& snap, const Errand& story) {
     const bool errand_in_hand = story.kind == Kind::talk || story.kind == Kind::use || story.kind == Kind::pick;
     // Without her waypoint there it would be sent straight back, for ever.
     const int marsh = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kBlackMarsh);
-    if (!normal && lows_short && marsh >= 0 && world.lead().character.header.waypoint(0, marsh) && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
+    if (!normal && lows_short && marsh >= 0 && world.actor->character.header.waypoint(0, marsh) && snap.in_town && !errand_in_hand) return { .kind = Kind::previous_difficulty, .label = "Back to Normal for runes" };
     if (given_up_.contains(countess.label) || runs >= most || (normal && !fetching && snap.act >= 4)) return story;
     if (errand_in_hand || !waypoint_lit(world, d2d::rules::level_ids::kBlackMarsh) || !runes_short) return story;
     if (!snap.in_town) return fetching ? Errand{} : story;       // by Baal's body: a new game, which begins in town
@@ -482,7 +483,7 @@ std::optional<Errand> Brain::shield_run(const Snapshot& snap, const Errand& stor
     if (shield_games_ >= kShieldGames || rune_run_ || errand_in_hand || given_up_.contains(kFara)) return std::nullopt;
     if (snap.difficulty == 0 ? story.kind != Kind::next_difficulty : !snap.in_town) return std::nullopt;
     const int gate = d2d::game::waypoint_index(*world.game_data, d2d::rules::level_ids::kLutGholein);
-    if (gate < 0 || !world.lead().character.header.waypoint(0, gate)) return std::nullopt;
+    if (gate < 0 || !world.actor->character.header.waypoint(0, gate)) return std::nullopt;
     const bool under_way = std::exchange(shield_trip_, false);
     if (gold_each(world) < std::int64_t(snap.level) * snap.level * (under_way ? kToGoOn : kToSetOut) || !shield_base_short(world)) return std::nullopt;
     shield_trip_ = true;
@@ -559,7 +560,7 @@ Errand Brain::muster(const Snapshot& snap, const Errand& story) {
     muster_from_ = story.level;
     if (throne && world.level->id == story.level) {
         const bool corpses = std::ranges::any_of(world.fight.monsters, [&](const auto& corpse) {
-            return corpse.usable_corpse() && std::hypot(corpse.unit.x - world.lead().player.x, corpse.unit.y - world.lead().player.y) <= kRaiseReach
+            return corpse.usable_corpse() && std::hypot(corpse.unit.x - world.actor->player.x, corpse.unit.y - world.actor->player.y) <= kRaiseReach
                 && world.fight.corpse_takes(d2d::rules::ServerStartFunction::kRaiseSkeleton, corpse); });
         if (army.alive == 0 && !corpses && !going_home_ && has_portal(world) && fighter_.hostiles(world, kThroneReach) > 0) {
             mustering_ = going_home_ = fleeing_ = true;
@@ -660,7 +661,7 @@ Errand Brain::next(const Snapshot& snap) {
 void Brain::field(const Snapshot& snap, Decision& decision) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto errand = next(snap);
     if (errand.kind != errand_.kind || errand.label != errand_.label || errand.level != errand_.level || errand.object != errand_.object || errand.npc != errand_.npc) {
         stage_ = tries_ = wait_ = errand_ticks_ = 0;
@@ -714,10 +715,10 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
         && std::ranges::count_if(world.fight.monsters, &d2d::game::Monster::alive) <= 1;
     const bool leveling = errand.kind == Kind::level_up;
     // To the Countess for runes, past everyone on the way; on a party's other errands past what's deadly.
-    const bool skips = rune_run_ || (!leveling && errand.kind != Kind::clear && std::ranges::any_of(world.players, &d2d::game::World::Player::offline_follower)
+    const bool skips = rune_run_ || (!leveling && errand.kind != Kind::clear && follower_here(world)
                                      && deadly_near(world));
     // With a hero down she fights where she is, and no jump is allowed (Walker::jump): passing by left the fallen behind.
-    const bool all_up = std::ranges::none_of(world.players, [](const auto& member) { return member->ghost || member->body; });
+    const bool all_up = !rescue_here(world);
     const bool jumping = world.party_teleport && skips && all_up && !going_home_ && teleport_here(world) >= 0 && errand.level > 0 && world.level->id != errand.level;
     // Alex's: alone from Nightmare on she passes everyone by to the Viper Amulet, to the altar itself, and so to Khalim's
     // Brain. The vipers are immune to cold in Hell, and a third of her time there went on them and the Lost City's.
@@ -872,7 +873,7 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
         // Back to town after a fight, the same way out again is no standstill: over two levels it had emptied a party
         // was two minutes with nothing gained, and began a new game with everyone in its way alive again.
         if (snap.in_town) {
-            const std::int64_t earned = world.lead().character.stats.get(d2d::d2s::kExp);
+            const std::int64_t earned = world.actor->character.stats.get(d2d::d2s::kExp);
             if (earned > town_exp_) trail_.clear();
             town_exp_ = earned;
         }
@@ -885,7 +886,7 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
     }
     // Nothing gained and nowhere new for minutes on end: a new game shakes it off.
     const auto& seen = explored_[snap.level_id].rooms;
-    const std::int64_t progress = world.lead().character.stats.get(d2d::d2s::kExp) * 64 + std::int64_t(snap.items.size()) + std::ranges::count(seen, true) * 7;
+    const std::int64_t progress = world.actor->character.stats.get(d2d::d2s::kExp) * 64 + std::int64_t(snap.items.size()) + std::ranges::count(seen, true) * 7;
     if (progress != progress_) { progress_ = progress; still_ = 0; }
     // Ground not walked yet on this errand: a long way back over a known level is no standstill.
     if (trail_.emplace(snap.level_id, int(snap.x) / 8, int(snap.y) / 8).second) still_ = 0;
