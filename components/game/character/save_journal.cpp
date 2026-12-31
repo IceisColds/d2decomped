@@ -3,7 +3,7 @@
 //
 // The journal, little-endian: "D2SJ", u32 version, u32 size, u32 checksum
 // at 0x0C (the .d2s's own sum, which skips those four bytes), u32 files;
-// each a u16 length and its name (UTF-8, no folder), the u64 hash of what
+// each a u16 length and its name (UTF-8, plain or a leader's party member), the u64 hash of what
 // it was, and a u32 length and its new bytes. It reaches the disk whole
 // before the first file changes, so one that doesn't parse changed nothing.
 #include "save_journal.hpp"
@@ -70,6 +70,32 @@ bool plain_name(std::string_view name) {
     return !name.empty() && name != "." && name != ".." && name.find_first_of(std::string_view("/\\:\0", 4)) == std::string_view::npos;
 }
 
+// Only the roster directory beside its leader's save may cross the journal's
+// single-folder boundary. Never follow a redirected party directory.
+bool party_name(const fs::path& dir, std::string_view name, const auto& includes) {
+    const auto slash = name.find('/');
+    if (slash == std::string_view::npos) return false;
+    const auto folder = name.substr(0, slash), member = name.substr(slash + 1);
+    constexpr std::string_view suffix = "-party";
+    if (!plain_name(folder) || !folder.ends_with(suffix) || folder.size() <= suffix.size()
+        || !plain_name(member) || !member.ends_with(".d2s") || member.size() <= 4) return false;
+    const auto leader = folder.substr(0, folder.size() - suffix.size());
+    if (leader.find('.') != std::string_view::npos || member.find('.') != member.size() - 4
+        || !includes(std::string(leader) + ".d2s")) return false;
+    std::error_code error;
+    const auto base = fs::canonical(dir, error);
+    if (error) return false;
+    const auto expected = path_of(base, std::string(folder));
+    const auto actual = fs::canonical(expected, error);
+    return !error && actual == expected && fs::is_directory(actual, error);
+}
+
+std::string relative_name(const fs::path& dir, const fs::path& path) {
+    if (path.parent_path() == dir) return name_of(path);
+    if (path.parent_path().parent_path() != dir) return {};
+    return name_of(path.parent_path()) + "/" + name_of(path);
+}
+
 // Its bytes, empty when there's none; nullopt when it's there but can't be read.
 std::optional<std::vector<std::byte>> read_file(const fs::path& path) {
     std::error_code error;
@@ -117,7 +143,7 @@ std::optional<std::vector<Entry>> decode_journal(std::span<const std::byte> byte
 
 }  // namespace
 
-std::vector<std::byte> encode_journal(const std::vector<PendingFile>& files) {
+static std::vector<std::byte> encode_batch(const fs::path& dir, const std::vector<PendingFile>& files) {
     std::vector<std::byte> out;
     const auto magic = std::as_bytes(std::span(kMagic));
     out.insert(out.end(), magic.begin(), magic.end());
@@ -126,7 +152,7 @@ std::vector<std::byte> encode_journal(const std::vector<PendingFile>& files) {
     put(out, std::uint32_t{ 0 });
     put(out, std::uint32_t(files.size()));
     for (const auto& file : files) {
-        const auto name = name_of(file.path);
+        const auto name = relative_name(dir, file.path);
         put(out, std::uint16_t(name.size()));
         const auto letters = std::as_bytes(std::span(name));
         out.insert(out.end(), letters.begin(), letters.end());
@@ -141,13 +167,24 @@ std::vector<std::byte> encode_journal(const std::vector<PendingFile>& files) {
     return out;
 }
 
+std::vector<std::byte> encode_journal(const std::vector<PendingFile>& files) {
+    return encode_batch(files.empty() ? fs::path{} : files.front().path.parent_path(), files);
+}
+
 std::string commit_files(const fs::path& dir, const std::vector<PendingFile>& files) {
-    for (const auto& file : files)
-        if (!plain_name(name_of(file.path)) || file.path.parent_path() != dir) return "not a file of " + dir.string() + ": " + file.path.string();
+    const auto includes = [&](const std::string& leader) {
+        return std::ranges::find(files, path_of(dir, leader), &PendingFile::path) != files.end();
+    };
+    for (const auto& file : files) {
+        const auto name = relative_name(dir, file.path);
+        const bool local = file.path.parent_path() == dir;
+        if (local ? !plain_name(name) : dir.empty() || !party_name(dir, name, includes))
+            return "not a file of " + dir.string() + ": " + file.path.string();
+    }
     std::error_code error;
     fs::create_directories(dir, error);
     const auto journal = dir / kJournalName;
-    if (auto why = d2d::d2s::write_file_atomic(journal, encode_journal(files)); !why.empty()) return why;
+    if (auto why = d2d::d2s::write_file_atomic(journal, encode_batch(dir, files)); !why.empty()) return why;
     for (std::size_t written = 0; written < files.size(); ++written) {
         auto why = d2d::d2s::write_file_atomic(files[written].path, files[written].after);
         if (why.empty()) continue;
@@ -176,7 +213,10 @@ JournalResult finish_journal(const fs::path& dir) {
         return JournalResult::kNone;
     }
     const auto known = [&](const Entry& entry) {
-        if (!plain_name(entry.name)) return false;
+        const auto includes = [&](const std::string& leader) {
+            return std::ranges::find(*entries, leader, &Entry::name) != entries->end();
+        };
+        if (!plain_name(entry.name) && !party_name(dir, entry.name, includes)) return false;
         const auto now = read_file(path_of(dir, entry.name));
         return now && (hash_of(*now) == entry.before || *now == entry.after);
     };
