@@ -162,7 +162,7 @@ auto ClientSession::input(const Mouse& mouse, bool over_ui) const -> std::vector
             if (live) use_hand(true, view.monsters[std::size_t(hovered_monster_index)].id);
             else if (hostile_player) use_hand(true, int(hostile_player->id), false, 0);
             else if (hovered_ground() >= 0) out.push_back(cmd::Pickup{ view.ground[std::size_t(hovered_ground())].id });
-            else if (hovered_npc >= 0 || (hovered_npc <= -2000 && hovered_npc > -2000 - int(d2d::game::World::kGamePortals)) || (hovered_npc <= -3000 && hovered_npc > -3016)
+            else if (hovered_npc >= 0 || (hovered_npc <= -2000 && hovered_npc > -3000 && d2d::game::World::portal_clicks(-2000 - hovered_npc)) || (hovered_npc <= -3000 && hovered_npc > -3016)
                      || (hovered_npc <= -4000 && hovered_npc > -4000 - int(view.others.size())))
                 out.push_back(cmd::Interact{ hovered_npc });
             else if (function_held(keys::kStandStill)) use_hand(true, -1);   // 0x7a0664: no step, the skill there
@@ -525,7 +525,7 @@ auto ClientSession::pad_pick(const PadPlayer& player_pad, const UnitState& unit,
                 things.push_back({ int(i), state ? state->x : npc.x, state ? state->y : npc.y });
             }
         for (const auto& portal : view.portals)  // Interact's ids, as the mouse's hover names them (Cain's, 8, has no name)
-            if (portal.which < int(d2d::game::World::kGamePortals)) things.push_back({ -2000 - portal.which, portal.x, portal.y });
+            if (d2d::game::World::portal_clicks(portal.which)) things.push_back({ -2000 - portal.which, portal.x, portal.y });
         for (const auto& corpse : view.corpses) things.push_back({ -3000 - corpse.which, corpse.x, corpse.y });
         // A cave mouth or stairs: the mouse clicks its Select box (World::warp_clicked), the pad aims at its tile unit.
         // One with no box goes through the object by it (a trapdoor, the temple stairs), already a thing above.

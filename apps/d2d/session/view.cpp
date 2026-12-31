@@ -290,7 +290,7 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
     // animdata's TPOPHTH runs 15 frames at 256 (600 ms), and drawn at that
     // OP wrapped back to its first frames. The room draw is in assign_portals.
     for (const auto& portal : view.portals) {
-        const std::string* title = portal.which < int(d2d::game::World::kGamePortals) ? level_title(scene, view, portal.destination) : nullptr;
+        const std::string* title = d2d::game::World::portal_clicks(portal.which) ? level_title(scene, view, portal.destination) : nullptr;
         const auto [mode, mode_ms] = portal_mode(scene, portal, now_ms);
         const Npc& look = portal_look(scene, portal.which);
         out.push_back({ portal.x, portal.y, &scene.npc_anim(look, mode), 0, title,
@@ -801,7 +801,7 @@ auto ClientSession::automap_frame() -> void {
         for (const auto& monster : view.monsters) if (monster.alive()) npc_mark(monster.npc, monster.unit.x, monster.unit.y);
         for (const auto& portal : view.portals) {
             // A game slot's red one (object 60) as the object above: no mark on those six levels.
-            const bool game_slot = portal.which < int(d2d::game::World::kGamePortals);
+            const bool game_slot = d2d::game::World::portal_clicks(portal.which);
             const bool red = game_slot && d2d::game::World::portal_object(std::size_t(portal.which)) == d2d::rules::object_ids::kPermanentPortal;
             if (close_by(portal.x, portal.y) && ((game_slot && !red) || !std::ranges::contains(std::array{ 0x6f, 0x70, 0x75, 0x7d, 0x7e, 0x7f }, level->id)))
                 add(portal.x, portal.y, kYellow);

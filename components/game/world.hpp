@@ -671,6 +671,8 @@ struct World {
     // the other players' town portals, a pair each (Player::portal_pair).
     // A portal's other end is k ^ 1.
     struct Portal { const Level* level = nullptr; float x = 0, y = 0; std::uint32_t born = 0; };
+    // Cain's (object 189, the client's number kGamePortals) alone takes no click; the followers' town portals come after it.
+    [[nodiscard]] static constexpr bool portal_clicks(int which) { return which >= 0 && which != int(kGamePortals); }
     static constexpr std::size_t kGamePortals = 20, kTemplePortal = 8, kCowPortal = 10, kGibbetPortal = 12, kHellPortals = 14;
     // A slot's objects.txt row: 60 (PP, red) for [2..5] and [8..11]
     // (FUN_005a9930, FUN_0056d130, FUN_0058af90, FUN_00594140 make object

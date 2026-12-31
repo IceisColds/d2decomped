@@ -774,17 +774,18 @@ auto World::portal_lets_in(std::size_t end, std::uint32_t now_ms) -> bool {
         const std::size_t pair = end & ~std::size_t(1);
         const bool own = pair == actor->portal_pair, town_portal = portal_object(end) == 59;
         const Player& asker = *actor;
-        bool hostilities = false, stranger = false;
+        bool hostilities = false, stranger = false, follower = false;
         each_in_game([&](Player& other, int) {
             if (other.id == asker.id) return;
             if (asker.relations.get(asker.id, other.id, d2d::rules::kRelationHostile) != 0) hostilities = true;
             if (town_portal && other.portal_pair == pair && !same_party(asker, other)) stranger = true;
+            if (other.portal_pair == pair && other.offline_follower) follower = true;      // d2d's own: as good as the leader's
         });
         if (hostilities && !own) return false;
         const bool declared = asker.hostile_at && now_ms < *asker.hostile_at + 5000u;
         if (declared || (!own && stranger)) { fight.impossible(now_ms); return false; }
         const Level* leads_to = portal[end ^ 1].level;
-        if (town_portal && !own && leads_to && std::size_t(leads_to->id) < game_data->level_quest.size())
+        if (town_portal && !own && !follower && leads_to && std::size_t(leads_to->id) < game_data->level_quest.size())
             if (const int quest = game_data->level_quest[std::size_t(leads_to->id)][fight.game_expansion ? 1 : 0]; quest > 0 && !d2d::rules::quest::bit(quests(), quest, 0)) {
                 fight.impossible(now_ms);
                 return false;

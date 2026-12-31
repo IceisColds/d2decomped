@@ -154,7 +154,7 @@ Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave, int
         return leads < LevelGraph::kLevels ? leads : 0;
     };
     std::vector<std::pair<int, int>> standing;
-    for (std::size_t slot = 2; slot + 1 < world.portal.size(); ++slot)
+    for (std::size_t slot = 2; slot < world.portal.size(); ++slot)
         if (const auto* level = world.portal[slot].level; level && level->id > 0 && level->id < LevelGraph::kLevels && leads_to(slot) > 0)
             standing.emplace_back(level->id, leads_to(slot));
     graph.portals(std::move(standing));
@@ -179,8 +179,9 @@ Hop next_hop_to(World& world, LevelGraph& graph, int target, bool can_leave, int
                 by_waypoint = float(distance[std::size_t(level)]);
                 lit = level;
             }
-    // The portals standing on this level: the player's own, the quests' red ones.
-    for (std::size_t slot = 0; slot + 1 < world.portal.size(); ++slot) {
+    // The portals standing on this level: the player's own, the quests' red ones, the followers'. The last of them counts
+    // too: the leader of eight went home by the eighth's, never saw its other end, and walked back from the waypoint.
+    for (std::size_t slot = 0; slot < world.portal.size(); ++slot) {
         if (world.portal[slot].level != world.level) continue;
         const int leads = leads_to(slot);
         if (leads <= 0 || (slot < 2 && leads == shunned)) continue;

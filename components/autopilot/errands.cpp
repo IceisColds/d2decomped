@@ -132,6 +132,9 @@ private:
     // The scroll, the stones, the cage.
     void cain() {
         const int quest = rules::CainQuest::kQuest, town = ids::kRogueEncampment;
+        // Freed, he walks to a portal of his own, and only once he's through is he in the camp.
+        if (world_.level && world_.level->id == ids::kTristram && world_.cain_walk.npc >= 0)
+            add({ .kind = Kind::wait, .label = "Cain's way home", .quest = quest, .level = ids::kTristram, .object = rules::object_ids::kGibbet, .optional = true });
         if (done(quest) || bit(quest, 14) || !due(8) || world_.cain.state == 7 || passes_by(quest)) return;
         if (bit(quest, 1)) { talk("Cain: Akara", quest, town, who::kAkara, true); return; }
         if (has("bks")) { talk("Scroll of Inifuss: Akara", quest, town, who::kAkara, true); return; }
@@ -140,7 +143,8 @@ private:
             add({ .kind = Kind::operate, .label = "Cain's cage", .quest = quest, .level = ids::kTristram, .object = rules::object_ids::kGibbet, .optional = true });
             return;
         }
-        if (has("bkd")) {
+        // The last stone takes the scroll, and the way opens a little later: without it they set off for the tree again.
+        if (has("bkd") || stones.stones_done) {
             // The stone the order names next; the first touch draws the order.
             const int stone = stones.ordered && stones.touched < int(stones.order.size()) ? stones.order[std::size_t(stones.touched)] : rules::object_ids::kStoneAlpha;
             add({ .kind = stones.stones_done ? Kind::wait : Kind::operate, .label = "Cairn Stones", .quest = quest, .level = ids::kStonyField, .object = stone, .optional = true });
