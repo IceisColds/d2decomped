@@ -293,7 +293,8 @@ private:
     int heal_at_ = -1000, guard_heal_at_ = -1000, mana_at_ = -1000;
     TownTrips trips_;
     int level_at_ = -1, still_ = 0;                // the watchdog's: where, and for how long nothing came of it
-    std::int64_t progress_ = -1, town_exp_ = 0;     // experience as it last came to town
+    std::int64_t town_exp_ = 0;                    // experience as it last came to town
+    std::map<int, std::int64_t> progress_;         // by level
     std::map<int, int> worn_;                      // a boss about by its id -> its life when that last counted as progress
     bool was_dead_ = false, going_home_ = false, fleeing_ = false, town_done_ = false, farm_locked_ = false;
     bool baal_stocked_ = false;

@@ -491,10 +491,16 @@ bool Fighter::leaves_kill(const World& world) {
 }
 
 void Fighter::forget() {
+    crossed();
+    ignored_.clear();
+}
+
+// The monsters by the edge are the same ones from the other side. A Barbarian who had given up on one he couldn't reach
+// went back for it each time he stepped into the Chaos Sanctuary, seven hours long (2026-12-31).
+void Fighter::crossed() {
     target_ = -1;
     no_progress_ = retreat_ = turns_ = commit_till_ = 0;
     lives_ = {};
-    ignored_.clear();
     caged_.clear();
     approach_.reset();
     perch_ = {};

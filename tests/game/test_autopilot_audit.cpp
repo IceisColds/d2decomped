@@ -98,6 +98,11 @@ int main() try {
     d2d::autopilot::Fighter clean;
     std::printf("pack: fresh=%d ignored=%d sight=%d\n", clean.hostiles(world, 3.f), fighter.hostiles(world, 3.f), fighter.in_sight(world, 3.f));
     assert(clean.threats(world, 3.f) == 6 && fighter.hostiles(world, 3.f) == 0 && fighter.threats(world, 3.f) == 6);
+    // Over the level's edge they're still left alone; somewhere else is a new start.
+    auto elsewhere = fighter;
+    fighter.crossed();
+    elsewhere.forget();
+    assert(fighter.hostiles(world, 3.f) == 0 && elsewhere.hostiles(world, 3.f) == 6);
     // Behind a wall no one shoots over, those left alone are no danger.
     const std::size_t wide = std::size_t(open.ds1.width()) * 5;
     for (std::size_t row = 0; row < std::size_t(open.ds1.height()) * 5; ++row) open.walk[row * wide + 227] = 4;

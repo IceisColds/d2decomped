@@ -69,6 +69,7 @@ public:
     // Whether the monster it's fighting is still hostile and within `reach` cells of (x, y).
     [[nodiscard]] bool engaged_near(const d2d::game::World& world, float spot_x, float spot_y, float reach) const;
     void forget();
+    void crossed();                              // over a level's edge on foot: those left alone stay so
     // Only what's within `reach` cells of (x, y) is fought from now on: a follower's leader stands there.
     void guard(float spot_x, float spot_y, float reach) { guard_x_ = spot_x; guard_y_ = spot_y; guard_reach_ = reach; help_reach_ = 0; }
     // Or within `reach` cells of there: what the leader is fighting.

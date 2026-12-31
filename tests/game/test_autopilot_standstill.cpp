@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
 // Two minutes with nothing gained and nowhere new begin a new game. The way out of town after a trip there isn't that,
-// when something was killed since the last one; round and round with nothing gained is.
+// when something was killed since the last one; round and round with nothing gained is, potions drunk or not.
 
 #include <autopilot.hpp>
+#include <d2s_items.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
@@ -66,6 +67,27 @@ int main() try {
     std::printf("a new game begun: at first %d, on the way out after a fight %d, after nothing %d\n", int(settled), int(after_fight), int(after_nothing));
     std::fflush(stdout);
     assert(!settled && !after_fight && after_nothing);
+
+    // Drinking one after another gains nothing.
+    auto& items = world.lead().character.items;
+    d2d::d2s::Item potion;
+    potion.id = 9001;
+    potion.code = "hp1";
+    potion.identified = true;
+    potion.location = d2d::d2s::item_location::kStored;
+    potion.panel = d2d::d2s::item_panel::kStash;
+    bool drinking = false;
+    for (int round = 0; round < 60 && !drinking; ++round) {
+        if (round % 2 == 0) items.push_back(potion);
+        else items.pop_back();
+        for (int tick = 0; tick < 100 && !drinking; ++tick) {
+            world.fight.monsters.clear();
+            drinking = brain.tick(d2d::autopilot::snapshot_from(world)).action == d2d::autopilot::ClientAction::save_and_restart;
+        }
+    }
+    std::printf("a new game begun with only potions coming and going: %d\n", int(drinking));
+    std::fflush(stdout);
+    assert(drinking);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_autopilot_standstill: %s\n", error.what());

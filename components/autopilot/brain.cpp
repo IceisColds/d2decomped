@@ -865,7 +865,7 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
     for (const auto& monster : world.fight.monsters)
         if (monster.hit_points <= 0 && monster.align == 0) slain_.insert(monster.super >= 0 ? kSuperUnique + monster.super : monster.type);
     if (snap.level_id != level_at_) {
-        level_at_ = snap.level_id;
+        const int came_from = std::exchange(level_at_, snap.level_id);
         // From one town to another by waypoint: this one's chores are still to do.
         if (snap.in_town && (errand_.label == "Akara: skills reset" || errand_.label == kFara)) { town_done_ = false; reset_town(town_); }
         stage_ = 0;
@@ -882,12 +882,17 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
         loot_item_ = -1;
         wayside_ = -1;
         if (!snap.in_town) { town_done_ = false; reset_town(town_); }
-        fighter_.forget();
+        const bool on_foot = !snap.in_town && !std::ranges::contains(d2d::rules::level_ids::kActTowns, came_from)
+            && std::ranges::any_of(world.level->nearby, [&](const auto& neighbour) { return neighbour.level->id == came_from; });
+        if (on_foot) fighter_.crossed();
+        else fighter_.forget();
     }
     // Nothing gained and nowhere new for minutes on end: a new game shakes it off.
     const auto& seen = explored_[snap.level_id].rooms;
-    const std::int64_t progress = world.actor->character.stats.get(d2d::d2s::kExp) * 64 + std::int64_t(snap.items.size()) + std::ranges::count(seen, true) * 7;
-    if (progress != progress_) { progress_ = progress; still_ = 0; }
+    // Potions come and go with nothing gained, and to and fro between two levels each has its own rooms.
+    const auto things = std::ranges::count_if(snap.items, [](const ItemView& item) { return !is_potion(item.code); });
+    const std::int64_t progress = world.actor->character.stats.get(d2d::d2s::kExp) * 64 + std::int64_t(things) + std::ranges::count(seen, true) * 7;
+    if (const auto [known, fresh] = progress_.try_emplace(snap.level_id, progress); fresh || known->second != progress) { known->second = progress; still_ = 0; }
     // Ground not walked yet on this errand: a long way back over a known level is no standstill.
     if (trail_.emplace(snap.level_id, int(snap.x) / 8, int(snap.y) / 8).second) still_ = 0;
     // Nor is a long fight that wears a boss down: a party was out of the game with the last Ancient at a twelfth of his life.
