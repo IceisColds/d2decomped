@@ -123,6 +123,22 @@ bool lay_down(const World& world, std::vector<d2d::game::Command>& commands) {
     return false;
 }
 
+bool stow_part(const World& world, std::vector<d2d::game::Command>& commands) {
+    const auto& lead = world.lead();
+    if (lead.held || !carried(world, "box")) return false;
+    for (const std::string_view made : { std::string_view("hst"), std::string_view("qf2") })
+        for (const auto part : parts_of(made)) {
+            const auto* item = carried(world, part);
+            if (!item || item->location != place::kStored || item->panel != panel::kInventory) continue;
+            const auto [column, row] = room_in(world, panel::kCube, *item);
+            if (column < 0) continue;
+            commands.emplace_back(cmd::ToCursor{ item->id });
+            commands.emplace_back(cmd::ToGrid{ panel::kCube, column, row });
+            return true;
+        }
+    return false;
+}
+
 // d2d's own: in full bags the cheapest things were laid down one by one, wherever they lay, till a Flail's two by three
 // cells happened to be free: every potion went, and with none left to go the quest began again. Of all the places of
 // `wanted`'s size, the one that costs least is cleared, a thing a tick: moved to other free cells, or laid down.

@@ -114,6 +114,8 @@ bool make_way(const d2d::game::World& world, const d2d::d2s::Item& wanted, std::
 // Lays down what the leader holds where nothing's free: a person's gear changes places with something in the bags that
 // may go instead. False when nothing may.
 bool lay_down(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+// A part of the Horadric Staff or Khalim's Will from the leader's bags into the Cube. Whether one went.
+bool stow_part(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // The healing and mana potions to sell so that `item` fits the bags: none when it does already, nullopt when they can't.
 [[nodiscard]] std::optional<std::vector<int>> potions_in_way(const d2d::game::World& world, const d2d::d2s::Item& item);
 // Buys `good` from the open store, the potions in its way sold first. True when any were.

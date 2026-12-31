@@ -90,6 +90,7 @@ int main() try {
 
     auto& items = lead.character.items;
     const auto bagged = [](const d2d::d2s::Item& item) { return item.location == d2d::d2s::item_location::kStored && item.panel == d2d::d2s::item_panel::kInventory; };
+    const auto stored = [](const d2d::d2s::Item& item) { return item.location == d2d::d2s::item_location::kStored; };
     std::erase_if(items, bagged);
     const auto& layout = data->inv_layout[std::size_t(lead.character.header.cls)];
     assert(layout.cols == 10 && layout.rows == 4);
@@ -165,14 +166,15 @@ int main() try {
     items.erase(std::ranges::find_if(items, [](const auto& item) { return item.location == d2d::d2s::item_location::kBelt && item.code == "mp3"; }));
     while (count(false) >= d2d::autopilot::potions_wanted(world, false))
         items.erase(std::ranges::find_if(items, [](const auto& item) { return item.location == d2d::d2s::item_location::kBelt && item.code == "mp3"; }));
-    const auto packed = std::ranges::count_if(items, bagged), drinks = count(false);
+    const auto beside_flail = [&](const d2d::d2s::Item& item) { return bagged(item) && item.code != "qf1"; };      // that goes into the Cube
+    const auto packed = std::ranges::count_if(items, beside_flail), drinks = count(false);
     world.loot.put({ .code = "mp3", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
     play(300, [&] { return count(false) > drinks; });
-    assert(count(false) == drinks + 1 && std::ranges::count_if(items, bagged) == packed);
+    assert(count(false) == drinks + 1 && std::ranges::count_if(items, beside_flail) == packed);
     std::puts("OK: a potion for the belt costs nothing in the bags");
 
     // Nothing but what she needs and rejuvenation potions: four of those stay.
-    std::erase_if(items, bagged);
+    std::erase_if(items, stored);
     pack("box", 0, 0), pack("qey", 0, 2), pack("qbr", 1, 2), pack("qhr", 0, 3), pack("tbk", 2, 0), pack("ibk", 2, 2);
     for (auto [column, row] = spare(); column >= 0; std::tie(column, row) = spare()) pack("rvs", column, row);
     world.loot.put({ .code = "qf1", .quality = 2 }, float(lead.player.x), float(lead.player.y), 1, world.fight.spawning.game, 1000);
@@ -181,7 +183,7 @@ int main() try {
     std::puts("OK: rejuvenation potions make way too");
 
     // Rich and alone, the bags full of potions she wants and runes: some of the potions go, a few stay.
-    std::erase_if(items, bagged);
+    std::erase_if(items, stored);
     lead.character.stats.values[d2d::d2s::kGoldBank] = 250000;
     pack("box", 0, 0), pack("qey", 0, 2), pack("qbr", 1, 2), pack("qhr", 0, 3), pack("tbk", 2, 0), pack("ibk", 2, 2);
     for (int column = layout.cols - 1; column >= 0; --column)
@@ -202,7 +204,7 @@ int main() try {
 
     // Alone and short of gold, bags full of potions: a plate that sells for more than those in its place is taken, a cap isn't.
     lead.character.stats.values[d2d::d2s::kGoldBank] = 20000;
-    std::erase_if(items, bagged);
+    std::erase_if(items, stored);
     pack("box", 0, 0), pack("tbk", 2, 0), pack("ibk", 2, 2);
     for (auto [column, row] = spare(); column >= 0; std::tie(column, row) = spare()) pack(column % 2 == 0 ? "hp3" : "mp3", column, row);
     const auto full = count(true) + count(false);

@@ -1313,6 +1313,9 @@ int dear_loot(const World& world, const Item& item) {
 
 bool worth_picking(const World& world, const Item& item) {
     const auto& character = world.actor->character;
+    // A quest's chest and boss drop one for each in the game, and a hero may hold one: the leader of eight tried each of
+    // the other seven for five seconds, and stood 40 to 65 seconds by each of Khalim's chests (2026-12-31).
+    if (world.loot.character == &character && !world.loot.may_take(item)) return false;
     const int level = int(character.stats.get(d2d::d2s::kLevel));
     // The leader operates quest objects and the Cube for the party.
     if (is_quest_item(world, item) || item.code == "box") {

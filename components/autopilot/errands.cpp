@@ -41,6 +41,7 @@ public:
             if (difficulty_ < 2) return { .kind = Kind::next_difficulty, .label = "The next difficulty" };
             return { .kind = Kind::finished, .label = "Story done" };
         }
+        assemble();
         switch (act) {
         case 0: act1(); break;
         case 1: act2(); break;
@@ -183,6 +184,13 @@ private:
             talk("Duriel: Meshif", tombs, town, who::kMeshif);
         }
         add({ .kind = Kind::caravan, .label = "Sail to Kurast", .level = town, .npc = who::kMeshif });
+    }
+
+    // With every part in hand it's made at once, whatever else the act still has to do.
+    void assemble() {
+        if (!has("box")) return;
+        if (!done(rules::HoradricStaffQuest::kQuest) && has("msf") && has("vip") && !has("hst")) add({ .kind = Kind::cube, .label = "Horadric Staff", .quest = rules::HoradricStaffQuest::kQuest, .code = "hst" });
+        if (!done(rules::BlackenedTempleQuest::kQuest) && has("qf1") && has("qey") && has("qbr") && has("qhr") && !has("qf2")) add({ .kind = Kind::cube, .label = "Khalim's Will", .quest = rules::KhalimQuest::kQuest, .code = "qf2" });
     }
 
     // The Cube, the shaft, the amulet: the Horadric Staff.
