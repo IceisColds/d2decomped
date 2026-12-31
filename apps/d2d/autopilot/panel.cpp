@@ -1,6 +1,7 @@
 #include "autopilot/panel.hpp"
 
 #include "autopilot/hud.hpp"
+#include "panels/wide_hud.hpp"
 
 #include <algorithm>
 #include <array>
@@ -30,6 +31,11 @@ constexpr Colour kGreen{ 112, 196, 104 }, kAmber{ 236, 178, 70 }, kRed{ 206, 84,
 // Party that ends where the right-hand panels begin (x 400).
 constexpr int kLeftEdge = 80, kPartyEnd = 241;
 constexpr Rect kStatus{ kLeftEdge, 74, 318, 64 };
+
+constexpr Rect lowered(Rect rect, const Model& model) {
+    if (model.party_portraits) rect.y += client::kPortraitsDrop;
+    return rect;
+}
 // The expanded panel, centred, above the bottom control bar.
 constexpr Rect kPanel{ 50, 22, 700, 524 };
 constexpr int kPad = 24;                          // the panel's inner margin
@@ -230,8 +236,8 @@ void draw_compact(Canvas& canvas, const Model& model, int mouse_x, int mouse_y) 
         box(canvas, rect, rect.contains(mouse_x, mouse_y) ? kHover : kRaised, kBronze);
         canvas.text(rect.mid_x(), rect.mid_y(), label, Face::small, kParchment, Align::centre);
     };
-    small_button(kStatusPause, model.status.paused ? "Resume" : "Pause");
-    small_button(kStatusPanel, "Panel");
+    small_button(lowered(kStatusPause, model), model.status.paused ? "Resume" : "Pause");
+    small_button(lowered(kStatusPanel, model), "Panel");
 }
 
 // --- expanded panel: frame -------------------------------------------------------
@@ -1299,7 +1305,7 @@ void draw_battle(Canvas& canvas, const Model& model, const Battle& run) {
     const auto& best = journal.records()[std::size_t(run.difficulty)][index];
     const bool active = run.result == Result::active, won = run.result == Result::victory;
     const auto colour = active ? kAmber : won ? kGreen : kRed;
-    const Rect card{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 95 };
+    const Rect card{ kStatus.x, lowered(kStatus, model).bottom() + 3, model.small_screen ? 220 : kStatus.wide, 95 };
     box(canvas, card, kInk, kBronzeDim, 230);
     accent(canvas, card, colour);
     const auto line = [&](int offset, const std::string& text, Colour ink) {
@@ -1417,7 +1423,7 @@ void draw_live(Canvas& canvas, const Model& model, bool live) {
         return;
     }
     const auto& totals = model.statistics->session();
-    const Rect header{ kStatus.x, kStatus.bottom() + 3, model.small_screen ? 220 : kStatus.wide, 42 };
+    const Rect header{ kStatus.x, lowered(kStatus, model).bottom() + 3, model.small_screen ? 220 : kStatus.wide, 42 };
     const auto label = [&](int y, const std::string& text, Colour colour) {
         canvas.text(header.x + 10, y, fit(canvas, text, Face::small, header.wide - 18), Face::small, colour);
     };
@@ -2102,8 +2108,8 @@ void Panel::optimize_gear(const std::function<autopilot::PartyPlan(std::string_v
 }
 
 Rect compact_rect(const Model& model) {
-    if (model.status.enabled) return kStatus;
-    return { model.party_available ? kPartyEnd : kLeftEdge, 46, 120, 23 };
+    if (model.status.enabled) return lowered(kStatus, model);
+    return lowered({ model.party_available ? kPartyEnd : kLeftEdge, 46, 120, 23 }, model);
 }
 Rect panel_rect() { return kPanel; }
 
@@ -2175,7 +2181,7 @@ Action Panel::press(int x, int y, const Model& model, d2d::autopilot::Brain& bra
         }
         if (!covers(x, y, model)) return Action::none;
         taken = true;
-        if (model.status.enabled && kStatusPause.contains(x, y)) return Action::toggle_pause;
+        if (model.status.enabled && lowered(kStatusPause, model).contains(x, y)) return Action::toggle_pause;
         expanded_ = true;   // anywhere else on it opens the panel
         return Action::none;
     }

@@ -91,6 +91,7 @@ struct Model {
     std::string area;                  // the level the hero is in
     bool local_game = true;            // false in a joined or hosted network game: no bot there
     bool party_available = false;      // the offline party roster can open
+    bool party_portraits = false;          // along the top: the button and the status box sit under them
     bool party_active = false;         // a hero has joined
     std::vector<PartyRow> party;
     std::int64_t unassigned = 0;

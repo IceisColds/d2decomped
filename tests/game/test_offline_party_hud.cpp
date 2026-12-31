@@ -6,7 +6,8 @@
 // An offline party follower (World::Player::offline_follower) shares the
 // leader's screen, so joining one used to count as a second pad player and
 // drop the life and mana orbs and the bottom bar. A LAN joiner (own_screen)
-// already left the bar up. A rule over the player list: made-up data
+// already left the bar up. The followers get portraits with their life: with the
+// bar back, co-op's own were gone and nobody's life showed. A rule over the player list: made-up data
 // (test_data.hpp), no game files.
 #include "session/coop_hud.hpp"
 #include "test_data.hpp"
@@ -33,6 +34,22 @@ int main() try {
     assert(world.screen_players() == 2);
     assert(!d2d::client::coop_hud_hidden(false, world));
 
+    // Their portraits: name, class and life, a sliver left still shows, 0 only when dead. Not the leader's own.
+    auto& follower = *world.players.back();
+    follower.character.name = "Nox";
+    follower.character.character_class = d2d::d2s::kNecromancer;
+    follower.character.stats.values[d2d::d2s::kMaxLife] = 1000 << 8;
+    const auto shown_life = [&](int points) {
+        follower.character.stats.values[d2d::d2s::kLife] = points << 8;
+        const auto shown = d2d::client::party_portraits(world);
+        assert(shown.size() == 1 && shown.front().name == "Nox" && shown.front().cls == d2d::d2s::kNecromancer);
+        return shown.front().life;
+    };
+    assert(shown_life(1000) == 100 && shown_life(250) == 25 && shown_life(1) == 1 && shown_life(0) == 0);
+    follower.ghost = true;
+    assert(shown_life(1000) == 0);
+    follower.ghost = false;
+
     // A LAN joiner still leaves the host's bar up.
     world.players.push_back(std::make_unique<World::Player>());
     world.players.back()->own_screen = true;
@@ -40,6 +57,7 @@ int main() try {
 
     // A pad partner shares the screen: couch co-op hides the classic bar.
     world.players.push_back(std::make_unique<World::Player>());
+    assert(d2d::client::party_portraits(world).size() == 1);
     assert(d2d::client::coop_hud_hidden(false, world));
     assert(!d2d::client::coop_hud_hidden(true, world));    // a joined net game keeps it
 

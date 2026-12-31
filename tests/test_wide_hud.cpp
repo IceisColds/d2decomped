@@ -30,6 +30,7 @@ int main() try {
         assert(edges.overlay_mouse(81 - offset, false) == 81);
         assert(edges.overlay_mouse(81, true) == 81);
         assert(edges.party(80 - offset, 46) && edges.party(234 - offset, 68));
+        assert(edges.party(80 - offset, 90, 44) && !edges.party(80 - offset, 68, 44));
         assert(!edges.party(79 - offset, 46) && !edges.party(235 - offset, 68));
         assert(edges.left_mouse(117 - offset) == 117);
         assert(edges.right_mouse(width - 165 - offset) == classic - 165);

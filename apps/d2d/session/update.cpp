@@ -121,7 +121,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         Mouse mouse = frame_mouse;             // the menu / mini-panel take their clicks from the rest
         if (offline_party.available && !net_game && !lan_client && !lan_host && !game_menu.open && !controls.open && !gold_box && !chat_typing) {
             const bool party_button = !offline_party.open && !hireling.open && !left_panel_open() && !autopilot_hud.open() && mouse.press_this_frame &&
-                HudEdges{ g_view_width, ui_width() }.party(mouse.x, mouse.y);
+                HudEdges{ g_view_width, ui_width() }.party(mouse.x, mouse.y, party_portraits(world).empty() ? 0 : kPortraitsDrop);
             // F8 is a skill key (F1-F8) until a hero has joined: the button opens the roster before that.
             const bool toggle = party_button || ((offline_party.enabled || offline_party.open) && std::ranges::contains(keys_this_frame, SDLK_F8));
             if (toggle || offline_party.open) {

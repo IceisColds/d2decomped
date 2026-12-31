@@ -3,6 +3,9 @@
 // Apart from ClientSession so a test can run the rule on a player list.
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace d2d::game {
 struct World;
 }
@@ -15,5 +18,12 @@ namespace d2d::client {
 // leader's screen (World::Player::offline_follower): the leader keeps the bar.
 // A joined net game keeps it too.
 [[nodiscard]] bool coop_hud_hidden(bool net_game, const d2d::game::World& world);
+
+// The offline party's heroes other than the leader, for the portraits.
+struct PartyPortrait {
+    int cls = 0, life = 0;                 // life in percent, 0 only when dead
+    std::string name;
+};
+[[nodiscard]] std::vector<PartyPortrait> party_portraits(const d2d::game::World& world);
 
 }  // namespace d2d::client

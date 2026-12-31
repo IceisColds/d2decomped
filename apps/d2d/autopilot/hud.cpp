@@ -93,6 +93,7 @@ autopilot_ui::Model model_of(const ClientSession& session) {
     if (model.local_game) model.expeditions = &session.loot_log.expeditions;
     model.party_available = session.offline_party.available && model.local_game;
     model.party_active = session.offline_party.enabled;
+    model.party_portraits = model.local_game && !party_portraits(session.world).empty();
     model.loot = session.loot_log.rows();
     model.loot_counts = session.loot_log.counts();
     model.loot_gold = session.loot_log.gold();

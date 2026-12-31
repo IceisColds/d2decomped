@@ -4,6 +4,9 @@
 
 namespace d2d::client {
 
+// How far the Party button and the autopilot's box move down when the party's portraits and names are over them.
+inline constexpr int kPortraitsDrop = 44;
+
 struct HudEdges {
     int width, classic;
     constexpr int right() const { return width - classic; }
@@ -12,7 +15,7 @@ struct HudEdges {
     constexpr int right_mouse(int x) const { return left_mouse(x) - right(); }
     constexpr int overlay_mouse(int x, bool expanded) const { return expanded ? x : left_mouse(x); }
     constexpr int map_origin(bool mini, bool left) const { return mini ? (left ? 0 : right()) : centre(); }
-    constexpr bool party(int x, int y) const { return left_mouse(x) >= 80 && left_mouse(x) < 235 && y >= 46 && y < 69; }
+    constexpr bool party(int x, int y, int drop = 0) const { return left_mouse(x) >= 80 && left_mouse(x) < 235 && y >= 46 + drop && y < 69 + drop; }
     constexpr int plate() const { return centre() + 200; }
 };
 

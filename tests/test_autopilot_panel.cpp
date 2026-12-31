@@ -118,6 +118,10 @@ int main() try {
         Model with_party = model;
         with_party.party_available = true;
         assert(compact_rect(with_party).x >= 235);          // the Party button ends there
+        with_party.party_portraits = true;                   // under the followers' portraits, which reach y 82
+        assert(compact_rect(with_party).y >= 84 && !panel.covers(250, 57, with_party) && panel.covers(250, 101, with_party));
+        with_party.status.enabled = true;
+        assert(compact_rect(with_party).y == 74 + 44);
         assert(!panel.covers(400, 300, model));
         // A press off the bar is not the panel's.
         Click outside = click(panel, 400, 300, model, brain);

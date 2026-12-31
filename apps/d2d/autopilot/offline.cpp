@@ -6,6 +6,7 @@
 #include "common.hpp"
 #include "items/items.hpp"
 #include "load.hpp"
+#include "panels/wide_hud.hpp"
 #include "render/world_view.hpp"
 #include "scene.hpp"
 #include "screen.hpp"
@@ -476,8 +477,9 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
     const auto count = session.world.players.size();
     if (!open) {
         if (session.game_menu.open || session.hireling.open || session.left_panel_open()) return;
-        box(80, 46, 155, 23);
-        text(89, 50, enabled ? std::format("F8   Party   {} / 8", count) : std::string("Party"), true);
+        const int drop = party_portraits(session.world).empty() ? 0 : kPortraitsDrop;
+        box(80, 46 + drop, 155, 23);
+        text(89, 50 + drop, enabled ? std::format("F8   Party   {} / 8", count) : std::string("Party"), true);
         return;
     }
     if (d2d::game::in_town(session.world.level) && selected_ >= 0) {

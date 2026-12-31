@@ -5,6 +5,9 @@
 
 #include <world.hpp>
 
+#include <algorithm>
+#include <cstdint>
+
 namespace d2d::client {
 
 auto coop_hud_hidden(bool net_game, const d2d::game::World& world) -> bool {
@@ -15,6 +18,18 @@ auto coop_hud_hidden(bool net_game, const d2d::game::World& world) -> bool {
         ++seats;
     }
     return seats > 1;
+}
+
+auto party_portraits(const d2d::game::World& world) -> std::vector<PartyPortrait> {
+    std::vector<PartyPortrait> shown;
+    for (const auto& player : world.players) {
+        if (!player || !player->offline_follower) continue;
+        const auto& hero = player->character;
+        const std::int64_t life = hero.stats.fixed(d2d::d2s::kLife), most = std::max<std::int64_t>(hero.stats.fixed(d2d::d2s::kMaxLife), 1);
+        const bool dead = player->ghost || player->body || life <= 0;
+        shown.push_back({ hero.character_class, dead ? 0 : int(std::clamp<std::int64_t>(life * 100 / most, 1, 100)), hero.name });
+    }
+    return shown;
 }
 
 }  // namespace d2d::client
