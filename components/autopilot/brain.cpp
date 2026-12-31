@@ -335,7 +335,7 @@ void TownTrips::made(unsigned needs, int now) {
 unsigned Brain::needs_town(const Snapshot& snap) const {
     unsigned needs = 0;
     const auto& world = *snap.world;
-    const auto& character = world.lead().character;
+    const auto& character = world.actor->character;
     const auto wealth = snap.gold + character.stats.get(d2d::d2s::kGoldBank);
     if (potion_count(snap, true) < 2 && wealth > 150) needs |= TownTrips::kHealing;
     if (casts_spells(world) && potion_count(snap, false) == 0 && percent(snap.mana, snap.max_mana) < 30 && wealth > 400) needs |= TownTrips::kMana;
@@ -403,7 +403,7 @@ bool wants_gold(const Snapshot& snap) {
     constexpr int kOwnPurse = 200;                                // gold a level
     const auto& world = *snap.world;
     const bool fallen = snap.difficulty == 1 && snap.merc_hired && snap.merc_dead && guard_for_insight(world);
-    const std::int64_t guard = fallen ? revival_price(world) + trip_cost(world.lead().character.stats) : 0;
+    const std::int64_t guard = fallen ? revival_price(world) + trip_cost(world.actor->character.stats) : 0;
     return gold_each(world) < std::int64_t(snap.level) * kOwnPurse + guard;
 }
 

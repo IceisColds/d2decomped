@@ -151,7 +151,7 @@ static bool clear_place(const World& world, const d2d::d2s::Item& wanted, std::v
     constexpr std::int64_t kMoved = 1, kDropped = 10, kDear = 1000000, kKeepsake = 100 * kDear;    // what isn't for sale goes last
     struct Packed { const d2d::d2s::Item* item; int width, height; bool stays; std::int64_t worth; };
     const auto& tables = world.game_data->rules;
-    const auto& character = world.lead().character;
+    const auto& character = world.actor->character;
     const auto& layout = world.game_data->inv_layout[std::size_t(character.header.cls % 7)];
     std::vector<Packed> bags;
     for (const auto& item : character.items) {

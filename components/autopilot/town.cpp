@@ -75,7 +75,7 @@ int want_mana(const Snapshot& snap) { return snap.world ? potions_wanted(*snap.w
 
 bool short_of(const Snapshot& snap, std::string_view tome, std::string_view scroll) {
     if (!snap.world) return !town_has_code(snap, tome);
-    for (const auto& item : snap.world->lead().character.items)
+    for (const auto& item : snap.world->actor->character.items)
         if (item.code == tome) return item.quantity < 5;
     return !town_has_code(snap, scroll) || wealth(snap) > 2000;
 }
@@ -173,9 +173,9 @@ const StoreGood* shop_want(const Snapshot& snap) {
 
 // Arms on the shelf better than what's worn, at a price that leaves the potions' money.
 // `gear_gold` pays for them all: two fifths of the purse for half an hour (Brain::tick), never the potions' reserve.
-int gear_want(const Snapshot& snap, std::int64_t& gear_gold) {
+int gear_want(const Snapshot& snap, std::int64_t& gear_gold, bool leader_stock = false) {
     if (!snap.world) return -1;
-    const auto& store = snap.world->lead().store;
+    const auto& store = leader_stock ? snap.world->lead().store : snap.world->actor->store;
     const std::int64_t budget = std::min(gear_gold, wealth(snap) - std::int64_t(snap.level) * snap.level * 8);
     // A weapon broken for good, or past paying for: another for up to half the purse, the potions' reserve or not.
     // A poor fighter with none left in hand: the whole purse. Not a caster's, whose staff can wait.
@@ -214,7 +214,7 @@ int gamble_want(const Snapshot& snap, TownMemory& town) {
         for (const auto& good : snap.store) {
             if (good.code != "amu" && good.code != "rin") continue;
             if (bare_only && !(good.code == "rin" ? ring : amulet)) continue;
-            const int price = d2d::rules::gamble_price(snap.game_data->rules, good.code, snap.level, snap.world->lead().store.reduced);
+            const int price = d2d::rules::gamble_price(snap.game_data->rules, good.code, snap.level, snap.world->actor->store.reduced);
             if (price <= 0 || price > budget) continue;
             town.gear_gold -= price;
             ++town.gambles;
@@ -395,7 +395,7 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
 
 bool own_corpse(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (!snap.world) return false;
-    const auto& corpses = snap.world->lead().corpses;
+    const auto& corpses = snap.world->actor->corpses;
     for (std::size_t index = 0; index < corpses.size(); ++index) {
         if (corpses[index].level != snap.world->level) continue;
         status.objective = "Picking up the corpse";
@@ -417,7 +417,7 @@ std::optional<Spot> stash_spot(const Snapshot& snap) {
 bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (town.stashed || !snap.world) return false;
     auto& world = *snap.world;
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     const auto stash = stash_spot(snap);
     const std::int64_t spare = spare_gold(world);
     const int keepsake = bag_item(snap, ItemFate::stash);
@@ -466,7 +466,7 @@ bool stashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
 // Out of the stash what somebody has grown into. Handed round from the leader's bags at once (share_gear).
 bool fetching(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     constexpr int kMostPieces = 12;
-    if (town.fetched >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->lead().held) return false;
+    if (town.fetched >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->actor->held) return false;
     if (town.fetch_piece < 0) town.fetch_piece = grown_into(*snap.world).item;       // weighed on everyone: once a piece
     const auto stash = town.fetch_piece < 0 ? std::nullopt : stash_spot(snap);
     if (!stash) { town.fetched = kMostPieces; return false; }
@@ -483,9 +483,9 @@ bool fetching(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
 // Out of the stash what nobody wears, for the shops that come next, as much as the bags hold.
 bool unstashing(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     constexpr int kMostPieces = 12;
-    if (town.unstashed >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->lead().held) return false;
+    if (town.unstashed >= kMostPieces || !snap.world || snap.store_open || town.vendor > 0 || town.opened || snap.world->actor->held) return false;
     auto& world = *snap.world;
-    const auto& items = world.lead().character.items;
+    const auto& items = world.actor->character.items;
     if (town.stash_piece < 0) town.stash_piece = stash_junk(world);          // weighed on everyone: once a piece
     const int junk = town.stash_piece;
     const auto item = std::ranges::find(items, junk, &Item::id);
@@ -508,7 +508,7 @@ bool socketing(TownMemory& town, const Snapshot& snap, Status& status, Decision&
     if (snap.act != 4 || !snap.world || town.socket_ticks >= kSocketTicks || !sockets_waiting(*snap.world, snap.difficulty)) return false;
     const int base = socketing_base(*snap.world);
     const auto spot = whereabouts(snap, who::kLarzuk);
-    if (base < 0 || !spot || snap.world->lead().held) return false;
+    if (base < 0 || !spot || snap.world->actor->held) return false;
     status.objective = "Larzuk's sockets";
     if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
     const auto* larzuk = find_npc(snap, who::kLarzuk);
@@ -529,17 +529,17 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     const bool revive = snap.merc_hired && snap.merc_dead;
     // In Nightmare, Act 2's guard with Holy Freeze in place of whoever's along, but one who wears a person's gifts stays.
     const auto freezes = [&](int hire_id, int level) { return guard_with(world, hire_id, level, "Holy Freeze"); };
-    const auto& header = world.lead().character.header;
+    const auto& header = world.actor->character.header;
     const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
     constexpr int kLevelsLost = 5;                  // at the most, for the aura
-    const bool ours = snap.merc_hired && !world.lead().companion.hired && outfitted_here(world, world.lead());
+    const bool ours = snap.merc_hired && !world.actor->companion.hired && outfitted_here(world, *world.actor);
     // In Normal, one far under its hero for a new one, which costs a few hundred gold. A weak one falls within a minute
     // or so and earns no levels: nine heroes alone came to Act 2 at 12 to 15 with one of 5 to 7. A guard isn't let go for a rogue.
     constexpr int kLevelsBehind = 4;
     const bool behind = ours && header.active_difficulty() == 0
         && (snap.act == 1 || (snap.act == 0 && !guard_with(world, int(header.merc_type), merc_level, {})));
     const bool swap = behind || (ours && snap.act == 1 && header.active_difficulty() == 1 && !freezes(int(header.merc_type), merc_level));
-    const std::int64_t trip = trip_cost(world.lead().character.stats);
+    const std::int64_t trip = trip_cost(world.actor->character.stats);
     int name = -1;
     const std::int64_t revival = revival_price(world);
     std::int64_t price = revival;
@@ -622,12 +622,12 @@ int party_gear_want(const Snapshot& snap) {
     if (!snap.world || bag_item(snap, ItemFate::wear) >= 0) return -1;
     std::int64_t budget = wealth(snap);
     if (const int base = base_purchase(*snap.world, snap.world->lead().store, budget - std::int64_t(snap.level) * snap.level * 8); base >= 0) return base;
-    if (const int want = gear_want(snap, budget); want >= 0) return want;
+    if (const int want = gear_want(snap, budget, true); want >= 0) return want;
     return javelin_purchase(*snap.world, snap.world->lead().store, budget);
 }
 
 int revival_price(const World& world) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
     const auto& header = lead.character.header;
     return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level);
@@ -643,7 +643,7 @@ bool affords_revival(const Snapshot& snap, int short_lives) {
     constexpr int kShortLives = 2, kPricesHeld = 8;
     if (world.players.size() > 1 && short_lives >= kShortLives && gold_each(world) * std::ssize(world.players) < price * kPricesHeld) return false;
     // Insight's mana is the whole party's: everyone pays to have that one back, as soon as it leaves a trip's potions.
-    return price * 2 <= wealth(snap) || (guard_for_insight(world) && price + trip_cost(world.lead().character.stats) <= wealth(snap) + party_spare(world));
+    return price * 2 <= wealth(snap) || (guard_for_insight(world) && price + trip_cost(world.actor->character.stats) <= wealth(snap) + party_spare(world));
 }
 
 // What's left for gear stays: a new game's visit isn't a new budget.
@@ -785,11 +785,11 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         town.healed = true;
         town.wait_ticks = 0;
     }
-    if (!snap.store_open && !(snap.world && snap.world->lead().held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
+    if (!snap.store_open && !(snap.world && snap.world->actor->held && !town.stashed && town.moves > 0) && tidy_bags(snap, decision)) return false;
     if (!town.shared && snap.world) { town.shared = true; share_gear(*snap.world); }
     // What's to be kept goes first: rare finds in the bags left no room for up to half of what the smiths had.
     if (!town.cleared && snap.world && !snap.store_open && town.vendor == 0 && !town.opened) {
-        if ((snap.world->lead().held || bag_item(snap, ItemFate::stash) >= 0) && stashing(town, snap, status, decision)) return false;
+        if ((snap.world->actor->held || bag_item(snap, ItemFate::stash) >= 0) && stashing(town, snap, status, decision)) return false;
         town.cleared = true;
         town.stashed = false;
         town.moves = town.wait_ticks = 0;
