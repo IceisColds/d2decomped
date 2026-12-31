@@ -19,6 +19,7 @@ add_library(autopilot STATIC
     items.cpp
     journey.cpp
     loot_filter.cpp
+    member_orders.cpp
     mercenaries.cpp
     npcs.cpp
     party_gear.cpp
