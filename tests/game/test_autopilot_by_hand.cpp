@@ -201,7 +201,14 @@ int main() try {
     assert(held(lead, lying.id) && !held(follower, lying.id));
     std::puts("OK: back from a follower");
 
+    // With the shop shut nothing's sold, and a drop of something else than what's in hand is no drop: it stays theirs.
+    const int shop = std::exchange(lead.store.npc, -1);
+    note_by_hand(world, lead.id, cmd::Sell{ lying.id });
+    note_by_hand(world, lead.id, cmd::ToCursor{ lying.id });
+    note_by_hand(world, lead.id, cmd::Drop{ lying.id + 1000 });
+    assert(world.by_hand.has(lying));
     // Sold by hand it's nobody's.
+    lead.store.npc = std::max(shop, 0);
     note_by_hand(world, lead.id, cmd::Sell{ lying.id });
     assert(!world.by_hand.has(lying) && world.by_hand.has(theirs));
 

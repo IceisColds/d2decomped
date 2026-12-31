@@ -97,20 +97,22 @@ bool never_dropped(const World& world, const d2d::d2s::Item& item, bool for_sale
     if (const auto* info = d2d::rules::info_of(world.game_data->rules, item); info && d2d::rules::type_is(world.game_data->rules, info->type, "rune"))
         return rune_kept(world, item.code) || fate_of(world, item) != ItemFate::sell;
     constexpr int kRejuvsHeld = 4;                             // the others for a quest item's place
-    if (is_rejuv(item.code)) return std::ranges::count_if(world.lead().character.items, [](const auto& had) { return had.panel != panel::kStash && is_rejuv(had.code); }) <= kRejuvsHeld;
+    if (is_rejuv(item.code)) return std::ranges::count_if(world.actor->character.items, [](const auto& had) { return had.panel != panel::kStash && is_rejuv(had.code); }) <= kRejuvsHeld;
     if (!is_healing(item.code) && !is_mana(item.code)) return for_sale && item.code != "tsc" && item.code != "isc" && fate_of(world, item) != ItemFate::sell;
     const bool healing = is_healing(item.code);
     constexpr int kHealingHeld = 8, kManaHeld = 4;
-    return std::ranges::count_if(world.lead().character.items, [&](const auto& had) {
+    return std::ranges::count_if(world.actor->character.items, [&](const auto& had) {
         return had.panel != panel::kStash && (healing ? is_healing(had.code) : is_mana(had.code)); }) <= (for_sale || pressed ? healing ? kHealingHeld : kManaHeld : potions_wanted(world, healing));
 }
 
 }  // namespace
 
 bool lay_down(const World& world, std::vector<d2d::game::Command>& commands) {
-    const auto& lead = world.lead();
+    const auto& lead = *world.actor;
     if (!lead.held) return false;
-    if (!world.by_hand.has(*lead.held)) { commands.emplace_back(cmd::Drop{ lead.held->id }); return true; }
+    const auto base = world.game_data->rules.item_base.find(lead.held->code);
+    const bool dear = lead.held->code == "box" || (base != world.game_data->rules.item_base.end() && base->second.quest > 0);
+    if (!dear && !world.by_hand.has(*lead.held)) { commands.emplace_back(cmd::Drop{ lead.held->id }); return true; }
     const auto& tables = world.game_data->rules;
     const auto [width, height] = d2d::rules::item_size(tables, lead.held->code);
     for (const auto& item : lead.character.items) {

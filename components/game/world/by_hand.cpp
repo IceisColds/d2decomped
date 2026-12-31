@@ -118,11 +118,13 @@ void note_by_hand(World& world, int player_id, const Command& command) {
     } else if (const auto* buy = std::get_if<cmd::Buy>(&command)) {
         for (const auto& page : player->store.tabs) keep(among(page, buy->item));
     } else if (const auto* sold = std::get_if<cmd::Sell>(&command)) {
+        if (player->store.npc < 0) return;                     // the shop's shut: it stays theirs
         const auto* item = among(player->character.items, sold->item);
         forget(item ? item : hand());
         record.in_hand = -1;
-    } else if (std::holds_alternative<cmd::Drop>(command)) {
-        forget(hand());
+    } else if (const auto* dropped = std::get_if<cmd::Drop>(&command)) {
+        if (player->ghost || player->body) return;
+        if (const auto* item = hand(); item && item->id == dropped->item) forget(item);
         record.in_hand = -1;
     }
 }
