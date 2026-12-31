@@ -763,9 +763,11 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     run(snap, decision, errand);
 }
 
-Decision Brain::tick(const Snapshot& snap) {
+Decision Brain::tick(const Snapshot& snap) { return decide(snap, false); }
+
+Decision Brain::decide(const Snapshot& snap, bool independent) {
     Decision decision;
-    if (snap.world) snap.world->lead().autopiloted = enabled() && !paused();
+    if (snap.world && snap.world->actor) snap.world->actor->autopiloted = enabled() && !paused();
     ++ticks_;
     status_.difficulty = snap.difficulty;
     status_.character_level = snap.level;
@@ -783,6 +785,13 @@ Decision Brain::tick(const Snapshot& snap) {
         phase_ = Phase::recover;
         status_.objective = "Died";
         decision.commands.emplace_back(cmd::Resurrect{});
+        return done();
+    }
+    if (independent) {
+        // No shared chores, quest advancement or session actions on this path.
+        was_dead_ = false;
+        phase_ = snap.in_town ? Phase::town : Phase::idle;
+        status_.objective = snap.in_town ? "In town" : "Waiting";
         return done();
     }
     if (was_dead_) {                               // up again in town: a new game lays the corpse there

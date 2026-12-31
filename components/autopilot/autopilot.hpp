@@ -194,6 +194,8 @@ private:
     std::int64_t lowest_ = 0;
 };
 
+enum class Driver { solo, party, independent };
+
 class Brain {
 public:
     void set_enabled(bool enabled);
@@ -212,6 +214,8 @@ public:
     [[nodiscard]] bool paused() const { return status_.paused; }
     [[nodiscard]] const Status& status() const { return status_; }
     [[nodiscard]] Decision tick(const Snapshot& snap);
+    // One brain per seat. No decision for a missing seat or another level's turn.
+    [[nodiscard]] std::optional<Decision> tick_for(d2d::game::World& world, int player_id, Driver driver);
     // Give living partners time to rescue the leader before requesting a new game.
     [[nodiscard]] Decision tick_party(d2d::game::World& world);
     // One local teammate's turn. Only the leader may change areas or restart.
@@ -222,6 +226,7 @@ private:
 
     static constexpr int exit_life(int difficulty) { return difficulty >= 2 ? 30 : 25; }
     static constexpr int retreat_life(int difficulty) { return exit_life(difficulty) + 18; }
+    Decision decide(const Snapshot& snap, bool independent);
     void survive(const Snapshot& snap, Decision& decision);
     // Its turn as the leader while a hero raises another.
     [[nodiscard]] Decision hold(d2d::game::World& world);

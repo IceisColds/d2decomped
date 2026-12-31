@@ -3,6 +3,7 @@
 # would. No SDL, no screen scrape. docs/autopilot.md.
 add_library(autopilot STATIC
     assist.cpp
+    binding.cpp
     brain.cpp
     builds.cpp
     charms.cpp

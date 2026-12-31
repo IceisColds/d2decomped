@@ -63,7 +63,7 @@ struct Nearby { int monsters = 0, elites = 0; bool boss = false; };
 
 Nearby nearby_monsters(const d2d::game::World& world) {
     Nearby around;
-    const auto& player = world.lead().player;
+    const auto& player = world.actor->player;
     for (const auto& monster : world.fight.monsters) {
         if (!monster.alive() || monster.align != 0 || !monster.targetable()) continue;
         if (std::hypot(monster.unit.x - player.x, monster.unit.y - player.y) > kNearReach) continue;
@@ -77,7 +77,7 @@ Nearby nearby_monsters(const d2d::game::World& world) {
 
 // The lowest of fire, lightning, cold and poison resistance, as the character panel counts it.
 std::pair<std::string_view, int> weakest_resist(const d2d::game::World& world) {
-    const auto& res = world.lead().character.panel.res;   // fire, cold, lightning, poison
+    const auto& res = world.actor->character.panel.res;   // fire, cold, lightning, poison
     constexpr std::string_view names[] = { "Fire resistance", "Cold resistance", "Lightning resistance", "Poison resistance" };
     std::size_t worst = 0;
     for (std::size_t k = 1; k < 4; ++k)
@@ -105,7 +105,7 @@ void DecisionTrace::remember() {
 void Brain::inspect(const Snapshot& snap, bool rescuing) {
     DecisionTrace trace;
     const Status& status = status_;
-    const bool world_known = snap.world != nullptr && snap.world->level != nullptr && !snap.world->players.empty();
+    const bool world_known = snap.world != nullptr && snap.world->level != nullptr && snap.world->actor != nullptr && !snap.world->players.empty();
 
     // --- Objective: the errand in hand, not the chore of the moment ("Back to town", "Shopping").
     const auto difficulty = std::string(difficulty_label(snap.difficulty));
