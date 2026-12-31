@@ -138,7 +138,8 @@ int main() try {
         with_npc(*lut, d2d::rules::level_ids::kLutGholein, d2d::rules::ArcaneQuest::kJerhyn);
         lut->npcs.back().palace = 1;
         lut->npcs.emplace_back(lut->npcs.back()).palace = 3;
-        const Level* lut_at = lut.get();
+        Level* const lut_level = lut.get();
+        const Level* lut_at = lut_level;
         palace_data.levels[d2d::rules::level_ids::kLutGholein] = std::move(lut);
         World palace(&palace_data, -1, -1);
         palace.level = lut_at;
@@ -154,6 +155,22 @@ int main() try {
         assert(palace.npc_talkers.empty());
         if (listed) assert(palace.actor->talking[0] == -1);
         assert(windows(*palace.actor, 0) == (listed ? kShut : std::vector<ev::OpenUI::Kind>{}));
+
+        // His greeting heard (LAB_00598640) leaves him where he is, his window open, till a player leaves the town.
+        // The Seven Tombs' state still under 2, his palace spot is the west one (2).
+        lut_level->npcs.back().palace = 2;
+        palace.tombs.state = 0;
+        palace.npc_states.assign(2, UnitState{});
+        palace.show_palace();
+        palace.actor->events.clear();
+        list_talker(palace, *lut_at, 0);
+        palace.act2_said(d2d::rules::ArcaneQuest::kJerhyn, d2d::rules::ActTwoOpening::kGreeting);
+        assert(d2d::rules::quest::bit(palace.game_bits, d2d::rules::ActTwoOpening::kQuest, 13));
+        assert(!palace.npc_states[0].hidden && palace.npc_states[1].hidden && !palace.npc_talkers.empty());
+        palace.npc_talkers.clear();
+        palace.actor->talking[0] = -1;
+        palace.show_palace();
+        assert(palace.npc_states[0].hidden && !palace.npc_states[1].hidden);
     }
     // Tristram's Cain, out of his cage and walking, as a player who missed the rescue reaches Lut Gholein
     // (FUN_00596ca0 -> FUN_005928c0): he goes, unless listed: then his talkers reset and he stays.

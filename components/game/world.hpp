@@ -944,7 +944,7 @@ struct World {
     const std::vector<d2d::d2s::Item>* saved_corpse();   // the corpse's items a save keeps
     void set_act(int act);
     void owe_returns(const Level& town);
-    void show_palace();
+    void show_palace(bool jerhyn_moves = true);
 
     // Operating a shrine or a chest.
     void drop_wirt_gold(std::uint32_t now_ms);

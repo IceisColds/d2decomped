@@ -899,15 +899,16 @@ auto World::place_camp_cain() -> bool {
 // Jerhyn's spots as the quests stand (FUN_0059ef70): moving him out of the
 // outside spot (+0xc, FUN_0052e050) first finds anyone listed on him: those
 // are reset (FUN_00573180, flag 1) and the move is left for next time, so he
-// stays outside and the palace's stay empty.
-auto World::show_palace() -> void {
+// stays outside and the palace's stay empty. He moves as a player leaves the town (FUN_0059f0c0) or object 122's
+// room comes up (FUN_0059f440), FUN_0059ef70's only two callers: his greeting heard (LAB_00598640) sets the bits alone.
+auto World::show_palace(bool jerhyn_moves) -> void {
         const auto spots = d2d::rules::palace_spots(game_bits, tombs.open, tombs.state);
         bool waits = false;
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i)
-            if (level->npcs[i].palace == 1 && !spots.outside && !npc_states[i].hidden && npc_talkers.contains({ level->id, int(i) }))
+            if (jerhyn_moves && level->npcs[i].palace == 1 && !spots.outside && !npc_states[i].hidden && npc_talkers.contains({ level->id, int(i) }))
                 waits = clear_talkers(level->id, int(i)) || waits;
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
-            if (waits && level->npcs[i].palace >= 1 && level->npcs[i].palace <= 3) continue;
+            if ((waits || !jerhyn_moves) && level->npcs[i].palace >= 1 && level->npcs[i].palace <= 3) continue;
             switch (level->npcs[i].palace) {
             case 1: npc_states[i].hidden = !spots.outside; break;
             case 2: npc_states[i].hidden = !(spots.palace && spots.palace_west); break;

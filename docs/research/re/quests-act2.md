@@ -104,7 +104,9 @@ spot.
   quest 4 bit 14 (missed the rescue), not yet told → block 1.
 - +0xcc `LAB_00598640`: 253 heard from Jerhyn → bit 0 and the game's word 8
   bit 13 (`FUN_00544720`): that's what moves Jerhyn into the palace
-  (a2q4's objects read the game's flags). 125 from Cain → told.
+  (a2q4's objects read the game's flags), but not then: `FUN_0059ef70`'s only
+  callers are `FUN_0059f0c0` (0x59f22c, a player leaving 40) and `FUN_0059f440`
+  (0x59f500, object 122's room), so he speaks to the end. 125 from Cain → told.
 - +0xd4 `LAB_005987d0`: a join with bit 0 sets the game's bit 13.
 - +0xec `FUN_00598780`: Jerhyn's "!" while bit 0 is clear.
 

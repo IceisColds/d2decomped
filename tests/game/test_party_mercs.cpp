@@ -331,7 +331,8 @@ int main(int argc, char** argv) try {
 
     // Life steal, a follower's find: the leader's mercenary first, then a follower's guard.
     lead.held.reset();
-    for (const auto& player : world.players) std::erase_if(player->character.items, [](const d2d::d2s::Item& item) { return item.code == "vou"; });     // Kira's still waits
+    for (const auto& player : world.players) std::erase_if(player->character.items, [](const d2d::d2s::Item& item) {     // Kira's weapon still waits, and what the visits bought would arm a guard too
+        return item.code == "vou" || (item.location == d2d::d2s::item_location::kStored && !d2d::autopilot::is_potion(item.code)); });
     lead.character.merc_items.clear();
     galen.character.merc_items.clear();
     const int first = helm(galen, 6);
