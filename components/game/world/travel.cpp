@@ -12,6 +12,7 @@
 #include "inventory.hpp"
 #include "item_text.hpp"
 #include "level.hpp"
+#include "local_travel.hpp"
 #include "log.hpp"
 #include "npc.hpp"
 
@@ -89,7 +90,7 @@ std::pair<float, float> twin_at(const Level& there) {
 auto World::cross_level() -> void {
         // A shared crossing shifts every hero at once. An offline follower
         // still on the old side must not shift everyone straight back.
-        if (actor->offline_follower) return;
+        if (actor->offline_follower && !split_levels) return;
         const float world_x = float(level->world_x) + actor->target_x, world_y = float(level->world_y) + actor->target_y;
         bool known = level->inside(actor->target_x, actor->target_y);
         for (const auto& neighbour : level->nearby) known = known || neighbour.level->inside(actor->target_x - float(neighbour.dx), actor->target_y - float(neighbour.dy));
@@ -113,7 +114,7 @@ auto World::cross_level() -> void {
                 Player* const mover = actor;
                 std::vector<const UnitState*> movers;
                 each_player([&](Player& player) {
-                    if (&player != mover && (mover->own_screen || player.own_screen)) return;
+                    if (&player != mover && (travels_alone(*this, *mover) || travels_alone(*this, player))) return;
                     shift(player.player);
                     movers.push_back(&player.player);
                     player.target_x -= dx; player.target_y -= dy;
@@ -164,8 +165,8 @@ auto World::go_alone(const Level* destination, float arrive_x, float arrive_y, c
         // A player with a screen of their own goes alone; the host's screen's
         // party goes together (one screen, as bring_party), round the mover.
         std::vector<Player*> travellers{ mover };
-        if (!mover->own_screen)
-            for (auto& player : players) if (player.get() != mover && !player->own_screen && here(*player)) travellers.push_back(player.get());
+        if (!travels_alone(*this, *mover))
+            for (auto& player : players) if (player.get() != mover && !travels_alone(*this, *player) && here(*player)) travellers.push_back(player.get());
         static constexpr std::array<std::pair<float, float>, 4> kAround{ { { 1.f, 0.f }, { 0.f, 1.f }, { -1.f, 0.f }, { 0.f, -1.f } } };
         std::size_t around = 0;
         for (Player* traveller : travellers) {
@@ -779,7 +780,7 @@ auto World::portal_lets_in(std::size_t end, std::uint32_t now_ms) -> bool {
             if (other.id == asker.id) return;
             if (asker.relations.get(asker.id, other.id, d2d::rules::kRelationHostile) != 0) hostilities = true;
             if (town_portal && other.portal_pair == pair && !same_party(asker, other)) stranger = true;
-            if (other.portal_pair == pair && other.offline_follower) follower = true;      // d2d's own: as good as the leader's
+            if (other.portal_pair == pair && other.offline_follower && !split_levels) follower = true;      // d2d's own: as good as the leader's
         });
         if (hostilities && !own) return false;
         const bool declared = asker.hostile_at && now_ms < *asker.hostile_at + 5000u;

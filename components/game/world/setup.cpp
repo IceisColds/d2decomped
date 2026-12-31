@@ -15,6 +15,7 @@
 #include "internal.hpp"
 #include "inventory.hpp"
 #include "level.hpp"
+#include "local_travel.hpp"
 #include "log.hpp"
 #include "npc.hpp"
 
@@ -146,15 +147,15 @@ auto World::add_player() -> Player& {
 }
 
 auto World::anyone_alive() const -> bool {
-    return std::ranges::any_of(players, [](const auto& player) { return !player->own_screen && player->pmode != kModeDT && player->pmode != kModeDD; });
+    return std::ranges::any_of(players, [this](const auto& player) { return !travels_alone(*this, *player) && player->pmode != kModeDT && player->pmode != kModeDD; });
 }
 
 auto World::screen_players() const -> int {
-    return int(std::ranges::count_if(players, [](const auto& player) { return !player->own_screen; }));
+    return int(std::ranges::count_if(players, [this](const auto& player) { return !travels_alone(*this, *player); }));
 }
 
 auto World::shared_screen() const -> bool {
-    return !actor->own_screen && screen_players() > 1;
+    return !travels_alone(*this, *actor) && screen_players() > 1;
 }
 
 auto World::become_ghost(Player& player) -> void {
@@ -284,7 +285,7 @@ auto World::catch_up() -> void {
 // catching up does. Left behind, they'd walk after it and miss the fight.
 auto World::land_with_leader() -> void {
     each_player([&](Player& player) {
-        if (player.offline_follower) stand_by_leader(level);
+        if (player.offline_follower && !split_levels) stand_by_leader(level);
     });
 }
 
@@ -926,7 +927,7 @@ auto World::respawn(std::uint32_t now_ms) -> void {
             const Level* town = act_town ? act_town : &game_data->town;
             Player* const dead = actor;
             for (auto& player : players) {
-                if (player.get() != dead && (dead->own_screen || player->own_screen)) continue;
+                if (player.get() != dead && (travels_alone(*this, *dead) || travels_alone(*this, *player))) continue;
                 act_as(*player);
                 actor->events.push_back(ev::LevelChanged{ level, false });
                 actor->on_level = town;
