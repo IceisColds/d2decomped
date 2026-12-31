@@ -58,6 +58,7 @@ constexpr int kRaiseTicks = 10;             // between two skeletons, each a cas
 constexpr int kCutOffTicks = 50;            // his skeletons at nothing for so long: they can't get there
 constexpr int kGolemTicks = 125;            // between two golems, the last one dead
 constexpr int kFieldTicks = 12;             // between two Static Fields
+constexpr int kFieldAgainTicks = 75;        // and till she tries again to get near enough for one
 constexpr float kFieldReach = 1.5f;         // cells: with less of it she'd stand in the boss's arms
 constexpr float kFieldStep = 3.f;           // cells she steps in for one
 constexpr float kBossFieldStep = 7.f;       // and for one on an act's boss
@@ -408,18 +409,18 @@ std::int64_t doll_takes(const World& world, const Monster& monster) {
 const Monster* deadly_doll(const World& world) {
     if (!shoots(world, *world.actor)) return nullptr;
     constexpr float kBeside = 1.6f;                               // cells: the blast's 5 subtiles, and a step
-    std::int64_t takes = 0;
-    int beside = 0;
+    std::int64_t most = 0, second = 0;
     const Monster* nearest = nullptr;
     for (const auto& monster : world.fight.monsters) {
         const float off = off_player(world, monster);
         if (off > kBeside) continue;
         const auto one = doll_takes(world, monster);
         if (one <= 0) continue;
-        if (++beside <= 2) takes += one;
+        if (one > most) second = std::exchange(most, one);
+        else second = std::max(second, one);
         if (!nearest || off < off_player(world, *nearest)) nearest = &monster;
     }
-    return takes >= world.actor->character.stats.get(d2d::d2s::kLife) ? nearest : nullptr;
+    return most + second >= world.actor->character.stats.get(d2d::d2s::kLife) ? nearest : nullptr;
 }
 
 // A caster none of whose spells can hurt it.
@@ -555,6 +556,19 @@ int Fighter::hostiles(const World& world, float radius) const {
     return count;
 }
 
+// What it gave up going for still bites: left out here, a pack let go of and met again kept a hurt hero from fleeing.
+int Fighter::threats(const World& world, float radius) const {
+    const auto& player = world.actor->player;
+    return int(std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
+        return hostile(world, monster) && off_player(world, monster) <= radius
+            && (!ignores(monster.id) || clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kMissileMask)); }));
+}
+
+bool Fighter::in_bounds(const Monster& monster) const {
+    const auto within = [&](float spot_x, float spot_y, float reach) { return std::hypot(float(monster.unit.x) - spot_x, float(monster.unit.y) - spot_y) <= reach; };
+    return guard_reach_ <= 0 || within(guard_x_, guard_y_, guard_reach_) || (help_reach_ > 0 && within(help_x_, help_y_, help_reach_));
+}
+
 int Fighter::in_sight(const World& world, float radius) const {
     const auto& player = world.actor->player;
     return int(std::ranges::count_if(world.fight.monsters, [&](const Monster& monster) {
@@ -580,7 +594,7 @@ int Fighter::choose(const World& world, float radius, int wanted, bool sweep, bo
         if (!hostile(world, monster) || ignores(monster.id)) continue;
         const auto within = [&](float spot_x, float spot_y, float reach) { return std::hypot(float(monster.unit.x) - spot_x, float(monster.unit.y) - spot_y) <= reach; };
         const bool helps = help_reach_ > 0 && within(help_x_, help_y_, help_reach_);
-        if (guard_reach_ > 0 && !helps && !within(guard_x_, guard_y_, guard_reach_)) continue;
+        if (!in_bounds(monster)) continue;
         if (!shoots(world, *world.actor) && about_to_blow(world, monster)) continue;
         if (!sweep && int(index) != wanted && walks_past(world, monster)) continue;
         const float distance = off_player(world, monster);
@@ -762,7 +776,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     int index = -1;
     if (commit_till_ > now_) {
         const auto kept = std::ranges::find(world.fight.monsters, target_, &Monster::id);
-        if (kept != world.fight.monsters.end() && hostile(world, *kept)) index = int(kept - world.fight.monsters.begin());
+        if (kept != world.fight.monsters.end() && hostile(world, *kept) && in_bounds(*kept)) index = int(kept - world.fight.monsters.begin());
     } else if (commit_till_ > 0 && target_ >= 0) leave(target_, kIgnoreTicks);        // and it led nowhere
     if (index < 0) {
         commit_till_ = 0;
@@ -838,7 +852,7 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
     // A caster in a pack that's taking a quarter of its life a second walks out of it, to
     // where fewest are, and takes them as they come after it. A Blessed Hammer Paladin
     // stood among four at Mephisto, casting, and died inside two seconds from full life.
-    if (attack->style != AttackStyle::melee && (peak - life) * 4 > lead.character.stats.fixed(d2d::d2s::kMaxLife) && hostiles(world, kPressed) >= kPack
+    if (attack->style != AttackStyle::melee && (peak - life) * 4 > lead.character.stats.fixed(d2d::d2s::kMaxLife) && threats(world, kPressed) >= kPack
         && step_out(world, commands))
         return true;
     // Most of the Throne's dead stood among the monsters, spent, for seconds before they fell. One leaves
@@ -1245,15 +1259,19 @@ bool Fighter::static_field(World& world, Walker& walker, std::vector<Command>& c
         return true;
     }
     if (distance > reach + (act_boss(world, *boss) ? kBossFieldStep : kFieldStep) || lead.character.stats.fixed(d2d::d2s::kLife) * 10 <= lead.character.stats.fixed(d2d::d2s::kMaxLife) * 7) return false;
-    walker.to(world, commands, float(boss->unit.x), float(boss->unit.y), reach - 0.3f);
-    return true;
+    if (walker.to(world, commands, float(boss->unit.x), float(boss->unit.y), reach - 0.3f) == Walker::State::walking) return true;
+    // As near as the ground lets her: her other spells, and another look in a while. She stood behind a wall for it.
+    fielded_at_ = now_ + kFieldAgainTicks;
+    return false;
 }
 
 // Straight away from the monster, or aside where the ground doesn't let it.
 bool Fighter::step_from(const World& world, std::vector<Command>& commands, const Monster& monster, float step) {
     const auto& player = world.actor->player;
-    const float away_x = float(player.x - monster.unit.x), away_y = float(player.y - monster.unit.y);
-    const float length = std::max(std::hypot(away_x, away_y), 0.1f);
+    // Right on top of it any way is away: from the same spot he was sent to where he stood.
+    const bool on_top = std::hypot(float(player.x - monster.unit.x), float(player.y - monster.unit.y)) < 0.1f;
+    const float away_x = on_top ? 1.f : float(player.x - monster.unit.x), away_y = on_top ? 0.f : float(player.y - monster.unit.y);
+    const float length = std::hypot(away_x, away_y);
     for (const auto& [turn_x, turn_y] : { std::pair{ 1.f, 0.f }, std::pair{ 0.7f, 0.7f }, std::pair{ 0.7f, -0.7f }, std::pair{ 0.f, 1.f }, std::pair{ 0.f, -1.f } }) {
         const float to_x = float(player.x) + (away_x * turn_x - away_y * turn_y) / length * step;
         const float to_y = float(player.y) + (away_x * turn_y + away_y * turn_x) / length * step;

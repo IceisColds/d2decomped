@@ -95,6 +95,14 @@ Walker::State Walker::to(World& world, std::vector<Command>& commands, float goa
         path_ = finder_.to_spot(*level_, float(player.x), float(player.y), goal_x, goal_y, radius);
     }
     if (off_player(world, goal_x, goal_y) <= radius + 0.2f) return State::arrived;
+    const auto state = follow(world, commands, -1);
+    // There at once as it was planned, and pushed off since. Less than a cell is let be, as a goal's move is above: walked
+    // after at every step, one who wanders kept a hero from his level and a party from its errand.
+    if (state != State::arrived || !path_.reached || !path_.points.empty() || off_player(world, goal_x, goal_y) <= radius + 1.2f) return state;
+    path_ = finder_.to_spot(*level_, float(player.x), float(player.y), goal_x, goal_y, radius);
+    next_ = best_ = 0;
+    no_headway_ = 0;
+    sent_x_ = -1;
     return follow(world, commands, -1);
 }
 

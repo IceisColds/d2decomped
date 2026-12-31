@@ -155,6 +155,17 @@ void Brain::toggle_pause() { set_paused(!status_.paused); }
 void Brain::cycle_mode() { set_mode(status_.mode == Mode::leveling ? Mode::farming : Mode::leveling); }
 void Brain::cycle_farm_target() { set_farm_target(next_farm_target(status_.farm_target)); }
 
+// Another hero leads: none of the last one's trips, dangers or builds.
+void Brain::new_hero() {
+    Status kept;
+    kept.enabled = status_.enabled;
+    kept.paused = status_.paused;
+    kept.mode = status_.mode;
+    kept.farm_target = status_.farm_target;
+    *this = Brain{};
+    status_ = std::move(kept);
+}
+
 void Brain::new_game() {
     rescue_wait_ = behind_ticks_ = 0;
     stalemate_ = {};
@@ -224,7 +235,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
     if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(snap, decision, false, false, true)) { heal_at_ = ticks_; return; }
     const int leave_at = exit_life(snap.difficulty);
-    if (life <= leave_at && (snap.world == nullptr || (fighter_.hostiles(*snap.world, 10.f) > 0
+    if (life <= leave_at && (snap.world == nullptr || (fighter_.threats(*snap.world, 10.f) > 0
                                                        && !(status_.mode == Mode::leveling && worth_staying(*snap.world, errand_))))) {
         ++status_.chickens;
         note_danger(snap);
@@ -238,7 +249,7 @@ void Brain::survive(const Snapshot& snap, Decision& decision) {
     const bool farming = status_.mode == Mode::farming && snap.difficulty >= 2 && snap.level >= kEndgameLevel;
     if (life <= retreat_life(snap.difficulty) && !fleeing_ && snap.world && !no_way_home(*snap.world)
         && (status_.mode == Mode::leveling || (farming && potion_count(snap, true) == 0))
-        && fighter_.hostiles(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
+        && fighter_.threats(*snap.world, 10.f) > 0 && has_portal(*snap.world)) {
         going_home_ = fleeing_ = true;
         walker_.reset();
     }

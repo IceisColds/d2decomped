@@ -61,6 +61,8 @@ public:
     bool forage(d2d::game::World& world, Walker& walker, std::vector<d2d::game::Command>& commands);
     // The hostile monsters within `radius` cells.
     [[nodiscard]] int hostiles(const d2d::game::World& world, float radius) const;
+    // Those who can hurt the hero from there: a pack left alone too, unless a wall's between.
+    [[nodiscard]] int threats(const d2d::game::World& world, float radius) const;
     // Those of them with nothing between them and the player.
     [[nodiscard]] int in_sight(const d2d::game::World& world, float radius) const;
     [[nodiscard]] bool ignores(int monster) const;
@@ -82,6 +84,7 @@ private:
     bool leaves_kill(const d2d::game::World& world);
     int finish_on_ = -1, finish_since_ = 0;      // that boss, and since when
     int now_ = 0;
+    [[nodiscard]] bool in_bounds(const d2d::game::Monster& monster) const;       // of guard() and help
     float guard_x_ = 0, guard_y_ = 0, guard_reach_ = 0;      // guard()'s, 0 anywhere
     float help_x_ = 0, help_y_ = 0, help_reach_ = 0;         // help()'s, 0 none
     int target_ = -1, target_life_ = 0;
