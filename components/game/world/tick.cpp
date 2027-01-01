@@ -20,6 +20,7 @@
 #include "npc_talk.hpp"
 #include "protocol.hpp"
 #include "spawning.hpp"
+#include "turn_planner.hpp"
 
 #include <ambient_dip.hpp>
 #include <combat.hpp>
@@ -437,110 +438,122 @@ auto World::look_viewer() const -> const UnitState* { return here(lead()) ? &lea
 
 // One game frame (FUN_0052fc20): the movie flags off first, then the level's turns.
 auto World::tick(std::span<const Order> orders, std::uint32_t now_ms, std::uint32_t last_ms) -> void {
-        // The movie flag goes off on C->S 0x48 (FUN_0054c590 -> FUN_005350b0: player data +0x4c = 0)
-        // as the client's movie ends. d2d's screen takes each player's movie and plays it between
-        // two ticks (apps/d2d/main.cpp), so a tick that finds theirs not pending is that report.
-        each_player_anywhere([](Player& player) { if (player.movie < 0) player.cutscene = false; });
-        // The day moves a frame a tick (40 ms); a stall doesn't fast-forward it.
-        if (now_ms - day_at > 1000) day_at = now_ms;
-        day_frames.clear();
-        for (; now_ms - day_at >= kTickMs; day_at += kTickMs) day_frames.push_back(day_at);
-        auto sweep_rooms = [&] {
-            std::vector<RoomPosition> room_positions;
-            room_positions.reserve(players.size());
-            for (const auto& player : players)
-                room_positions.push_back({ level_of(*player), player->player.x, player->player.y });
-            // FUN_0056d130 pins both ends' rooms (FUN_0061aed0(room, 0)) of a town portal pair, FUN_00535430
-            // clears them as it closes: a room holding an open end is not freed meanwhile.
-            std::vector<RoomPosition> pins;
-            for (std::size_t end = 0; end < portal.size(); ++end)
-                if (portal[end].level && portal_object(end) == 59) pins.push_back({ portal[end].level, portal[end].x, portal[end].y });
-            for (std::size_t at = 0; at < day_frames.size(); ++at) {
-                sweep_idle_rooms(*game_data, fight.spawning, room_positions, pins);
-                step_client_ring(*game_data, fight.spawning, room_positions);   // each active act's client frame (FUN_0044c790 -> FUN_0061b920)
-                ground_expiry_frame(quest_clock.frame - std::uint32_t(day_frames.size() - 1 - at));   // FUN_0052d310, last in the frame
+    tick_planned(*this, orders, now_ms, last_ms, {});
+}
+
+void tick_planned(World& world, std::span<const Order> orders, std::uint32_t now_ms,
+                  std::uint32_t last_ms, const TurnPlanner& plan) {
+    // The movie flag goes off on C->S 0x48 (FUN_0054c590 -> FUN_005350b0: player data +0x4c = 0)
+    // as the client's movie ends. d2d's screen takes each player's movie and plays it between
+    // two ticks (apps/d2d/main.cpp), so a tick that finds theirs not pending is that report.
+    world.each_player_anywhere([](World::Player& player) { if (player.movie < 0) player.cutscene = false; });
+    // The day moves a frame a tick (40 ms); a stall doesn't fast-forward it.
+    if (now_ms - world.day_at > 1000) world.day_at = now_ms;
+    world.day_frames.clear();
+    for (; now_ms - world.day_at >= kTickMs; world.day_at += kTickMs) world.day_frames.push_back(world.day_at);
+    auto sweep_rooms = [&] {
+        std::vector<RoomPosition> room_positions;
+        room_positions.reserve(world.players.size());
+        for (const auto& player : world.players)
+            room_positions.push_back({ world.level_of(*player), player->player.x, player->player.y });
+        // FUN_0056d130 pins both ends' rooms (FUN_0061aed0(room, 0)) of a town portal pair, FUN_00535430
+        // clears them as it closes: a room holding an open end is not freed meanwhile.
+        std::vector<RoomPosition> pins;
+        for (std::size_t end = 0; end < world.portal.size(); ++end)
+            if (world.portal[end].level && world.portal_object(end) == 59) pins.push_back({ world.portal[end].level, world.portal[end].x, world.portal[end].y });
+        for (std::size_t at = 0; at < world.day_frames.size(); ++at) {
+            sweep_idle_rooms(*world.game_data, world.fight.spawning, room_positions, pins);
+            step_client_ring(*world.game_data, world.fight.spawning, room_positions);   // each active act's client frame (FUN_0044c790 -> FUN_0061b920)
+            world.ground_expiry_frame(world.quest_clock.frame - std::uint32_t(world.day_frames.size() - 1 - at));   // FUN_0052d310, last in the frame
+        }
+        world.reopen_doors();                                  // a level laid again stands as its preset left it
+    };
+    world.first_turn = true;
+    if (!world.split_levels) {
+        // Offline followers on a supply run (step_out) sit the tick out, as a split game's players on
+        // other levels do. In early once the party's in town, or the leader's down: a lone
+        // leader's death is another one than a party's (shared_screen).
+        for (const auto& player : world.players)
+            if (player->away_until != 0 && (now_ms >= player->away_until || in_town(world.level) || world.lead().pmode == kModeDT || world.lead().pmode == kModeDD)) {
+                world.act_as(*player);
+                world.step_in();
+                world.act_as(world.lead());
             }
-            reopen_doors();                                  // a level laid again stands as its preset left it
-        };
-        first_turn = true;
-        if (!split_levels) {
-            // Offline followers on a supply run (step_out) sit the tick out, as a split game's players on
-            // other levels do. In early once the party's in town, or the leader's down: a lone
-            // leader's death is another one than a party's (shared_screen).
-            for (const auto& player : players)
-                if (player->away_until != 0 && (now_ms >= player->away_until || in_town(level) || lead().pmode == kModeDT || lead().pmode == kModeDD)) {
-                    act_as(*player);
-                    step_in();
-                    act_as(lead());
-                }
-            if (std::ranges::any_of(players, [](const auto& player) { return player->away_until != 0; })) {
-                auto everyone = std::move(players);
-                std::vector<Fight::Hero*> all_heroes = fight.heroes;
-                std::vector<std::size_t> slots;
-                players.clear();
-                fight.heroes.clear();
-                for (std::size_t slot = 0; slot < everyone.size(); ++slot) {
-                    if (everyone[slot]->away_until != 0) { elsewhere.push_back(everyone[slot].get()); continue; }
-                    slots.push_back(slot);
-                    fight.heroes.push_back(everyone[slot].get());
-                    players.push_back(std::move(everyone[slot]));
-                }
-                fight.players_elsewhere = int(elsewhere.size());
-                act_as(*players.front());
-                tick_level(orders, now_ms, last_ms);
-                for (std::size_t index = 0; index < slots.size(); ++index) everyone[slots[index]] = std::move(players[index]);
-                players = std::move(everyone);
-                fight.heroes = std::move(all_heroes);
-                elsewhere.clear();
-                fight.players_elsewhere = 0;
-            } else tick_level(orders, now_ms, last_ms);
-            sweep_rooms();
-            gidbinn_due = false;                             // a3q3's one look (FUN_005b9a30): this tick's turns only
-            hand_out_announced();
-            if (turn_done) turn_done();
-            return;
-        }
-        // Stage 9: a turn for each level with players on it, the lead's last.
-        for (auto& player : players) if (!player->on_level) player->on_level = level;
-        std::vector<const Level*> turns;
-        for (const auto& player : players)
-            if (player->on_level != lead().on_level && std::ranges::find(turns, player->on_level) == turns.end()) turns.push_back(player->on_level);
-        turns.push_back(lead().on_level);
-        const Level* const lead_level = lead().on_level;
-        auto everyone = std::move(players);
-        std::vector<Fight::Hero*> all_heroes = fight.heroes;
-        auto between = std::exchange(fight.kills, {});           // kills since the last tick (a debug kill): the lead's level's, for its turn
-        std::vector<bool> ticked(everyone.size(), false);
-        for (const Level* turn : turns) {
+        if (std::ranges::any_of(world.players, [](const auto& player) { return player->away_until != 0; })) {
+            auto everyone = std::move(world.players);
+            std::vector<Fight::Hero*> all_heroes = world.fight.heroes;
             std::vector<std::size_t> slots;
-            for (std::size_t i = 0; i < everyone.size(); ++i) if (!ticked[i] && everyone[i]->on_level == turn) slots.push_back(i);
-            if (slots.empty()) continue;                     // all left it this tick (a warp): ticked already
-            players.clear();
-            fight.heroes.clear();
-            for (const auto slot : slots) { ticked[slot] = true; fight.heroes.push_back(everyone[slot].get()); players.push_back(std::move(everyone[slot])); }
-            elsewhere.clear();
-            for (const auto& other : everyone) if (other) elsewhere.push_back(other.get());
-            fight.players_elsewhere = int(std::ranges::count_if(elsewhere, [](const Player* other) {   // game_players: the whole game's, not this level's
-                return other->character.stats.values[d2d::d2s::kLife] > 0;
-            }));
-            swap_to(turn);
-            if (turn == lead_level) fight.kills.insert(fight.kills.begin(), between.begin(), between.end());
-            act_as(*players.front());
-            tick_level(orders, now_ms, last_ms);
-            if (turn_done) turn_done();
-            for (std::size_t k = 0; k < slots.size(); ++k) everyone[slots[k]] = std::move(players[k]);
-            first_turn = false;
-        }
-        elsewhere.clear();
-        fight.players_elsewhere = 0;
-        gidbinn_due = false;                                 // a3q3's one look (FUN_005b9a30): on the altar's level's turn, or none
-        players = std::move(everyone);
-        fight.heroes = std::move(all_heroes);
-        act_as(lead());
-        swap_to(lead().on_level);                                  // the host's screen: where its player is now
+            world.players.clear();
+            world.fight.heroes.clear();
+            for (std::size_t slot = 0; slot < everyone.size(); ++slot) {
+                if (everyone[slot]->away_until != 0) { world.elsewhere.push_back(everyone[slot].get()); continue; }
+                slots.push_back(slot);
+                world.fight.heroes.push_back(everyone[slot].get());
+                world.players.push_back(std::move(everyone[slot]));
+            }
+            world.fight.players_elsewhere = int(world.elsewhere.size());
+            world.act_as(*world.players.front());
+            world.tick_level(orders, now_ms, last_ms);
+            for (std::size_t index = 0; index < slots.size(); ++index) everyone[slots[index]] = std::move(world.players[index]);
+            world.players = std::move(everyone);
+            world.fight.heroes = std::move(all_heroes);
+            world.elsewhere.clear();
+            world.fight.players_elsewhere = 0;
+        } else world.tick_level(orders, now_ms, last_ms);
         sweep_rooms();
-        hand_out_announced();                                // the joiners have them in their next View
+        world.gidbinn_due = false;                             // a3q3's one look (FUN_005b9a30): this tick's turns only
+        world.hand_out_announced();
+        if (world.turn_done) world.turn_done();
+        return;
     }
+    // Stage 9: a turn for each level with players on it, the lead's last.
+    for (auto& player : world.players) if (!player->on_level) player->on_level = world.level;
+    std::vector<const Level*> turns;
+    for (const auto& player : world.players)
+        if (player->on_level != world.lead().on_level && std::ranges::find(turns, player->on_level) == turns.end()) turns.push_back(player->on_level);
+    turns.push_back(world.lead().on_level);
+    const Level* const lead_level = world.lead().on_level;
+    auto everyone = std::move(world.players);
+    std::vector<Fight::Hero*> all_heroes = world.fight.heroes;
+    auto between = std::exchange(world.fight.kills, {});           // kills since the last tick (a debug kill): the lead's level's, for its turn
+    std::vector<bool> ticked(everyone.size(), false);
+    for (const Level* turn : turns) {
+        std::vector<std::size_t> slots;
+        for (std::size_t i = 0; i < everyone.size(); ++i) if (!ticked[i] && everyone[i]->on_level == turn) slots.push_back(i);
+        if (slots.empty()) continue;                     // all left it this tick (a warp): ticked already
+        world.players.clear();
+        world.fight.heroes.clear();
+        for (const auto slot : slots) { ticked[slot] = true; world.fight.heroes.push_back(everyone[slot].get()); world.players.push_back(std::move(everyone[slot])); }
+        world.elsewhere.clear();
+        for (const auto& other : everyone) if (other) world.elsewhere.push_back(other.get());
+        world.fight.players_elsewhere = int(std::ranges::count_if(world.elsewhere, [](const World::Player* other) {   // game_players: the whole game's, not this level's
+            return other->character.stats.values[d2d::d2s::kLife] > 0;
+        }));
+        world.swap_to(turn);
+        if (turn == lead_level) world.fight.kills.insert(world.fight.kills.begin(), between.begin(), between.end());
+        world.act_as(*world.players.front());
+        if (plan) {
+            std::vector<Order> local;
+            plan(local);
+            if (!local.empty()) {
+                local.insert(local.begin(), orders.begin(), orders.end());
+                world.tick_level(local, now_ms, last_ms);
+            } else world.tick_level(orders, now_ms, last_ms);
+        } else world.tick_level(orders, now_ms, last_ms);
+        if (world.turn_done) world.turn_done();
+        for (std::size_t k = 0; k < slots.size(); ++k) everyone[slots[k]] = std::move(world.players[k]);
+        world.first_turn = false;
+    }
+    world.elsewhere.clear();
+    world.fight.players_elsewhere = 0;
+    world.gidbinn_due = false;                                 // a3q3's one look (FUN_005b9a30): on the altar's level's turn, or none
+    world.players = std::move(everyone);
+    world.fight.heroes = std::move(all_heroes);
+    world.act_as(world.lead());
+    world.swap_to(world.lead().on_level);                                  // the host's screen: where its player is now
+    sweep_rooms();
+    world.hand_out_announced();                                // the joiners have them in their next View
+}
 
 // A player's chat line skips a listener who squelched them (the
 // listener's flag 4 toward the speaker) and one the speaker set "not
