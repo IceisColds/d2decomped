@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -38,6 +39,54 @@ save::Item ring(std::uint32_t serial) {
 
 void check(bool valid, const char* why) {
     if (!valid) throw std::runtime_error(why);
+}
+
+// The former optional hireling used a sidecar. The hero's own hireling
+// and equipped items always remained together in the ordinary save.
+void legacy_hireling() {
+    StashData fixture;
+    fixture.monster(338, "act2hire");
+    fixture.data.mercs[6].npc.id = "act2hire";
+    const StashFolder folder("test_legacy_hireling");
+    const CharacterStore store{ .dir = folder.dir, .tables = &*fixture.data.item_tables };
+    auto hero = character("Alex");
+    hero.header.merc_seed = 77;
+    hero.header.merc_type = 6;
+    auto helm = bag_item("uap");
+    helm.uid = 501;
+    helm.location = save::item_location::kEquipped;
+    helm.slot = save::body_location::kHead;
+    hero.merc_items.push_back(std::move(helm));
+    const auto written = store.save(hero.header, hero.stats, hero.items, nullptr, &hero.merc_items);
+    check(written.empty(), "could not create old hireling save");
+    const auto sidecar = folder.dir / "Alex.companion";
+    const std::string legacy = "D2DCOMPANION 2\nhired 1\ndead 0\nname Paladin\nlevel 8\nlife 75\n";
+    {
+        std::ofstream file(sidecar, std::ios::binary);
+        file << legacy;
+        file.close();
+        check(file.good(), "could not create legacy sidecar");
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        auto loaded = store.load("Alex", fixture.data);
+        if (!loaded) throw std::runtime_error(loaded.error());
+        World world(&fixture.data, -1, -1);
+        world.characters = &store;
+        world.enter(std::move(*loaded));
+        const auto& owner = world.lead();
+        const auto& gear = owner.character.merc_items;
+        check(owner.merc && owner.merc_npc == &fixture.data.mercs.at(6).npc
+              && owner.character.header.merc_seed == 77, "original hireling missing");
+        check(gear.size() == 1 && gear.front().code == "uap" && gear.front().uid == 501
+              && gear.front().location == save::item_location::kEquipped
+              && gear.front().slot == save::body_location::kHead, "original helm lost or duplicated");
+        const auto saved = world.save();
+        check(saved.empty(), "save with old sidecar");
+        std::ifstream file(sidecar, std::ios::binary);
+        std::string bytes(legacy.size(), '\0');
+        file.read(bytes.data(), std::streamsize(bytes.size()));
+        check(file.good() && bytes == legacy && file.peek() == std::ifstream::traits_type::eof(), "sidecar changed");
+    }
 }
 
 void round_trip() {
@@ -147,6 +196,7 @@ void recover() {
 }  // namespace
 
 int main() try {
+    legacy_hireling();
     round_trip();
     recover();
 } catch (const std::exception& error) {
