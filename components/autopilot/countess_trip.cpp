@@ -79,6 +79,18 @@ void CountessTrip::plan(World& world, Brain& brain, const Snapshot& snap, Decisi
     const auto& items = hero.character.items;
     if (stage == Stage::recall) {
         if (!snap.in_town) return;
+        if (deaths) {
+            // One recovery, in town. Use the ordinary equip/bag checks.
+            // No field expedition, replacement equipment or bonus experience.
+            if (hero.corpses.size() == 1 && !hero.held) {
+                hero.corpses.front().exp = 0;
+                world.take_corpse_items(0, world.now);
+            }
+            reason = hero.corpses.empty() ? "Died. Gear recovered in town."
+                                          : "Died. Recover the remaining gear in town next game.";
+            stage = Stage::stopped;
+            return;
+        }
         if (!killed || !reason.empty()) { stage = Stage::stopped; return; }
         stage = Stage::deposit;
         target_ = -1;

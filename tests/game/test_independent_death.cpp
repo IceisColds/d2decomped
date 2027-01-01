@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: autopilot
+#include "stash_fixture.hpp"
+
 #include <character.hpp>
 #include <character_store.hpp>
 #include <d2s.hpp>
@@ -13,7 +15,7 @@
 #include <object_ids.hpp>
 #include <protocol.hpp>
 #include <world.hpp>
-
+#include <world/split_save.hpp>
 
 #include <algorithm>
 #include <cassert>
@@ -21,6 +23,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <stdexcept>
 #include <utility>
 
 int main() try {
@@ -83,6 +86,65 @@ int main() try {
     assert(member.corpses.size() == 1 && member.corpses.front().level == field);
     assert(std::ptrdiff_t(member.corpses.front().items.size()) == worn && leader.corpses.empty());
     assert(!member.ghost && !published);
+
+    // Only the Countess traveller gets a single safe recovery in town.
+    // An occupied hand defers it. Save both outcomes and re-enter the game.
+    const auto trip_death = [&](bool defer) {
+        d2d::test::StashFolder folder("test_trip_death");
+        const CharacterStore store{ .dir = folder.dir, .tables = &*data->item_tables };
+        World game(&*data, -1, -1);
+        game.characters = &store;
+        game.enter(create("Alex"));
+        auto& runner = game.join(create("Ember"));
+        runner.offline_follower = true;
+        auto& items = runner.character.items;
+        namespace save = d2d::d2s;
+        const auto equipped = std::ranges::find(items, save::item_location::kEquipped, &save::Item::location);
+        assert(equipped != items.end());
+        const auto weapon = equipped->code;
+        const auto serial = equipped->uid;
+        d2d::autopilot::IndependentParty split;
+        assert(split.start_countess(game, runner.id));
+        split.prepare(game, true, false, {});
+        game.act_as(runner);
+        game.go_alone(field, field->start.first, field->start.second, "test");
+        game.swap_to(field);
+        runner.character.stats.values[save::kLife] = 0;
+        game.fight.set_pmode(kModeDT, 50000);
+        game.act_as(game.lead());
+        game.swap_to(town);
+        for (std::uint32_t now = 50000; now < 56000 && !split.trip().finished(); now += kTickMs) {
+            split.tick(game, {}, now + kTickMs, now, false);
+            if (defer && runner.on_level == town && !runner.held && !items.empty()) {
+                runner.held = std::move(items.back());
+                items.pop_back();
+            }
+        }
+        assert(split.trip().finished() && split.trip().deaths == 1 && runner.on_level == town);
+        if (runner.held) {
+            items.push_back(std::move(*runner.held));
+            runner.held.reset();
+        }
+        const auto matches = [&](const auto& item) { return item.uid == serial && item.code == weapon; };
+        assert(std::ranges::count_if(items, matches) == int(!defer));
+        assert(runner.corpses.size() == std::size_t(defer));
+        const auto saved = save_split_party(game);
+        if (!saved.empty()) throw std::runtime_error(saved);
+        auto loaded = store.load("Ember", *data);
+        if (!loaded) throw std::runtime_error(loaded.error());
+        World next(&*data, -1, -1);
+        next.enter(std::move(*loaded));
+        auto& revived = next.lead();
+        assert(in_town(next.level) && revived.corpses.size() == std::size_t(defer));
+        if (defer) {
+            assert(revived.corpses.front().level == next.level);
+            assert(std::ranges::count_if(revived.corpses.front().items, matches) == 1);
+            next.take_corpse_items(0, 60000);
+        }
+        assert(revived.corpses.empty() && std::ranges::count_if(revived.character.items, matches) == 1);
+    };
+    trip_death(false);
+    trip_death(true);
 } catch (const std::exception& error) {
     std::fprintf(stderr, "%s\n", error.what());
     return 1;
