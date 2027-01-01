@@ -165,14 +165,14 @@ auto World::act3_said(int hc_idx, int message_string) -> void {
         const bool has_merc = header.merc_seed && (actor->character.expansion || !header.merc_dead);
         if (blade_heard.merc && !has_merc) {
             // FUN_00579180: the first one for hire, free, the list rolled anew.
-            auto offers = stock_hire_offers(act());      // the Paladin companion isn't on her list
+            auto offers = hire_offers(act());
             if (!offers.empty()) {
                 auto free_offer = offers.front();
                 free_offer.cost = 0;
                 d2d::rules::hire(free_offer, actor->character.header, actor->character.stats);
                 for (auto& entry : hire_lists[std::size_t(act())]) if (d2d::rules::for_hire(entry)) { entry.hired = true; break; }
                 hire_list(act());
-                if (!actor->companion.hired) spawn_merc();
+                spawn_merc();
                 d2d::log::info("The Blade of the Old Religion: Asheara's free mercenary");
             }
         }

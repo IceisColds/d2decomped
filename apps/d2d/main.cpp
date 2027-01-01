@@ -468,7 +468,6 @@ static keys::Clicks g_click_bindings = keys::kNoClicks;   // d2d.cfg click_attac
 static bool        g_big_stash = true;       // a 10 x 15 stash and the bag's charm half (deviations.md); off: --toggle big_stash=off
 static bool        g_shared_stash = true;    // unlimited shared tabs, materials and the grail beside the stash (deviations.md); off: d2d.cfg shared_stash = 0 or --toggle shared_stash=off
 static bool        g_coop_lobby = true;   // the title's "SINGLE PLAYER / COOP" and character select's co-op lobby; off: --toggle coop_lobby=off // Configure Controls' gamepad page (deviations.md); off: --toggle pad_controls=off
-static bool        g_paladin_companion = false;  // Paladin hireling companion, archived; on: --toggle paladin_companion=on
 static bool        g_look_3d = false;     // all of the 3D drivers' look at once (deviations.md improvement 33)
 static bool        g_perspective_picked = false, g_contrast_picked = false;   // d2d.cfg or the command line names it: look_3d leaves it
 // Where each of d2d's on/off options lives, in extras::kExtras' order: d2d.cfg, --toggle and the game menu set them.
@@ -1021,7 +1020,6 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
     const CharacterStore characters{ save_dir, scene && scene->item_tables ? &*scene->item_tables : nullptr };
     session.world.characters = g_no_save ? nullptr : &characters;
     session.fixed_seed = g_seed_fixed;
-    session.world.paladin_companion = g_paladin_companion;
     session.offline_party.fixed = g_offline_party;
     session.autopilot.set_enabled(g_autopilot);
     if (!g_no_save) {
@@ -2903,14 +2901,13 @@ int main(int argc, char** argv) try {
                 else d2d::log::warn("--toggle: unknown '{}' (scalemode=pixelart|nearest|linear|xbr)", std::string(item));
                 continue;
             }
-            // Ours that aren't in the game menu: F10 has the autopilot, and the companion is archived.
-            if ((name == "autopilot" || name == "paladin_companion") && (value == "on" || value == "off")) {
-                (name == "autopilot" ? g_autopilot : g_paladin_companion) = value == "on";
+            if (name == "autopilot" && (value == "on" || value == "off")) {
+                g_autopilot = value == "on";
                 continue;
             }
             const std::size_t extra = d2d::extras::index_of(name);
             if (extra == d2d::extras::kCount || (value != "on" && value != "off")) {
-                d2d::log::warn("--toggle: unknown '{}' (known: {}; values on|off; scalemode=pixelart|nearest|linear|xbr)", std::string(item), d2d::extras::known_names() + ", autopilot, paladin_companion");
+                d2d::log::warn("--toggle: unknown '{}' (known: {}; values on|off; scalemode=pixelart|nearest|linear|xbr)", std::string(item), d2d::extras::known_names() + ", autopilot");
                 continue;
             }
             *kExtraFlags[extra].second = value == "on";

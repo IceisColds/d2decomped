@@ -292,8 +292,7 @@ auto Fight::pets_die(std::uint32_t now_ms) -> void {
 
 auto Fight::merc_lost() -> void {
         actor->merc.reset();
-        if (actor->companion_unit) { actor->companion.dead = true; actor->companion.life = 0; actor->companion_unit = false; }
-        else actor->character.header.merc_dead = true;   // the save's: a stock hireling's alone
+        actor->character.header.merc_dead = true;
         d2d::log::info("the merc died");
     }
 

@@ -155,10 +155,6 @@ struct Waypoint { int npc = -1, level = 0; };
 // puts the bytes on a D2GS socket. One bag item into head, neck, torso,
 // feet or gloves, the old piece into the bag when a cell is free.
 struct EquipFromBag { int item = -1; };
-// d2d only: Paladin companion skill point, pin, backpack.
-struct CompanionSkill { int skill = 0; };
-struct CompanionPin { int skill = 0; };   // use it, or stop using it
-struct CompanionBag { int column = -1, row = -1; };
 // d2d only: the host checks the active player, policy, instance and expiry.
 struct DismissEffect { int kind = 0; std::uint64_t instance = 0; };
 // 0x15: a typed chat line, to everyone in the game (a LAN game's; game.exe's
@@ -170,7 +166,7 @@ struct Phrase { int which = 0; };
 // 3 squelch, 4 hostile, `on` the flag's new bits; 0x5e {action, player}: 6
 // invite, 7 cancel, 8 accept, 9 leave). `player` is the row's unit id.
 struct PartyScreen { int action = 0; int player = -1; std::uint32_t bits = 0; };
-// d2d only (opcode 0x66): the shared stash (world/stash.cpp). The page a player has open;
+// d2d only (opcode 0x69): the shared stash (world/stash.cpp). The page a player has open;
 // `index` is the tab, or on the grail kGrailCategory's.
 struct StashShow { StashPage page = StashPage::kPersonal; int index = 0; };
 struct StashPut { StashPage page = StashPage::kShared; int index = 0, col = 0, row = 0; };                 // the item in hand onto it
@@ -185,7 +181,7 @@ using Command = std::variant<cmd::Move, cmd::UseSkill, cmd::Interact, cmd::Picku
                              cmd::StatPoint, cmd::SkillPoint, cmd::SelectSkill, cmd::UseBelt, cmd::UseItem, cmd::ReadScroll,
                              cmd::ToCursor, cmd::Drop, cmd::ToGrid, cmd::ToBody, cmd::ToBelt, cmd::Socket, cmd::ScrollToBook, cmd::Stack, cmd::ToCube,
                              cmd::OpenTrade, cmd::OpenHire, cmd::Buy, cmd::Sell, cmd::Repair, cmd::Identify, cmd::IdentifyWith, cmd::Hire, cmd::ResurrectMerc, cmd::CloseTrade, cmd::Respec,
-                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::CompanionSkill, cmd::CompanionPin, cmd::CompanionBag, cmd::Say, cmd::Phrase, cmd::PartyScreen, cmd::DoorHover, cmd::QuestWatched, cmd::UpdateQuests,
+                             cmd::Run, cmd::Chat, cmd::QuestMessage, cmd::Waypoint, cmd::Caravan, cmd::Imbue, cmd::ObjectItem, cmd::Transmute, cmd::CloseStorage, cmd::StashGold, cmd::DropGold, cmd::SwapWeapons, cmd::MercItem, cmd::AutoBelt, cmd::EquipFromBag, cmd::DismissEffect, cmd::Say, cmd::Phrase, cmd::PartyScreen, cmd::DoorHover, cmd::QuestWatched, cmd::UpdateQuests,
                              cmd::StashShow, cmd::StashPut, cmd::StashTake, cmd::StashSend, cmd::StashStack, cmd::StashAddTab, cmd::StashNameTab>;
 
 // The wire form of a command (what a transport carries): its id byte —
@@ -287,9 +283,6 @@ inline constexpr std::uint8_t kMercItem = 0x61;
 inline constexpr std::uint8_t kAutoBelt = 0x63;
 inline constexpr std::uint8_t kEquipFromBag = 0x64;   // d2d only; see cmd::EquipFromBag
 inline constexpr std::uint8_t kDismissEffect = 0x65;   // d2d only
-inline constexpr std::uint8_t kCompanionSkill = 0x66;  // d2d only
-inline constexpr std::uint8_t kCompanionPin = 0x67;    // d2d only
-inline constexpr std::uint8_t kCompanionBag = 0x68;    // d2d only
 inline constexpr std::uint8_t kStash = 0x69;           // d2d only; then stash_deal
 }  // namespace opcode
 

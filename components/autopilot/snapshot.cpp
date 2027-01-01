@@ -58,9 +58,8 @@ Snapshot snapshot_from(d2d::game::World& world) {
     snap.in_town = d2d::game::in_town(world.level);
     snap.walking = lead.player.walking;
     snap.running = lead.running;
-    // The Paladin companion (docs/companions.md) takes the hireling's place.
-    snap.merc_hired = lead.companion.hired || lead.character.header.merc_seed != 0;
-    snap.merc_dead = lead.companion.hired ? lead.companion.dead : lead.character.header.merc_dead;
+    snap.merc_hired = lead.character.header.merc_seed != 0;
+    snap.merc_dead = lead.character.header.merc_dead;
     snap.merc_alive = snap.merc_hired && !snap.merc_dead;
     snap.store_open = lead.store.npc >= 0;
     snap.store_npc = lead.store.npc;
@@ -111,7 +110,6 @@ d2d::game::Character rejoining_member(d2d::game::World& world, int difficulty) {
     again.stats = world.fight.own_stats();
     if (const auto* corpse = world.saved_corpse()) again.corpse = *corpse;
     else again.corpse.clear();
-    if (lead.companion.hired) again.merc_items = lead.stock_merc_items;
     for (std::size_t index = 0; index < header.difficulty.size(); ++index) {
         auto& byte = header.difficulty[index];
         byte = std::uint8_t((byte & 0x7f) | (int(index) == difficulty ? 0x80 : 0));

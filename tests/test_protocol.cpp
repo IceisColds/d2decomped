@@ -63,6 +63,10 @@ int main() try {
     const auto got = transport.receive();
     assert(got.size() == all.size() && transport.receive().empty());
     for (std::size_t i = 0; i < all.size(); ++i) assert(got[i].index() == all[i].index());
+    // The retired commands must be rejected even at their former payload lengths.
+    assert(!decode(std::vector<std::uint8_t>{ 0x66, 1, 0, 0, 0 }));
+    assert(!decode(std::vector<std::uint8_t>{ 0x67, 1, 0, 0, 0 }));
+    assert(!decode(std::vector<std::uint8_t>{ 0x68, 1, 0, 0, 0, 2, 0, 0, 0 }));
     // Malformed: empty, unknown id, short, trailing bytes.
     auto message = encode(cmd::Pickup{ 1 });
     assert(!decode({}) && !decode(std::vector<std::uint8_t>{ 0xee }));

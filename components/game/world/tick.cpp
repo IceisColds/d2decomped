@@ -6,7 +6,6 @@
 #include "ai.hpp"
 #include "ai/units.hpp"
 #include "character.hpp"
-#include "companion.hpp"
 #include "cues.hpp"
 #include "fight.hpp"
 #include "gamedata.hpp"
@@ -1124,7 +1123,6 @@ auto World::tick_level(std::span<const Order> orders, std::uint32_t now_ms, std:
         regather();
         fight.world(monsters_about(), now_ms, elapsed, crowd);
         regather();
-        companion_turn(*this, now_ms);
         leash(before_fight);
         fissure_frame(*level, npc_states, true, now_ms);         // the objects' timers after the commands and the fight
         for (const auto& neighbour : level->nearby)

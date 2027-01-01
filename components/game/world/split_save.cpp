@@ -2,7 +2,6 @@
 #include "world/split_save.hpp"
 
 #include "character_store.hpp"
-#include "companion.hpp"
 #include "save_journal.hpp"
 #include "shared_stash.hpp"
 #include "world.hpp"
@@ -68,13 +67,10 @@ std::string save_split_party(World& world) {
     const auto why = world.shared_stash ? store.save_with_stash(std::move(files), *world.shared_stash) : commit_files(store.dir, files);
     if (!why.empty()) return why;
     world.leavers.clear();
-    std::string failure;
     for (const auto& [seat, timestamp] : played) {
         seat->character.header.last_played = timestamp;
-        world.act_as(*seat);
-        if (const auto reason = companion_store(world); !reason.empty() && failure.empty()) failure = "companion: " + reason;
     }
-    return failure;
+    return {};
 }
 
 }  // namespace d2d::game

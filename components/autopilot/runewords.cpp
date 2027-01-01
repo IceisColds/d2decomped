@@ -132,7 +132,7 @@ bool due(const World& world, const Hero& hero, const Word& word) {
     if (!made.runeword) return false;
     const auto same = [&](const Item& item) { return item.runeword && item.runeword_id == made.runeword_id; };
     if (std::ranges::count_if(items, same) >= copies(world, hero, word)) return false;
-    if (word.role == Role::mercenary) return &hero == &world.lead() && !hero.companion.hired && std::ranges::none_of(hero.character.merc_items, same);
+    if (word.role == Role::mercenary) return &hero == &world.lead() && std::ranges::none_of(hero.character.merc_items, same);
     const int slot = spirit_shield ? int(body::kLeftArm) : word.slot;
     const auto* worn = worn_at(hero, slot);
     if (word.role == Role::both_hands) {
@@ -286,7 +286,7 @@ const Hero* helm_for(const World& world, const Item& item) {
     if (stolen <= 0) return nullptr;
     const auto found = std::ranges::find_if(world.players, [&](const auto& hero) {
         const bool leads = hero.get() == &world.lead();
-        if (hero->companion.hired || (leads ? !hero->autopiloted : world.actor == &world.lead() || !hero->offline_follower)) return false;
+        if (leads ? !hero->autopiloted : world.actor == &world.lead() || !hero->offline_follower) return false;
         if (merc_slot_for(world, *hero, item) != body::kHead) return false;
         const auto worn = std::ranges::find(hero->character.merc_items, int(body::kHead), &Item::slot);
         return worn == hero->character.merc_items.end()
@@ -363,7 +363,7 @@ bool guard_weapon(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     const bool leads = &hero == &world.lead();
     if (leads ? !hero.autopiloted || hero.character.header.active_difficulty() > 0 : !hero.offline_follower) return false;
-    if (hero.companion.hired || !item.identified || item.runeword) return false;
+    if (!item.identified || item.runeword) return false;
     const auto worn = std::ranges::find(hero.character.merc_items, int(body::kRightArm), &Item::slot);
     const bool armed = worn != hero.character.merc_items.end();
     const bool fallen = leads && guard_fallen(world, hero);
@@ -413,7 +413,7 @@ int armour_slot(const World& world, const Item& item) {
 bool guard_armour(const World& world, const Item& item) {
     const auto& hero = *world.actor;
     if (&hero == &world.lead() ? !hero.autopiloted : !hero.offline_follower) return false;
-    if (hero.companion.hired || !item.identified || item.runeword || kept(item) || item.quality > 6) return false;
+    if (!item.identified || item.runeword || kept(item) || item.quality > 6) return false;
     const int slot = armour_slot(world, item);
     if (slot == 0) return false;
     constexpr int kGoldShare = 4;
@@ -557,12 +557,12 @@ bool insight_carried(const World& world) {
 
 bool guard_for_insight(const World& world) {
     const auto& lead = world.lead();
-    return holds_insight(world, lead) || (lead.autopiloted && !lead.companion.hired && has_guard(world) && insight_carried(world));
+    return holds_insight(world, lead) || (lead.autopiloted && has_guard(world) && insight_carried(world));
 }
 
 bool polearm_lacks_guard(const World& world) {
     const auto& lead = world.lead();
-    return lead.autopiloted && !lead.companion.hired && !holds_insight(world, lead) && !has_guard(world) && insight_carried(world);
+    return lead.autopiloted && !holds_insight(world, lead) && !has_guard(world) && insight_carried(world);
 }
 
 bool insight_runes_short(const World& world) {
@@ -868,7 +868,7 @@ bool for_mercenary(const World& world, const Item& item) {
     if (world.by_hand.has(item)) return false;
     if (item.runeword) {
         const auto& lead = world.lead();
-        if (lead.companion.hired || !lead.autopiloted || holds_own_insight(world)) return false;
+        if (!lead.autopiloted || holds_own_insight(world)) return false;
         const auto made = sample_of(world, kInsight, kInsight.sample);
         return &lead == world.actor && made.runeword && item.runeword_id == made.runeword_id
             && std::ranges::none_of(lead.character.merc_items, [&](const Item& worn) { return worn.slot == body::kRightArm && kept(worn); });
@@ -924,7 +924,7 @@ bool holds_insight(const World& world, const World::Player& hero) {
 
 bool insight_first(const World& world) {
     const auto& lead = world.lead();
-    return lead.autopiloted && lead.character.expansion && !lead.companion.hired && sample_of(world, kInsight, kInsight.sample).runeword && !holds_insight(world, lead);
+    return lead.autopiloted && lead.character.expansion && sample_of(world, kInsight, kInsight.sample).runeword && !holds_insight(world, lead);
 }
 
 bool weapon_waits(const World& world, int hire_id, std::uint32_t experience) {

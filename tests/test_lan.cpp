@@ -155,7 +155,7 @@ int main() try {
         assert(one_left);
         auto raw = net::TcpConnection::connect("127.0.0.1", port, 2000);
         assert(raw);
-        const auto hello = net::lan::encode_hello({ .version = 99, .name = "Old" });
+        const auto hello = net::lan::encode_hello({ .version = 1035, .name = "Old" });
         const bool hello_sent = raw->send(net::lan::encode_frame(net::lan::Kind::Hello, hello)).has_value();
         assert(hello_sent);
         net::lan::FrameReader reader;
@@ -166,7 +166,7 @@ int main() try {
         }
         assert(answer && answer->kind == net::lan::Kind::Refuse);
         const std::string reason(answer->payload.begin(), answer->payload.end());
-        assert(reason.find("protocol") != std::string::npos);
+        assert(reason.find("protocol") != std::string::npos && reason.find("1035") != std::string::npos);
         assert(host->clients().size() == 2);
     }
     // 6. A goodbye waits for the host's last Save, then the host closes.

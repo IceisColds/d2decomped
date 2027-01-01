@@ -167,7 +167,7 @@ bool drink(const Snapshot& snap, Decision& decision, bool healing, bool mana, bo
 // while hers died over ten seconds. In Hell, 27 games of 150 minutes a way: he died 139 times, not 164; experience the same.
 bool heal_guard(const Snapshot& snap, Decision& decision) {
     constexpr int kHeroKeeps = 2;
-    if (!snap.world || snap.world->actor->companion.hired || !snap.world->actor->merc || potion_count(snap, true) <= kHeroKeeps) return false;
+    if (!snap.world || !snap.world->actor->merc || potion_count(snap, true) <= kHeroKeeps) return false;
     const auto& guard = *snap.world->actor->merc;
     if (guard.hit_points <= 0 || guard.hit_points * 2 > snap.world->fight.merc_max_life()) return false;
     const int slot = belt_slot_for(snap, true, false, false);

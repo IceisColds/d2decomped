@@ -707,7 +707,7 @@ auto Fight::strafe_shot(const d2d::rules::Skill& skill, std::uint32_t now_ms) ->
     }
 
 auto Fight::calc(const d2d::rules::Skill& skill, const d2d::rules::Calc& calc_row, int lvl) -> int {
-        return d2d::rules::eval_calc(game_data->skills, calc_row, casting_merc && actor->companion_unit ? merc_calc_env() : calc_env(), skill.id, lvl);
+        return d2d::rules::eval_calc(game_data->skills, calc_row, calc_env(), skill.id, lvl);
     }
 
 // The missiles leave the caster at their velocity for Range + LevRange x
@@ -842,7 +842,7 @@ auto Fight::fire(const d2d::rules::Skill& skill, std::uint32_t now_ms, const Cas
             // FUN_006461d0: the caster's state 0x2a (Concentration), its damagepercent x Param1 / 8. The unit
             // holds one list per state: each aura's put (FUN_005cedc0 -> FUN_0056e970) fails under a higher
             // stored level and only extends an equal one, so of two sources the higher level's stands.
-            if ((!caster.merc || actor->companion_unit) && !caster.pet) missile.influence = concentration_share(caster.x, caster.y, skill.par[0]);
+            if (!caster.merc && !caster.pet) missile.influence = concentration_share(caster.x, caster.y, skill.par[0]);
         } else if (skill.srvdofunc == ServerDoFunction::kFistOfTheHeavens) {                      // Fist of the Heavens (FUN_005d0670; the client's own do 36, FUN_004c96d0): on the target
             // FUN_005d0670 saves both unit type and id. For type 0 keep the
             // hero id in target_id, separate from the monster index.

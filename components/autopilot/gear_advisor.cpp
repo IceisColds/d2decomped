@@ -191,7 +191,7 @@ std::string explain(const GearReading& was, const GearReading& then, bool caster
 }
 
 void merc_options(const World& world, const Hero& hero, const std::vector<Spare>& pool, std::vector<GearTip>& tips) {
-    if (!hero.merc || hero.companion.hired) return;
+    if (!hero.merc) return;
     const auto& data = *world.game_data;
     const auto& header = hero.character.header;
     const auto& state = hero.merc_st;

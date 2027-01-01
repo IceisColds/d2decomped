@@ -25,7 +25,7 @@ def run(home, previous=None, ordinary=False):
     env = dict(os.environ, D2D_USER_DIR=str(home))
     start = ["--autopilot", "--start-screen", "charselect"] if ordinary else ["--offline-party"]
     args = [str(exe), "--headless", *start, "--seed", "4660",
-            "--toggle", "paladin_companion=on,shared_stash=" + ("on" if ordinary else "off"), "--data", str(data), "--devctl", sock]
+            "--toggle", "shared_stash=" + ("on" if ordinary else "off"), "--data", str(data), "--devctl", sock]
     proc = subprocess.Popen(args, env=env, cwd=home)
 
     def cmd(line, answer="ok"):
@@ -61,14 +61,12 @@ def run(home, previous=None, ordinary=False):
         for index, row in enumerate(rows):
             name = row[0]
             gold = 1777 if reloaded and name == "Lyra" else 1000 + index
-            assert list(map(int, row[1:7])) == [plans[name], difficulty, 2, 550 + index, gold, 1], row
-            items = sorted(row[8:])
+            assert list(map(int, row[1:6])) == [plans[name], difficulty, 2, 550 + index, gold], row
+            items = sorted(row[6:])
             assert any(item.split(":")[1] == "1" for item in items), row
             assert any(item.split(":")[1] == "2" for item in items), row
             store = saves if ordinary and name == "Lyra" else folder
             raw = (store / (name + ".d2s")).read_bytes()
-            companion = (store / (name + ".companion")).read_bytes()
-            assert companion, name
             # Compare the complete item records too, including properties not shown by devctl.
             inventory = raw[raw.index(b"JM", 0x2FD):]
             # Header blocks read and written in components/d2s/d2s.hpp and d2s_write.hpp.
@@ -80,7 +78,7 @@ def run(home, previous=None, ordinary=False):
                 nightmare = raw[0x29B:0x2A0]
                 assert nightmare == bytes([1, 0, 0, 0, 0]), (name, nightmare)
                 assert not any(raw[0x1B9:0x219]), (name, raw[0x1B9:0x219])
-            result[name] = (row[7], items, quests, normal, inventory, companion)
+            result[name] = (items, quests, normal, inventory)
         print("Validated", difficulty, list(result), flush=True)
         return result
 
@@ -119,9 +117,8 @@ def run(home, previous=None, ordinary=False):
             party.mkdir(parents=True)
             (party / "roster.txt").write_bytes(roster)
             for name in plans:
-                for suffix in (".d2s", ".companion"):
-                    target = saves if name == "Lyra" else party
-                    (target / (name + suffix)).write_bytes((folder / (name + suffix)).read_bytes())
+                target = saves if name == "Lyra" else party
+                (target / (name + ".d2s")).write_bytes((folder / (name + ".d2s")).read_bytes())
             cmd("debug offline restart")
             assert snapshot(0) == previous
             # The timeout must write every hero before the next explicit save.

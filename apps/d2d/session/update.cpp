@@ -40,7 +40,6 @@
 #include <ansi.hpp>
 #include <chat_commands.hpp>
 #include <colour_text.hpp>
-#include <companion/companion.hpp>
 #include <cues.hpp>
 #include <d2gs/c2s.hpp>
 #include <d2s.hpp>
@@ -243,17 +242,8 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
         // The Hireling screen's clicks: its close button, an item on or off the merc (0x61).
         const auto in_hireling_window = [&] { return hireling.open && hireling_covers(mouse.x, mouse.y, panel_dx(), panel_dy()); };
         if (hireling.open && !help.open && !controls.open && !game_menu.open) {
-            if (mouse.press_this_frame && CompanionPanel::covers(mouse.x, mouse.y)) press_on_ui = true;   // held, it walks nowhere
             if (!view.merc_sheet) hireling.open = false;
-            else if (view.companion) {
-                const auto asked = companion_panel.input(*scene, mouse, held, *view.companion);
-                if (asked.kind == CompanionAsk::Kind::close) hireling.open = false;
-                else if (asked.kind == CompanionAsk::Kind::merc_item) send(cmd::MercItem{ asked.slot });
-                else if (asked.kind == CompanionAsk::Kind::bag) send(cmd::CompanionBag{ asked.column, asked.row });
-                else if (asked.kind == CompanionAsk::Kind::skill) send(cmd::CompanionSkill{ asked.skill });
-                else if (asked.kind == CompanionAsk::Kind::pin) send(cmd::CompanionPin{ asked.skill });
-                if (CompanionPanel::covers(mouse.x, mouse.y)) mouse.press_this_frame = mouse.release_this_frame = mouse.rpress_this_frame = false;
-            } else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
+            else if (const int asked = hireling.input(*scene, mouse, held.has_value()); asked >= 0) {
                 send(cmd::MercItem{ asked });
                 mouse.press_this_frame = mouse.release_this_frame = false;
             }
@@ -1128,12 +1118,7 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
             const auto [screen_x, screen_y, size] = Perspective(ui_width()).at(dx, dy);
             npc_menu = {};
             if (action == NpcMenuState::kHire) {
-                // Keep the usual level and NPC restrictions on the stock roster.
-                if (npc_menu_arg == d2d::rules::kPaladinHireName) {
-                    if (!hire_offers.empty() && hire_offers.front().id == d2d::rules::kPaladinOfferId)
-                        npc_menu = open_hire_menu(*scene, who, { hire_offers.front() },
-                            character.stats.get(d2d::d2s::kGold) + character.stats.get(d2d::d2s::kGoldBank));
-                } else send(cmd::OpenHire{ who });
+                send(cmd::OpenHire{ who });
             } else if (action == NpcMenuState::kIdentify) {
                 send(cmd::Identify{});
             } else if (action == NpcMenuState::kGamble || action == NpcMenuState::kTrade) {

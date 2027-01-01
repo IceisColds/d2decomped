@@ -22,7 +22,6 @@
 #include "shared_stash.hpp"
 
 #include <click_spot.hpp>
-#include <companion/companion.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <drops.hpp>
@@ -205,7 +204,6 @@ struct View {
     // id: its Monster::id; type: its MonStats row (the client's searches, input.cpp)
     struct Merc { UnitState unit; const Npc* npc = nullptr; std::string_view mode; int fhr = 0; d2d::rules::OneShots one_shots; std::vector<std::string_view> states; int id = -1, type = -1; };
     std::optional<Merc> merc;
-    std::shared_ptr<const Npc> companion_npc;   // a client's: what `merc` points at for the Paladin companion
     // The Hireling screen's numbers (FUN_0048a990): level, experience and the
     // next level's, strength, dexterity, damage, defense, the resistances
     // (fire, lightning, cold, poison), life now and its most; its MonStats row.
@@ -219,12 +217,6 @@ struct View {
         std::array<int, 12> colour{};
     };
     std::optional<MercSheet> merc_sheet;
-    // The Paladin companion's sheet, gear and skill tree (O / hireling panel).
-    struct CompanionSheet {
-        d2d::rules::Companion companion;       // with what he wears
-        std::array<std::uint8_t, d2d::rules::kCompanionSkillCount> levels{};   // his skills with his gear's bonus
-    };
-    std::optional<CompanionSheet> companion;
     std::vector<d2d::d2s::Item> merc_items;   // what the merc wears, for the Hireling screen's slots
     // pettype: its skill's Skills.txt pettype (PetType.txt row); life: percent.
     struct Pet { Npc npc; UnitState unit; std::string_view mode; std::string_view pettype; int life = 100; d2d::rules::OneShots one_shots; int fhr = 0;
@@ -349,7 +341,6 @@ struct World {
     // unit, character, merc, combat), where they're headed, what they hold
     // and have open, what the World told them.
     struct Player : Fight::Hero {
-        bool  companion_blocked = false;       // an unreadable sidecar could not be backed up
         const CharacterStore* save_store = nullptr;   // where this player is saved; nullptr: the World's `characters`
         bool  offline_follower = false;        // follows the local leader across levels without tiring
         bool  autopiloted = false;             // the autopilot plays this one now, not a person: what it has is the party's to use
@@ -619,7 +610,6 @@ struct World {
     bool dismiss_effects = false;           // optional deviation, controlled by the host
     bool  autoloot_gold = true;            // d2d: gold walked over goes into the purse (deviations.md #5, --toggle autoloot)
     bool  cow_portal_again = true;         // d2d: the Cow Portal opens though the Cow King's dead (deviations.md #40, --toggle cow_portal)
-    bool  paladin_companion = false;       // d2d: Paladin hireling companion, archived (--toggle paladin_companion)
     std::vector<int> not_there;            // levels walked toward that aren't built (logged once)
     struct WirtGold { std::uint32_t next_ms; int left, item_level; };
     std::map<std::pair<const Level*, int>, WirtGold> wirt_gold;
@@ -725,7 +715,6 @@ struct World {
     // again once none is left for hire) and its offers, entry order.
     std::vector<d2d::rules::HireEntry>& hire_list(int list_act);
     [[nodiscard]] std::vector<d2d::rules::MercOffer> hire_offers(int list_act) const;
-    [[nodiscard]] std::vector<d2d::rules::MercOffer> stock_hire_offers(int list_act) const;   // without the Paladin companion
     // The player's act (0-based): the act of the level they're on.
     [[nodiscard]] int act() const { return level_act(level); }
     d2d::rules::QuestClock quest_clock;    // the quest timers' clock: a step every 20 frames (FUN_0052d870)

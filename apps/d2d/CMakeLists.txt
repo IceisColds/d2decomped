@@ -340,7 +340,6 @@ target_sources(d2d PRIVATE
     options.cpp
     panels/automap_reveal.cpp
     panels/char_tooltips.cpp
-    panels/companion.cpp
     panels/controls.cpp
     panels/gamemenu.cpp
     panels/help.cpp

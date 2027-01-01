@@ -43,7 +43,6 @@
 #include <ammo_alert.hpp>
 #include <client_missiles.hpp>
 #include <combat.hpp>
-#include <companion/companion.hpp>
 #include <cues.hpp>
 #include <d2s_items.hpp>
 #include <durability_alert.hpp>
@@ -125,13 +124,10 @@ auto ClientSession::open_menu(int npc) -> void {
                                              npc_info.hc_idx == d2d::rules::monster_ids::kMeshif ? d2d::rules::SevenTombsQuest::kQuest : d2d::rules::AndyQuest::kQuest, 0),
             character.header.quest_flag(character.header.active_difficulty(), npc_info.hc_idx == d2d::rules::SiegeQuest::kLarzuk ? d2d::rules::SiegeQuest::kQuest
                                         : npc_info.hc_idx == d2d::rules::BetrayalQuest::kAnya ? d2d::rules::BetrayalQuest::kQuest : d2d::rules::ToolsQuest::kQuest, 1),
-            view.companion ? (view.companion->companion.dead ? resurrect_line(*scene, view.companion->companion.name, d2d::rules::companion_resurrect_cost(view.companion->companion.level)) : std::string())
-            : character.header.merc_seed != 0 && character.header.merc_dead
+            character.header.merc_seed != 0 && character.header.merc_dead
                 ? resurrect_line(*scene, character.header.merc_type, character.header.merc_name,
                                  d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(scene->rules, character.header.expansion(), character.header.merc_type, character.header.merc_exp).level))
-                : std::string(),
-            view.companion ? CompanionHire::hired
-                : !hire_offers.empty() && hire_offers.front().id == d2d::rules::kPaladinOfferId ? CompanionHire::offered : CompanionHire::unavailable);
+                : std::string());
         if (touch_enabled) layout_npc_menu_touch(*scene, npc_menu);
     }
 
@@ -769,9 +765,7 @@ auto ClientSession::draw_view(const Canvas& framebuffer, const Canvas* wide, con
         if (game_menu.open) game_menu.draw(framebuffer, *scene);
         if (pad_playing) draw_pad_tabs(framebuffer);
         if (party.open && (net_game || lan_game() || coop_hud_hidden() || !party_preview.empty() || pad_playing)) party.draw(framebuffer, *scene, party_rows(), party_own(), mouse.x, mouse.y);
-        if (hireling.open && view.companion && view.merc_sheet)
-            companion_panel.draw(framebuffer, *scene, *view.companion, *view.merc_sheet, held, mouse.x, mouse.y);
-        else if (hireling.open && view.merc_sheet)
+        if (hireling.open && view.merc_sheet)
             hireling.draw(framebuffer, *scene, *view.merc_sheet, merc_label, character.merc_items, held, mouse.x, mouse.y, pad_playing ? &item_tip : nullptr);
         if (pad_playing) { draw_pad_menus(framebuffer); draw_pad_items(framebuffer, mouse, item_tip); }
         draw_pad_hint(framebuffer);
@@ -1097,8 +1091,7 @@ auto ClientSession::draw_portraits(const Canvas& framebuffer, bool left_open) ->
     if (view.merc && !gone(view.merc->mode))
         if (const auto* type = game_data.pet_type("hireable")) {
             if (!left_open) { merc_portrait_x = x; merc_portrait_y = name_y; }
-            const int player_class = view.merc->npc->player_class;        // the Paladin companion: a player's icon
-            portrait(player_class >= 0 ? &scene->class_icons[std::size_t(player_class)] : icon_of(*type, view.merc_sheet ? view.merc_sheet->cls : -1),
+            portrait(icon_of(*type, view.merc_sheet ? view.merc_sheet->cls : -1),
                      view.merc_sheet ? int(std::int64_t(view.merc_sheet->life) * 100 / std::max(view.merc_sheet->max_life, 1)) : -1, merc_label, 0, merc_hovered);
         }
     for (const auto& type : game_data.pet_types) {

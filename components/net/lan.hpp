@@ -50,10 +50,10 @@ using Bytes = std::vector<std::uint8_t>;
 // 33: the View carries each quest's latest notice serial for resync.
 // 34: Views carry the latest stash-open and Orifice replies for resync.
 // 35: an opened quest log asks for every log state (cmd::UpdateQuests, ev::QuestLogs).
-// The fork's own on top: a Paladin companion's look and sheet in the View (View::companion, Npc::player_class), his commands.
+// 1036: removed the extra hireling sheet, NPC composite fields and commands 0x66-0x68.
 // Since 1031: the shared stash, its commands (0x69) and its part of the View (View::stash).
 // Its number is upstream's + 1000, so neither ever takes the other for its own.
-inline constexpr std::uint32_t kProtocolVersion = 1035;
+inline constexpr std::uint32_t kProtocolVersion = 1036;
 inline constexpr std::uint16_t kDefaultPort = 6113;      // game.exe hosts on 4000; this is a different protocol
 inline constexpr std::size_t kMaxPayload = 8u << 20;     // a View or a save is far smaller
 inline constexpr int kMaxClients = 3;                    // the host plays too: four players

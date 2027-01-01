@@ -74,7 +74,7 @@ struct Loot {
         std::string label;
         std::array<std::uint8_t, 3> rgb{ 255, 255, 255 };
         bool sale = false;   // vendor overflow, even when picked up later
-        bool put_down = false;               // a player put it there: the Paladin companion leaves it
+        bool put_down = false;               // a player put it there, excluded from trip loot
         int dropped_by = 0;                  // gold a player (Hero::id) just dropped: autoloot leaves it to them till they step off it
         int owner = 0;                       // gold a player dropped (FUN_00535510 -> FUN_00621ce0): taken whole, not shared
         // Its time on the floor (World::ground_expiry_frame, rules/items/ground_expiry.hpp).

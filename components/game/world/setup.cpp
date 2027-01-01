@@ -8,7 +8,6 @@
 #include "ai/units.hpp"
 #include "big_bags.hpp"
 #include "character.hpp"
-#include "companion.hpp"
 #include "cues.hpp"
 #include "fight.hpp"
 #include "gamedata.hpp"
@@ -343,7 +342,6 @@ auto World::congrats() -> std::uint64_t& { return actor->character.header.congra
 auto World::item_ids() -> void {
         for (auto& item : actor->character.items) if (item.id < 0) item.id = loot.next_id++;
         if (actor->held && actor->held->id < 0) actor->held->id = loot.next_id++;
-        for (auto& item : actor->companion.items) if (item.id < 0) item.id = loot.next_id++;
         for (auto& item : actor->character.merc_items) if (item.id < 0) item.id = loot.next_id++;   // units too: its gear auras key by them
     }
 
@@ -384,7 +382,6 @@ auto World::take_character(const Character& entering) -> void {
         actor->character.expansion = entering.expansion; actor->character.header = entering.header; actor->character.merc_items = entering.merc_items;
         actor->kept_golem = entering.golem_item;
         actor->character.fresh = entering.fresh;
-        companion_load(*this);
         actor->sent_log = {};
         actor->sent_log_joined = false;
         for (auto& quest_bits : actor->character.header.quests) d2d::rules::quest_bits_loaded(quest_bits);   // the save loader's FUN_0065c4d0(.., 1)
@@ -474,7 +471,7 @@ auto World::join(const Character& entering, bool own_screen, const CharacterStor
         Player& was = *actor;
         Player& player = add_player();
         player.own_screen = own_screen;
-        player.save_store = store;                     // before take_character: its companion file is read from there
+        player.save_store = store;
         act_as(player);
         take_character(entering);
         player.later_join = true;
@@ -759,8 +756,6 @@ auto World::new_game() -> void {
 
 auto World::spawn_merc(bool from_save) -> void {
         actor->merc.reset();
-        actor->companion_unit = false;
-        if (actor->companion.hired) { companion_spawn(*this, from_save); return; }
         const auto& header = actor->character.header;
         if (const auto found = game_data->mercs.find(header.merc_type); header.merc_seed && !header.merc_dead && found != game_data->mercs.end()) {
             actor->merc = Monster{};

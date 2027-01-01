@@ -51,7 +51,7 @@ The three generated test harnesses count living entries in world.fight.monsters 
 - World::tick times the sweep_rooms lambda as room_sweep. World::hand_out_announced and World::hand_statuses use messages.
 - World::tick_level begins in world_tick. The drop crowd, update_fighters, spring_traps and movement crowd start crowd, fighters, objects and crowd respectively. The in_moor declaration restores world_tick.
 - drop_wirt_gold starts players. Each player's walk_crowd uses crowd until command collection returns to players. The walking and turning branch uses collision through the end of that block. The level-change check continues players.
-- ActAlert starts npcs. before_fight restores world_tick around Fight::world. companion_turn starts players, fissure_frame starts objects and den_count starts players.
+- ActAlert starts npcs. before_fight restores world_tick around Fight::world. fissure_frame starts objects and den_count starts players.
 - The kill loop starts quests. Quakes and cloak_dips use messages. The act update block returns to quests.
 - cross_level starts rooms, init_new_objects starts objects, ground_rooms_up resumes rooms, apply_regen starts states and raise_step restores world_tick.
 

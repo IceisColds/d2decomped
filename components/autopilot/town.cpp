@@ -541,7 +541,7 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
     const auto& header = world.actor->character.header;
     const int merc_level = d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level;
     constexpr int kLevelsLost = 5;                  // at the most, for the aura
-    const bool ours = snap.merc_hired && !world.actor->companion.hired && outfitted_here(world, *world.actor);
+    const bool ours = snap.merc_hired && outfitted_here(world, *world.actor);
     // In Normal, one far under its hero for a new one, which costs a few hundred gold. A weak one falls within a minute
     // or so and earns no levels: nine heroes alone came to Act 2 at 12 to 15 with one of 5 to 7. A guard isn't let go for a rogue.
     constexpr int kLevelsBehind = 4;
@@ -563,7 +563,6 @@ bool hiring(TownMemory& town, const Snapshot& snap, Status& status, Decision& de
         bool best_freezes = false;
         int best_level = 0;
         for (const auto& offer : world.hire_offers(snap.act)) {
-            if (offer.name == d2d::rules::kPaladinHireName) continue;      // the companion is the player's to ask for
             const bool frozen = cold && freezes(offer.id, offer.level);
             // The guard for Insight is everyone's mana: everyone pays for him.
             const bool dear = std::int64_t(offer.cost) * 3 > wealth(snap) * 2;
@@ -637,7 +636,6 @@ int party_gear_want(const Snapshot& snap) {
 
 int revival_price(const World& world) {
     const auto& lead = *world.actor;
-    if (lead.companion.hired) return d2d::rules::companion_resurrect_cost(lead.companion.level);
     const auto& header = lead.character.header;
     return d2d::rules::merc_resurrect_cost(d2d::rules::merc_stats(world.game_data->rules, header.expansion(), header.merc_type, header.merc_exp).level);
 }

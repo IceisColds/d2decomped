@@ -4,7 +4,6 @@
 
 #include "debug.hpp"
 
-#include <companion.hpp>
 #include <join.hpp>
 
 #include <algorithm>
@@ -103,10 +102,6 @@ void DebugVerbs::add_net() {
                 hero.stats.values[d2d::d2s::kGold] = 1000 + index;
                 world.set_waypoint(1 + index);
                 hero.header.quests[0][2] |= 1;   // Den reward
-                if (!member->companion.hired && !d2d::game::companion_hire(world)) {
-                    world.act_as(world.lead());
-                    return "err cannot hire companion\n";
-                }
                 ++index;
             }
             world.act_as(world.lead());
@@ -119,9 +114,8 @@ void DebugVerbs::add_net() {
             int plan = int(session.autopilot.status().build);
             for (const auto& slot : party.slots)
                 if (slot.player == member->id && slot.brain) plan = int(slot.brain->status().build);
-            out += std::format("{} {} {} {} {} {} {} {}", hero.name, plan, hero.header.active_difficulty(),
-                               hero.stats.get(d2d::d2s::kLevel), hero.stats.get(d2d::d2s::kExp), hero.stats.get(d2d::d2s::kGold),
-                               int(member->companion.hired), member->companion.level);
+            out += std::format("{} {} {} {} {} {}", hero.name, plan, hero.header.active_difficulty(),
+                               hero.stats.get(d2d::d2s::kLevel), hero.stats.get(d2d::d2s::kExp), hero.stats.get(d2d::d2s::kGold));
             for (const auto& item : hero.items)
                 out += std::format(" {}:{}:{}:{}:{}:{}:{}:{}", item.code, item.location, item.slot, item.column,
                                    item.row, item.quality, item.durability, item.quantity);

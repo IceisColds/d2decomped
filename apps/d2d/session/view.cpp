@@ -304,15 +304,9 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
     const auto play_rate = [](Unit& drawn, const UnitState& unit, std::string_view mode) {
         if (unit.rate_pct != 0 && mode != "GH" && mode != "KB" && mode != "DT") drawn.rate = float(100 + unit.rate_pct) / 100.f;
     };
-    // The Paladin companion, ours or a party member's: a player's composite in his gear.
-    const auto hireling_anim = [&](const Npc& npc, std::string_view mode) -> const auto& {
-        return npc.player_class >= 0 ? scene.composite(npc.player_class, d2d::game::player_mode(mode), npc.player_gfx) : scene.npc_anim(npc, mode);
-    };
     if (view.merc) {
-        out.push_back({ view.merc->unit.x, view.merc->unit.y,
-                        &hireling_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
+        out.push_back({ view.merc->unit.x, view.merc->unit.y, &scene.npc_anim(*view.merc->npc, view.merc->mode), view.merc->unit.dir,
                         view.merc->mode == "DT" ? nullptr : merc_label, view.merc->unit.mode_ms, -2 });
-        if (view.merc->npc->player_class >= 0) out.back().overlay_class = 1;
         out.back().hold = view.merc->mode == "DT";
         if (view.merc->type >= 0 && std::size_t(view.merc->type) < scene.mon_npc.size())
             out.back().cmap = scene.monster_map(view.merc->npc->code, scene.mon_npc[std::size_t(view.merc->type)].type_colour(), view.merc->type);
@@ -332,10 +326,9 @@ void view_units(const Scene& scene, const View& view, float camera_x, float came
             // The cursor takes one for a hand whose skill does (FUN_00464ec0 TargetPet, FUN_00464f70 TargetAlly).
             const bool taken = pet.mode != "DT" && (pets == &view.pets ? target_hands.pet : target_hands.ally && std::ranges::contains(target_hands.party, pet.owner));
             const int index = int(&pet - pets->data());
-            out.push_back({ pet.unit.x, pet.unit.y, &hireling_anim(pet.npc, pet.mode), pet.unit.dir, taken ? &pet.npc.name : nullptr, pet.unit.mode_ms,
+            out.push_back({ pet.unit.x, pet.unit.y, &scene.npc_anim(pet.npc, pet.mode), pet.unit.dir, taken ? &pet.npc.name : nullptr, pet.unit.mode_ms,
                             !taken ? -3 : pets == &view.pets ? kOwnPetNpc - index : kPartyPetNpc - index });
             out.back().id = std::uint32_t(pet.id);
-            if (pet.npc.player_class >= 0) out.back().overlay_class = 1;
             out.back().hold = pet.mode == "DT";
             out.back().cmap = scene.monster_map(pet.npc.code, pet.npc.colour, pet.type);
             out.back().jump = pet.unit.jump; out.back().jump_step = pet.unit.jump_step;

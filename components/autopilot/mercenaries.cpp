@@ -43,12 +43,12 @@ int worth(const World& world, int hire_id, int level) {
     if (aura < 0) return guard_with(world, hire_id, level, {}) ? 1 : 0;
     const bool taken = std::ranges::any_of(world.players, [&](const auto& other) {
         const auto& header = other->character.header;
-        return other.get() != world.actor && !other->companion.hired && header.merc_seed != 0
+        return other.get() != world.actor && header.merc_seed != 0
             && guard_aura(world, int(header.merc_type), merc_level(world, *other)) == aura;
     });
     // Holy Freeze is the leader's to hire (hiring), and a follower may pass the seller first.
     const auto& lead = world.lead();
-    const bool leaders = aura == 0 && lead.autopiloted && !lead.companion.hired && outfitted_here(world, lead);
+    const bool leaders = aura == 0 && lead.autopiloted && outfitted_here(world, lead);
     return taken || leaders ? 1 : 1 + int(kAuras.size()) - aura;
 }
 
@@ -63,7 +63,7 @@ std::int64_t gold_to_spare(const World& world) {
 
 std::optional<d2d::game::Command> mercenary_deal(World& world) {
     const auto& hero = *world.actor;
-    if (!hero.offline_follower || hero.held || hero.companion.hired || !d2d::game::in_town(world.level)) return {};
+    if (!hero.offline_follower || hero.held || !d2d::game::in_town(world.level)) return {};
     // The party's gold: the mercenary with Insight first, for its mana, then only who has a weapon waiting.
     if (insight_first(world) || short_of_potions(world) || worn_down(world)) return {};
     const int act = world.act(), npc_class = hire_npc(act);
@@ -83,7 +83,7 @@ std::optional<d2d::game::Command> mercenary_deal(World& world) {
         world.hire_list(act);
         int best = -1, best_worth = 0, best_level = 0;
         for (const auto& offer : world.hire_offers(act)) {
-            if (offer.name == d2d::rules::kPaladinHireName || offer.cost > budget) continue;       // the companion is the player's to ask for
+            if (offer.cost > budget) continue;
             if (!weapon_waits(world, offer.id, offer.exp)) continue;
             const int use = worth(world, offer.id, offer.level);
             if (use < best_worth || (use == best_worth && offer.level <= best_level) || (swap && (use < 2 || offer.level + kLevelsLost < own_level))) continue;

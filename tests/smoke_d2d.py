@@ -402,7 +402,7 @@ try:
         cmd("pad lefttrigger down"); frames(2); press("rightstick"); cmd("pad lefttrigger up"); frames(2)
         assert state()["wset"] == wset and sword_slot() == "4", "the left trigger and the right stick's click didn't switch back"
 
-        # Hire at Kashya: the list, then a rogue follows. No Paladin companion: he's archived (docs/companions.md).
+        # Hire at Kashya: the list, then a rogue follows.
         near("Kashya")
         pick("hire")
         rows = [l.split("\t") for l in cmd("menu").splitlines() if " - " in l]

@@ -9,7 +9,6 @@
 #include "screen.hpp"
 
 #include <box_pieces.hpp>
-#include <companion/companion.hpp>
 #include <dc6.hpp>
 #include <hire.hpp>
 #include <hire_list.hpp>
@@ -54,7 +53,7 @@ void blit_button_chrome(const Canvas& framebuffer,
 }
 
 NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int screen_x, int screen_y, int clvl , int unidentified ,
-                           bool respec, bool east, bool service, const std::string& resurrect, CompanionHire companion) {
+                           bool respec, bool east, bool service, const std::string& resurrect) {
     NpcMenuState menu;
     const auto& npc_info = level.npcs[std::size_t(npc)];
     const auto found = std::ranges::find_if(kNpcMenus, [&](const NpcMenu& entry) { return entry.hc_idx == npc_info.hc_idx; });
@@ -70,10 +69,7 @@ NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int 
     if (npc_info.hc_idx == monster_ids::kCharsi && service) entries = { 0xd35, 0xd06, 0xfb1 };
     if (npc_info.hc_idx == monster_ids::kLarzuk && service) entries = { 0xd35, 0xd06, 0x58dc };          // 0x4b3730: socket item
     if (npc_info.hc_idx == d2d::rules::BetrayalQuest::kAnya && service) entries = { 0xd35, 0xd44, 0xd46, 0x58dd };   // 0x4b3760: personalize
-    const bool captain = std::ranges::contains(d2d::rules::kMercNpcs, npc_info.hc_idx);
-    const bool paladin_only = captain && companion == CompanionHire::offered && !std::ranges::contains(entries, 0xd45);
-    if (companion == CompanionHire::hired) std::ranges::replace(entries, 0xd45, 0);
-    if (!resurrect.empty() && captain) {
+    if (!resurrect.empty() && std::ranges::find(d2d::rules::kMercNpcs, npc_info.hc_idx) != d2d::rules::kMercNpcs.end()) {
         auto slot = std::ranges::find(entries, 0xd45);
         if (slot == entries.end()) slot = std::ranges::find(entries, 0);
         if (slot != entries.end()) { std::shift_right(slot, entries.end(), 1); *slot = 0x1507; }
@@ -90,7 +86,6 @@ NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int 
                                 : id >= 0xd36 && id <= 0xd39 ? NpcMenuState::kCaravan
                                 : id == 0xfb1 || id == 0x58dc || id == 0x58dd ? NpcMenuState::kImbue
                                 : id == 0x1507 ? NpcMenuState::kResurrectMerc : NpcMenuState::kClose });
-    if (paladin_only) menu.lines.push_back({ string_id(scene, 0xd45), 15, 0, 0, false, NpcMenuState::kHire, d2d::rules::kPaladinHireName });
     menu.lines.push_back({ string_id(scene, 0x102e), 15 });
     menu.select_first();                 // FUN_004b85f0 selects the first choosable line it adds
     layout_npc_menu(scene, menu, screen_x, screen_y);
@@ -99,12 +94,8 @@ NpcMenuState open_npc_menu(const Scene& scene, const Level& level, int npc, int 
 
 std::string resurrect_line(const Scene& scene, int merc_type, int name_index, int cost) {
     const auto merc = scene.mercs.find(merc_type);
-    return resurrect_line(scene, merc != scene.mercs.end() ? merc_name(scene, merc->second, name_index) : std::string("?"), cost);
-}
-
-std::string resurrect_line(const Scene& scene, const std::string& name, int cost) {
     std::string line = string_id(scene, 0x58a8);
-    if (const auto found_at = line.find("%s"); found_at != line.npos) line.replace(found_at, 2, name);
+    if (const auto found_at = line.find("%s"); found_at != line.npos) line.replace(found_at, 2, merc != scene.mercs.end() ? merc_name(scene, merc->second, name_index) : std::string("?"));
     if (const auto found_at = line.find("%d"); found_at != line.npos) line.replace(found_at, 2, std::to_string(cost));
     return line;
 }

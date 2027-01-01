@@ -3,7 +3,6 @@
 #pragma once
 
 #include "ai/units.hpp"
-#include "fight.hpp"
 #include "gamedata.hpp"
 #include "spawning.hpp"
 
@@ -42,10 +41,6 @@ d2d::rules::Fighter kicks_with(d2d::rules::Fighter&& wielded, const d2d::rules::
 // aura as its right skill (FUN_005701b0 sets it: a merc's FUN_005e4d30, a
 // summon's FUN_005c4470, Aura Enchanted's FUN_005a1650) at its level.
 d2d::rules::DiabloPick unit_pick(const GameData& game_data, std::array<int, 5> res, int aura, int aura_level, int max_damage);
-
-// What calcs ask of a hero's hireling: its level alone; the Paladin companion's own skill levels too. Reads `owner`
-// as long as it's used.
-auto hireling_env(const Fight::Hero& owner, d2d::rules::Rng* rolls) -> d2d::rules::CalcEnv;
 
 // A think's move as a path by its type (FUN_00649970) from subtile
 // (from_x, from_y): the cells to walk, empty when none.

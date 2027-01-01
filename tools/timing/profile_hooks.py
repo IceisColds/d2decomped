@@ -48,7 +48,6 @@ PHASES = {
         ("in_moor = !in_town(level);", "players"),
         ("using ActAlert =", "npcs"),
         ("std::vector<std::pair<float, float>> before_fight;", "world_tick"),
-        ("companion_turn(", "players"),
         ("fissure_frame(*level,", "objects"),
         ("den_count(", "players"),
         ("for (const auto& kill : hosted_quests", "quests"),

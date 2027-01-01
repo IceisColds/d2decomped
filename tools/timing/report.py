@@ -30,7 +30,7 @@ WORLD = {
     "objects": "Process traps, doors, object events, fissures and new objects.",
     "pets": "Resolve pet hits and turns, regeneration, reanimation and mercenary turns.",
     "messages": "Distribute announcements, update skill status and emit sound and screen effects.",
-    "players": "Handle orders, interactions, pickups, companion pickups and travel.",
+    "players": "Handle orders, interactions, pickups and travel.",
     "fighters": "Update fighters and raise golems.",
     "npcs": "Patrol, greet and alert NPCs here and on adjacent levels.",
     "quests": "Credit kills and advance post-combat quest state.",
