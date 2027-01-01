@@ -90,7 +90,7 @@ std::pair<float, float> twin_at(const Level& there) {
 auto World::cross_level() -> void {
         // A shared crossing shifts every hero at once. An offline follower
         // still on the old side must not shift everyone straight back.
-        if (actor->offline_follower && !split_levels) return;
+        if (actor->offline_follower && !travels_alone(*this, *actor)) return;
         const float world_x = float(level->world_x) + actor->target_x, world_y = float(level->world_y) + actor->target_y;
         bool known = level->inside(actor->target_x, actor->target_y);
         for (const auto& neighbour : level->nearby) known = known || neighbour.level->inside(actor->target_x - float(neighbour.dx), actor->target_y - float(neighbour.dy));
@@ -780,7 +780,7 @@ auto World::portal_lets_in(std::size_t end, std::uint32_t now_ms) -> bool {
             if (other.id == asker.id) return;
             if (asker.relations.get(asker.id, other.id, d2d::rules::kRelationHostile) != 0) hostilities = true;
             if (town_portal && other.portal_pair == pair && !same_party(asker, other)) stranger = true;
-            if (other.portal_pair == pair && other.offline_follower && !split_levels) follower = true;      // d2d's own: as good as the leader's
+            if (other.portal_pair == pair && other.offline_follower && !travels_alone(*this, other)) follower = true;      // d2d's own: as good as the leader's
         });
         if (hostilities && !own) return false;
         const bool declared = asker.hostile_at && now_ms < *asker.hostile_at + 5000u;

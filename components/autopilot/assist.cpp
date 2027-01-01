@@ -9,6 +9,7 @@
 #include <d2s_items.hpp>
 #include <level.hpp>
 #include <object_ids.hpp>
+#include <world/local_travel.hpp>
 
 #include <algorithm>
 #include <array>
@@ -134,7 +135,8 @@ Decision Brain::tick_party(d2d::game::World& world) {
 
 void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders) {
     using namespace d2d::game;
-    if (!world.level || &member == &world.lead() || member.own_screen || world.split_levels || member.away_until != 0) return;
+    if (!world.level || &member == &world.lead() || travels_alone(world, member) || !world.here(member)
+        || (world.split_levels && (world.runner_id < 0 || world.lead().id == world.runner_id))) return;
     struct Restore {
         World& world;
         World::Player& previous;

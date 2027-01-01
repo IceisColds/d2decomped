@@ -1296,6 +1296,7 @@ struct World {
     // new level comes in on its own turn. Off: one level, warps move the
     // party (local co-op, one screen).
     bool split_levels = false;
+    int runner_id = -1;                            // offline split: one traveller, or -1 when all are independent
     std::function<void()> turn_done;
     std::vector<Player*> elsewhere;                  // during a turn: the players on other levels (each_in_game)
     // Lines for everyone in the game (ev::Message), whatever level they're

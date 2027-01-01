@@ -285,7 +285,7 @@ auto World::catch_up() -> void {
 // catching up does. Left behind, they'd walk after it and miss the fight.
 auto World::land_with_leader() -> void {
     each_player([&](Player& player) {
-        if (player.offline_follower && !split_levels) stand_by_leader(level);
+        if (player.offline_follower && !travels_alone(*this, player)) stand_by_leader(level);
     });
 }
 
@@ -618,6 +618,7 @@ auto World::leave(int id) -> std::string {
 // World takes its copy, the merc comes along, a fresh game; the Act
 // 1 quest-gated NPCs (Cain) are there once their quest is done.
 auto World::enter(const Character& entering) -> void {
+        runner_id = -1;
         act_as(lead());                               // a new game: its first player alone
         players.resize(1);
         fight.heroes.assign(1, &lead());
