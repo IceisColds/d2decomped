@@ -12,6 +12,7 @@
 #include "session/coop_hud.hpp"
 #include "test_data.hpp"
 
+#include <level.hpp>
 #include <world.hpp>
 
 #include <cassert>
@@ -49,6 +50,16 @@ int main() try {
     follower.ghost = true;
     assert(shown_life(1000) == 0);
     follower.ghost = false;
+
+    Level field;
+    field.name = "Black Marsh";
+    world.level = &fixture.data.town;
+    world.split_levels = true;
+    follower.on_level = &field;
+    assert(d2d::client::party_portraits(world).front().area == "Black Marsh");
+    follower.on_level = world.level;
+    assert(d2d::client::party_portraits(world).front().area.empty());
+    world.split_levels = false;
 
     // A LAN joiner still leaves the host's bar up.
     world.players.push_back(std::make_unique<World::Player>());

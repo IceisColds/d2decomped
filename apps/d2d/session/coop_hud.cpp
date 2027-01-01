@@ -3,6 +3,7 @@
 // party follower or a LAN joiner (coop_hud.hpp).
 #include "session/coop_hud.hpp"
 
+#include <level.hpp>
 #include <world.hpp>
 
 #include <algorithm>
@@ -27,7 +28,9 @@ auto party_portraits(const d2d::game::World& world) -> std::vector<PartyPortrait
         const auto& hero = player->character;
         const std::int64_t life = hero.stats.fixed(d2d::d2s::kLife), most = std::max<std::int64_t>(hero.stats.fixed(d2d::d2s::kMaxLife), 1);
         const bool dead = player->ghost || player->body || life <= 0;
-        shown.push_back({ hero.character_class, dead ? 0 : int(std::clamp<std::int64_t>(life * 100 / most, 1, 100)), hero.name });
+        const auto* area = world.level_of(*player);
+        shown.push_back({ hero.character_class, dead ? 0 : int(std::clamp<std::int64_t>(life * 100 / most, 1, 100)), hero.name,
+                          area && area != world.level ? area->name : std::string{} });
     }
     return shown;
 }

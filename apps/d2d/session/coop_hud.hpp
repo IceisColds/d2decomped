@@ -22,7 +22,7 @@ namespace d2d::client {
 // The offline party's heroes other than the leader, for the portraits.
 struct PartyPortrait {
     int cls = 0, life = 0;                 // life in percent, 0 only when dead
-    std::string name;
+    std::string name, area;
 };
 [[nodiscard]] std::vector<PartyPortrait> party_portraits(const d2d::game::World& world);
 

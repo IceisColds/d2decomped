@@ -1079,8 +1079,21 @@ auto ClientSession::draw_portraits(const Canvas& framebuffer, bool left_open) ->
         for (const auto& row : view.roster)
             if (row.party == view.party && row.cls >= 0 && row.cls <= 6) portrait(&scene->class_icons[std::size_t(row.cls)], row.life, row.name, 0);
     if (!net_game)                                                    // d2d's own: the offline party's bots, as other players in our party
-        for (auto& member : party_portraits(world))
-            if (member.cls >= 0 && member.cls <= 6) portrait(&scene->class_icons[std::size_t(member.cls)], member.life, std::move(member.name), 0);
+        for (auto& member : party_portraits(world)) {
+            if (member.cls < 0 || member.cls > 6) continue;
+            const int center = x + 22;
+            portrait(&scene->class_icons[std::size_t(member.cls)], member.life, std::move(member.name), 0);
+            if (left_open) continue;
+            // Keep staggered names. Just one offline runner can be away at a time.
+            const auto label = [&](const std::string& text, int top) {
+                const int width = font.measure(text);
+                const int left = std::max(3, center - width / 2);
+                framebuffer.box(left - 3, top - 1, left + width + 3, top + font.line_height() + 1, { 15, 14, 12, 255 });
+                font.draw_tinted(framebuffer, std::uint32_t(ui_width()), std::uint32_t(ui_height()), pal, left, top, text, 255, 231, 174);
+            };
+            label(std::to_string(member.life) + "%", 59 - font.line_height());
+            if (!member.area.empty()) label(member.area, 1);
+        }
     const auto& game_data = *world.game_data;
     const auto icon_of = [&](const GameData::PetType& type, int monster_class) {
         for (std::size_t i = 0; i < type.class_icons.size(); ++i)
