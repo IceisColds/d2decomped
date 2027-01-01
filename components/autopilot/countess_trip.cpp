@@ -25,7 +25,7 @@ using d2d::d2s::Item;
 using Tower = d2d::rules::TowerQuest;
 }  // namespace
 
-void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders, bool* shared) {
+void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders) {
     if (finished() || !world.split_levels || world.runner_id != runner || !world.actor) return;
     auto* hero = world.player_by_id(runner);
     if (!hero || !world.here(*hero) || hero->own_screen || !hero->offline_follower) return;
@@ -65,7 +65,6 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
         }
         if (decision.commands.empty() && hero->pmode < 0 && hero->take_portal < 0 && !has_portal(world)
             && (hero->portal_pair >= world.portal.size() || world.portal[hero->portal_pair].level != world.level)) {
-            PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder(), shared);
             brain.graph_.refresh(*world.game_data);
             static_cast<void>(brain.travel(snapshot_from(world), decision, ids::kRogueEncampment));
         }
@@ -84,7 +83,6 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
         } restore{ world, *world.actor };
         world.act_as(*hero);
         const auto snap = snapshot_from(world);
-        PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder(), shared);
         plan(world, brain, snap, decision);
     }
     if (decision.action != ClientAction::none) {

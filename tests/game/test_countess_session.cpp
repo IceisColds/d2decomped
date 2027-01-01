@@ -139,16 +139,6 @@ bool play(const char* root, const char* patch, int seed) {
 }  // namespace
 
 int main() try {
-    d2d::game::Level field;
-    field.ds1 = d2d::ds1::Map(32, 32, 1, 1);
-    field.walk.resize(160 * 160);
-    bool spent = false;
-    const auto search = [&] {
-        PathFinder travel, attack;
-        PathFinder::OnePlan limit(travel, attack, &spent);
-        return travel.to_spot(field, 4.f, 5.f, 24.f, 25.f, 1.f).reached;
-    };
-    if (!search() || search()) throw std::runtime_error("second route in another area");
     const auto* root = std::getenv("D2_MPQ_DIR");
     const auto* patch = std::getenv("D2_PATCH_INSTALLER");
     if (!root || !patch) return D2D_TEST_SKIPPED;

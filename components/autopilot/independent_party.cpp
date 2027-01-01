@@ -93,7 +93,6 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
         task.keyboard = task.player == keyboard && drive_keyboard;
         if (!requested_ && trip_.runner < 0) task.brain.return_to_town();
     }
-    bool spent = false;
     d2d::game::tick_planned(world, orders, now_ms, last_ms, [&](auto& local) {
         if (trip_.runner < 0) {
             member_orders(world, tasks_, turn_, local);
@@ -102,7 +101,7 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
         for (auto& task : tasks_) {
             if (task.player == trip_.runner && std::ranges::any_of(world.players, [&](const auto& seat) {
                     return seat->id == task.player;
-                })) trip_.tick(world, task.brain, !requested_, local, &spent);
+                })) trip_.tick(world, task.brain, !requested_, local);
         }
         if (!world.here(world.lead()) || world.lead().id != keyboard) return;
         for (auto& task : tasks_) {
@@ -115,14 +114,14 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
                 if (pending_ != ClientAction::none || waiting_ >= 30000 / int(d2d::game::kTickMs)
                     || (trip_.finished() && d2d::game::in_town(world.level))) {
                     task.brain.return_to_town();
-                    member_orders(world, { &task, 1 }, turn_, local, &spent);
+                    member_orders(world, { &task, 1 }, turn_, local);
                     continue;
                 }
                 auto decision = pilot.tick_party(world);
                 if (defer(decision.action)) continue;
                 for (auto& command : decision.commands) local.push_back({ keyboard, std::move(command) });
             } else if (auto* member = world.player_by_id(task.player)) {
-                task.brain.assist(world, *member, local, &spent);
+                task.brain.assist(world, *member, local);
             }
         }
     });

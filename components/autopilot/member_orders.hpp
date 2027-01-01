@@ -22,6 +22,6 @@ struct MemberTask {
 // Pass the same roster and tick number on every level turn. Only the
 // designated seat may invoke the walker. All present seats check safety.
 void member_orders(d2d::game::World& world, std::span<MemberTask> tasks, std::uint64_t tick,
-                   std::vector<d2d::game::Order>& orders, bool* shared = nullptr);
+                   std::vector<d2d::game::Order>& orders);
 
 }  // namespace d2d::autopilot

@@ -17,7 +17,7 @@ struct CountessTrip {
     bool killed = false;
     std::string reason;
     [[nodiscard]] bool finished() const { return stage == Stage::done || stage == Stage::stopped; }
-    void tick(d2d::game::World& world, Brain& brain, bool recall, std::vector<d2d::game::Order>& orders, bool* shared = nullptr);
+    void tick(d2d::game::World& world, Brain& brain, bool recall, std::vector<d2d::game::Order>& orders);
 
 private:
     void plan(d2d::game::World& world, Brain& brain, const Snapshot& snap, Decision& decision);

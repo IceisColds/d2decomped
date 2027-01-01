@@ -75,7 +75,6 @@ public:
     // Or within `reach` cells of there: what the leader is fighting.
     void help(float spot_x, float spot_y, float reach) { help_x_ = spot_x; help_y_ = spot_y; help_reach_ = reach; }
     void tick() { ++now_; }
-    [[nodiscard]] PathFinder& approach_finder() { return approach_.finder(); }
 
 private:
     [[nodiscard]] int choose(const d2d::game::World& world, float radius, int wanted, bool sweep, bool leveling) const;
