@@ -50,6 +50,10 @@ int main() try {
     runner.offline_follower = escort.offline_follower = true;
     for (const auto* name : { "Four", "Five", "Six", "Seven", "Eight" })
         world.join(create(name)).offline_follower = true;
+    // Meet the solo route minimum without changing life or equipment.
+    runner.character.header.level = 10;
+    runner.character.stats.values[d2d::d2s::kLevel] = 10;
+    runner.character.stats.values[d2d::d2s::kExp] = data->exp_next.at(9);
     const int lamp = waypoint_index(*data, ids::kBlackMarsh);
     if (lamp < 0) throw std::runtime_error("no waypoint");
     runner.character.header.waypoints[0][0] |= 1;

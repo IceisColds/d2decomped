@@ -8,6 +8,7 @@
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <gamedata_load.hpp>
+#include <gear.hpp>
 #include <independent_party.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
@@ -75,6 +76,38 @@ bool play(const char* root, const char* patch, int seed) {
     IndependentParty party;
     if (party.start_countess(world, leader.id) || !party.start_countess(world, runner.id)
         || party.start_countess(world, escort.id)) throw std::runtime_error("selection");
+    party.prepare(world, true, false, {});
+    if (seed == 4660) {
+        // A refusal is an idle turn in camp, with the missing requirement named.
+        const auto refuse = [&](const auto& remove, const char* expected) {
+            auto original = runner.character;
+            remove(runner.character);
+            CountessTrip blocked;
+            blocked.runner = runner.id;
+            Brain probe;
+            probe.set_enabled(true);
+            std::vector<Order> orders;
+            blocked.tick(world, probe, false, orders);
+            if (!blocked.finished() || !orders.empty() || blocked.reason.find(expected) == std::string::npos)
+                throw std::runtime_error(expected);
+            runner.character = std::move(original);
+        };
+        refuse([](Character& hero) { hero.stats.values[save::kLevel] = 1; }, "level");
+        refuse([](Character& hero) {
+            for (auto& item : hero.items)
+                if (item.location == save::item_location::kEquipped) { item.max_durability = 10; item.durability = 0; }
+        }, "weapon");
+        refuse([](Character& hero) {
+            std::erase_if(hero.items, [](const auto& item) { return is_healing(item.code) || is_rejuv(item.code); });
+        }, "potion");
+        refuse([](Character& hero) {
+            std::erase_if(hero.items, [](const auto& item) { return item.code == "tsc" || item.code == "tbk"; });
+        }, "portal");
+        refuse([](Character& hero) {
+            for (int count = 0; count < 40; ++count) hero.items.push_back(d2d::test::bag_item("hp1", count % 10, count / 10));
+        }, "space");
+        refuse([](Character& hero) { hero.header.waypoints[0] = {}; }, "waypoint");
+    }
     const auto origin = leader.player.x;
     const auto start = std::chrono::steady_clock::now();
     bool apart = false, followed = false;

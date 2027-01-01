@@ -97,14 +97,25 @@ void CountessTrip::plan(World& world, Brain& brain, const Snapshot& snap, Decisi
         attempts_ = 0;
     }
     if (stage == Stage::prepare) {
-        if (!snap.in_town || area_ != ids::kRogueEncampment || hero.held || !waypoint_lit(world, ids::kBlackMarsh)
-            || !waypoint_lit(world, area_) || free_cells(world) < 4
-            || std::ranges::none_of(items, [](const Item& item) {
-                return item.location == place::kStored && item.panel == panel::kInventory
-                    && (item.code == "tsc" || (item.code == "tbk" && item.quantity > 0));
-            })) {
+        const int minimum = snap.difficulty == 0 ? 10 : snap.difficulty == 1 ? 40 : 70;
+        if (!snap.in_town || area_ != ids::kRogueEncampment) reason = "Start in Rogue Encampment.";
+        else if (hero.held) reason = "Put down the item on the cursor first.";
+        else if (!hero.corpses.empty()) reason = "Recover the old corpse first.";
+        else if (snap.level < minimum) reason = "Reach level " + std::to_string(minimum) + " first.";
+        else if (unarmed(world) || weapon_failing(world)) reason = "Equip a working weapon or repair it.";
+        else if (std::ranges::count_if(items, [](const Item& item) {
+            return (item.location == place::kBelt || (item.location == place::kStored && item.panel == panel::kInventory))
+                && (is_healing(item.code) || is_rejuv(item.code));
+        }) < 2) reason = "Bring two healing or rejuvenation potions.";
+        else if (std::ranges::none_of(items, [](const Item& item) {
+            return item.location == place::kStored && item.panel == panel::kInventory
+                && (item.code == "tsc" || (item.code == "tbk" && item.quantity > 0));
+        })) reason = "Bring a town portal scroll or a charged tome.";
+        else if (free_cells(world) < 4) reason = "Make space for four cells in the bag.";
+        else if (!waypoint_lit(world, ids::kBlackMarsh) || !waypoint_lit(world, area_))
+            reason = "Unlock the camp and Black Marsh waypoints.";
+        if (!reason.empty()) {
             stage = Stage::stopped;
-            reason = "need camp, waypoint, bag space and a portal";
             return;
         }
         if (snap.life < snap.max_life || snap.mana * 2 < snap.max_mana) {
