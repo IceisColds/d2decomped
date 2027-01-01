@@ -29,6 +29,7 @@ void member_orders(d2d::game::World& world, std::span<MemberTask> tasks, std::ui
                 ~Restore() { world.act_as(previous); }
             } restore{ world, *world.actor };
             world.act_as(*hero);
+            PathFinder::OnePlan limit(task.walker.finder(), task.defense.approach_finder());
             if (!task.destination) {
                 // A guard can engage nearby enemies on its planning turn only.
                 static_cast<void>(task.defense.fight(world, task.walker, decision->commands, 10.f));

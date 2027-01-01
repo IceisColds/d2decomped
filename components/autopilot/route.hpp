@@ -104,6 +104,20 @@ public:
     [[nodiscard]] std::optional<Pad> pad_towards(const d2d::game::GameData& game_data, const d2d::game::Level& level, float from_x, float from_y, float goal_x, float goal_y, float radius);
     // Spots to keep off for now (where a walk got stuck), each a cell wide.
     std::vector<Spot> avoid;
+    // The scheduled hero shares one new search between combat and travel.
+    class OnePlan {
+    public:
+        OnePlan(PathFinder& travel, PathFinder& attack) : travel_(travel), attack_(attack) {
+            travel_.spent_ = attack_.spent_ = &spent_;
+        }
+        ~OnePlan() { travel_.spent_ = attack_.spent_ = nullptr; }
+        OnePlan(const OnePlan&) = delete;
+        OnePlan& operator=(const OnePlan&) = delete;
+    private:
+        PathFinder& travel_;
+        PathFinder& attack_;
+        bool spent_ = false;
+    };
 
 private:
     [[nodiscard]] Path search(const d2d::game::Level& level, float from_x, float from_y, float goal_x, float goal_y, int radius, const std::vector<std::uint8_t>* goals);
@@ -112,6 +126,7 @@ private:
     std::uint32_t round_ = 0;
     const d2d::game::Level* open_level_ = nullptr;
     std::uint64_t open_key_ = 0;
+    bool* spent_ = nullptr;
 };
 
 // The shut door, gate or slime door a unit at that spot would bump into

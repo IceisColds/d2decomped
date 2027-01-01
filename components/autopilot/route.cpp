@@ -536,6 +536,10 @@ PathFinder::Path PathFinder::to_shot(const Level& level, float from_x, float fro
 }
 
 PathFinder::Path PathFinder::search(const Level& level, float from_x, float from_y, float goal_x, float goal_y, int radius, const std::vector<std::uint8_t>* goals) {
+    if (spent_) {
+        if (*spent_) return {};
+        *spent_ = true;
+    }
     Path path;
     const int width = level.ds1.width() * 5, height = level.ds1.height() * 5;
     const std::size_t count = std::size_t(std::max(width, 0)) * std::size_t(std::max(height, 0));
