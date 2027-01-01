@@ -25,7 +25,7 @@ using d2d::d2s::Item;
 using Tower = d2d::rules::TowerQuest;
 }  // namespace
 
-void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders) {
+void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders, bool* shared) {
     if (finished() || !world.split_levels || world.runner_id != runner || !world.actor) return;
     auto* hero = world.player_by_id(runner);
     if (!hero || !world.here(*hero) || hero->own_screen || !hero->offline_follower) return;
@@ -62,7 +62,7 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
         } restore{ world, *world.actor };
         world.act_as(*hero);
         const auto snap = snapshot_from(world);
-        PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder());
+        PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder(), shared);
         plan(world, brain, snap, decision);
     }
     if (decision.action != ClientAction::none) {

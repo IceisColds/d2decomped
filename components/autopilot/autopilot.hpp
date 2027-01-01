@@ -221,7 +221,7 @@ public:
     // Give living partners time to rescue the leader before requesting a new game.
     [[nodiscard]] Decision tick_party(d2d::game::World& world);
     // One local teammate's turn. Only the leader may change areas or restart.
-    void assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders);
+    void assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders, bool* shared = nullptr);
 
 private:
     struct Explored { std::vector<bool> rooms; int target = -1; };

@@ -3,6 +3,7 @@
 
 #include <d2s.hpp>
 #include <level.hpp>
+#include <level_ids.hpp>
 #include <world/turn_planner.hpp>
 
 #include <algorithm>
@@ -12,7 +13,22 @@ namespace d2d::autopilot {
 
 using d2d::game::World;
 
+bool IndependentParty::start_countess(World& world, int player) {
+    if (requested_ || active() || world.split_levels || !world.level
+        || world.level->id != d2d::rules::level_ids::kRogueEncampment) return false;
+    const auto* hero = world.player_by_id(player);
+    if (!hero || hero == &world.lead() || !hero->offline_follower || hero->held
+        || std::ranges::any_of(world.players, [](const auto& seat) {
+            return seat->own_screen || seat->away_until || seat->body || seat->ghost;
+        })) return false;
+    trip_ = {};
+    trip_.runner = player;
+    requested_ = true;
+    return true;
+}
+
 void IndependentParty::prepare(World& world, bool local, bool hosting, std::function<void()> publish) {
+    world.runner_id = -1;
     world.turn_done = hosting ? std::move(publish) : std::function<void()>{};
     if (hosting || !local) {
         *this = {};
@@ -43,6 +59,7 @@ void IndependentParty::prepare(World& world, bool local, bool hosting, std::func
         }
     }
     world.split_levels = active();
+    if (active()) world.runner_id = trip_.runner;
 }
 
 void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& orders,
@@ -54,12 +71,31 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
     const int keyboard = world.lead().id;
     if (!drive_keyboard) world.lead().autopiloted = false;
     for (auto& task : tasks_) {
-        if (!requested_) task.brain.return_to_town();
+        if (!requested_ && trip_.runner < 0) task.brain.return_to_town();
         task.keyboard = task.player == keyboard && drive_keyboard;
     }
+    bool spent = false;
     d2d::game::tick_planned(world, orders, now_ms, last_ms, [&](auto& local) {
-        member_orders(world, tasks_, turn_, local);
+        if (trip_.runner < 0) {
+            member_orders(world, tasks_, turn_, local);
+            return;
+        }
+        for (auto& task : tasks_) {
+            if (task.player == trip_.runner && std::ranges::any_of(world.players, [&](const auto& seat) {
+                    return seat->id == task.player;
+                })) trip_.tick(world, task.brain, !requested_, local, &spent);
+        }
+        if (!world.here(world.lead()) || world.lead().id != keyboard) return;
+        for (auto& task : tasks_) {
+            if (task.player == trip_.runner) continue;
+            if (task.player == keyboard) {
+                if (drive_keyboard) member_orders(world, { &task, 1 }, turn_, local, &spent);
+            } else if (auto* member = world.player_by_id(task.player)) {
+                task.brain.assist(world, *member, local, &spent);
+            }
+        }
     });
+    if (trip_.finished()) requested_ = false;
     ++turn_;
 }
 

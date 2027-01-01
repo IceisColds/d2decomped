@@ -107,8 +107,8 @@ public:
     // The scheduled hero shares one new search between combat and travel.
     class OnePlan {
     public:
-        OnePlan(PathFinder& travel, PathFinder& attack) : travel_(travel), attack_(attack) {
-            travel_.spent_ = attack_.spent_ = &spent_;
+        OnePlan(PathFinder& travel, PathFinder& attack, bool* shared = nullptr) : travel_(travel), attack_(attack) {
+            travel_.spent_ = attack_.spent_ = shared ? shared : &spent_;
         }
         ~OnePlan() { travel_.spent_ = attack_.spent_ = nullptr; }
         OnePlan(const OnePlan&) = delete;

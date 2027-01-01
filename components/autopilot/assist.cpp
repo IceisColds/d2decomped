@@ -133,7 +133,7 @@ Decision Brain::tick_party(d2d::game::World& world) {
     return decision;
 }
 
-void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders) {
+void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, std::vector<d2d::game::Order>& orders, bool* shared) {
     using namespace d2d::game;
     if (!world.level || &member == &world.lead() || travels_alone(world, member) || !world.here(member)
         || (world.split_levels && (world.runner_id < 0 || world.lead().id == world.runner_id))) return;
@@ -143,6 +143,8 @@ void Brain::assist(d2d::game::World& world, d2d::game::World::Player& member, st
         ~Restore() { world.act_as(previous); }
     } restore{ world, *world.actor };
     world.act_as(member);
+    std::optional<PathFinder::OnePlan> limit;
+    if (shared) limit.emplace(walker_.finder(), fighter_.approach_finder(), shared);
     ++ticks_;
     fighter_.tick();
     const auto& leader = world.lead();

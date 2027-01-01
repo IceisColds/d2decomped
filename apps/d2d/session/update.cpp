@@ -133,6 +133,17 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
                     offline_party.message.clear();
                 }
                 else if (mouse.press_this_frame) offline_party.click(*this, mouse.x, mouse.y);
+                else if (offline_party.enabled && coop.empty()) {
+                    for (const auto key : keys_this_frame) {
+                        if (key < SDLK_1 || key > SDLK_7) continue;
+                        const auto& slot = offline_party.slots.at(key - SDLK_1);
+                        if (offline_party.independent.start_countess(world, slot.player)) {
+                            offline_party.open = false;
+                            offline_party.message.clear();
+                        } else offline_party.message = "Pick a joined follower in Rogue Encampment with guards off.";
+                        break;
+                    }
+                }
                 if (!offline_party.open || toggle) offline_party.reset_camp();
                 autopilot_hud.close();
                 keys_this_frame.clear();

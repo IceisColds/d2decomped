@@ -578,7 +578,14 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             }
             world.fight.screen = tick_screen();
             if (watching) begin_battle_step();
+            const bool running_trip = independent.trip().runner >= 0 && !independent.trip().finished();
             independent.tick(world, orders, world_ms + kTickMs, world_ms, driving);
+            if (running_trip && independent.trip().finished()) {
+                const auto& trip = independent.trip();
+                if (trip.stage == d2d::autopilot::CountessTrip::Stage::done)
+                    offline_party.message = "Countess slain. Items stashed: " + std::to_string(trip.stashed);
+                else offline_party.message = "Trip stopped: " + trip.reason;
+            }
             if (watching) finish_battle_step();
             loot_log.follow(world);
             if (measuring) {

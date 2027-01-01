@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "countess_trip.hpp"
 #include "member_orders.hpp"
 
 #include <cstdint>
@@ -12,6 +13,8 @@ namespace d2d::autopilot {
 // Session-owned. Never retain seat IDs or level pointers across games.
 class IndependentParty {
 public:
+    bool start_countess(d2d::game::World& world, int player);
+    [[nodiscard]] const CountessTrip& trip() const { return trip_; }
     void request(bool enabled) { requested_ = enabled; }
     [[nodiscard]] bool requested() const { return requested_; }
     [[nodiscard]] bool active() const { return !tasks_.empty(); }
@@ -20,6 +23,7 @@ public:
     void tick(d2d::game::World& world, const std::vector<d2d::game::Order>& orders,
               std::uint32_t now_ms, std::uint32_t last_ms, bool drive_keyboard);
 private:
+    CountessTrip trip_;
     bool requested_ = false;
     std::uint64_t turn_ = 0;
     std::vector<MemberTask> tasks_;
