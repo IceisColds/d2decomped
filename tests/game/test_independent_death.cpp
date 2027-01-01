@@ -145,6 +145,25 @@ int main() try {
     };
     trip_death(false);
     trip_death(true);
+
+    // A runner that used the last scroll cannot keep a whole game split.
+    World stranded(&*data, -1, -1);
+    stranded.enter(create("Alex"));
+    auto& walker = stranded.join(create("Ember"));
+    walker.offline_follower = true;
+    d2d::autopilot::IndependentParty recall;
+    assert(recall.start_countess(stranded, walker.id));
+    recall.prepare(stranded, true, false, {});
+    std::erase_if(walker.character.items, [](const auto& item) { return item.code == "tsc" || item.code == "tbk"; });
+    stranded.act_as(walker);
+    stranded.go_alone(field, field->start.first, field->start.second, "test");
+    stranded.act_as(stranded.lead());
+    recall.request(false);
+    for (std::uint32_t now = 60000; now < 100000 && !recall.trip().finished(); now += kTickMs)
+        recall.tick(stranded, {}, now + kTickMs, now, false);
+    assert(recall.trip().finished() && recall.trip().deaths == 0 && walker.on_level == town);
+    recall.prepare(stranded, true, false, {});
+    assert(!recall.active() && !stranded.lead().autopiloted);
 } catch (const std::exception& error) {
     std::fprintf(stderr, "%s\n", error.what());
     return 1;

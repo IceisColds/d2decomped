@@ -49,6 +49,28 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
     if (!result || !brain.enabled() || brain.paused()) return;
     auto& decision = *result;
     deaths = decision.status.deaths;
+    // Let a portal in progress finish. Without a scroll, try an ordinary
+    // route to camp. A stranded offline follower gets the same last resort
+    // as a lost escort, without moving the keyboard player or spending gold.
+    if (stage == Stage::recall && !town && decision.status.phase == Phase::travel) {
+        auto& previous = *world.actor;
+        world.act_as(*hero);
+        if (++recall_ticks_ >= 30000 / int(kTickMs)) {
+            const auto& camp = world.game_data->town;
+            world.go_alone(&camp, camp.start.first, camp.start.second, "offline recall");
+            world.act_as(previous);
+            reason = "Could not return by portal. Regrouped in camp.";
+            stage = Stage::stopped;
+            return;
+        }
+        if (decision.commands.empty() && hero->pmode < 0 && hero->take_portal < 0 && !has_portal(world)
+            && (hero->portal_pair >= world.portal.size() || world.portal[hero->portal_pair].level != world.level)) {
+            PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder(), shared);
+            brain.graph_.refresh(*world.game_data);
+            static_cast<void>(brain.travel(snapshot_from(world), decision, ids::kRogueEncampment));
+        }
+        world.act_as(previous);
+    }
     if (decision.status.phase == Phase::recover || decision.status.phase == Phase::travel) {
         if (stage != Stage::recall) {
             reason = deaths ? "died" : "retreated";

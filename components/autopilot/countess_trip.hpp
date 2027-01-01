@@ -22,6 +22,7 @@ struct CountessTrip {
 private:
     void plan(d2d::game::World& world, Brain& brain, const Snapshot& snap, Decision& decision);
     std::set<int> original_;
+    int recall_ticks_ = 0;
     int entered_ = 0, area_ = -1, target_ = -1, attempts_ = 0;
     bool departed_ = false;
 };
