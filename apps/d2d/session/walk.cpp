@@ -540,7 +540,12 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             const bool local_party = offline_party.enabled && !lan_client && !lan_host && !net_game && coop.empty();
             independent.prepare(world, local_party, lan_host.has_value(), [this] { lan_publish(); });
             const bool driving = driving_autopilot();
-            const bool measuring = driving && !independent.active();
+            const auto restart = independent.take_restart();
+            if (driving && restart != d2d::autopilot::ClientAction::none) {
+                restart_autopilot(restart);
+                if (world_ms == 0) world_ms = frame_ms - kTickMs;
+            }
+            const bool measuring = driving && (!independent.active() || independent.trip().runner >= 0);
             auto& highlights = loot_log.expeditions;
             if (!measuring) {
                 highlights.pause();
@@ -557,7 +562,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 const std::string_view target = watching && state.mode == d2d::autopilot::Mode::farming
                     ? std::string_view(state.farm_target) : std::string_view{};
                 highlights.begin(target, leader.header.active_difficulty(), totals.active_ms, totals.runs);
-                drive_autopilot();
+                if (!independent.active()) drive_autopilot();
                 if (world_ms == 0) world_ms = frame_ms - kTickMs;   // it started a new game: this is its first tick, with nothing to catch up
             }
             for (auto& command : net.receive()) orders.push_back({ focus_id(), std::move(command) });   // the screen's player's
@@ -579,7 +584,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
             world.fight.screen = tick_screen();
             if (watching) begin_battle_step();
             const bool running_trip = independent.trip().runner >= 0 && !independent.trip().finished();
-            independent.tick(world, orders, world_ms + kTickMs, world_ms, driving);
+            independent.tick(world, orders, world_ms + kTickMs, world_ms, driving, &autopilot);
             if (running_trip && independent.trip().finished()) {
                 const auto& trip = independent.trip();
                 if (trip.stage == d2d::autopilot::CountessTrip::Stage::done)

@@ -233,7 +233,15 @@ void Brain::note_danger(const Snapshot& snap) {
 // An independent hero can request a local retreat, never a session exit.
 // Interact already walks up to a portal. Never rely on another hero's pair.
 void Brain::protect_member(const Snapshot& snap, Decision& decision) {
+    const bool leader = snap.world && snap.world->split_levels && snap.world->runner_id >= 0
+        && snap.world->actor == &snap.world->lead() && snap.world->actor->id != snap.world->runner_id;
     if (snap.in_town) {
+        // A quest may have taken the party to a later act during the trip.
+        if (leader && going_home_ && snap.level_id != d2d::rules::level_ids::kRogueEncampment) {
+            graph_.refresh(*snap.world->game_data);
+            static_cast<void>(travel(snap, decision, d2d::rules::level_ids::kRogueEncampment));
+            return;
+        }
         going_home_ = fleeing_ = false;
         return;
     }
@@ -266,6 +274,11 @@ void Brain::protect_member(const Snapshot& snap, Decision& decision) {
         decision.commands.emplace_back(cmd::UseItem{ item.id });
         return;
     }
+    if (leader) {
+        graph_.refresh(*world.game_data);
+        static_cast<void>(travel(snap, decision, town_of_act(snap.act)));
+        return;
+    }
     status_.objective = "Retreat blocked: no portal";
 }
 
@@ -275,7 +288,8 @@ void Brain::survive(const Snapshot& snap, Decision& decision, bool independent) 
     const int life = percent(snap.life, snap.max_life), mana = percent(snap.mana, snap.max_mana);
     if (life <= 40 && ticks_ - heal_at_ >= kRejuvTicks && drink(snap, decision, false, false, true)) { heal_at_ = ticks_; return; }
     const int leave_at = exit_life(snap.difficulty);
-    if (!independent && life <= leave_at && (snap.world == nullptr || (fighter_.threats(*snap.world, 10.f) > 0
+    const bool split_trip = snap.world && snap.world->split_levels && snap.world->runner_id >= 0;
+    if (!independent && !split_trip && life <= leave_at && (snap.world == nullptr || (fighter_.threats(*snap.world, 10.f) > 0
                                                        && !(status_.mode == Mode::leveling && worth_staying(*snap.world, errand_))))) {
         ++status_.chickens;
         note_danger(snap);
@@ -829,6 +843,11 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
         if (!independent || (snap.world && snap.world->actor && snap.world->actor->pmode == d2d::game::kModeDD
             && snap.world->actor->last_pmode == d2d::game::kModeDD))
             decision.commands.emplace_back(cmd::Resurrect{});
+        return done();
+    }
+    if (!independent && snap.world && snap.world->split_levels && snap.world->runner_id >= 0
+        && !snap.in_town && (fleeing_ || percent(snap.life, snap.max_life) <= exit_life(snap.difficulty))) {
+        protect_member(snap, decision);
         return done();
     }
     if (independent) {

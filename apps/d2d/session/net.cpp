@@ -307,6 +307,7 @@ auto ClientSession::drive_autopilot() -> void {
 }
 
 auto ClientSession::restart_autopilot(d2d::autopilot::ClientAction action) -> void {
+        if (offline_party.independent.defer(action)) return;
         // Going on unsaved, a hero would keep what the shared stash's file has too.
         if (const auto error = save(); (offline_party.enabled || world.shared_stash) && !error.empty()) {
             offline_party.message = "Save failed. Restart cancelled.";

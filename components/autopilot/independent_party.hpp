@@ -21,8 +21,12 @@ public:
     // Between turns. Turning off waits for a living party in one town.
     void prepare(d2d::game::World& world, bool local, bool hosting, std::function<void()> publish);
     void tick(d2d::game::World& world, const std::vector<d2d::game::Order>& orders,
-              std::uint32_t now_ms, std::uint32_t last_ms, bool drive_keyboard);
+              std::uint32_t now_ms, std::uint32_t last_ms, bool drive_keyboard, Brain* leader = nullptr);
+    bool defer(ClientAction action);
+    [[nodiscard]] ClientAction take_restart();
 private:
+    ClientAction pending_ = ClientAction::none;
+    int waiting_ = 0;
     CountessTrip trip_;
     bool requested_ = false;
     std::uint64_t turn_ = 0;

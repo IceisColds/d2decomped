@@ -11,6 +11,7 @@
 #include <protocol.hpp>
 #include <world.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -19,8 +20,8 @@
 #include <stdexcept>
 #include <utility>
 
-// The one sent to the Countess is called back while the leader is out in the
-// field on autopilot: the leader goes home too, and the party is one again.
+// A finished trip must not interrupt field combat. Let the leader play on
+// until a normal town visit, with a deadline if that visit never comes.
 int main() try {
     using namespace d2d::game;
     namespace ids = d2d::rules::level_ids;
@@ -47,23 +48,75 @@ int main() try {
     auto& runner = world.join(create("Two"));
     auto& escort = world.join(create("Three"));
     runner.offline_follower = escort.offline_follower = true;
+    for (const auto* name : { "Four", "Five", "Six", "Seven", "Eight" })
+        world.join(create(name)).offline_follower = true;
+    const int lamp = waypoint_index(*data, ids::kBlackMarsh);
+    if (lamp < 0) throw std::runtime_error("no waypoint");
+    runner.character.header.waypoints[0][0] |= 1;
+    runner.character.header.waypoints[0].at(lamp / 8) |= std::uint8_t(1 << (lamp % 8));
     auto& leader = world.lead();
     const auto* town = world.level;
     d2d::autopilot::IndependentParty party;
     if (!party.start_countess(world, runner.id)) throw std::runtime_error("not sent");
     party.prepare(world, true, false, {});
-    const auto* field = data->level(ids::kBloodMoor);
-    if (!field) throw std::runtime_error("no field");
-    world.go_alone(field, field->start.first, field->start.second, "test");
-    if (leader.on_level != field || escort.on_level != field || runner.on_level != town) throw std::runtime_error("not apart");
+    using d2d::autopilot::ClientAction;
+    d2d::autopilot::Brain pilot;
+    pilot.set_enabled(true);
+    std::uint32_t clock_ms = 1000;
+    const auto initial = leader.character.stats.get(d2d::d2s::kExp);
+    double total = 0, slowest = 0;
+    int samples = 0;
+    for (std::uint32_t frame = 0; frame < 1200 && party.requested(); ++frame) {
+        const auto now = clock_ms;
+        clock_ms += kTickMs;
+        const auto start = std::chrono::steady_clock::now();
+        party.prepare(world, true, false, {});
+        party.tick(world, {}, now + kTickMs, now, true, &pilot);
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        total += elapsed;
+        if (elapsed > slowest) slowest = elapsed;
+        ++samples;
+        if (!in_town(world.level) && !world.here(runner) && leader.character.stats.get(d2d::d2s::kExp) > initial) break;
+    }
+    std::printf("eight heroes %d ticks mean %.3f ms max %.3f ms exp %lld trip %s\n",
+                samples, total / samples, slowest, static_cast<long long>(leader.character.stats.get(d2d::d2s::kExp)), party.trip().reason.c_str());
+    if (!party.requested() || runner.on_level == town || in_town(world.level) || !world.here(escort) || world.here(runner) || leader.character.stats.get(d2d::d2s::kExp) <= initial)
+        throw std::runtime_error("no field experience during trip");
+    auto danger = d2d::autopilot::snapshot_from(world);
+    danger.life = 1;
+    d2d::autopilot::Brain emergency;
+    emergency.set_enabled(true);
+    const auto retreat = emergency.tick(danger);
+    if (retreat.action != ClientAction::none || retreat.status.chickens || retreat.status.phase != d2d::autopilot::Phase::travel)
+        throw std::runtime_error("critical life failed to trigger local retreat");
     party.request(false);
-    for (std::uint32_t now = 50000; now < 50000 + 1500 * kTickMs; now += kTickMs) {
+    for (auto now = clock_ms; now < clock_ms + 1500 * kTickMs; now += kTickMs) {
         party.prepare(world, true, false, {});
         if (!party.active()) {
+            if (now < clock_ms + 100 * kTickMs) throw std::runtime_error("forced home immediately");
             if (world.level != town || world.split_levels || world.runner_id != -1) throw std::runtime_error("regrouped wrongly");
+            std::printf("regroup after %u ticks\n", (now - clock_ms) / kTickMs);
+            if (!party.start_countess(world, runner.id)) throw std::runtime_error("second launch");
+            party.prepare(world, true, false, {});
+            const auto* field = data->level(ids::kBloodMoor);
+            if (!field) throw std::runtime_error("no field");
+            world.act_as(runner);
+            world.go_alone(field, field->start.first, field->start.second, "test");
+            world.act_as(leader);
+            if (!party.defer(ClientAction::next_difficulty) || party.requested())
+                throw std::runtime_error("restart did not recall runner");
+            party.prepare(world, true, false, {});
+            if (!party.active() || party.take_restart() != ClientAction::none)
+                throw std::runtime_error("restart before regroup");
+            world.act_as(runner);
+            world.go_alone(town, town->start.first, town->start.second, "test");
+            world.act_as(leader);
+            party.prepare(world, true, false, {});
+            if (party.active() || party.take_restart() != ClientAction::next_difficulty || party.take_restart() != ClientAction::none)
+                throw std::runtime_error("lost or repeated restart");
             return 0;
         }
-        party.tick(world, {}, now + kTickMs, now, true);
+        party.tick(world, {}, now + kTickMs, now, true, &pilot);
     }
     throw std::runtime_error("the leader never came home");
 } catch (const std::exception& error) {

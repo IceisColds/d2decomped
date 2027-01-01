@@ -27,6 +27,17 @@ bool IndependentParty::start_countess(World& world, int player) {
     return true;
 }
 
+bool IndependentParty::defer(ClientAction action) {
+    if (!active() || trip_.runner < 0 || action == ClientAction::none) return false;
+    if (pending_ == ClientAction::none) pending_ = action;
+    requested_ = false;
+    return true;
+}
+
+ClientAction IndependentParty::take_restart() {
+    return active() ? ClientAction::none : std::exchange(pending_, ClientAction::none);
+}
+
 void IndependentParty::prepare(World& world, bool local, bool hosting, std::function<void()> publish) {
     world.runner_id = -1;
     world.turn_done = hosting ? std::move(publish) : std::function<void()>{};
@@ -43,7 +54,9 @@ void IndependentParty::prepare(World& world, bool local, bool hosting, std::func
             seat->on_level = nullptr;
             seat->autopiloted = false;
         }
+        const auto restart = pending_;
         *this = {};
+        pending_ = restart;
     }
     if (requested_ && !active() && world.level && world.players.size() > 1
         && std::ranges::all_of(world.players, [&](const auto& seat) {
@@ -63,17 +76,22 @@ void IndependentParty::prepare(World& world, bool local, bool hosting, std::func
 }
 
 void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& orders,
-                            std::uint32_t now_ms, std::uint32_t last_ms, bool drive_keyboard) {
+                            std::uint32_t now_ms, std::uint32_t last_ms, bool drive_keyboard, Brain* leader) {
     if (!active()) {
         world.tick(orders, now_ms, last_ms);
         return;
     }
     const int keyboard = world.lead().id;
-    if (!drive_keyboard) world.lead().autopiloted = false;
+    if (!drive_keyboard) {
+        world.lead().autopiloted = false;
+        pending_ = ClientAction::none;
+    }
+    // A regular visit to town ends the split in prepare(). Give combat
+    // thirty seconds to finish before explicitly asking for a portal.
+    if (trip_.finished() && drive_keyboard) ++waiting_;
     for (auto& task : tasks_) {
         task.keyboard = task.player == keyboard && drive_keyboard;
-        // A trip's followers come home with their leader, on autopilot or by hand.
-        if (!requested_ && (trip_.runner < 0 || task.keyboard)) task.brain.return_to_town();
+        if (!requested_ && trip_.runner < 0) task.brain.return_to_town();
     }
     bool spent = false;
     d2d::game::tick_planned(world, orders, now_ms, last_ms, [&](auto& local) {
@@ -90,7 +108,19 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
         for (auto& task : tasks_) {
             if (task.player == trip_.runner) continue;
             if (task.player == keyboard) {
-                if (drive_keyboard) member_orders(world, { &task, 1 }, turn_, local, &spent);
+                if (!drive_keyboard) continue;
+                // tick_planned has already put distant seats aside. Run the
+                // regular brain here so chores, rescue and supplies are local.
+                auto& pilot = leader ? *leader : task.brain;
+                if (pending_ != ClientAction::none || waiting_ >= 30000 / int(d2d::game::kTickMs)
+                    || (trip_.finished() && d2d::game::in_town(world.level))) {
+                    task.brain.return_to_town();
+                    member_orders(world, { &task, 1 }, turn_, local, &spent);
+                    continue;
+                }
+                auto decision = pilot.tick_party(world);
+                if (defer(decision.action)) continue;
+                for (auto& command : decision.commands) local.push_back({ keyboard, std::move(command) });
             } else if (auto* member = world.player_by_id(task.player)) {
                 task.brain.assist(world, *member, local, &spent);
             }
