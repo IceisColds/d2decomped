@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "countess_trip.hpp"
+
+#include "gear.hpp"
+
+#include <d2s_items.hpp>
+#include <level.hpp>
+#include <level_ids.hpp>
+#include <object_ids.hpp>
+#include <protocol.hpp>
+#include <quests.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace d2d::autopilot {
+
+namespace {
+using namespace d2d::game;
+namespace ids = d2d::rules::level_ids;
+namespace panel = d2d::d2s::item_panel;
+namespace place = d2d::d2s::item_location;
+using d2d::d2s::Item;
+using Tower = d2d::rules::TowerQuest;
+}  // namespace
+
+void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders) {
+    if (finished() || !world.split_levels || world.runner_id != runner || !world.actor) return;
+    auto* hero = world.player_by_id(runner);
+    if (!hero || !world.here(*hero) || hero->own_screen || !hero->offline_follower) return;
+    ++ticks;
+    brain.fighter_.tick();
+    if (area_ != world.level->id) {
+        area_ = world.level->id;
+        entered_ = ticks;
+        brain.walker_.reset();
+        brain.tries_ = brain.wait_ = 0;
+        brain.fighter_.forget();
+    }
+    const bool town = in_town(world.level);
+    if (!town) departed_ = true;
+    if ((recall || ticks > 12000 || ticks - entered_ > 3000) && stage != Stage::deposit && stage != Stage::recall) {
+        stage = Stage::recall;
+        reason = recall ? "recalled" : "route timeout";
+    }
+    if (stage == Stage::recall) brain.return_to_town();
+    auto result = brain.tick_for(world, runner, Driver::independent);
+    if (!result || !brain.enabled() || brain.paused()) return;
+    auto& decision = *result;
+    deaths = decision.status.deaths;
+    if (decision.status.phase == Phase::recover || decision.status.phase == Phase::travel) {
+        if (stage != Stage::recall) {
+            reason = deaths ? "died" : "retreated";
+            stage = Stage::recall;
+        }
+    } else if (decision.commands.empty() && hero->pmode < 0) {
+        struct Restore {
+            World& world;
+            World::Player& caller;
+            ~Restore() { world.act_as(caller); }
+        } restore{ world, *world.actor };
+        world.act_as(*hero);
+        const auto snap = snapshot_from(world);
+        PathFinder::OnePlan limit(brain.walker_.finder(), brain.fighter_.approach_finder());
+        plan(world, brain, snap, decision);
+    }
+    if (decision.action != ClientAction::none) {
+        stage = Stage::recall;
+        reason = "route refused";
+        return;
+    }
+    for (auto& command : decision.commands) orders.push_back({ runner, std::move(command) });
+}
+
+void CountessTrip::plan(World& world, Brain& brain, const Snapshot& snap, Decision& decision) {
+    auto& hero = *world.actor;
+    auto& commands = decision.commands;
+    const auto& items = hero.character.items;
+    if (stage == Stage::recall) {
+        if (!snap.in_town) return;
+        if (!killed || !reason.empty()) { stage = Stage::stopped; return; }
+        stage = Stage::deposit;
+        target_ = -1;
+        attempts_ = 0;
+    }
+    if (stage == Stage::prepare) {
+        if (!snap.in_town || area_ != ids::kRogueEncampment || hero.held || !waypoint_lit(world, ids::kBlackMarsh)
+            || !waypoint_lit(world, area_) || free_cells(world) < 4
+            || std::ranges::none_of(items, [](const Item& item) {
+                return item.location == place::kStored && item.panel == panel::kInventory
+                    && (item.code == "tsc" || (item.code == "tbk" && item.quantity > 0));
+            })) {
+            stage = Stage::stopped;
+            reason = "need camp, waypoint, bag space and a portal";
+            return;
+        }
+        if (snap.life < snap.max_life || snap.mana * 2 < snap.max_mana) {
+            const auto* healer = find_npc(snap, healer_npc(snap.act));
+            if (healer && ticks % 20 == 1) commands.emplace_back(cmd::Interact{ healer->index });
+            return;
+        }
+        for (const auto& item : items) original_.insert(item.id);
+        brain.errand_ = farm_errand(world, "countess", {}, {});
+        if (brain.errand_.kind != Errand::Kind::kill) {
+            stage = Stage::stopped;
+            reason = "no Countess target";
+            return;
+        }
+        brain.errand_.optional = true;
+        brain.graph_.refresh(*world.game_data);
+        stage = Stage::tower;
+        if (!snap.running) commands.emplace_back(cmd::Run{ true });
+        return;
+    }
+    if (stage == Stage::tower) {
+        if (snap.in_town) {
+            if (departed_) { stage = Stage::stopped; reason = "returned early"; return; }
+            const auto* lamp = find_operate(snap, d2d::rules::operate_fn::kWaypoint);
+            if (lamp && brain.to(snap, decision, lamp->x, lamp->y, 1.5f))
+                commands.emplace_back(cmd::Waypoint{ lamp->index, ids::kBlackMarsh });
+            return;
+        }
+        if (area_ == Tower::kCellar && std::ranges::any_of(world.fight.monsters, [](const auto& enemy) {
+                return enemy.super == Tower::kCountess && enemy.hit_points <= 0;
+            })) {
+            killed = true;
+            entered_ = ticks;
+            stage = Stage::gather;
+            brain.walker_.reset();
+            return;
+        }
+        const int wanted = quarry(world, brain.errand_.monster);
+        if (wanted >= 0) {
+            const auto& boss = world.fight.monsters.at(std::size_t(wanted));
+            const float goal_x = float(boss.unit.x), goal_y = float(boss.unit.y);
+            if (std::hypot(goal_x - snap.x, goal_y - snap.y) > 2.5f
+                && !brain.to(snap, decision, goal_x, goal_y, 1.5f) && !commands.empty()) return;
+        }
+        if (brain.fighter_.fight(world, brain.walker_, commands, wanted >= 0 ? 8.f : 2.5f, wanted)) return;
+        brain.kill(snap, decision, brain.errand_);
+        if (!brain.given_up_.empty()) { reason = "route blocked"; stage = Stage::recall; }
+        return;
+    }
+    const auto acquired = [&](const Item& item) {
+        return item.location == place::kStored && item.panel == panel::kInventory && !original_.contains(item.id)
+            && !world.by_hand.has(item) && !item.camp_locked && !is_potion(item.code) && item.code != "tsc" && item.code != "isc";
+    };
+    if (stage == Stage::gather) {
+        if (ticks - entered_ < 20) return;
+        if (ticks - entered_ > 600) { stage = Stage::recall; return; }
+        const Loot::GroundItem* best = nullptr;
+        float distance = 15.f;
+        for (const auto& drop : world.loot.ground) {
+            const auto& item = drop.item;
+            if (drop.put_down || drop.gold || is_potion(item.code) || item.code == "tsc" || item.code == "isc"
+                || world.by_hand.has(item) || room_in(world, panel::kInventory, item).first < 0) continue;
+            const float gap = std::hypot(drop.x - snap.x, drop.y - snap.y);
+            if (gap < distance) { best = &drop; distance = gap; }
+        }
+        if (!best || std::ranges::count_if(items, acquired) >= 4) {
+            if (ticks - entered_ > 80) stage = Stage::recall;
+            return;
+        }
+        if (distance > 2.f) static_cast<void>(brain.to(snap, decision, best->x, best->y, 1.f));
+        else if (ticks % 5 == 0) commands.emplace_back(cmd::Pickup{ best->id, false });
+        return;
+    }
+    if (stage != Stage::deposit) return;
+    if (target_ >= 0 && !hero.held && std::ranges::any_of(items, [&](const Item& item) {
+            return item.id == target_ && item.location == place::kStored && item.panel == panel::kStash;
+        })) {
+        ++stashed;
+        target_ = -1;
+    }
+    const auto found = std::ranges::find_if(items, acquired);
+    if (!hero.held && found == items.end()) {
+        stage = stashed ? Stage::done : Stage::stopped;
+        if (!stashed) reason = "no new loot";
+        return;
+    }
+    if (++attempts_ > 1500 && !hero.held) { reason = "stash timeout"; stage = Stage::stopped; return; }
+    const auto* stash = find_operate(snap, d2d::rules::operate_fn::kStash);
+    if (!stash || !brain.to(snap, decision, stash->x, stash->y, 2.f)) return;
+    if (hero.held) {
+        if (hero.held->id != target_) { reason = "cursor changed"; stage = Stage::stopped; return; }
+        auto [column, row] = room_in(world, panel::kStash, *hero.held);
+        const bool fits = column >= 0;
+        if (!fits) std::tie(column, row) = room_in(world, panel::kInventory, *hero.held);
+        if (column >= 0) commands.emplace_back(cmd::ToGrid{ fits ? panel::kStash : panel::kInventory, column, row });
+        if (!fits) { reason = "stash full"; stage = Stage::stopped; }
+    } else if (room_in(world, panel::kStash, *found).first >= 0) {
+        target_ = found->id;
+        commands.emplace_back(cmd::ToCursor{ target_ });
+    } else { reason = "stash full"; stage = Stage::stopped; }
+}
+
+}  // namespace d2d::autopilot

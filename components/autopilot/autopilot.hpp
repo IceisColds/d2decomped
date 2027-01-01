@@ -197,6 +197,7 @@ private:
 enum class Driver { solo, party, independent };
 
 class Brain {
+    friend struct CountessTrip;
 public:
     void set_enabled(bool enabled);
     void set_paused(bool paused);
