@@ -71,8 +71,9 @@ void IndependentParty::tick(World& world, const std::vector<d2d::game::Order>& o
     const int keyboard = world.lead().id;
     if (!drive_keyboard) world.lead().autopiloted = false;
     for (auto& task : tasks_) {
-        if (!requested_ && trip_.runner < 0) task.brain.return_to_town();
         task.keyboard = task.player == keyboard && drive_keyboard;
+        // A trip's followers come home with their leader, on autopilot or by hand.
+        if (!requested_ && (trip_.runner < 0 || task.keyboard)) task.brain.return_to_town();
     }
     bool spent = false;
     d2d::game::tick_planned(world, orders, now_ms, last_ms, [&](auto& local) {
