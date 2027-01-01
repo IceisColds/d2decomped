@@ -11,7 +11,9 @@ namespace d2d::autopilot {
 
 struct MemberTask {
     int player = -1;
+    bool keyboard = false;
     Brain brain;
+    Fighter defense;
     Walker walker;
     const d2d::game::Level* destination = nullptr;
     float cell_x = 0, cell_y = 0;

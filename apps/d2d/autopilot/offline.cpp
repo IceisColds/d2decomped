@@ -101,6 +101,7 @@ void OfflineParty::join(ClientSession& session, Slot& slot) {
 
 // Not a party game (a network or LAN one): the roster stays as it was, unused.
 void OfflineParty::leave() {
+    independent = {};
     reset_camp();
     town_.cancel();
     available = enabled = open = false;
@@ -397,6 +398,10 @@ void OfflineParty::equipment(ClientSession& session, int x, int y) {
 }
 
 void OfflineParty::click(ClientSession& session, int mouse_x, int mouse_y) {
+    if (independent.active() || independent.requested()) {
+        message = "Reunite in town before changing the roster";
+        return;
+    }
     message.clear();
     town_.cancel();
     if (selected_ < 0 && kLines.contains(mouse_x, mouse_y)) {
@@ -694,7 +699,10 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         if (slot) box(612, top + 4, 99, 32, member == nullptr);
         text(625, top + 12, !slot ? "Leader" : member ? "Bench" : "Join", !member);
     }
-    text(92, 505, message.empty() ? "Paused. Click a build to cycle it. Change the roster in town." : message, true);
+    const char* hint = independent.requested() ? "Independent guards on. Press I to recall to town."
+        : independent.active() ? "Waiting for everyone in the same town. I cancels recall."
+        : "Paused. Click a build to cycle it. Change the roster in town.";
+    text(92, 505, message.empty() ? hint : message, true);
 }
 
 }  // namespace d2d::client

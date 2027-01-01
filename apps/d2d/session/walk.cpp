@@ -536,7 +536,11 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
         for (int ticks = 0; !paused && frame_ms - world_ms >= kTickMs && ticks < 5; ++ticks) {
             prev_x = view.player.x; prev_y = view.player.y;
             std::vector<Order> orders;
-            const bool measuring = driving_autopilot();
+            auto& independent = offline_party.independent;
+            const bool local_party = offline_party.enabled && !lan_client && !lan_host && !net_game && coop.empty();
+            independent.prepare(world, local_party, lan_host.has_value(), [this] { lan_publish(); });
+            const bool driving = driving_autopilot();
+            const bool measuring = driving && !independent.active();
             auto& highlights = loot_log.expeditions;
             if (!measuring) {
                 highlights.pause();
@@ -562,7 +566,7 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 orders.push_back({ hero.id, std::move(command) });
             }
             lead_orders.clear();
-            if (offline_party.enabled && !lan_client && !lan_host && !net_game)     // the bot paused or off: they follow whoever leads
+            if (!independent.active() && offline_party.enabled && !lan_client && !lan_host && !net_game)     // the bot paused or off: they follow whoever leads
                 offline_party.tick(world, orders);
             for (auto& coop_player : coop) {                // the other co-op players' (their pads')
                 for (auto& command : coop_player.orders) orders.push_back({ coop_player.id, std::move(command) });
@@ -572,11 +576,9 @@ auto ClientSession::walk(const Mouse& mouse, bool over_ui, Audio& audio, std::ui
                 for (auto& command : lan_player.orders) orders.push_back({ lan_player.id, std::move(command) });
                 lan_player.orders.clear();
             }
-            world.split_levels = lan_host.has_value();     // hosting: each player on their own level (lan-host stage 9)
-            world.turn_done = world.split_levels ? std::function<void()>([this] { lan_publish(); }) : std::function<void()>{};
             world.fight.screen = tick_screen();
             if (watching) begin_battle_step();
-            world.tick(orders, world_ms + kTickMs, world_ms);
+            independent.tick(world, orders, world_ms + kTickMs, world_ms, driving);
             if (watching) finish_battle_step();
             loot_log.follow(world);
             if (measuring) {

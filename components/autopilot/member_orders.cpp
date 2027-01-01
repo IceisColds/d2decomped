@@ -16,10 +16,11 @@ void member_orders(d2d::game::World& world, std::span<MemberTask> tasks, std::ui
         auto& task = tasks[slot];
         if (std::ranges::count(tasks, task.player, &MemberTask::player) != 1) continue;
         auto* hero = world.player_by_id(task.player);
-        if (!hero || !hero->offline_follower || hero->own_screen || !world.here(*hero)) continue;
+        if (!hero || (!hero->offline_follower && !task.keyboard) || hero->own_screen || !world.here(*hero)) continue;
         auto decision = task.brain.tick_for(world, task.player, Driver::independent);
         if (!decision || decision->action != ClientAction::none || !task.brain.enabled() || task.brain.paused()) continue;
-        if (slot == tick % tasks.size() && task.destination == world.level && decision->commands.empty()
+        task.defense.tick();
+        if (slot == tick % tasks.size() && (!task.destination || task.destination == world.level) && decision->commands.empty()
             && (decision->status.phase == Phase::idle || decision->status.phase == Phase::town)
             && hero->pmode < 0 && !hero->held) {
             struct Restore {
@@ -28,11 +29,15 @@ void member_orders(d2d::game::World& world, std::span<MemberTask> tasks, std::ui
                 ~Restore() { world.act_as(previous); }
             } restore{ world, *world.actor };
             world.act_as(*hero);
-            // Same-level walking only. No doors, quests, purchases or loot.
-            std::vector<Command> walk;
-            static_cast<void>(task.walker.to(world, walk, task.cell_x, task.cell_y, 1.f));
-            for (auto& command : walk)
-                if (std::holds_alternative<cmd::Move>(command)) decision->commands.push_back(std::move(command));
+            if (!task.destination) {
+                // A guard can engage nearby enemies on its planning turn only.
+                static_cast<void>(task.defense.fight(world, task.walker, decision->commands, 10.f));
+            } else {
+                std::vector<Command> walk;
+                static_cast<void>(task.walker.to(world, walk, task.cell_x, task.cell_y, 1.f));
+                for (auto& command : walk)
+                    if (std::holds_alternative<cmd::Move>(command)) decision->commands.push_back(std::move(command));
+            }
         }
         for (auto& command : decision->commands) orders.push_back({ task.player, std::move(command) });
     }

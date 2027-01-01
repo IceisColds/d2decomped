@@ -16,6 +16,7 @@ add_library(autopilot STATIC
     fighter.cpp
     gear.cpp
     gear_advisor.cpp
+    independent_party.cpp
     items.cpp
     journey.cpp
     loot_filter.cpp

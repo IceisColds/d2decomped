@@ -209,6 +209,7 @@ public:
     void cycle_farm_target();
     // The client began another game after save_and_restart or next_difficulty.
     void new_game();
+    void return_to_town() { going_home_ = fleeing_ = true; }
     void new_hero();
     [[nodiscard]] bool enabled() const { return status_.enabled; }
     [[nodiscard]] bool paused() const { return status_.paused; }

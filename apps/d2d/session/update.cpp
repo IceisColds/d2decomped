@@ -127,6 +127,11 @@ auto ClientSession::update(const Canvas& framebuffer, const Mouse& frame_mouse, 
             if (toggle || offline_party.open) {
                 if (toggle) offline_party.open = !offline_party.open;
                 else if (std::ranges::contains(keys_this_frame, SDLK_ESCAPE)) offline_party.open = false;
+                else if (offline_party.enabled && coop.empty() && std::ranges::contains(keys_this_frame, SDLK_I)) {
+                    auto& independent = offline_party.independent;
+                    independent.request(!independent.requested());
+                    offline_party.message.clear();
+                }
                 else if (mouse.press_this_frame) offline_party.click(*this, mouse.x, mouse.y);
                 if (!offline_party.open || toggle) offline_party.reset_camp();
                 autopilot_hud.close();

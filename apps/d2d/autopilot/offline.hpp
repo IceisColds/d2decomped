@@ -11,6 +11,7 @@
 
 #include <autopilot.hpp>
 #include <character_store.hpp>
+#include <independent_party.hpp>
 
 #include <array>
 #include <cstdint>
@@ -41,6 +42,7 @@ struct OfflineParty {
     // fixed: the --offline-party game (Lyra leads, saves in its own folder). Else any local softcore
     // expansion hero may lead: `available` lets the Party button open the roster, `enabled` once a hero joined.
     bool fixed = false, available = false, enabled = false, open = false;
+    d2d::autopilot::IndependentParty independent;
     living::Bonds bonds;
     living::Stories stories;
     living::Memories memories;
