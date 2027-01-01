@@ -824,7 +824,11 @@ Decision Brain::decide(const Snapshot& snap, bool independent) {
         was_dead_ = true;
         phase_ = Phase::recover;
         status_.objective = "Died";
-        decision.commands.emplace_back(cmd::Resurrect{});
+        // tick_level creates the corpse after processing resurrection. Let
+        // it observe the transition to dead before an independent revive.
+        if (!independent || (snap.world && snap.world->actor && snap.world->actor->pmode == d2d::game::kModeDD
+            && snap.world->actor->last_pmode == d2d::game::kModeDD))
+            decision.commands.emplace_back(cmd::Resurrect{});
         return done();
     }
     if (independent) {
