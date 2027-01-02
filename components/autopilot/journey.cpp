@@ -335,6 +335,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     auto& world = *snap.world;
     if (level <= 0 || world.level->id == level) return true;
     if (!going_home_) phase_ = Phase::travel;
+    if (breaking_.second >= 0 && break_way(snap, decision)) return false;
     if (back_out_level_ != world.level->id) back_out_ = 0;
     if (back_out_ == 0 && light_waypoint(snap, decision, level)) return false;
     const auto* scroll = carried(world, "tbk");
@@ -368,6 +369,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
         if (walker_.over(world, decision.commands, back_out_) != Walker::State::stuck) return false;
         back_out_ = 0;
         walker_.reset();
+        if (break_way(snap, decision)) return false;
         if (++tries_ >= 4) failed(errand_, decision);
         return false;
     }
@@ -423,6 +425,7 @@ bool Brain::travel(const Snapshot& snap, Decision& decision, int level) {
     }
     if (state == Walker::State::stuck) {
         walker_.reset();
+        if (break_way(snap, decision)) return false;
         if (++tries_ >= 4) failed(errand_, decision);
     }
     return false;

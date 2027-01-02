@@ -240,6 +240,7 @@ private:
     void restart(Decision& decision, std::string_view why);
     [[nodiscard]] bool loot(const Snapshot& snap, Decision& decision);
     // A shrine, a well or a chest close by, used on the way past.
+    [[nodiscard]] bool break_way(const Snapshot& snap, Decision& decision);
     [[nodiscard]] bool wayside(const Snapshot& snap, Decision& decision);
     // Whether it still waits for what fell, before a new game.
     bool lingers(const Snapshot& snap);
@@ -339,6 +340,9 @@ private:
     std::set<std::tuple<int, int, int>> left_items_;     // level and subtile of what on the floor isn't worth another try
     int wayside_ = -1, wayside_ticks_ = 0, wayside_asks_ = 0;    // the object wayside() is on, for how long, and how long by it
     std::set<std::pair<int, int>> passed_by_;       // level and object it isn't to try again, this game
+    std::set<std::pair<int, int>> broken_;      // barrels and urns asked to break, by level and index
+    std::pair<int, int> breaking_{ 0, -1 };     // the one it's at
+    int break_ticks_ = 0;
     std::set<std::string_view> given_up_;           // errands, by label, this game
     struct Lamp { int level = 0, tries = 0, asked = 0; } lamp_;     // light_waypoint's, at that level's
     std::set<int> unlit_;                           // levels whose waypoint it couldn't light, or passed by, this game

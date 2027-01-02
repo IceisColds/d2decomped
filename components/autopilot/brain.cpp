@@ -186,6 +186,8 @@ void Brain::new_game() {
     left_items_.clear();
     wayside_ = -1;
     passed_by_.clear();
+    broken_.clear();
+    breaking_ = { 0, -1 };
     given_up_.clear();
     unlit_.clear();
     lamp_ = {};

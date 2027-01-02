@@ -71,6 +71,37 @@ float reach_for(const World& world, const d2d::game::Npc& object) {
 
 }  // namespace
 
+// No way on, and a barrel or an urn close by still stands: it's broken, one at a time, each once. Seven barrels across a
+// cellar of the Forgotten Tower sent two heroes home without the Countess. True while it's at it.
+bool Brain::break_way(const Snapshot& snap, Decision& decision) {
+    constexpr float kReach = 4.f;
+    constexpr int kPatience = 75;
+    auto& world = *snap.world;
+    const auto& objects = world.level->npcs;
+    const auto stands = [&](int index) { return !objects[std::size_t(index)].preoperated && !world.operated.contains({ world.level, index }); };
+    if (breaking_.first == world.level->id && breaking_.second >= 0) {
+        if (std::size_t(breaking_.second) < objects.size() && stands(breaking_.second) && --break_ticks_ > 0) return true;
+        breaking_ = { 0, -1 };
+        walker_.reset();
+        return false;
+    }
+    float nearest = kReach;
+    breaking_ = { 0, -1 };
+    for (int index = 0; index < int(objects.size()); ++index) {
+        const auto& object = objects[std::size_t(index)];
+        const bool breaks = object.operate_fn == operate_fn::kBarrel || object.operate_fn == operate_fn::kExplodingBarrel || object.operate_fn == operate_fn::kUrn;
+        const float apart = std::hypot(object.x - snap.x, object.y - snap.y);
+        if (object.root != "objects" || !breaks || apart >= nearest || broken_.contains({ world.level->id, index }) || !stands(index)) continue;
+        nearest = apart;
+        breaking_ = { world.level->id, index };
+    }
+    if (breaking_.second < 0) return false;
+    broken_.insert(breaking_);
+    break_ticks_ = kPatience;
+    decision.commands.emplace_back(d2d::game::cmd::Interact{ breaking_.second });
+    return true;
+}
+
 bool Brain::wayside(const Snapshot& snap, Decision& decision) {
     auto& world = *snap.world;
     const auto& objects = world.level->npcs;
