@@ -126,6 +126,7 @@ int main() try {
         for (int casts = 0; casts < 3; ++casts) {                       // the skeletons' own blows held off: the life the skill took
             for (auto& pet : nox.pets) pet.idle = true;
             cast(vex, name, 43.5f, 40.5f);
+            foe().stun_until = foe().stunned_until = now + 10000000;     // Mind Blast's own stun is shorter: it woke and struck Nox
             run(60);
             struck = life - foe().hit_points;
         }

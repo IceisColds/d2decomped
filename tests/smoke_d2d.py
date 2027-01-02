@@ -25,6 +25,8 @@ user, env = devctl_client.isolated(home)   # the user dir d2d uses, on every OS
 saves = os.path.join(user, "save")
 os.makedirs(saves)
 
+BAG_TOP = 245                                                  # the bag with its charm half (kBigBagGridTop)
+
 def make_save(name, status, cls, level):
     b = bytearray(0x2FD)
     struct.pack_into("<III", b, 0, 0xAA55AA55, 96, len(b))
@@ -307,7 +309,7 @@ try:
         at = [l for l in cmd("items").splitlines() if l.startswith("[") and "panel=1 " in l][-1]
         col, row = (int(v) for v in at.split("at=")[1].rstrip("]").split(","))
         w, h = (int(v) for v in at.split("size=")[1].split()[0].split("x"))
-        gx, gy = 419 + 29 * col + 14, 315 + 29 * row + 14              # its top-left cell
+        gx, gy = 419 + 29 * col + 14, BAG_TOP + 29 * row + 14              # its top-left cell
         cx, cy = gx + (w - 1) * 29 // 2, gy + (h - 1) * 29 // 2        # held items drop by their centre
         cmd("key Escape"); frames()                             # closes the store and the inventory
         cmd("key i"); frames()
@@ -357,7 +359,7 @@ try:
         assert int(state()["items"]) == n0 + 1, "pad X didn't buy the stock it hopped to"
         at = [l for l in cmd("items").splitlines() if l.startswith("[") and "panel=1 " in l][-1]
         col, row = (int(v) for v in at.split("at=")[1].rstrip("]").split(","))
-        mouse_to(419 + 29 * col + 14, 315 + 29 * row + 14)
+        mouse_to(419 + 29 * col + 14, BAG_TOP + 29 * row + 14)
         cmd("pad a down"); frames(2)                           # a sale is a held A (kHoldSellSeconds, 0.55 s)
         held_from = time.time()                                # timed from when the game has seen A down
         while time.time() - held_from < 1.0: frames(2)
@@ -534,7 +536,7 @@ try:
         return state()["choices"].split(",")
     first = choices()
     assert state()["view"] == "800x600" and first[2:7] == ["2", "0", "0", "xbr", "0"], state()
-    keys("Down", "Return", "Up", "Up", "Return")
+    keys("Down", "Return", "Up", "Up", "Up", "Return")
     assert state()["gamemenu"] == "11:5", state()
     keys("Down", "Down", "Return")
     assert wrote(widescreen="1"), (kept(), want)
@@ -545,7 +547,7 @@ try:
     keys("Left", "Up", "Return")
     assert wrote(view_width="0", widescreen="0") and state()["view"] == "800x600", (kept(), state()["view"])
     # Picture: the scaling and the frame cap, there and back.
-    keys("Up", "Up", "Return", "Up", "Return")
+    keys("Up", "Up", "Return", "Up", "Up", "Return")
     assert state()["gamemenu"] == "12:5", state()
     keys("Down", "Right")
     assert wrote(scalemode="pixelart"), (kept(), want)

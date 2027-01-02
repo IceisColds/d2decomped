@@ -184,10 +184,10 @@ int main() try {
     lead.character.header.difficulty = { 0x80, 0, 0 };
     d2d::rules::quest::set(lead.character.header.quests[0], d2d::rules::DenQuest::kQuest, 2);        // the Den's given: nobody to talk to
     for (auto* hero : { &lead, &barbarian }) hero->character.stats.values[d2d::d2s::kGold] = 20000;           // broke, they'd earn some first
-    const auto objective = [&] {
+    const auto objective = [&](int ticks = 3000) {
         d2d::autopilot::Brain brain;
         brain.set_enabled(true);
-        for (int tick = 0; tick < 3000; ++tick) {
+        for (int tick = 0; tick < ticks; ++tick) {
             auto orders = brain.tick_party(world).commands;
             world.act_as(lead);
             if (brain.status().objective == "Countess") return true;
@@ -197,7 +197,7 @@ int main() try {
     };
     assert(d2d::autopilot::stealth_runes_short(world) > 0 && !objective());
     world.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kBlackMarsh));
-    assert(objective());
+    assert(objective(15000));                                       // she clears the Den she stands in first
     // Another is on the way to her already: she's left to that one.
     world.split_levels = true;
     world.runner_id = barbarian.id;

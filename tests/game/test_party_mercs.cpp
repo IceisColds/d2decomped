@@ -158,7 +158,7 @@ int main(int argc, char** argv) try {
             filler.code = rune;
             filler.identified = true;
         }
-        assert(d2d::rules::make_runeword(data->rules, insight));
+        assert(d2d::rules::make_runeword(data->rules, insight, true));
         assert(d2d::autopilot::holds_insight(world, lead) && !d2d::autopilot::insight_first(world));
         assert(d2d::autopilot::mercenary_deal(world).has_value() == (&hero != &kira));
         lead.character.merc_items.clear();

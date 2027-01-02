@@ -109,8 +109,8 @@ int main() try {
             const int across = column / 2 - 4, down = row / 2 - 10;
             const auto& wanted = across * across + down * down <= 36 ? sharp : soft;
             for (int channel = 0; channel < 4; ++channel) {
-                const auto at = std::size_t((row * 66 + column) * 4 + channel);
-                assert(mixed[at] == wanted[at]);
+                const auto spot = std::size_t((row * 66 + column) * 4 + channel);
+                assert(mixed[spot] == wanted[spot]);
             }
         }
 
