@@ -31,13 +31,26 @@
 
 namespace d2d::game {
 
+namespace {
+
+// Lam Esen's downstream chain (FUN_005b7cd0 -> record 0x13, then 0x14): opens
+// the Guardian once Lam Esen's Tome and the Blackened Temple are done or shut.
+void chain_onward(World& world) {
+    if ((world.lam_esen.open && world.lam_esen.state != 5) || (world.temple.open && world.temple.state != 7)) return;
+    world.guardian.chain();
+}
+
+}  // namespace
+
 auto World::act3_log(d2d::rules::QuestLogStates& log, const d2d::rules::QuestBits& bits) const -> void {
         log[d2d::rules::GoldenBirdQuest::kQuest] = std::uint8_t(golden_bird.log_state(bits, carries(d2d::rules::GoldenBirdQuest::kFigurine), carries(d2d::rules::GoldenBirdQuest::kBird), !fight.remote_monsters));
         log[d2d::rules::BladeQuest::kQuest] = std::uint8_t(blade.log_state(bits, carries(d2d::rules::BladeQuest::kGidbinn)));
         log[d2d::rules::KhalimQuest::kQuest] = std::uint8_t(khalim.log_state(bits, khalim_parts(), temple.orb_broken));
         log[d2d::rules::BlackenedTempleQuest::kQuest] = std::uint8_t(temple.log_state(bits));
         log[d2d::rules::GuardianQuest::kQuest] = std::uint8_t(guardian.log_state(bits));
-        log[d2d::rules::LamEsenQuest::kQuest] = std::uint8_t(lam_esen.log_state(bits, carries("bbb"), !fight.remote_monsters, d2d::rules::level_act(level->id) == 2));
+        const bool party_tome = std::ranges::any_of(players, [&](const auto& player) { return same_party(*actor, *player) && carries(*player, d2d::rules::LamEsenQuest::kTome); })
+            || std::ranges::any_of(elsewhere, [&](const auto* player) { return same_party(*actor, *player) && carries(*player, d2d::rules::LamEsenQuest::kTome); });
+        log[d2d::rules::LamEsenQuest::kQuest] = std::uint8_t(lam_esen.log_state(bits, carries("bbb"), !fight.remote_monsters, d2d::rules::level_act(level->id) == 2, party_tome));
     }
 
 // The player joins: each act 3 record's +0xd4 (FUN_005b7c10, LAB_005b8470, FUN_005b9700, FUN_005ba870, LAB_005bb480, LAB_005bcc80).
@@ -48,7 +61,7 @@ auto World::act3_join() -> void {
         if (fight.spawning.wanderer_seen) d2d::rules::quest::set(game_bits, 0x20, 13);
         d2d::rules::HratliGreeting::join(quests(), game_bits);
         lam_esen = {};
-        lam_esen.join(quests(), game_bits, carries(d2d::rules::LamEsenQuest::kTome));
+        lam_esen.join(quests(), game_bits, carries(d2d::rules::LamEsenQuest::kTome), actor->id);
         khalim = {};
         khalim.join(quests(), khalim_parts());
         temple = {};
@@ -62,21 +75,15 @@ auto World::act3_join() -> void {
         actor->had_gidbinn = carries(d2d::rules::BladeQuest::kGidbinn); gidbinn_in = 0; gidbinn_due = false; gidbinn_altar = -1; gidbinn_level = nullptr;
         ormus_walk = {}; ormus_at = nullptr; stand_on = {};
         golden_bird = {};
-        // A save's corpse loads before the joins (0x53458b): its figurine or bird's
-        // event 4 reaches the new record first (World::item_event).
-        for (const auto& corpse : actor->corpses)
-            for (const auto& item : corpse.items)
-                if (item.code == d2d::rules::GoldenBirdQuest::kFigurine || item.code == d2d::rules::GoldenBirdQuest::kBird) item_event(item.code, now, true);
         golden_bird.join(quests(), carries(d2d::rules::GoldenBirdQuest::kBird), carries(d2d::rules::GoldenBirdQuest::kFigurine));
-        // The corpse's pickups send (FUN_005ba6a0, flag 1); whether the joiner is on the game's list then isn't traced.
-        golden_bird.news = false;
     }
 
 // A level change: a3q5's and a3q6's states past the docks go by Lam Esen's game bit 13 (FUN_00544760(game,
 // 0x11, 0xd) at 0x5bb1ce and 0x5bc45e), not their own.
 auto World::act3_enter(const Level& from, const Level& into) -> void {
         const bool tome_done = d2d::rules::quest::bit(game_bits, d2d::rules::LamEsenQuest::kQuest, 13);
-        lam_esen.enter(quests(), from.id, into.id);
+        if (lam_esen.enter(quests(), from.id, into.id, actor->id))   // 0x5b76ca: every player's bits
+            each_in_game([&](Player&, int) { lam_esen.told(quests()); });
         if (guardian.enter(quests(), from.id, into.id, tome_done)) each_in_game([&](Player&, int) { guardian.mark(quests()); });
         khalim.enter(into.id);
         if (temple.enter(quests(), from.id, into.id, tome_done)) each_in_game([&](Player&, int) { temple.mark(quests()); });
@@ -107,20 +114,21 @@ auto World::act3_talk_closed(int hc_idx) -> void {
 auto World::act3_said(int hc_idx, int message_string) -> void {
         d2d::rules::HratliGreeting::said(quests(), game_bits, hc_idx, message_string);
         // Lam Esen's Tome handed to Alkor (FUN_005b7740): the tome goes (FUN_00544160), 5 stat points.
-        if (const auto heard = lam_esen.said(quests(), game_bits, hc_idx, message_string, carries(d2d::rules::LamEsenQuest::kTome), d2d::rules::level_act(level->id) == 2, actor->id); heard.takes_tome || heard.stat_points) {
-            if (heard.stat_points) class_cue("act3_complete_lamesen", now);
-            if (heard.takes_tome) take_carried(d2d::rules::LamEsenQuest::kTome);   // taken (FUN_00544160): no drop event
-            actor->character.stats.values[d2d::d2s::kStatPts] += heard.stat_points;
-            d2d::log::info("Lam Esen's Tome: handed to Alkor, +{} stat points", heard.stat_points);
-            if (heard.first) {
-                const int giver = actor->id;
-                each_player([&](Player& player) {
-                    if (player.id == giver) return;
-                    const int points = d2d::rules::LamEsenQuest::hand_in_credit(quests(), d2d::rules::level_act(level->id) == 2);
-                    if (points) { player.character.stats.values[d2d::d2s::kStatPts] += points; class_cue("act3_complete_lamesen", now); }
-                });
-            }
+        const auto heard = lam_esen.said(quests(), game_bits, hc_idx, message_string, carries(d2d::rules::LamEsenQuest::kTome), d2d::rules::level_act(level->id) == 2, actor->id);
+        if (heard.told_all) each_in_game([&](Player&, int) { lam_esen.told(quests()); });   // 0x5b77cb: every player's bits
+        if (heard.stat_points) class_cue("act3_complete_lamesen", now);
+        if (heard.takes_tome) take_carried(d2d::rules::LamEsenQuest::kTome);   // taken (FUN_00544160): no drop event
+        if (heard.stat_points) actor->character.stats.values[d2d::d2s::kStatPts] += heard.stat_points;
+        if (heard.takes_tome || heard.stat_points) d2d::log::info("Lam Esen's Tome: handed to Alkor, +{} stat points", heard.stat_points);
+        if (heard.first) {
+            const int giver = actor->id;
+            each_in_game([&](Player& player, int their_act) {
+                if (player.id == giver) return;
+                const int points = d2d::rules::LamEsenQuest::hand_in_credit(quests(), their_act == 2);
+                if (points) { player.character.stats.values[d2d::d2s::kStatPts] += points; class_cue("act3_complete_lamesen", now); }
+            });
         }
+        if (heard.chain) chain_onward(*this);
         // The Golden Bird (FUN_005ba320): the figurine for the bird at Meshif's, the bird to Alkor, his potion.
         using Bird = d2d::rules::GoldenBirdQuest;
         const auto bird = golden_bird.said(quests(), game_bits, hc_idx, message_string, carries(Bird::kFigurine), carries(Bird::kBird), actor->id);
@@ -181,12 +189,8 @@ auto World::act3_said(int hc_idx, int message_string) -> void {
 // The Golden Bird's +0xf0 (FUN_005ba7b0): Khalim's Will and the Blade. One done or shut hands it on to Lam Esen's Tome,
 // that to the Blackened Temple, that to the Guardian (record +0x10: 0xf, FUN_005b7cd0; 0x13, FUN_005bb410; 0x14).
 auto World::act3_chain() -> void {
-        const auto onward = [&] {
-            if ((lam_esen.open && lam_esen.state != 5) || (temple.open && temple.state != 7)) return;
-            guardian.chain();
-        };
-        if (!khalim.chain()) onward();
-        if (!blade.chain()) onward();
+        if (!khalim.chain()) chain_onward(*this);
+        if (!blade.chain()) chain_onward(*this);
     }
 
 auto World::act3_alert(int hc_idx) -> bool {
@@ -216,17 +220,29 @@ auto World::act3_kill(const Fight::Kill& kill, std::uint32_t now_ms) -> void {
                 temple.count_needs(flails, cubes);
             }
             const auto death = temple.council_died(game_bits);
-            const bool in_act3 = d2d::rules::level_act(level->id) == 2;
-            const float killer_x = actor->player.x, killer_y = actor->player.y;
             int landed = 0;
             for (int copy = 0; copy < death.flails; ++copy) landed += loot.put({ .code = K::kFlailCode }, kill.x, kill.y, kill.level, fight.spawning.game, now_ms);
             if (death.flail_round) temple.flail_dropped = landed > 0;   // 0x5bbcad..0x5bbcc9: only landed flails count; the Cube drop's result is ignored (0x5bbd23)
             for (int copy = 0; copy < death.cubes; ++copy) loot.put({ .code = Temple::kCube }, kill.x, kill.y, kill.level, fight.spawning.game, now_ms);
-            each_player([&](Player& player) {
-                const bool khalim_done = d2d::rules::quest::bit(quests(), K::kQuest, 0);
-                if (death.last && Temple::council_credit(quests(), in_act3 && near_room(killer_x, killer_y, player.player.x, player.player.y), khalim_done))
-                    class_cue("act3_complete_blackened", now_ms);   // unit event 0x40
-            });
+            // The last death's share, every player in the game (FUN_005bae20: in act 3 by the last Councillor's body);
+            // then each with bit 13 brings their party in act 3 (LAB_005bb6c0, LAB_005bb640); then bit 14 to the rest
+            // (LAB_005bb710) and their line, unit event 0x40, to each with bit 13 (LAB_005bb770).
+            if (death.last) {   // only with the record open (council_died)
+                const auto share = [&](bool by_him) {
+                    static_cast<void>(Temple::council_credit(quests(), by_him, d2d::rules::quest::bit(quests(), K::kQuest, 0)));   // the bits say who
+                };
+                const auto took_part = [&] { return d2d::rules::quest::bit(quests(), Temple::kQuest, 13); };
+                each_in_game([&](Player& player, int their_act) {
+                    if (their_act == 2 && level_of(player) == level && near_room(kill.x, kill.y, player.player.x, player.player.y)) share(true);
+                });
+                std::vector<int> credited;
+                each_in_game([&](Player& player, int) { if (player.party >= 0 && took_part()) credited.push_back(player.party); });
+                each_in_game([&](Player& player, int their_act) { if (their_act == 2 && std::ranges::contains(credited, player.party)) share(true); });
+                each_in_game([&](Player&, int) {
+                    share(false);
+                    if (took_part()) class_cue("act3_complete_blackened", now_ms);
+                });
+            }
             if (death.last) d2d::log::info("The Blackened Temple: the Council is dead");
         }
         if (!hosted_quests && blade.killed(kill.id)) {   // FUN_005b9980: the guardian drops the Gidbinn

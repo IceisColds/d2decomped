@@ -5,6 +5,7 @@
 // when it's what the leader is fighting; and with its own dead one goes for the next, not back to the leader.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

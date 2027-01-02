@@ -1103,7 +1103,8 @@ array. d2d: reads the same as "Rects and units" above, cited from the decompile,
   `FUN_005adf10`, `FUN_005b01f0`, `FUN_0064ed20`. The pairing of 1 / 2 / 3 to
   point / plus / box is read from the set side and from `FUN_0064ec10`
   (plus `FUN_0064da40` and point `FUN_0064db70` for patterns 1 / 3); the
-  bodies of the three clears were not read here. d2d: not ported.
+  point and plus bodies are read below, the box body by
+  `tools/emu/coll_clear_shape3_box.py`. d2d: not ported.
 - **Point clear, `FUN_0064db70`** (ECX room, EBX x, EAX bits, stack y): the clear twin of the
   point above. The same lookup chain — `FUN_00463740` picks the cell, `FUN_0061a010` reads the
   grid — the index `(y - y0) * w - x0 + x`, then the low word of `~bits` is ANDed into
@@ -1112,6 +1113,19 @@ array. d2d: reads the same as "Rects and units" above, cited from the decompile,
   2026-12-17, three sites in two functions): the shape-1 arm of `FUN_0064eba0` at 0x64ebc4 and
   the pattern clear `FUN_0064ec10` at 0x64ec56 / 0x64ecad. **Verified**:
   `tools/emu/grid_clear_point_bits.py --mutation-check`.
+- **Plus clear, `FUN_0064da40`** (ECX room, EBX x, EDI y, stack bits, stack room again): the clear
+  twin of the plus above (`FUN_0064dc80`, the OR side). It walks five subtiles — `(x-1, y)`,
+  `(x, y)`, `(x+1, y)`, `(x, y-1)`, `(x, y+1)`, the four arms plus the centre — and repeats one
+  chain per subtile: `FUN_00463740` picks the cell, `FUN_0061a010` reads the grid, the index is
+  `(y - y0) * w - x0 + x`, then the low word of `~bits` is ANDed into `word[index]` of the array at
+  +0x20. The three guards of the chain are tested per subtile and jump past that subtile only, so a
+  missing cell skips one arm and the walk carries on with the next. Nothing is returned. The second
+  stack dword holds the room record again and the body reloads it into ECX before each lookup.
+  Callers (xref run 2026-12-28, six sites in two functions): the shape-2 arm of `FUN_0064eba0` at
+  0x64ebda, and the pattern clear `FUN_0064ec10` at 0x64ec3f / 0x64ec83 / 0x64ec9a / 0x64ecda /
+  0x64ecf1 — patterns 1 and 3 clear the box first and then call this with 0x1000 / 0x2000, and
+  pattern 5 is the plus alone. **Verified**:
+  `tools/emu/grid_clear_plus_bits.py --mutation-check`.
 - **Restamp a path's bits, `FUN_00648c30`** (path, new bits): the path is
   the unit's +0x2c record: room +0x1c, x +2, y +6 (words), the owner
   at +0x30 (its first dword is the unit type), shapes +0x44 and +0x48, the
@@ -1617,8 +1631,8 @@ unit, no stack arguments, in the order `FUN_00480810` calls them:
   `d2d_path_get_x`/`_get_y`), then `FUN_00463740(0, y, x)` — not the same
   call shape as the near-list walk missiles.md:81 reads for this address
   elsewhere, so this may be a different overload; not resolved here. Then,
-  unless the row's `+5` byte bit 4 is set, `FUN_0061ab00` of that result
-  non-zero also tail-calls `FUN_004cd390` and returns. Otherwise it reads
+  unless the row has Town (`+4` bit 0xa: mask 4 of the `+5` byte), `FUN_0061ab00` of that result
+  non-zero (a town's room) also tail-calls `FUN_004cd390` and returns. Otherwise it reads
   the row's `+8` short and, when it's a valid index under `DAT_0072a34c`,
   tail-jumps through the pointer table at `0x72a398` — the same client
   missile-callback table missiles.md:161 already names two slots further
@@ -2583,11 +2597,8 @@ three row fields (`+0x1e`, `+0x20`, `+0x22`) `andycontrol0`'s own write-up
 `FUN_004cea00` and `FUN_004b9a00`'s own bodies beyond what's cited above,
 and what the `6`/`0x14` second argument means to `FUN_004cea00`.
 
-d2d: not ported as a function; `shake.hpp`'s screen-shake and quake-loop
-volume are the parts of `andycontrol0` already ported, and `FUN_004cc950`
-said this decal-frame computation and its caller's use of the result were
-listed there under "Not done" (the control missiles' fire/debris
-visuals) — this completes that trace; no disagreement found.
+d2d: `andariel_burns` (client/shows.cpp) does `FUN_004ce850`'s work and calls
+for the floor fires and the roof (`test_client_shows`).
 
 Re-check: `python3 tools/ghidra/fn.py 004ce530 004ce850 004cecc0
 004d5310 004d4f20`; disassemble `004ce530`..`004ce649`,
@@ -2882,11 +2893,8 @@ record's `+0x1e` field and the same progress value — a frame or intensity
 pick for Andariel's death-effect decal, not traced further.
 
 Not traced: `record->+0x96`'s own meaning beyond "a bound used past
-EAX == 0x55", and `FUN_004ce850`'s own use of the returned index. d2d:
-not ported as a function; `shake.hpp`'s screen-shake and quake-loop
-volume are the parts of `andycontrol0` already ported, and this
-particular decal-frame computation is listed there under "Not done"
-(the control missiles' fire/debris visuals) rather than disagreed with.
+EAX == 0x55", and `FUN_004ce850`'s own use of the returned index. d2d: it is `andariel_burns`'s `size` (client/shows.cpp, `test_client_shows`);
+`shake.hpp` has the screen shake and quake loop.
 
 Re-check: `python3 tools/ghidra/fn.py 004cc950 004d5310`; disassemble
 `004cc950`..`004cc998` to confirm the EAX=progress/ECX=record order and
@@ -3633,7 +3641,7 @@ is null.
   unit (mouse `+4`, type 0) with no confirmed target (`0x4648f0`): mode 2
   or 6 calls `FUN_00461840` with x (`+0xc`, ECX), y (`+0x10`, EAX) and stack
   1; mode 3 calls it with stack 3; other modes do nothing. Caller:
-  `0x462b40`.
+  `0x462b40` (oracle `tools/emu/held_walk_resend.py`).
 - `FUN_00463810` (fastcall ECX unit): for a monster (type 1) with unit data,
   returns the data field at `+0x2c` (a name pointer); else null. Caller
   `0x464a60`.
@@ -3705,7 +3713,7 @@ is null.
   player-data pointer (`+0x14`) whose `+0x154` equals 0x13; then `+0x158`
   must equal the first argument and `+0x15c` the second. The unit-type 0
   test is also what gates the two reads, so the decompile's `if (false)`
-  branch is an artefact. Only caller `FUN_00461dc0`.
+  branch is an artefact. Only caller `FUN_00461dc0`. Verified `pending_interact_is.py`.
 - `FUN_00462920`: stores 0 to the word at `0x7a5264`; caller `0044efa0`.
 
 d2d: `git grep` for these addresses in `components/` and `apps/` finds
@@ -4175,11 +4183,15 @@ disassemble `004d1826`..`004d187a`, `004d1be4`..`004d1d58` (the loop) and
   equals S, `[unit+0x44] = max(S - 3, 0) << 8`; else if the data frame is
   below S, `[unit+0x44] = max(f - 2, 0) << 8`. The paths I read then call
   `FUN_004d30c0`.
-- **`FUN_004d3d00`** (slot 11, `0x72a3c4`; 0x1e bytes): if `FUN_006217c0(unit)`
+- **`FUN_004d3d00`** (slot 11, `0x72a3c4`; 0x22 bytes): if `FUN_006217c0(unit)`
   (the end-of-frame-cycle test, per the decompiler's name, not otherwise
   read) is non-zero: `FUN_00464810` (dead flag) and a tail jump to
   `FUN_00464930` (the decompiler: FreeLightMap, not read); else a tail
-  jump to `FUN_004d30c0`.
+  jump to `FUN_004d30c0`. Verified against a model (2026-12-29):
+  `tools/emu/missile_clt_do11_anim_end.py` pins the end test's stack argument,
+  which path each answer takes and each callee's ECX. The 0x1e in an earlier
+  draft miscounted: the two tail jumps end at `004d3d21`, so the function is
+  34 bytes, as the gap map has it.
 
 d2d: slot 5 is `rules::ground_fire_frame` (world_view draws every client
 do 5 row with it): the data frame is the frames left at birth less the
@@ -4952,7 +4964,7 @@ Re-check: `python3 tools/ghidra/fn.py 004cddb0 004cf500`; disassemble
   TargetX is set to the counter minus 1 (`FUN_0064a710`) and its owner reset to the
   unit just hit (`FUN_0064a400`). Both return 1.
 
-d2d: `FUN_004cf640` is `ice_burst` (client_missiles.cpp); `FUN_004cf800` is the
+d2d: `FUN_004cf640` is `ice_burst` (client/missiles.cpp); `FUN_004cf800` is the
 server's hit 12's hop (`Fight::skill_missile_hits`), run for both. Both are
 kinds of `tools/emu/client_missiles.py`. Not traced: `FUN_004c5eb0`'s filter bit meaning for `0x88583`,
 the tail of `004cf800` past `004cf990` (read by decompile only: counter, owner,

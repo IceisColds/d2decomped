@@ -4,6 +4,7 @@
 
 #include <autopilot.hpp>
 #include <big_bags.hpp>
+#include <character_store.hpp>
 #include <charms.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

@@ -1573,7 +1573,10 @@ status, links +0x1c / +0xe8; FUN_0061b210 moves it).
 - **Leaving** (the old room2): FUN_0061b5b0 lowers each counter it raised
   and runs 0x744394's callbacks. These set the status to the shallowest
   set counter (FUN_0061b4f0). At status 4, FUN_0061b560 frees the tiles
-  (FUN_0066f1a0) only when DRLG act +0x8c & 1 (FUN_00642a00). That bit is
+  (FUN_0066f1a0) only when DRLG act +0x8c & 1 (FUN_00642a00); read from
+  its bytes, a room already at status 4 returns untouched and the tiles
+  are freed when FUN_0061b4f0 brings an under-4 room up to 4
+  (**Verified**: `tools/emu/room_release_tiles_when_status4.py --mutation-check`). That bit is
   1 on the client (FUN_006194a0's client branch passes 1) and 0 on the
   server. The client's frame (FUN_0044c790 → FUN_0061b920) also brings
   up one status-2 room every 5 frames (`+0x45c` counts down from 5 on the
@@ -1611,7 +1614,7 @@ status, links +0x1c / +0xe8; FUN_0061b210 moves it).
   (level +0x10, next +0x24) has +0x44 < 2, else 1.
   - The pin: FUN_0061aed0(room1, on) is a null-checked thunk to
     FUN_0061bac0(room1 +0x10, on): on 0 sets 0x400000, nonzero clears it
-    (one bit, not a count). Its 22 callers are portal and quest objects.
+    (one bit, not a count). Its callers are portals, quest objects and missiles.
     FUN_0056d130 pins both ends of a portal it opens: the room holding the
     spot (FUN_00463740) and the twin's (FUN_0056cf40) room; FUN_00535430
     clears both (room, 1) as a town portal pair closes (it removes the two
@@ -1622,12 +1625,31 @@ status, links +0x1c / +0xe8; FUN_0061b210 moves it).
     own room's pin right after making the Tristram portal (`(room, 1)`),
     while the stones' timer's route (FUN_00592d50) does not. In d2d an
     unpinned room goes, and its floor items are kept as records with a fresh
-    time, where the original's go on ageing. Not yet done in d2d: in
-    `World::tick`'s `sweep_rooms` (`world/tick.cpp`), pin
-    `portal_object(end) == 59 || (portal_object(end) == 60 && end != 2)`
-    in place of the `== 59` test (slot 2 is left out until the two routes are
-    told apart). The other quest objects' and missiles' callers are not traced
-    to d2d's state.
+    time, where the original's go on ageing. d2d (`World::pinned_rooms` for
+    `sweep_rooms`, `world/tick.cpp`) pins every open portal end but slot 6
+    (object 100, not `FUN_0056d130`'s) and slot 2 after the missile's route
+    (`CainQuest::stones_done`), and the cages' portals (`FUN_005888d0` pins
+    the room of each it makes); it derives the pins from the ends open now,
+    so it keeps no bit for a town pair's close to clear off a shared room.
+    The other callers, in address order (on 0 pins, 1 clears;
+    `tests/game/test_room_free_gate.cpp` checks the ones d2d derives):
+
+    | Caller | Room, and when it clears | d2d |
+    |---|---|---|
+    | `FUN_00584870` | a portal pair gone through and removed: cleared | the pins follow the open ends |
+    | `FUN_00588040` | a5q2, a cage door (monster 0x1b2) killed: the door's, no clear seen | not derived: the cage's portal (next spot) pins from when it opens |
+    | `FUN_0058abc0` | a5q3, frozen Anya's first thaw: hers, no clear seen | pinned |
+    | `FUN_0058bf40` | a5q5, the statues armed by the speech: each statue's, no clear seen | not ported: nothing keeps "armed" past the arena's reset (`FUN_0058c000`) |
+    | `FUN_0058d400` | a5q5, the stairs (547): set as they open, cleared as they're used | not ported: d2d doesn't note their use |
+    | `FUN_0058df20` | a5q6, Baal dies: the light's (missile 625); cleared by its hit func 57 `FUN_005ad970` or do 36 `FUN_005b0a40` as Tyrael comes | pinned |
+    | `FUN_00593480` | a1q4, the gibbet opened: its own, no clear seen | pinned |
+    | `FUN_00593710` / `FUN_005a9930` | a Cairn Stone: the stones' missile's (288), cleared as it makes the portal | not derived (300 frames) |
+    | `FUN_005954f0` / `FUN_005abeb0` | a1q5, each chest's treasure spawner (missile 332, 400 frames) | pinned |
+    | `FUN_0059d870` | a2q6, the way opens: both of the staff's cleared (not for a staff placed in an earlier game) | follows the timer |
+    | `FUN_0059dd80` | a2q6, the staff placed: the orifice's and the one at (x - 13, y + 3) subtiles | pinned |
+    | `FUN_005b6ad0` | a4q2, a seal boss made: its spawn room's, no clear seen | not ported: the spot isn't kept (`world/quests/act4.cpp`) |
+    | `FUN_005dfee0` / `FUN_005abee0` | a catapult's shot (missile 368, hit func 35): its marker's (class 0x182) till it lands | not ported: an AI's, one flight |
+    | `LAB_005eeaa0` | the AncientStatue think | unreachable (stubs.md) |
   - `tools/emu/room_free_gate.py --mutation-check` runs FUN_0061ba30,
     FUN_0061bac0 and the thunk on made-up levels.
   Then:
@@ -1651,7 +1673,7 @@ status, links +0x1c / +0xe8; FUN_0061b210 moves it).
   superuniques.md), everything else through FUN_005557d0 with its stored
   mode. A monster stands: the mode it's made in is 1 (NU, 0x542584), or 0xc
   (DD, 0x54258c) for one parked in mode 0 or 0xc (record +0x18 bit 4, set at
-  0x54244a), so none comes back mid-swing (d2d: `Fight::stand_down`). An object whose objects.txt row has +0x167 & 0x20 catches up on
+  0x54244a), so none comes back mid-swing (d2d: `Fight::put_away`). An object whose objects.txt row has +0x167 & 0x20 catches up on
   the frames it was away, one FUN_005417d0 event per step it missed.
   Not traced: whether the remakes step the game seed.
 - Proven by the emulator: the preset units come out the same whether the
@@ -1667,12 +1689,14 @@ set, ages the others, and after age 10 removes their room index from the
 server and client lay orders. The population bit stays set, so returning
 re-lays shared edges without rolling presets, object groups or monsters a
 second time. `sweep_idle_rooms` also applies `FUN_0061ba30` (`room_may_go`): a
-room holding an end of an open town portal (object 59, `World::portal`) is
-kept (it keeps ageing and goes the sweep after the pair closes), and a town or
+room holding an end of an open portal (`World::pinned_rooms`, "The pin") is
+kept (it keeps ageing and goes the sweep after the portal closes), and a town or
 the Summit goes only while none of its rooms is in a player's depth-1 near
 set (d2d's status below 2; a room not in that set is past status 1).
-ponytail: d2d does not yet draw a new room1 seed on the return, pins no
-red or quest portal's room (its other `FUN_0061aed0` callers), and keeps live units in the level instead of storing/remaking them. game.exe frees a
+ponytail: d2d does not yet draw a new room1 seed on the return, leaves some
+of `FUN_0061aed0`'s pins out ("The pin" table), and stops a freed room's
+monsters in the level instead of storing and remaking them
+(inactive-monsters.md). game.exe frees a
 room about 5 s after the last player moves 2+ rooms away, and rebuilds it on
 return, with a new room1 seed, its edge tiles re-laid against the rooms
 up then, and its units restored from storage. d2d lays a room as it comes
@@ -1835,6 +1859,12 @@ wall orientations 10 / 11, FUN_0066e160); act 1's are all 'b'. d2d:
 (`Level::warp_spot`; none, the warp is not taken). Differential:
 `tools/emu/sk_tele_spot.py warp` (README), `tests/game/test_warp_arrival.cpp`.
 
+The pets come last: FUN_00554ea0 puts the player on the spot it found in the
+room and only then calls FUN_005754b0 with that spot. d2d builds a level's
+rooms and their objects as the player arrives and then moves the player off
+them, so `World::arrive` moves the pets and the party after that
+(`tests/game/test_pet_arrival_spot.cpp`).
+
 When: C->S 0x13 on the tile unit (`FUN_00548b00` case 5):
 `FUN_00641530(player, tile unit)` (`rules::unit_distance`; the player's
 size 2, a warp unit's 0: `FUN_00620510` has no case 5) under 5 takes it at
@@ -1888,7 +1918,7 @@ Getters and setters:
 - `FUN_00619f60` (ECX, fatal 0x286) returns `room1+0x74`; `FUN_00619f90` (ECX, EDX flag, fatal 0x2ad) returns `room1+0x1c` and stores 1 through `[room1+0x2c]` when the flag is nonzero; `FUN_0061a040` (ECX, EDX, fatal 0x2ce) stores EDX at +0x20.
 - `FUN_0061a330` (fatal 0x3a6) returns +0x18; `FUN_0061aa90` (fatal 0x550) returns +0x48; `FUN_0061aa60` (ECX, fatal 0x547) returns `[ecx+4]`; `FUN_0061ae80` (fatal 0x634) returns +8; `FUN_0061aac0` returns +0xc (null gives 0); `FUN_0061ab60` returns +0x34 & 4.
 - `FUN_0061a4d0` (fatal 0x42f) returns +0x34 & 2; `FUN_0061a510(room1, on)` (fatal 0x438) sets or clears that bit.
-- `FUN_0061af60(dungeon, fn)` (fatal 0x67f) stores the callback at +0x4c; `FUN_0061afa0(dungeon, v)` stores v at `+0x38 + 4*[+0x14]` and advances the byte index at +0x14 modulo 4 (null no-op).
+- `FUN_0061af60(dungeon, fn)` (fatal 0x67f) stores the callback at +0x4c; verified against a model (2026-12-28), run: `tools/emu/dungeon_set_callback.py --mutation-check`. `FUN_0061afa0(dungeon, v)` stores v at `+0x38 + 4*[+0x14]` and advances the byte index at +0x14 modulo 4 (null no-op).
 
 Wrappers (callee, then its arguments):
 
@@ -1943,7 +1973,7 @@ d2d has no room1 or dungeon record, so these functions show up in d2d as the ste
 - object groups (`objgroups.cpp`): `FUN_0061a210`, `FUN_0061a1f0`, `FUN_0061abf0` in `FUN_00552560`'s gate; `FUN_0061ac10` and `FUN_00619e50` in `FUN_0054db50`'s ways in;
 - `FUN_00619f60` (a room's unit list head, `deaths.cpp`), `FUN_0061ad30` (`area_at`), `FUN_0061a1d0` (a warp's name), `FUN_006196a0` (the automap's wall list), `FUN_0061aa60` (the Day), `FUN_0061ab70` / `FUN_0061aaf0` (`level_ids.hpp`), `FUN_0061a010` / `FUN_0061a040` (the level's walk grid in place of each room1's record).
 
-`FUN_0061a3f0` / `FUN_0061ba30` (the gate on freeing a room1) are `room_may_go`; `FUN_0061aed0` (the room2 pin, flag 0x400000) is modelled for town portal ends only (`sweep_idle_rooms`' `pins`), with a `ponytail:` note above it for the other callers.
+`FUN_0061a3f0` / `FUN_0061ba30` (the gate on freeing a room1) are `room_may_go`; `FUN_0061aed0` (the room2 pin, flag 0x400000) is modelled for open portal ends and some quests' rooms (`World::pinned_rooms`, `sweep_idle_rooms`' `pins`); "The pin" lists the rest.
 
 Left as oracle-only, and why:
 
@@ -2055,7 +2085,8 @@ locals are popped but not compared).
   +0x8b) to four byte pointers. FUN_0066c040(act, id): the entry with that
   id on the act's +0x90 list (its +4), else the level record + 0x48; a zero id in
   the list is fatal 0x410. FUN_0066c0b0: the room's act; fatal 0x42b, 0x42c,
-  0x42d at each null.
+  0x42d at each null. Verified against a model (2026-12-28), run:
+  `tools/emu/drlg_room_act.py --mutation-check`.
 
 ## Drlg.cpp act and level helpers, run in the emulator
 
@@ -2626,6 +2657,26 @@ Collision, direction selection and backtracking are hooked; the oracle checks
 arguments, resulting grid costs, allocated child fields and the random seed.
 It does not check a general search or d2d parity.
 
+**The whole search (FUN_0067ad00).** `tools/emu/drlg_bounded_path.py` runs it
+with everything it calls, on random walls in one room or two, and compares the
+points with a model; only the collision test and the rooms' boxes are hooked.
+The box is the rooms' together, with 10 subtiles more a side on an axis where
+that is no wider than the start's room. The first bound is the start's own
+heuristic, and each failed search raises it by 5 while it stays under path
++0x1c. FUN_0067a690 tries up to five ways from a node (eight from the start),
+turned by the row of 0x6f17d8 for how far the target is off the way it came
+(FUN_00678d10), then falls back to the node before. FUN_0067a9f0 keeps a point
+where the way changes; **one point alone, a clear straight line, counts as no
+path**, and so do more than 77. When it leaves the box the path ends outside.
+
+**What walks with it.** The path type is unit path +0x38. Type 16 is set only
+by FUN_00663e00 and FUN_00663ed0, which nothing calls. Type 0 (with 0 steps)
+is set as a monster's mode goes to GH (0x5a7e30..0x5a7e43); a new monster has
+type 2, and every walk sets its own. What keeps the unit's type is Charge's
+start (FUN_005cf6b0: Duriel, the vipers), which asks FUN_00649970 for 0x14
+steps itself. So this is the path of a charge started right after a get-hit,
+and with nothing between the two it finds none.
+
 ## Oracle-only helpers d2d does the same
 
 These DRLG helpers each had an oracle against a model but no d2d
@@ -2642,7 +2693,7 @@ The rest weren't compared here.
 |---|---|---|
 | `FUN_00642230` | the Act 2 boss tomb (act +0x94), through `FUN_0061aeb0` | `Act2::join` (`roll_act2_tombs(...).boss`), `components/game/world/quests/act2.cpp` |
 | `FUN_00642630` | a level's first room holding the point, half-open (`FUN_0066b980`) | `room_holding`, `components/game/gamedata/gamedata.cpp` |
-| `FUN_00642750` | LevelDefs +0x34, the level type the automap's lookup keys on (`FUN_00457cf0`) | `automap_cel`, `apps/d2d/panels/panels.cpp` |
+| `FUN_00642750` | LevelDefs +0x34, the level type the automap's lookup keys on (`FUN_00457cf0`) | `automap_cel`, `apps/d2d/panels/automap.cpp` |
 | `FUN_00642860` | a level's Vis / Warp node from LevelDefs +0x48 / +0x68 | `level_vis`, `components/drlg/outdoor_data.cpp` |
 | `FUN_00642a00` | the act's client flag (+0x8c bit 0): `FUN_0061b920`'s ring steps every 5th frame with it, else 7th; d2d has only the client's ring (5), not the flag-clear branch | `step_client_ring`, `components/game/gamedata/gamedata.cpp` |
 | `FUN_00642bb0` | the act's level with that id, made (`FUN_00642ae0`) when there is none | `GameData::level` |
@@ -2741,8 +2792,9 @@ blocked. It now uses `rules::knockback_point` and `rules::straight_line`.
 (`tests/test_knockback_point.cpp`). The cut asks the level's collision
 only; game.exe's FUN_0064d910 also counts the units standing there.
 Path types 0 and 16 (FUN_0067ad00, with FUN_0067aaa0, FUN_0067a740,
-FUN_0067a690, FUN_0067a9f0 and FUN_0067a4a0) have no d2d counterpart and
-weren't compared here.
+FUN_0067a690, FUN_0067a9f0 and FUN_0067a4a0) have no d2d counterpart: d2d's
+charge always takes the toward pather ("What walks with it" above), so one
+right after a get-hit goes where game.exe's may stand.
 
 ## Plumbing d2d does its own way
 

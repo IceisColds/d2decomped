@@ -5,6 +5,7 @@
 // more or fewer sockets, nor a Paladin's sword (his is a shield).
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>

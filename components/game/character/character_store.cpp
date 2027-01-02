@@ -142,6 +142,31 @@ std::string CharacterStore::replace(const PendingFile& pending) const {
     return {};
 }
 
+std::string CharacterStore::save(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats, const std::vector<d2d::d2s::Item>& items,
+                                 const std::vector<d2d::d2s::Item>* corpse, const std::vector<d2d::d2s::Item>* merc,
+                                 const std::optional<d2d::d2s::Item>* golem) const {
+    const auto pending = prepare(header, stats, items, corpse, merc, golem);
+    return pending ? replace(*pending) : pending.error();
+}
+
+std::string CharacterStore::save_bytes(const std::string& name, std::span<const std::byte> bytes) const {
+    if (!tables) return "no item tables";
+    if (name.empty() || name.find_first_of("/\\.") != std::string::npos) return "bad name";
+    try {
+        if (d2d::d2s::parse_header(bytes).name != name) return "the save is another character's";
+        std::uint32_t checksum = 0;
+        std::memcpy(&checksum, bytes.data() + 0x0c, 4);
+        if (checksum != d2d::d2s::save_checksum(bytes)) return "bad checksum";
+        d2d::d2s::parse_items(bytes, *tables);
+    } catch (const std::exception& error) {
+        return std::string("not a save: ") + error.what();
+    }
+    const auto file = path(name);
+    auto before = file_bytes(file);
+    if (const auto kept = d2d::d2s::unsupported_save_header(before)) return kept->refused;
+    return replace({ .path = file, .before = std::move(before), .after = { bytes.begin(), bytes.end() } });
+}
+
 namespace {
 
 bool hand(int slot) { return slot == d2d::d2s::body_location::kRightArm || slot == d2d::d2s::body_location::kLeftArm; }

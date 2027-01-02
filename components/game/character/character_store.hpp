@@ -13,26 +13,14 @@
 
 #include <d2s.hpp>
 #include <d2s_items.hpp>
-#include <d2s_write.hpp>
 #include <rules.hpp>
-#include <save_file.hpp>
 
-#include <algorithm>
-#include <cctype>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <exception>
 #include <expected>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
-#include <system_error>
-#include <utility>
 #include <vector>
 
 namespace d2d::game {
@@ -54,10 +42,7 @@ struct CharacterStore {
     // `merc`: what the merc wears (write_save's), nullptr to keep the file's.
     std::string save(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats, const std::vector<d2d::d2s::Item>& items,
                      const std::vector<d2d::d2s::Item>* corpse = nullptr, const std::vector<d2d::d2s::Item>* merc = nullptr,
-                     const std::optional<d2d::d2s::Item>* golem = nullptr) const {
-        const auto pending = prepare(header, stats, items, corpse, merc, golem);
-        return pending ? replace(*pending) : pending.error();
-    }
+                     const std::optional<d2d::d2s::Item>* golem = nullptr) const;
 
     // save()'s file, checked but not written: for a save of several at once (commit_files).
     [[nodiscard]] std::expected<PendingFile, std::string> prepare(const d2d::d2s::Header& header, const d2d::d2s::Stats& stats,
@@ -71,23 +56,7 @@ struct CharacterStore {
     // "Save-back"): written when it parses as a save of `name` with a
     // good checksum. FUN_0045c520 checks only the magic and the size; d2d
     // checks more and keeps the .bak, as save() does.
-    std::string save_bytes(const std::string& name, std::span<const std::byte> bytes) const {
-        if (!tables) return "no item tables";
-        if (name.empty() || name.find_first_of("/\\.") != std::string::npos) return "bad name";
-        try {
-            if (d2d::d2s::parse_header(bytes).name != name) return "the save is another character's";
-            std::uint32_t checksum = 0;
-            std::memcpy(&checksum, bytes.data() + 0x0c, 4);
-            if (checksum != d2d::d2s::save_checksum(bytes)) return "bad checksum";
-            d2d::d2s::parse_items(bytes, *tables);
-        } catch (const std::exception& error) {
-            return std::string("not a save: ") + error.what();
-        }
-        const auto file = path(name);
-        auto before = file_bytes(file);
-        if (const auto kept = d2d::d2s::unsupported_save_header(before)) return kept->refused;
-        return replace({ .path = file, .before = std::move(before), .after = { bytes.begin(), bytes.end() } });
-    }
+    std::string save_bytes(const std::string& name, std::span<const std::byte> bytes) const;
 
     // A file `prepare` checked, written.
     [[nodiscard]] std::string write(const PendingFile& pending) const { return replace(pending); }

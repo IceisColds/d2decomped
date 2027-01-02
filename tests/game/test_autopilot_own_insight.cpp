@@ -4,6 +4,7 @@
 // bags are full, and with no gold to have his guard back he holds it himself.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <crafting.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>

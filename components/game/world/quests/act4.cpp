@@ -98,11 +98,6 @@ auto World::act4_join() -> void {
         izual = {};
         izual.join(quests());
         hellforge = {};
-        // A save's corpse loads before the joins (0x53458b): its hammer's event 4
-        // reaches the new record first (World::item_event).
-        for (const auto& corpse : actor->corpses)
-            for (const auto& item : corpse.items)
-                if (item.code == d2d::rules::HellforgeQuest::kHammer) item_event(item.code, now, true);
         if (!actor->character.fresh) hellforge.join(quests(), carries(d2d::rules::HellforgeQuest::kStone));   // fresh: no +0xd4
         terror = {};
         terror.join(quests(), actor->character.header.expansion());
@@ -159,8 +154,15 @@ auto World::act4_said(int hc_idx, int message_string) -> void {
             if (heard.gives_stone) { give_item(d2d::rules::HellforgeQuest::kStone, now); d2d::log::info("The Hellforge: Cain's soulstone"); }
             if (heard.chain) act4_chain();
         }
+        // Tyrael's 670 and 681 give every player in the game the state's bit (FUN_005537d0 with LAB_005b3860 /
+        // LAB_005b4560), not only the one who spoke.
+        if (hc_idx == d2d::rules::IzualQuest::kTyrael && message_string == d2d::rules::IzualQuest::kTold)
+            each_in_game([&](Player&, int) { izual.mark(quests()); });
         // Terror's End (FUN_005b4670): LoD, Tyrael's portal 5 cells east of him (FUN_005b45e0).
-        if (terror.said(quests(), hc_idx, message_string, actor->character.header.expansion()).portal && game_data->builder) {
+        const bool opens_portal = terror.said(quests(), hc_idx, message_string, actor->character.header.expansion()).portal;
+        if (hc_idx == d2d::rules::TerrorQuest::kTyrael && message_string == d2d::rules::TerrorQuest::kTold)
+            each_in_game([&](Player&, int) { terror.mark(quests()); });
+        if (opens_portal && game_data->builder) {
             const auto tyrael = std::ranges::find(level->npcs, d2d::rules::TerrorQuest::kTyrael, &Npc::hc_idx);
             if (tyrael != level->npcs.end()) {
                 make_quest_object(*level, d2d::rules::object_ids::kLastPortal, int(tyrael->x * 5) + 5, int(tyrael->y * 5));
@@ -177,19 +179,28 @@ auto World::act4_alert(int hc_idx) -> bool {
 auto World::act4_kill(const Fight::Kill& kill, std::uint32_t now_ms) -> void {
         if (hosted_quests) return;
         if (kill.type == d2d::rules::IzualQuest::kIzual) {                // FUN_005b4020, his ghost 3 ticks on
-            // The killer and every player in his room or one next to it
-            // (FUN_005b3f20) bits 13 and 1; then each with bit 13 its line
-            // (LAB_005b3de0 -> sound event 0x4a), the rest bit 14 (LAB_005b3cd0).
             namespace quest = d2d::rules::quest;
             constexpr int kIzualQuest = d2d::rules::IzualQuest::kQuest;
-            each_player([&](Player& player) {                  // kill.killer 0: no player's kill
-                if ((kill.killer != 0 && player.id == kill.killer) || near_room(kill.x, kill.y, player.player.x, player.player.y)) izual.killed(quests(), kill.x, kill.y);
-            });
-            each_player([&](Player&) {
-                auto& bits = quests();
-                if (quest::bit(bits, kIzualQuest, 13)) class_cue("act4_free_izual", now_ms);
-                else if (!quest::bit(bits, kIzualQuest, 0) && !quest::bit(bits, kIzualQuest, 1)) quest::set(bits, kIzualQuest, 14);
-            });
+            quest::state_to(izual.state, 4);
+            // A record shut at the first join (+9 clear) credits no one and keeps no spot.
+            if (izual.open) {
+                izual.ghost_due = true; izual.spot_x = kill.x; izual.spot_y = kill.y;
+                const auto owed = [&] { return !quest::bit(quests(), kIzualQuest, 0) && !quest::bit(quests(), kIzualQuest, 1); };
+                const auto credit = [&] { quest::set(quests(), kIzualQuest, 13); quest::set(quests(), kIzualQuest, 1); };
+                // The killer, wherever they are (bits 2..11 cleared).
+                each_in_game([&](Player& player, int) { if (kill.killer != 0 && player.id == kill.killer) izual.killed(quests(), kill.x, kill.y); });
+                // Every player in his room or one next to it (FUN_005b3f20), their steps kept.
+                each_player([&](Player& player) { if (owed() && near_room(kill.x, kill.y, player.player.x, player.player.y)) credit(); });
+                // Then the party of each with bit 13, its members in Act 4 (LAB_005b3de0 -> LAB_005b3d70).
+                std::vector<int> credited;
+                each_in_game([&](Player& player, int) { if (player.party >= 0 && quest::bit(quests(), kIzualQuest, 13)) credited.push_back(player.party); });
+                each_in_game([&](Player& player, int their_act) {
+                    if (their_act != 3 || !owed() || !std::ranges::contains(credited, player.party)) return;
+                    credit();
+                    d2d::rules::act4_detail::clear_steps(quests(), kIzualQuest);
+                });
+                each_in_game([&](Player&, int) { if (owed()) quest::set(quests(), kIzualQuest, 14); });   // LAB_005b3cd0
+            }
             // His death (mode 0) runs his questcomplete mod's client hook (0x4ad2f0,
             // class 0x100): the jingle for each client seeing him.
             music_cue_near("music_quest_izual", kill.x, kill.y);
@@ -212,27 +223,33 @@ auto World::act4_kill(const Fight::Kill& kill, std::uint32_t now_ms) -> void {
             // the 90 / 95 s timer runs (act4_update). LoD goes on to Tyrael's portal.
             namespace quest = d2d::rules::quest;
             constexpr int kTerrorQuest = d2d::rules::TerrorQuest::kQuest;
-            const auto done = [&] { return quest::bit(quests(), kTerrorQuest, 0) || quest::bit(quests(), kTerrorQuest, 1); };
+            const auto done = [&] { return quest::bit(quests(), kTerrorQuest, 0); };
             const auto takes_part = [&](const Player& player) {
                 const bool was_done = done(), their_expansion = player.character.header.expansion();
                 terror.diablo_died(quests(), their_expansion, player.id);
                 if (!was_done && !their_expansion) open_act(4);
             };
-            each_player([&](Player& player) { if (near_room(kill.x, kill.y, player.player.x, player.player.y)) takes_part(player); });
-            std::vector<int> credited;
-            each_in_game([&](Player& player, int) { if (player.party >= 0 && quest::bit(quests(), kTerrorQuest, 13)) credited.push_back(player.party); });
-            each_in_game([&](Player& player, int their_act) {
-                if (their_act == 3 && std::ranges::contains(credited, player.party) && !quest::bit(quests(), kTerrorQuest, 0)) takes_part(player);
-            });
-            each_in_game([&](Player&, int) { if (!done()) quest::set(quests(), kTerrorQuest, 14); });
-            if (!terror.dead) { terror.dead = true; if (terror.open) { terror.log = 13; terror.news = true; } }   // no one by him: the record's death all the same
-            // FUN_005b49c0: each player with bit 13 gets unit event 0x4b, the client's
-            // quest music (act4_kill_diablo, music_quest_diablo; rules::QuestMusic).
-            each_player([&](Player&) {
-                if (!quest::bit(quests(), kTerrorQuest, 13)) return;
-                class_cue("act4_kill_diablo", d2d::rules::quest_line_due(0x4b, now_ms));
-                music_cue("music_quest_diablo");
-            });
+            // A record shut at the first join (+9 clear) runs none of the players' callbacks.
+            if (terror.open) {
+                // FUN_005b5140 also leaves out a player with bit 1; the party share and bit 14 look at bit 0 alone.
+                each_player([&](Player& player) {
+                    if (!quest::bit(quests(), kTerrorQuest, 1) && near_room(kill.x, kill.y, player.player.x, player.player.y)) takes_part(player);
+                });
+                std::vector<int> credited;
+                each_in_game([&](Player& player, int) { if (player.party >= 0 && quest::bit(quests(), kTerrorQuest, 13)) credited.push_back(player.party); });
+                each_in_game([&](Player& player, int their_act) {
+                    if (their_act == 3 && std::ranges::contains(credited, player.party) && !done()) takes_part(player);
+                });
+                each_in_game([&](Player&, int) { if (!done()) quest::set(quests(), kTerrorQuest, 14); });
+                // FUN_005b49c0: each player with bit 13 gets unit event 0x4b, the client's
+                // quest music (act4_kill_diablo, music_quest_diablo; rules::QuestMusic).
+                each_player([&](Player&) {
+                    if (!quest::bit(quests(), kTerrorQuest, 13)) return;
+                    class_cue("act4_kill_diablo", d2d::rules::quest_line_due(0x4b, now_ms));
+                    music_cue("music_quest_diablo");
+                });
+            }
+            if (!terror.dead) { terror.dead = true; if (terror.open) { terror.log = 13; terror.news = true; } }   // no one by him, or shut: the record's death all the same
             if (!expansion) {
                 diablo_dead_at = std::max(now_ms, 1u);
                 end_movie = d2d::rules::quest::bit(quests(), kTerrorQuest, 13);
@@ -387,8 +404,8 @@ auto World::act4_update(std::uint32_t now_ms) -> void {
         // level 103), without it the client leaves (S->C 0x50 -> C->S 0x69);
         // 95 s the game closes (FUN_00530590).
         // The 75 s step (FUN_0052e2a0) saves each client's character to the
-        // realm (game +0x6a 1 / 2, FUN_00532400); a single player or TCP/IP
-        // game (+0x6a 3) does nothing, nor does d2d.
+        // realm (game +0x6a 1 / 2, FUN_00532400); any other game does
+        // nothing (0x52e2aa), nor does d2d.
         if (diablo_dead_at && now_ms - diablo_dead_at >= 90000 && !fortress_warp_done) {
             fortress_warp_done = true;
             const Level* fortress = game_data->level(d2d::rules::level_ids::kPandemoniumFortress);
@@ -401,6 +418,30 @@ auto World::act4_update(std::uint32_t now_ms) -> void {
             game_closed = true;
             d2d::log::info("Terror's End: the game closes");
         }
+    }
+
+// The last blow's share (FUN_005b5c10 walks the striker's party with
+// FUN_005b5b00, wherever in the act): a member neither done nor due loses
+// their hammer and soulstone, gets bits 13 and 1 and loses 2..11, and adds a
+// gem a round (data +0x14, the striker's 1). Then every player neither done
+// nor due gets bit 14 (LAB_005b5bb0).
+auto World::forge_share() -> void {
+        using Forge = d2d::rules::HellforgeQuest;
+        namespace quest = d2d::rules::quest;
+        const auto due_or_done = [&] { return quest::bit(quests(), Forge::kQuest, 0) || quest::bit(quests(), Forge::kQuest, 1); };
+        const Player& striker = *actor;
+        const int in_act = act();
+        gem_shares = 1;
+        each_in_game([&](Player& player, int their_act) {
+            if (&player == &striker || !same_party(player, striker) || their_act != in_act || due_or_done()) return;
+            while (carries(Forge::kHammer)) take_carried(Forge::kHammer);
+            while (carries(Forge::kStone)) take_carried(Forge::kStone);
+            quest::set(quests(), Forge::kQuest, 13);
+            quest::set(quests(), Forge::kQuest, 1);
+            for (int bit = 2; bit < 12; ++bit) quest::set(quests(), Forge::kQuest, bit, false);
+            ++gem_shares;
+        });
+        each_in_game([&](Player&, int) { if (!due_or_done()) quest::set(quests(), Forge::kQuest, 14); });
     }
 
 // Act 4's quest objects (World::operate): true when it was one.
@@ -419,19 +460,7 @@ auto World::act4_operate(int npc_index, std::uint32_t now_ms) -> bool {
             if (struck.takes_stone) { take_carried(d2d::rules::HellforgeQuest::kStone); doors[{ level, npc_index }] = Door{ 2, now_ms }; d2d::log::info("The Hellforge: the soulstone set"); }
             if (struck.done) {
                 take_carried(d2d::rules::HellforgeQuest::kHammer);
-                // Every other player in act 4 not done (FUN_005b5b00): their hammer
-                // and soulstone taken, bits 13 and 1; each a gem a round (+0x14).
-                gem_shares = 1;
-                const int striker = actor->id;
-                each_player([&](Player& player) {
-                    auto& bits = quests();
-                    constexpr int kForgeQuest = d2d::rules::HellforgeQuest::kQuest;
-                    if (player.id == striker || act() != 3 || d2d::rules::quest::bit(bits, kForgeQuest, 0) || d2d::rules::quest::bit(bits, kForgeQuest, 1)) return;
-                    while (carries(d2d::rules::HellforgeQuest::kHammer)) take_carried(d2d::rules::HellforgeQuest::kHammer);
-                    while (carries(d2d::rules::HellforgeQuest::kStone)) take_carried(d2d::rules::HellforgeQuest::kStone);
-                    d2d::rules::quest::set(bits, kForgeQuest, 13); d2d::rules::quest::set(bits, kForgeQuest, 1);
-                    ++gem_shares;
-                });
+                forge_share();
                 doors[{ level, npc_index }] = Door{ 3, now_ms };
                 gem_rounds = d2d::rules::HellforgeQuest::kRounds;
                 gems_at = now_ms + d2d::rules::HellforgeQuest::kStrikeFrames * kTickMs;
@@ -484,11 +513,12 @@ auto World::act4_operate(int npc_index, std::uint32_t now_ms) -> bool {
         // Tyrael's portal (OperateFn 73, FUN_005b5880): LoD, Terror's End done or
         // in this game: word 0x1c bits 0 and 13, then to Harrogath (FUN_0054b830(0x6d, 5):
         // its start; FUN_005b4ff0: level 0x6d's waypoint, this difficulty's).
-        // The first time, the client not busy: S->C 0x61 {5} (ACT04END, then
-        // in LoD D2X_INTRO).
+        // The first time, the player not busy (FUN_00535060): +0x4c set and S->C 0x61 {5}
+        // to their client (ACT04END, then in LoD D2X_INTRO). A LAN joiner's goes to their
+        // machine (ClientSession::lan_publish).
         if (object.operate_fn == kLastPortal) {
             if (!actor->character.header.expansion() || (!d2d::rules::quest::bit(quests(), d2d::rules::TerrorQuest::kQuest, 0) && !d2d::rules::quest::bit(quests(), d2d::rules::TerrorQuest::kQuest, 13))) return true;
-            if (!d2d::rules::quest::bit(quests(), 0x1c, 0)) { d2d::rules::quest::set(quests(), 0x1c, 0); d2d::rules::quest::set(quests(), 0x1c, 13); if (!actor->own_screen) actor->movie = 5; }
+            if (!d2d::rules::quest::bit(quests(), 0x1c, 0)) { d2d::rules::quest::set(quests(), 0x1c, 0); d2d::rules::quest::set(quests(), 0x1c, 13); if (!player_busy(*actor)) { actor->cutscene = true; actor->movie = 5; } }
             const Level* harrogath = game_data->level(d2d::rules::level_ids::kHarrogath);
             if (!harrogath || harrogath->start.first < 0) { d2d::log::warn("Harrogath didn't build; Tyrael's portal stays shut"); return true; }
             set_waypoint(waypoint_index(*game_data, d2d::rules::level_ids::kHarrogath));

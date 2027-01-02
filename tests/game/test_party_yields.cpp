@@ -5,6 +5,7 @@
 // It steps out and stays out. One with a potion, or the leader, fights on.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

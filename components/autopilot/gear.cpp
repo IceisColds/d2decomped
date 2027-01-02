@@ -1418,7 +1418,7 @@ RunewordPlan runeword_plan(const World& world) {
                 plan.runes.push_back(rune->id);
                 made.socketed_items.push_back(*rune);
             }
-            if (plan.runes.size() != row.runes.size() || !d2d::rules::make_runeword(tables, made)) continue;
+            if (plan.runes.size() != row.runes.size() || !d2d::rules::make_runeword(tables, made, tables.ladder_runewords)) continue;
             if (const float gain = gain_of(world, made); gain > best_gain) { best_gain = gain; best = std::move(plan); }
         }
     }

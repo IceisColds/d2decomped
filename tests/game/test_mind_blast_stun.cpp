@@ -5,6 +5,7 @@
 // nine in ten off and a boss all (FUN_0057aae0); neither turns. Needs the game data.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

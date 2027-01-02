@@ -95,10 +95,32 @@ void relink_merc(const GameData& game_data, const std::vector<d2d::d2s::Item>& i
 
 // A right skill set (FUN_005701b0, from C->S 0x3c's FUN_0054be70 and the
 // weapon switch): any but skill 5 (Left Hand Swing) clears state 0x55
-// (nomanaregen, 0x5701db), the one Prayer's paid pulses set.
+// (nomanaregen, 0x5701db), the one Prayer's paid pulses set. An aura's first pulse is then the next on
+// its perdelay's grid (FUN_0056ff10 -> FUN_0056cda0), not one at once: the state alone is on till then. An
+// `immediate` row also casts at once; those (do 65's) have no pulse but their state, which d2d shows at once.
 constexpr int kLeftHandSwing = 5;
-void right_skill_set(Fight::Hero& hero, int skill) {
-    if (skill != kLeftHandSwing) hero.no_mana_regen = false;
+void right_skill_set(Fight& fight, Fight::Hero& hero, int skill, std::uint32_t now_ms) {
+    if (skill == kLeftHandSwing) return;
+    hero.no_mana_regen = false;
+    const auto* row = fight.game_data->skills.get(skill);
+    const int lvl = fight.skill_level ? fight.skill_level(skill) : 1;
+    if (row && row->aura && lvl > 0) hero.aura_next = fight.aura_due(*row, lvl, now_ms);
+}
+
+// Where a waypoint brings a player on `destination`, cells: its waypoint preset's tile + 3 subtiles (FUN_0066ad80,
+// for spawn index 0xd and 0 alike, FUN_0066b2b0); the map's centre if d2d found none.
+auto waypoint_arrival(const GameData& game_data, const Level& destination) -> std::pair<float, float> {
+    const auto on_preset = [](float cells_x, float cells_y) { return std::pair{ std::floor(cells_x) + 0.6f, std::floor(cells_y) + 0.6f }; };
+    const auto& subclass = game_data.obj_subclass;
+    const auto unit = std::ranges::find_if(destination.units, [&](const auto& preset) {
+        return preset.type == d2d::rules::unit_type::kObject && preset.id >= 0 && std::size_t(preset.id) < subclass.size()
+            && (subclass[std::size_t(preset.id)] & d2d::rules::object_ids::kSubclassWaypoint);
+    });
+    if (unit != destination.units.end()) return on_preset((float(unit->x) + 0.5f) / 5, (float(unit->y) + 0.5f) / 5);
+    // The camp keeps no preset units: its objects stand from the load (load_npcs).
+    const auto made = std::ranges::find(destination.npcs, d2d::rules::operate_fn::kWaypoint, &Npc::operate_fn);
+    if (made != destination.npcs.end()) return on_preset(made->x, made->y);
+    return { float(destination.ds1.width()) / 2, float(destination.ds1.height()) / 2 };
 }
 
 }  // namespace
@@ -225,11 +247,11 @@ auto World::hand_skills(std::uint32_t now_ms) -> void {
             if (potion(item) && !a_throw(skill)) {
                 kept = skill;
                 skill = kThrow;
-                if (!left) right_skill_set(*actor, kThrow);
+                if (!left) right_skill_set(fight, *actor, kThrow, now_ms);
             }
             if (refused(skill) && kept != skill && game_data->skills.get(int(kept)) && !refused(kept)) {
                 skill = kept;
-                if (!left) right_skill_set(*actor, int(kept));
+                if (!left) right_skill_set(fight, *actor, int(kept), now_ms);
             }
         };
         if (!wielded) return;
@@ -494,7 +516,7 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             if (lost(hands.left_skill)) hands.left_skill = 0;
             if (lost(hands.right_skill)) {
                 hands.right_skill = 0;
-                right_skill_set(*actor, 0);
+                right_skill_set(fight, *actor, 0, now_ms);
                 actor->aura = 0;
             }
             d2d::rules::quest::set(quests(), d2d::rules::kRespecQuest, 0);
@@ -670,8 +692,11 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
         // shows its loading screen for the act's load (ClientSession::act_loading).
         if (const auto* travel = std::get_if<cmd::Waypoint>(&command)) {
             // FUN_0054c5d0 tests the clock before the target (FUN_00549570), speaking
-            // event 0x13 (FUN_00553380 at 0x54c61c) and ending interaction (FUN_00554190);
-            // server-side interaction teardown isn't ported (the client closes its panel on click).
+            // event 0x13 (FUN_00553380 at 0x54c61c) and ending interaction (FUN_00554190).
+            // Level 0 is the panel shut with no travel (FUN_00584f60 ends it too); after a travel's
+            // own 0x49 ended it, d2d's client's report of the shut panel does nothing.
+            if (travel->level == 0 && !actor->waypoint_open) return true;
+            actor->waypoint_open = false;
             if (d2d::rules::waypoint_refused(actor->hostile_at, now_ms)) {
                 fight.impossible(now_ms);                                      // FUN_00553380(player, 0x13, player)
                 return true;
@@ -683,14 +708,7 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
             if (host_warps) return true;                       // joined: the host's 0x49 moves us, its reassign brings us
             const Level* destination = game_data->level(travel->level);
             if (!destination || destination->ds1.width() == 0) { d2d::log::info("not implemented: level {} (a waypoint)", travel->level); return true; }
-            // Its preset (objects.txt SubClass 0x40): its room makes it as the player lands.
-            const auto& subclass = game_data->obj_subclass;
-            const auto unit = std::ranges::find_if(destination->units, [&](const auto& preset) {
-                return preset.type == d2d::rules::unit_type::kObject && preset.id >= 0 && std::size_t(preset.id) < subclass.size() && (subclass[std::size_t(preset.id)] & d2d::rules::object_ids::kSubclassWaypoint);
-            });
-            const bool known = unit != destination->units.end();
-            const float arrive_x = known ? std::floor((float(unit->x) + 0.5f) / 5) + 0.6f : float(destination->ds1.width()) / 2;
-            const float arrive_y = known ? std::floor((float(unit->y) + 0.5f) / 5) + 0.6f : float(destination->ds1.height()) / 2;
+            const auto [arrive_x, arrive_y] = waypoint_arrival(*game_data, *destination);
             arrive(destination, arrive_x, arrive_y, "a waypoint");
             if (const auto found = std::ranges::find(destination->npcs, 23, &Npc::operate_fn); found != destination->npcs.end() && found->mode == "NU")
                 // 0x547170, 0x547210: queued, and lit as its room comes up.
@@ -714,7 +732,10 @@ auto World::deal(const Command& command, std::uint32_t now_ms) -> bool {
                 return true;
             }
             if (level->npcs[std::size_t(message->npc)].operate_fn == d2d::rules::operate_fn::kMoldyTome) {   // the tome's 127 (FUN_00594960: no NPC check)
-                if (message->string == d2d::rules::TowerQuest::kTome && !closed_at_join[std::size_t(d2d::rules::TowerQuest::kQuest)]) { tower.read_tome(quests(), actor->id); d2d::log::info("The Forgotten Tower: read the Moldy Tome"); }
+                if (message->string == d2d::rules::TowerQuest::kTome && !closed_at_join[std::size_t(d2d::rules::TowerQuest::kQuest)]) {
+                    if (tower.read_tome(quests(), actor->id)) each_in_game([&](Player&, int) { tower.mark(quests()); });   // FUN_00594960
+                    d2d::log::info("The Forgotten Tower: read the Moldy Tome");
+                }
                 return true;
             }
             const int hc_idx = level->npcs[std::size_t(message->npc)].hc_idx;
@@ -806,8 +827,9 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         // skill (FUN_00620250) first, set as a skill starts (FUN_00580a70)
         // and cleared as its mode ends (FUN_0057f020): the attacks, the
         // casts, the throw and the sequences here.
-        // ponytail: the walk up to a skill's target holds the skill too
-        // (FUN_00580a70 sets it before the walk); d2d switches there.
+        // The walk up to a skill's target holds none, so it switches there:
+        // FUN_00548a50 starts it with skill 0 and the walk's start clears the
+        // used skill (FUN_0057f090, 0x57f11f; tools/emu/skill_walk_hold.py).
         // 0x623300, 0x623350: the kept pair, read and set.
         if (std::holds_alternative<cmd::SwapWeapons>(command)) {
             namespace body = d2d::d2s::body_location;
@@ -853,7 +875,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             std::swap(header.left_skill, header.left_swap);
             std::swap(header.right_skill, header.right_swap);
             header.left_skill = usable(header.left_skill, true) ? header.left_skill : header.left_swap;
-            if (usable(header.right_skill, false)) right_skill_set(*actor, int(header.right_skill));   // FUN_005701b0 at 0x561aa9
+            if (usable(header.right_skill, false)) right_skill_set(fight, *actor, int(header.right_skill), now_ms);   // FUN_005701b0 at 0x561aa9
             else header.right_skill = header.right_swap;
             const auto* right = game_data->skills.get(int(header.right_skill));
             actor->aura = right && right->aura ? int(header.right_skill) : 0;
@@ -863,12 +885,13 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
             if (select->skill == kResurrectSkill && (select->left || players.size() < 2)) return;   // the right button's, in co-op
             if (select->skill == kResurrectSkill && actor->character.header.right_skill != std::uint32_t(kResurrectSkill)) actor->right_before = actor->character.header.right_skill;
             (select->left ? actor->character.header.left_skill : actor->character.header.right_skill) = std::uint32_t(select->skill);
-            if (!select->left) right_skill_set(*actor, select->skill);   // FUN_005701b0 at 0x54bee4
+            if (!select->left) right_skill_set(fight, *actor, select->skill, now_ms);   // FUN_005701b0 at 0x54bee4
             if (!select->left) if (const auto* skill = game_data->skills.get(select->skill)) actor->aura = skill->aura ? select->skill : 0;
             return;
         }
         if (std::holds_alternative<cmd::CloseStorage>(command)) {
-            actor->storage_open = false;   // FUN_00554190, as FUN_00564d50 (0x12) and FUN_00566ae0 (0x17) end the interaction
+            // FUN_00554190, as FUN_00564d50 (0x12) and FUN_00566ae0 (0x17) end the interaction
+            (std::get<cmd::CloseStorage>(command).cube ? actor->cube_open : actor->storage_open) = false;
             tome_rebuild();
             actor->stash_page = StashPage::kPersonal;                      // d2d's shared stash opens on the player's own page
             actor->stash_index = 0;
@@ -921,6 +944,14 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
         if (const auto* use = std::get_if<cmd::UseItem>(&command)) {
             const auto found = std::ranges::find(actor->character.items, use->item, &d2d::d2s::Item::id);
             if (found != actor->character.items.end() && (found->code == "tsc" || found->code == "tbk")) read_portal(found, now_ms);
+            else if (found != actor->character.items.end() && found->code == "box") {   // the Cube opened (FUN_005bf0c0)
+                // Busy with the stash, that interaction ends (its tomes rebuilt); busy otherwise, nothing.
+                if (std::exchange(actor->storage_open, false)) tome_rebuild();
+                if (!player_busy(*actor)) {
+                    actor->cube_open = true;   // FUN_00554120(player, 4, id), till its close button
+                    tome_rebuild();
+                }
+            }
             else if (found != actor->character.items.end() && found->code == d2d::rules::GoldenBirdQuest::kPotion) {   // the Potion of Life (0x55e44e)
                 if (!hosted_quests && d2d::rules::GoldenBirdQuest::drink(quests())) {
                     actor->character.stats.values[d2d::d2s::kMaxLife] += std::int64_t(d2d::rules::GoldenBirdQuest::kLifeBonus) << 8;
@@ -1145,7 +1176,7 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
                 actor->held->row = actor->held->panel = 0;
                 target->socketed_items.push_back(std::move(*actor->held));
                 actor->held.reset();
-                d2d::rules::make_runeword(tables, *target);
+                d2d::rules::make_runeword(tables, *target, ladder_runewords && !hosted_quests);   // joined to a game.exe host: it makes none
                 d2d::rules::replenish_arm(tables, *target);   // 0x56282c / 0x562835: what the socket added may replenish it
                 const auto& type = tables.item_info.at(target->socketed_items.back().code).type;   // misc.txt's usesound by kind
                 cues.cue(d2d::rules::type_is(tables, type, "rune") ? "item_rune" : d2d::rules::type_is(tables, type, "jewl") ? "item_jewel" : "item_gem", now_ms, actor->player.x, actor->player.y);
@@ -1445,11 +1476,18 @@ auto World::apply(const Command& command, std::uint32_t now_ms) -> void {
                 actor->player.walking = false;
                 if (direct && use_skill.x == actor->player.x && use_skill.y == actor->player.y) actor->player.facing = facing;   // no turn at its own spot
             }
-        } else if (skill && !live && fight.summon_skill(*skill) && (in_moor || skill->in_town)) {   // Raise Skeleton: the corpse there
+        } else if (skill && fight.summon_skill(*skill) && (in_moor || skill->in_town)) {   // Raise Skeleton: the corpse there
+            // At a unit too: a summon's range is none, so it casts from where the player stands (no walk).
             // In town as any InTown skill (Skills +5 bit 0, FUN_0056f640's only town test): the golems,
             // the Valkyrie, the Druid's summons, the Shadows.
             actor->interact_npc = actor->pick_item = -1;
-            if (fight.cast_summon(use_skill.skill, use_skill.x, use_skill.y, now_ms, use_skill.unit_type == 4 ? use_skill.unit : -1)) actor->player.walking = false;
+            // The unit a start may ask for (FUN_0056cc60 drops a dead or untargetable one): a live monster, or a
+            // hostile player out of town. The cast goes to its spot (FUN_0056d2c0).
+            const bool at_player = pvp && !in_town(level_of(static_cast<const Player&>(*struck_player)));
+            const float at_x = live ? float(target->unit.x) : at_player ? float(struck_player->player.x) : use_skill.x;
+            const float at_y = live ? float(target->unit.y) : at_player ? float(struck_player->player.y) : use_skill.y;
+            if (fight.cast_summon(use_skill.skill, at_x, at_y, now_ms, use_skill.unit_type == 4 ? use_skill.unit : -1, live || at_player))
+                actor->player.walking = false;
         } else if (skill && direct && !skill->passive && !skill->target_corpse && !skill->target_ally && !skill->target_pet
                    && skill->range == "h2h" && skill_built(*skill)) {
             if (actor->pmode >= 0) return;

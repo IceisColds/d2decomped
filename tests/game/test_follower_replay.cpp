@@ -4,6 +4,7 @@
 // platform and data set. Each digest covers every command since game start.
 #include <autopilot.hpp>
 #include <character.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <gamedata.hpp>

@@ -4,7 +4,7 @@
 # (apps/d2d) draws what it replicates. docs/PLAN.md "Where code goes".
 # Each source a line, in name order: a new one goes where it sorts. A
 # subsystem split over several files keeps them in its own directory
-# (ai/, fight/, world/), beside its public header (fight.hpp, world.hpp). A
+# (ai/, client/, fight/, world/), beside its public header (fight.hpp, world.hpp). A
 # family of headers (character/, gamedata/, npc/) is on the include path, so
 # its headers are included by name.
 add_library(game STATIC
@@ -19,14 +19,16 @@ add_library(game STATIC
     character/character_store.cpp
     character/save_journal.cpp
     character/shared_stash.cpp
-    client_ask.cpp
-    client_missiles.cpp
-    client_shows.cpp
+    client/ask.cpp
+    client/casts.cpp
+    client/missiles.cpp
+    client/shows.cpp
     effect_policy.cpp
-    fight/client_casts.cpp
     fight/deaths.cpp
     fight/direct.cpp
     fight/gear_auras.cpp
+    fight/gear_states.cpp
+    fight/inactive.cpp
     fight/item_casts.cpp
     fight/merc.cpp
     fight/missile_sounds.cpp
@@ -43,11 +45,13 @@ add_library(game STATIC
     gamedata/gamedata.cpp
     gamedata/gamedata_load.cpp
     gamedata/gamedata_look.cpp
+    gamedata/tile_files.cpp
     items/inventory.cpp
     items/item_text.cpp
     items/loot.cpp
     monster_shows.cpp
     objgroups.cpp
+    player_shows.cpp
     protocol.cpp
     replication.cpp
     roof_pops.cpp
@@ -84,4 +88,4 @@ target_include_directories(game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRE
                                        ${CMAKE_CURRENT_SOURCE_DIR}/npc)
 target_link_libraries(game PUBLIC log mpq d2s rules drlg txt txtbin userdir install_detect cof compcode ds1 dt1 tbl)
 target_compile_features(game PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
-d2d_check_headers(game_headers SUBDIRS ai character fight gamedata items npc world LINK game)
+d2d_check_headers(game_headers SUBDIRS ai character client fight gamedata items npc world LINK game)

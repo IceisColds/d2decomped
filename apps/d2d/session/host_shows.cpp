@@ -133,6 +133,7 @@ void HostShows::enter(const d2d::game::Level& level) {
     waiting_ = waiting;
 }
 
+// A hit, a walk or a new cast ends a stand-in's: its mode, its channel and Blade Fury's count (FUN_004f2450 starts it at 0).
 void HostShows::interrupt(std::uint32_t player) {
     std::erase_if(waiting_, [&](const auto& waiting) { return waiting.first.id == player; });
     auto* caster = find(player);
@@ -140,6 +141,7 @@ void HostShows::interrupt(std::uint32_t player) {
     auto& hero = *caster->hero;
     hero.pmode = hero.channel = -1;
     hero.burning = 0;
+    hero.blade_count = 0;
     hero.strafe_left = 0;
     hero.seq = {};
     caster->do_at.reset();
@@ -170,6 +172,7 @@ void HostShows::begin(const Player& player, const Cast& started) {
     caster.do_at = started.at_ms + (swings ? fight.action_at() : hero.action_ms);
 }
 
+// Another side's monster starts `started`: a copy of it, set as its cast's start leaves it (srvst).
 void HostShows::cast(const Monster& caster, const MonsterCast& started) {
     using d2d::rules::ServerStartFunction;
     std::erase_if(starting_, [&](const Monster& other) { return other.id == caster.id; });
@@ -223,6 +226,7 @@ void HostShows::act_monsters(std::span<const Spot> players, std::uint32_t now_ms
     });
 }
 
+// A stand-in's client frame: its mode and channel shots (Blade Fury's as the client throws them, FUN_004f25a0), or its do when due.
 void HostShows::act(StandIn& caster, std::uint32_t now_ms) {
     auto& fight = world_->fight;
     auto& hero = *caster.hero;
@@ -230,6 +234,7 @@ void HostShows::act(StandIn& caster, std::uint32_t now_ms) {
     if (!caster.do_at) {
         if (hero.pmode >= 0) fight.player_modes(false, now_ms, float(kFrameMs) / 1000);
         fight.player_shots(now_ms);
+        fight.blade_sights(now_ms);
         return;
     }
     if (now_ms < *caster.do_at) return;

@@ -7,6 +7,7 @@
 
 #include <ai.hpp>
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <errands.hpp>
 #include <gamedata.hpp>

@@ -4,6 +4,7 @@
 // Skills.txt's UseAttackRate; tools/emu/player_attack_rate.py): Burst of Speed makes them quicker and faster cast rate
 // does nothing, where Fade, a cast, is the other way round. Needs the game data.
 
+#include <character_store.hpp>
 #include <combat.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>

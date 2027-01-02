@@ -71,11 +71,14 @@ ghost spoke, +0x14 the killer.
   killer; in this game: the killer's bits 13 + 1 if not done (and cleared
   2..11), +0x10, his spot (`FUN_00620870`), every player in his room or its
   neighbours (`FUN_00619790`) bits 13 + 1 (`FUN_005b3f20`), the "returns"
-  callbacks (`LAB_005b3de0`: bit 13 → sound event `LAB_005b3d70`;
+  callbacks (`LAB_005b3de0`: with bit 13 and a party, `FUN_00540510` with
+  `LAB_005b3d70`: a member in act 4 without bit 0 or 1 gets bits 13 + 1, its
+  2..11 cleared;
   `LAB_005b3cd0`: not done → bit 14, message 0). Once: the 3-tick timer
   `FUN_005b3e60`: log 4 to everyone; the ghost (0x196) at his spot, mode 8,
   within −1, then 3, then 5 (`FUN_005b2f20`).
-  d2d plays the participant's `act4_free_izual` class voice at the kill.
+  All of it from the killer on needs the record open (+9). No unit event at
+  the death: 0x4a is the ghost leaving (`LAB_005b3d30`).
 - **Izual's first think** (`FUN_005b4390`, from his AI `FUN_005f89b0`'s
   first call): with +9 and the log (+0xb) under 2, data +0x14 cleared and
   every player not done (bit 0 or 15 without 13 / 14, `FUN_005b3940`) sent
@@ -152,7 +155,7 @@ deaths.
   reset, classic `FUN_00530590` (the game ends).
 - **Diablo dies** (+0xc0 `FUN_005b52e0`, class 0xf3): (classic: `FUN_00545760` first)
   +0x14, his room (+0x3c); with a killer, once: +2 0, +3 / +4 / +5 1, +1,
-  the tick; the timer. Every player: logs; unit callbacks `FUN_005b5140`
+  the tick; the timer. With the record open (+9), every player: logs; unit callbacks `FUN_005b5140`
   (in his room or a neighbour, not done: `FUN_005b4d20` — bits 13 and 0,
   bits 2..11 cleared; classic bits 6 / 7, sound 0x250 and the next
   difficulty opened `FUN_00538680(diff)`; +0x1c count), `LAB_005b4df0`,
@@ -213,9 +216,11 @@ hammers about, +0x14 gems per round, +0x1c the soulstone given.
   taken; without it the player's unit event; mode 2 with `hfh ` in hand
   (`FUN_0063bef0` on the player's +0x60, item code +0x80): +0xc += 1; the
   third → mode 3, +0 = 3, `hfh ` taken, bits 13 + 1, +4 / +3 = 1, +8 = 4,
-  +0x14 = 1, every player in act 4 (`FUN_005b5b00`: not done: `hfh ` /
-  `mss ` taken, bits 13 + 1, +0x14 count), state (0x125), event 7 at its
-  anim end, the player's `LAB_005b5bb0` (bit 14). 
+  +0x14 = 1, the striker's party (`FUN_00540510`, only with a party) in act 4
+  (`FUN_005b5b00`: not done: `hfh ` / `mss ` taken, bits 13 + 1, 2..11
+  cleared by `FUN_0065c3e0`, +0x14 count), state (0x125), event 7 at its
+  anim end, then every player not done
+  `LAB_005b5bb0` (bit 14). `tools/emu/quest_forge_share.py` checks the blow.
 - **The gems** (event 7 at the strike + FrameCnt3 (+0xe4 >> 8: 22 frames),
   `FUN_005449e0` object 0x178 → `FUN_005b6710`):
   mode 4 once; each round +0x14 drops at the forge (`FUN_00559a30(2)`; 1
@@ -250,7 +255,10 @@ helper internals are outside the check.
 ## Hadriel (record 0x1d, not a journal quest)
 
 `FUN_005b6a70` sets up record 0x1d (word 0x21) for hcIdx 408 (malachai: Hadriel, on the bridge to the Sanctuary;
-Tyrael is 251). On a talk `FUN_005b6940` sends 668 while the player's word 0x1b (the Hellforge) has none of bits 0, 1
+Tyrael is 251). Init traced (fastcall ECX = record, plain RET): CRT `FUN_00681EF0` zeroes record +0xa0 for 0x3c bytes,
+then it stores talk `0x5b6940` at +0xa0, block `0x73e5c0` at +0xdc, byte 1/+0xa then 0/+0xb and 0/+0xc, dword 0/+0x18,
+word 0x21 at +0xe0 (the record id), hearing `0x5b69e0` at +0xe8 and "!" `0x5b69f0` at +0xec; EAX carries memset's answer.
+**Verified**: `tools/emu/hadriel_npc_init.py --mutation-check`. On a talk `FUN_005b6940` sends 668 while the player's word 0x1b (the Hellforge) has none of bits 0, 1
 and 0xd, else 669 unless Terror's End's data +0x14 (Diablo dead this game) is set (block 0x73e5c0, kind 1: a greeting).
 The "!" (`FUN_005b69f0`) has the same first test, else asks the player's word 0x1a for bits 0xd and 0, so it can show
 with no line left. Hearing one does nothing (`0x5b69e0`). d2d: `rules::Hadriel`, `tests/test_hadriel.cpp`.
@@ -286,8 +294,8 @@ flags 2} plus sound event 0x4b. The client (`FUN_004a2cb0`): classic sets
 
 The timer (`FUN_005b4be0`, real milliseconds, not frames):
 - 75 s: `FUN_0052e2a0` over the clients, once (+0x15): in a realm game
-  (game +0x6a 1 / 2) each client's character saved (`FUN_00532400`); a
-  single player or TCP/IP game (+0x6a 3) does nothing.
+  (game +0x6a 1 / 2) each client's character saved (`FUN_00532400`); any
+  other game does nothing (0x52e2aa; +0x6a 3 is single player only).
 - 90 s, classic: each player (`FUN_005b4a80`). With bit 13: warped to the
   Pandemonium Fortress (`FUN_0053aec0` level 103) and S→C 0x5d {0x17,
   flags 1}, which sets the client's leave flag (`DAT_007a0620`). Without:
@@ -299,7 +307,10 @@ LoD never runs the 90 / 95 s steps. The game goes on; Tyrael's portal
 (OperateFn 73, `FUN_005b5880`, LoD only, act 4 only) sets word 0x1c bits 0
 and 13 the first time and sends S→C 0x5d {0x17, flags 2} and S→C 0x61 {5}
 (`FUN_0053d940`: play cinematic 5), then warps to Harrogath (109). The
-hellgate sends 0x61 {4} the same way.
+cinematic and +0x4c = 1 go only to a player with a client (`FUN_005531c0`)
+and not busy (`FUN_00535060`). The hellgate sends 0x61 {4} the same way.
+d2d: `World::act4_operate` (`test_last_portal`); a LAN joiner's goes in the
+host's Movie frame.
 
 The client's cinematics (`FUN_00482ef0`, table 0x721d9c, 12 bytes each):
 0 d2_promo, 1 d2intro, 2..4 ACT0{2,3,4}START, 5 ACT04END, 6 D2X_INTRO, 7

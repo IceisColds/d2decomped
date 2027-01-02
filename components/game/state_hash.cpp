@@ -254,6 +254,7 @@ void put_monster(Stream& out, const Monster& monster) {
     put_state(out, monster.curse); put_state(out, monster.self_state); put_state(out, monster.frenzy);
     out.count(monster.states.size());
     for (const auto& state : monster.states) put_state(out, state);
+    out.b(monster.away.has_value()); out.u(monster.away ? monster.away->frame : 0); out.u(monster.away ? monster.away->room : 0);
     put_monster_more(out, monster);
 }
 
@@ -312,7 +313,7 @@ void put_curse(Stream& out, const game::Fight::Hero::Curse& curse) {
 
 
 void put_charge(Stream& out, const game::Fight::Hero::Charge& charge) { out.i(charge.skill); out.i(charge.level); out.i(charge.count); out.t(charge.until); }
-void put_self_state(Stream& out, const game::Fight::Hero::SelfState& self) { out.i(self.skill); out.i(self.level); out.t(self.until); out.u(self.instance); }
+void put_self_state(Stream& out, const game::Fight::Hero::SelfState& self) { out.i(self.skill); out.i(self.level); out.t(self.until); out.u(self.instance); out.i(self.most); }
 void put_potion(Stream& out, const game::Fight::Hero::PotionState& potion) {
     out.count(potion.stats.size()); for (const auto& [stat, value] : potion.stats) { out.i(stat); out.i(value); }
     out.t(potion.until); out.s(potion.state);
@@ -334,7 +335,7 @@ void put_hero_more(Stream& out, const game::Fight::Hero& hero) {
     out.t(hero.merc_heal_until); out.t(hero.merc_poison_until);
     out.count(hero.merc_potion_states.size()); for (const auto& potion : hero.merc_potion_states) put_potion(out, potion);
     out.i(hero.owed.skill); out.i(hero.owed.lvl); out.i(hero.last_paid); out.u(hero.action_ms);   // a duration in ms, not a time
-    put_charged(out, hero.item_charge); put_charged(out, hero.attack_charge); out.b(hero.direct_swing);
+    put_charged(out, hero.item_charge); put_charged(out, hero.attack_charge); out.b(hero.direct_swing); out.b(hero.frenzy_landed); out.b(hero.frenzy_aimed);
     out.count(hero.seq.size()); out.u(hero.seq_frame_ms); out.t(hero.seq_since); out.i(hero.seq_speed); out.i(hero.seq_struck); out.i(hero.seq_sounded); out.i(hero.seq_loop);
     out.f(hero.smove.target_x); out.f(hero.smove.target_y); out.f(hero.smove.speed); out.b(hero.smove.active); out.b(hero.smove.fly); out.b(hero.smove.at_point);
     out.count(hero.smove.route.size()); for (const auto& [x, y] : hero.smove.route) { out.f(x); out.f(y); }
@@ -367,6 +368,10 @@ void put_hero_more(Stream& out, const game::Fight::Hero& hero) {
     for (const auto& event : hero.gear_aura_events) { out.i(event.skill); out.i(event.item); out.b(event.merc); out.t(event.next); }
     out.count(hero.gear_aura_sources.size());
     for (const auto& source : hero.gear_aura_sources) { out.i(source.skill); out.i(source.item); out.b(source.merc); out.i(source.value); }
+    out.count(hero.gear_states.size());
+    for (const auto& state : hero.gear_states) { out.i(state.row); out.b(state.merc); }
+    out.count(hero.gear_state_sources.size());
+    for (const auto& source : hero.gear_state_sources) { out.i(source.row); out.i(source.item); out.b(source.merc); out.i(source.value); }
 }
 
 void put_pet_more(Stream& out, const game::Fight::Hero::Pet& pet) {
@@ -435,7 +440,7 @@ void put_player(Stream& out, const game::World::Player& player) {
     for (const auto& mark : player.marks) put_curse(out, mark);
     put_curse(out, player.rabies);
     out.i(player.boss_aura.skill); out.i(player.boss_aura.level); out.i(player.boss_aura.monster_level); out.t(player.boss_aura.until);
-    out.d(player.regen_acc_life); out.d(player.regen_acc_mana); out.d(player.merc_heal_rate); out.d(player.merc_heal_acc);
+    out.d(player.regen_acc_life); out.d(player.regen_acc_mana); out.d(player.merc_heal_rate);
     out.d(player.merc_poison_rate); out.d(player.merc_poison_acc);
     out.count(player.gear_auras.size());
     for (const auto& aura : player.gear_auras) { out.i(aura.skill); out.i(aura.level); out.b(aura.merc); out.b(aura.cast); out.t(aura.next); }

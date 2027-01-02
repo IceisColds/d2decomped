@@ -8,6 +8,7 @@
 // once, and the party went back up and down every tick.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

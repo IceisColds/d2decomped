@@ -119,8 +119,8 @@ A d2d host (`d2d --host`, lan-host.md) keeps the control as `World::parties`
 and `World::party_counter` (world/party.cpp: `new_party`, `add_to_party`,
 `party_remove`); "The party buttons on the host" below. Joined to a
 game.exe host, `apps/d2d/netgame.cpp` only mirrors the wire results (S→C
-0x8b/0x8d/0x75/0x7f) into `NetGame::Unit::party` / `party_life` / `area` /
-`relation` (`apps/d2d/netgame.hpp`).
+0x8b/0x8d/0x75/0x7f) into `NetGame::Unit::party` / `area` / `relation`
+and the roster's records (`apps/d2d/netgame.hpp`).
 
 ### The member count itself: `FUN_00540460` (batch 32)
 
@@ -434,13 +434,14 @@ it has no row there. "Local" is the local player (`FUN_00463dd0`, `names.tsv`
 `mine` in a relation query is that id. `FUN_004dc440(ECX, EDX, mask)` is the
 relation read from party.md, with ECX the first record's id and EDX the second.
 Some callers pass the two ids the other way round: those rows say "swapped".
-Rows run in address order.
+Rows run in address order. `FUN_00479c20` has since run in the emulator
+(`tools/emu/roster_relation_1.py`); the other rows stay as read.
 
 | Function | Operation | Callers |
 |---|---|---|
 | `FUN_00479b80` | ECX record: returns the dword at `+0x18`; null gives 0. `FUN_004796d0` sorts by this key | `FUN_00453b30`, `FUN_00453bb0` |
 | `FUN_00479bb0` | ECX id: `mov edx, ecx` and `jmp FUN_004792e0`, so it is `roster_find` (the record whose `+0x10` or `+0x38` list holds the id) | `FUN_00453b30`, `FUN_00478d90`, `FUN_0049e8f0` |
-| `FUN_00479c20` | ECX record: null gives 0. Else `FUN_004dc440(mine, record id, 1)`: the relation bit 1 (loot) from the local player to the record | `FUN_0049a090`, `FUN_0049b330`, `FUN_0049b990` |
+| `FUN_00479c20` | ECX record: null gives 0. Else `FUN_004dc440(mine, record id, 1)`: the relation bit 1 (loot) from the local player to the record. **Verified**: `tools/emu/roster_relation_1.py` (1000 cases, 12 mutants) | `FUN_0049a090`, `FUN_0049b330`, `FUN_0049b990` |
 | `FUN_00479c60` | as `FUN_00479c20` with mask 2 (not heard) | the same three |
 | `FUN_00479ca0` | as `FUN_00479c20` with mask 4 (squelched) | the same three |
 | `FUN_00479ce0` | ECX record: null gives 0; else 1 when the relation bit 8 (hostile) from the local player to the record is set | the same three |
@@ -647,8 +648,15 @@ uv run python party_regroup.py inc 2000 7 | diff - ../../tests/party_regroup_cas
   (chat-ignorelist.md; slot 0, `FUN_00610eb0`, kept in the `ignorelist`
   file unless "Persistent Ignore" is off), in TCP/IP games too:
   `FUN_0049f490` drops chat by that name, so a squelched player who leaves
-  and joins again stays silenced. d2d sends the flag only, and it goes
-  with the player.
+  and joins again stays silenced. Their new record
+  has no flags (`FUN_0047a6f0` doesn't ask the list), so the button starts
+  off. d2d as a game.exe host's client does the same
+  (`rules::IgnoreList`, `NetGame::ignored`, the file beside `d2d.cfg`; it has
+  no "Persistent Ignore" setting). In a d2d LAN game each screen keeps the
+  same file (`ClientSession::lan_ignored`, `session/lan_ignore.hpp`,
+  `test_lan_ignore`): the host drops lines by the flag, which goes with the
+  player, and the screen drops a listed name's chat after a rejoin. With
+  `--no-save` that list is in memory only.
 - The tooltip box's size is d2d's.
 
 ### Roster functions d2d has no caller for
@@ -658,7 +666,7 @@ What game.exe uses the rest for, and what d2d has there instead.
 | Function | game.exe's use | d2d |
 |---|---|---|
 | `FUN_0047a100`, `FUN_0047a1b0` | S->C 0x90 stores a party member's place; `FUN_0045ab60` marks a member out of sight on the automap while in our act | NetGame drops 0x90, and `View::RosterRow` has no place, so only players in sight are marked |
-| `FUN_0047a170` | `FUN_0049f490` drops a line from a squelched player (0x26) | a LAN host sends them none (`World::hand_out_announced`), as game.exe's own host (`FUN_0054a470`); the client doesn't test again |
+| `FUN_0047a170` | `FUN_0049f490` drops a line from a squelched player (0x26) | a LAN host sends them none (`World::hand_out_announced`), as game.exe's own host (`FUN_0054a470`); the screen tests the ignore list alone |
 | `FUN_0047a210`, `FUN_0047a6b0` | another player's name and life (0 for ourselves, else life * 128 / 100) for the label `FUN_00452af0` / `FUN_00452c70` draws under the cursor | the name on a plain box: no life bar, no hostile colour |
 | `FUN_0047a270`, `FUN_0047a290` | S->C 0x82 stores a player's two portal ids; `FUN_00454f30` puts the owner's name on a town portal's label in a multiplayer game | `View::Portal` has no owner; NetGame reads 0x82 for our own portal only |
 | `FUN_0047a370` | S->C 0x8c: one player's relation to another, then the redraw and `FUN_00479230`'s recolour of that player's pets | NetGame stores the word |

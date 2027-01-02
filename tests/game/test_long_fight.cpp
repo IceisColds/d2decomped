@@ -7,6 +7,7 @@
 // it for minutes while it healed.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

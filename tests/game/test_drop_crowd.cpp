@@ -6,6 +6,7 @@
 
 #include <ai.hpp>
 #include <ai/units.hpp>
+#include <character_store.hpp>
 #include <fight.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

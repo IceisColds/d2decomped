@@ -4,6 +4,7 @@
 // (d2d's own: game.exe has no autopilot).
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

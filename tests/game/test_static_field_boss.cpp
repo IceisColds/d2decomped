@@ -5,6 +5,7 @@
 // once it's down to two fifths. Not at an ordinary monster.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

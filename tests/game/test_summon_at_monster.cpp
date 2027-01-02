@@ -5,6 +5,7 @@
 // a held click casts again and stops when let go. Needs the game data.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

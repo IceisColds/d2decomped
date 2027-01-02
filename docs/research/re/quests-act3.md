@@ -231,7 +231,8 @@ figurine due (both 1 at init), +4 its carrier, +0x10 items carried.
 
 d2d: `rules::GoldenBirdQuest`; the carrier is the first boss the World sees
 on an act 3 level; its items' event 4 is `World::item_event` (pickup, corpse
-taken, death, a save's corpse; not a gift). `tests/quests_d2d.py` plays it.
+taken, death; not a gift, nor a save's corpse as it loads: d2s-save-write.md
+"Loading the corpse list"). `tests/quests_d2d.py` plays it.
 
 ### The carrier-release gate — `FUN_00544f20` (`quest_bound_carrier_release`)
 
@@ -264,7 +265,8 @@ and log (`FUN_005bd850`: no done case) by the parts carried.
   nor Khalim's Will (`LAB_005b8810` counts them into record 0x10 data +0xc;
   `FUN_00559a30(2)` each; no quest bit is read), a chest's drops
   (`FUN_00585b90`). In the sewers 2 (93), the Spider Cavern (85), the Flayer
-  Dungeon 3 (91).
+  Dungeon 3 (91). `tools/emu/quest_khalim_chests.py` runs all three; d2d
+  agrees.
 - **Log-send filter** (`FUN_005b7f90`): reads the player's quest flags for
   the game's difficulty and sends quest 0x10 only when word 0x12 bits 0 and
   15 are both clear (13 and 14 not read: `rules::quest_log_goes_to`,
@@ -317,8 +319,11 @@ needing a flail / a Cube (`FUN_005bb7b0`).
   class's case in `FUN_005a49b0`'s switch, 0x5a4ea4 → 2) carry the record.
   Each death (`FUN_005bbc00`): the first drops `qf1 ` per player needing it,
   the next `box ` per player without; the last: state 6 / 7, everyone in act
-  3 in the killer's room or next to it bit 13 and bit 0 (Khalim's Will done)
-  or bit 4 (`FUN_005bae20`), the rest bit 14. The orb (0x16e) dying: unit flag
+  3 by the last Councillor's body (its room or one next to it) bit 13 and
+  bit 0 (Khalim's Will done) or bit 4 (`FUN_005bae20`), then each with bit
+  13 brings their party in act 3 (`LAB_005bb6c0`, `LAB_005bb640`), the rest
+  bit 14 (`LAB_005bb710`); each with bit 13 gets unit event 0x40
+  (`LAB_005bb770`). The orb (0x16e) dying: unit flag
   0x20000.
 - **Object initialization** (`FUN_005bbb70`): looks up quest record 0x13
   and, when its data byte +0xc is nonzero, sets the supplied object's mode

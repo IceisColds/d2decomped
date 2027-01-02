@@ -4,6 +4,7 @@
 // when something was killed since the last one; round and round with nothing gained is, potions drunk or not.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

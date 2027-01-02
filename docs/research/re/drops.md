@@ -16,9 +16,9 @@ Our port: `components/rules/items/drops.hpp` (`tc_upgrade`, `roll_drops`,
   empty name).
 - Record: `+0` group (s16, offset by the auto groups `DAT_0096d4b0`), `+2`
   level, `+4` entry count, `+8` classic total, `+0xc` expansion total,
-  `+0x10` picks, `+0x14` NoDrop, `+0x1a` six u16 modifiers (unique, set,
-  rare, magic, and two flag chances always 0 from the txt), `+0x28`
-  entries.
+  `+0x10` picks, `+0x14` NoDrop, `+0x1a` six u16 modifiers (magic, rare,
+  set, unique, and two flag chances always 0 from the txt), `+0x28`
+  entries. `tools/emu/load_treasure.py` runs the loader.
 - Entry (0x1c): `+4` expansion running start, `+8` u16 item / class index
   (0xffff: none), `+0xa` mul (gold) or unique / set index, `+0xc` flags (1
   unique item, 2 set item, 4 a class), `+0xe..` classic modifiers.
@@ -123,6 +123,8 @@ FUN_0045c3e0 off the dropper.
   rand(odds) < 128 wins: 7, 5, 6, 4. A Magic type is 4 after set / rare.
 - Superior: hq = (base - d / divisor) * 128, hq <= 0 or rand(hq) < 128 →
   3. Normal: nm < 1 or rand(nm) < 128 → 2, else 1 low.
+- `tools/emu/item_quality.py` runs the whole roll on every item;
+  `test_item_quality` replays it through `rules::roll_quality`.
 
 ## The dropper's seed at death
 

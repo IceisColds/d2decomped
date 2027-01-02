@@ -481,10 +481,6 @@ auto World::join(const Character& entering, bool own_screen, const CharacterStor
         for (auto& byte : difficulty) byte &= 0x7f;
         difficulty[game_difficulty] = std::uint8_t(0x80 | (difficulty[game_difficulty] & ~7 & 0x7f) | act());
         set_waypoint(0);  // As in enter(), light the starting town in the joined difficulty only.
-        // The save's corpse loads with the save (FUN_00534020 -> FUN_005339a0 ->
-        // FUN_00533850), before the join's quest calls (0x53458b): each of its
-        // items raises event 4, the corpse its player (FUN_00531520, 0x531627).
-        for (const auto& item : entering.corpse) item_event(item.code, now, true);
         join_more();                                   // the +0xd8s see the game's difficulty's bits
         std::tie(player.player.x, player.player.y) = level->nearest_free(lead().player.x + 1, lead().player.y);
         player.target_x = player.player.x; player.target_y = player.player.y;
@@ -614,15 +610,23 @@ auto World::leave(int id) -> std::string {
 // A player enters with their character (a save loaded, or made): the
 // World takes its copy, the merc comes along, a fresh game; the Act
 // 1 quest-gated NPCs (Cain) are there once their quest is done.
+// The player is a new unit (FUN_00555230, in FUN_0056a090 for a save and FUN_00569f80 for a new character):
+// lead() keeps its place, and all the last game's player had goes.
 auto World::enter(const Character& entering) -> void {
         runner_id = -1;
-        act_as(lead());                               // a new game: its first player alone
-        players.resize(1);
+        players.resize(1);                            // a new game: its first player alone
+        {
+            Player fresh;
+            next_player_id = 1;                       // as World() and its first add_player
+            fresh.id = next_player_id++;
+            fresh.player.x = lead().player.x; fresh.player.y = lead().player.y;   // where a level with no start keeps them
+            fresh.player.dir = 4;                     // south, facing the viewer
+            lead() = std::move(fresh);
+        }
         fight.heroes.assign(1, &lead());
-        lead().portal_pair = 0;
+        act_as(lead());
+        parties.clear(); party_counter = 0;           // the party control is the game's (+0x1d2c)
         close_stash();                                // the last game's: its items' ids with it
-        lead().player.client_seeded = false;          // its client unit made anew (make_client_players)
-        lead().movie = -1;                            // the last game's cinematic with it
         loot.next_id = 1;                             // a new game's counters start at 0 (FUN_00530930: game +0x90 .. +0xa4)
         take_character(entering);
         stocks.clear();
@@ -635,10 +639,8 @@ auto World::enter(const Character& entering) -> void {
         const int save_act = act_byte & 0x80 ? act_byte & 7 : 0;
         const Level* act_town = save_act > 0 && save_act < int(d2d::rules::level_ids::kActTowns.size()) ? game_data->level(d2d::rules::level_ids::kActTowns[std::size_t(save_act)]) : nullptr;
         level = act_town && act_town->start.first >= 0 ? act_town : &game_data->town;   // set_map_seed may have rebuilt the camp
-        lead().on_level = nullptr;                    // not the last game's level (split levels set it on the first tick)
         other_npcs.clear();
         npc_states = npc_start(*level);
-        actor->interact_npc = actor->pick_item = actor->take_warp = -1;
         wanted_near = nullptr;
         if (level->start.first >= 0) std::tie(actor->player.x, actor->player.y) = level->nearest_free(level->start.first, level->start.second);
         actor->target_x = actor->player.x; actor->target_y = actor->player.y;
@@ -691,6 +693,7 @@ auto World::new_game() -> void {
         loot.ground.clear();
         loot.kept.clear();
         loot.ground_level = level;
+        loot.found_uniques.clear();               // each unique may drop again (FUN_00530930 zeroes game +0x1b24)
         cues.due.clear();
         // The first join (FUN_00546270): quests the player's done or closed
         // are shut for the game (FUN_00544410, game flag 15), every quest's
@@ -715,6 +718,7 @@ auto World::new_game() -> void {
         operated.clear();
         wirt_gold.clear();
         object_events.clear();
+        fissures.clear();
         // The levels as built: no room populated (the units come again as
         // they do), doors back as they were made.
         for (const auto& [id, built] : game_data->levels) {
@@ -747,7 +751,7 @@ auto World::new_game() -> void {
         cain_walk = {};
         cain_portal = {};
         cain_portal_closes = 0;
-        std::ranges::fill(portal, Portal{});
+        portal.assign(kGamePortals, Portal{});
         actor->take_portal = -1;
         actor->take_corpse = -1;
         actor->last_pmode = -1;
@@ -898,14 +902,14 @@ auto World::place_camp_cain() -> bool {
 // are reset (FUN_00573180, flag 1) and the move is left for next time, so he
 // stays outside and the palace's stay empty. He moves as a player leaves the town (FUN_0059f0c0) or object 122's
 // room comes up (FUN_0059f440), FUN_0059ef70's only two callers: his greeting heard (LAB_00598640) sets the bits alone.
-auto World::show_palace(bool jerhyn_moves) -> void {
+auto World::show_palace() -> void {
         const auto spots = d2d::rules::palace_spots(game_bits, tombs.open, tombs.state);
         bool waits = false;
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i)
-            if (jerhyn_moves && level->npcs[i].palace == 1 && !spots.outside && !npc_states[i].hidden && npc_talkers.contains({ level->id, int(i) }))
+            if (level->npcs[i].palace == 1 && !spots.outside && !npc_states[i].hidden && npc_talkers.contains({ level->id, int(i) }))
                 waits = clear_talkers(level->id, int(i)) || waits;
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
-            if ((waits || !jerhyn_moves) && level->npcs[i].palace >= 1 && level->npcs[i].palace <= 3) continue;
+            if (waits && level->npcs[i].palace >= 1 && level->npcs[i].palace <= 3) continue;
             switch (level->npcs[i].palace) {
             case 1: npc_states[i].hidden = !spots.outside; break;
             case 2: npc_states[i].hidden = !(spots.palace && spots.palace_west); break;
@@ -917,7 +921,17 @@ auto World::show_palace(bool jerhyn_moves) -> void {
     }
 
 // The dead player back in their act's town at full life (FUN_0054c0e0), their screen's party with them.
+// Only once their corpse lies there: C->S 0x41 is taken in mode 0x11 alone (FUN_0054d750 at 0x54d7a2, 0x54c107), and
+// the death's end sets it (FUN_0057fca0, 0x57fd8e) after the corpse (FUN_0057f700, 0x57fd1c) and the pets (FUN_00575bc0,
+// 0x57fd25). d2d's death can end and its respawn come in one tick, before World::tick has seen mode DD: its end is done here.
+// What they were walking to is forgotten: a walk is its mode, which the death ended (FUN_00580ec0 -> FUN_00553570(0)).
 auto World::respawn(std::uint32_t now_ms) -> void {
+        if (actor->pmode == kModeDD && actor->last_pmode != kModeDD) {
+            if (shared_screen()) become_ghost(*actor);
+            else make_corpse(now_ms);
+            fight.pets_die(now_ms);
+            release_orifice(*actor);
+        }
         if (split_levels && !in_town(level)) {               // stage 9: back to their act's town, their screen's party with them (go_alone's rule)
             const Level* act_town = game_data->town_of(level->id);
             const Level* town = act_town ? act_town : &game_data->town;
@@ -927,7 +941,7 @@ auto World::respawn(std::uint32_t now_ms) -> void {
                 act_as(*player);
                 actor->events.push_back(ev::LevelChanged{ level, false });
                 actor->on_level = town;
-                actor->interact_npc = actor->pick_item = actor->take_warp = -1;
+                actor->interact_npc = actor->pick_item = actor->take_warp = actor->take_portal = actor->take_corpse = -1;
                 actor->attack_mon = actor->merc_target = -1;     // the level's monsters stay behind (Fight::enter)
                 for (auto& pet : actor->pets) pet.target = -1;
                 std::tie(actor->player.x, actor->player.y) = town->nearest_free(town->start.first, town->start.second);
@@ -951,7 +965,8 @@ auto World::respawn(std::uint32_t now_ms) -> void {
             std::tie(actor->player.x, actor->player.y) = level->start.first >= 0 ? level->start : std::pair{ actor->player.x, actor->player.y };
             bring_party(from, level, actor->player.x, actor->player.y, false);
         }
-        actor->take_warp = -1;
+        actor->take_warp = actor->take_portal = actor->take_corpse = -1;
+        actor->player.walking = false; actor->player.path.clear();
         std::tie(actor->player.x, actor->player.y) = level->start.first >= 0 ? level->start : std::pair{ actor->player.x, actor->player.y };
         std::tie(actor->player.x, actor->player.y) = level->nearest_free(actor->player.x, actor->player.y);
         actor->target_x = actor->player.x; actor->target_y = actor->player.y;

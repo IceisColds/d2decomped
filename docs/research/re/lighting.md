@@ -434,6 +434,18 @@ from the code, no oracle.
   its position: half a subtile before d2d's object cell, which holds the
   light's spot (measured live: the braziers and the waypoint's flames).
 
+Not every unit gets into the shadow pass. `FUN_004dd7c0` first asks
+`FUN_00464860` (a corpse, a ground item, an object with Objects.txt
+DrawUnder `+0x1b7 & 2`, or `& 1` in mode 2) and unit flag `+0xc4 &
+0x100000` (an object whose mode has OrderFlag 1: `FUN_004bc720`,
+`FUN_004bcf60`, and OrderFlag2 at OP's end in `FUN_004bcbb0`). Either one:
+`FUN_004dd600` puts the unit itself on the cell's floor list, where
+`FUN_004df510` draws it among the shadows, under every wall and standing
+unit, and it casts none. Else `FUN_004dcfa0` (the cell's units) and, with
+`+0xc8 & 0x80`, `FUN_004dd6e0` (the shadow). The rivers' water (River1..3,
+OrderFlag0 1, its COF layer's shadow byte set) is the first kind; casting
+their shadows drew a checkerboard over the bank (#1454).
+
 ## d2d
 
 - The grid is sized to the view plus the widest light, not 48 (bugs.md
@@ -460,6 +472,9 @@ from the code, no oracle.
   draws them (`FUN_004db090`: the COF layer record's shadow byte; per layer
   `FUN_004f6540` -> `FUN_00608d60`, `*dst = T0[*dst][0]`), so two layers
   over one pixel darken it twice.
+  An object with OrderFlag 1 in its mode (`lies_flat`) is drawn in that
+  pass itself, by cell, and casts none. Not ported: the DrawUnder, corpse
+  and ground item cases above.
 
 - Walls shadow the player's and objects' lights (`stamp_shadowed`, as
   `FUN_00474d70`: the rings, the blend toward the light, 16 behind a
@@ -509,6 +524,15 @@ from the code, no oracle.
 drawn, so a hovered monster stands out in the dark. Objects then also
 draw in mode 7 instead of 5 (3 / 4 by their draw type); mode 7's table
 isn't traced. d2d: `Unit::highlight`, last frame's hovered unit.
+
+A unit of type 0..2 (`FUN_004db180`) goes on to `FUN_00470ec0`, which asks a
+layer at a time. A layer with no effect (`FUN_004db360` answers 0) and no
+transparent COF record (`FUN_004db050`) draws in mode 7 at twice the light,
+held to 0x40..0xff; a see-through one (an ethereal weapon, a COF's
+transparent layer) keeps its own mode. The doubled light goes back into the
+light argument (0x4713d0), so it doubles again at the next such layer, and
+the see-through layers after it draw at it too. `rules::CursorLight`;
+`tools/emu/cursor_layer_light.py`: tests/test_cursor_light.cpp.
 
 Found on the way: `FUN_00476ea0` loads `Data\Global\Monsters\RandTransforms.dat`
 (0x1e00: 30 colour tables for monsters) and `GreenBlood.dat` (256, the

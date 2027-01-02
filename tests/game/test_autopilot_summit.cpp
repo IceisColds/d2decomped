@@ -3,6 +3,7 @@
 // The Arreat Summit's way down is shut while its Ancients stand, as they do in every new game (FUN_0058d090): no walk
 // goes by it, and a hero up there leaves by his portal. One done with the Keep walked to it, and stood there.
 
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

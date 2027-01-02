@@ -5,6 +5,7 @@
 // goes in close and stays, while he has the life for it and it hurts what he fights; and no two casts running aim alike.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <fighter.hpp>
 #include <gamedata.hpp>

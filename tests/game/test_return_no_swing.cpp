@@ -5,11 +5,15 @@
 // the dead (FUN_005424f0, 0x542584 and 0x54258c). Gone for less, a swing that ran out struck at no one.
 
 #include <ai.hpp>
+#include <character.hpp>
+#include <character_store.hpp>
+#include <d2s.hpp>
+#include <d2s_items.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
-#include <monster_ids.hpp>
+#include <rules.hpp>
 #include <world.hpp>
 
 #include <algorithm>
@@ -27,11 +31,18 @@ using namespace d2d::game;
 
 int main() try {
     const char* root = std::getenv("D2_MPQ_DIR");
-    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) return D2D_TEST_SKIPPED;
+    if (!root || !fs::exists(fs::path(root) / "d2data.mpq")) {
+        std::printf("SKIP: no d2data.mpq in D2_MPQ_DIR\n");
+        return D2D_TEST_SKIPPED;
+    }
     const char* patch = std::getenv("D2_PATCH_INSTALLER");
     constexpr int seed = 4660;
     auto data = load_game_data(root, patch ? fs::path(patch) : fs::path{}, seed);
     assert(data);
+    if (!data->patched) {
+        std::printf("SKIP: needs the 1.14d data (D2_PATCH_INSTALLER)\n");
+        return D2D_TEST_SKIPPED;
+    }
     d2d::rules::Rng rng(seed);
     auto fresh = new_character(*data, d2d::d2s::kAmazon, "Leader", false, true, rng);
     Character character;
@@ -47,7 +58,7 @@ int main() try {
 
     set_map_seed(*data, seed, 0);
     World world(&*data, -1, -1);
-    world.enter(std::move(character));
+    world.enter(character);
     auto& hero = world.lead();
     world.act_as(hero);
     const auto* moor = data->level(d2d::rules::level_ids::kBloodMoor);
@@ -73,8 +84,8 @@ int main() try {
             foe.stats.hit_points = foe.hit_points = 10000;
             foe.stats.a1_min = foe.stats.a1_max = foe.stats.a2_min = foe.stats.a2_max = 20;
             foe.stats.to_hit = foe.stats.to_hit2 = 100000;
-            foe.unit.x = hero.player.x + (index % 3 - 1) * 0.4f;
-            foe.unit.y = hero.player.y + (index / 3 - 1) * 0.4f;
+            foe.unit.x = hero.player.x + float(index % 3 - 1) * 0.4f;
+            foe.unit.y = hero.player.y + float(index / 3 - 1) * 0.4f;
             foe.aware = foe.sighted = true;
         }
         const auto swinging = [&] { return std::ranges::count_if(world.fight.monsters, [](const Monster& foe) { return (foe.mode == "A1" || foe.mode == "A2") && !foe.struck; }); };
@@ -93,8 +104,10 @@ int main() try {
         assert(world.fight.monsters.back().mode == "DD");
         return lost;
     };
-    assert(lost_after(500) <= 0);
-    assert(lost_after(60) <= 0);
+    const auto lost_freed = lost_after(500);
+    assert(lost_freed <= 0);
+    const auto lost_up = lost_after(60);
+    assert(lost_up <= 0);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "test_return_no_swing: %s\n", error.what());

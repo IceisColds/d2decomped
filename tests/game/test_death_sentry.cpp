@@ -5,6 +5,7 @@
 // Its shots are Skill1's calc4 (FUN_005ea2b0): 5 and one more for every third Fire Trauma point. Needs the game data.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

@@ -5,6 +5,7 @@
 // something in the Cube, for a person's leader or while the gold's for potions. A guard gets a polearm, once.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <crafting.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

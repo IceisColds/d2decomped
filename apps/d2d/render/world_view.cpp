@@ -21,6 +21,7 @@
 #include <combat.hpp>
 #include <dc6.hpp>
 #include <dt1.hpp>
+#include <layer_effect.hpp>
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <light_colour.hpp>
@@ -549,40 +550,8 @@ void list_world(DrawList& list, int screen_w,
                     blit_cell(cell_x, cell_y, *tile, 2, &cell);
             }
         }
-    // Units' shadows, on the ground under the walls and units (the floor
-    // pass FUN_004df510 → FUN_004dc7b0).
-    {
-        for (const auto& unit : units) {
-            if (!unit.anim || !unit.shadow) continue;
-            const float back = unit.object ? 0.1f : 0.f;      // game.exe's position, as the unit's draw
-            const auto [ground_x, ground_y] = iso_point(unit.x - back, unit.y - back);
-            const auto cast = d2d::rules::motion_shadow(in_air(unit, elapsed_ms));
-            const int anchor_x = ground_x + cast.x, anchor_y = ground_y + cast.y;
-            if (anchor_x < -200 || anchor_x > screen_w + 200 || anchor_y < -100 || anchor_y > ui_height() + 300) continue;
-            auto elapsed = unit.composite_elapsed ? *unit.composite_elapsed : std::uint32_t(float(elapsed_ms - unit.mode_ms) * unit.rate);
-            if (unit.hold && !unit.frames) elapsed = std::min(elapsed, std::uint32_t(std::max(int(unit.anim->cof.frames_per_direction()), 1) - 1) * unit.anim->ms_per_frame());
-            elapsed = object_elapsed(unit, elapsed);
-            elapsed = get_hit_elapsed(unit, elapsed);
-            if (past_cof(unit, elapsed)) continue;
-            if (!camera.reaches(ground_x, ground_y)) continue;
-            const auto listed = list.draws.size();
-            list_unit_shadow(list, *unit.anim, unit.dir, elapsed, pal, anchor_x, anchor_y);
-            if (camera.on()) {                            // at its own size (FUN_00471620: slot +0x68 not asked)
-                const auto feet = camera.unit(ground_x, ground_y);
-                lean(listed, Perspective::standing(list, ground_x, ground_y, { feet.x, feet.y }));
-            }
-        }
-    }
     if (!g_blended_shadows && blends_as_3d(light))        // FUN_0050b690, FUN_0050cd40: blend state 1, nothing of the ground kept
         for (auto& draw : std::span(list.draws).subspan(shadows_from)) draw.mix = Mix::opaque;
-    for (const auto& unit : units) {                      // on the floor: units, items and walls stand in it
-        if (!unit.glow) continue;
-        const auto [ground_x, ground_y] = iso_point(unit.x, unit.y);
-        if (!camera.reaches(ground_x, ground_y)) continue;
-        const auto listed = list.draws.size();
-        list_glow(list, *unit.glow, ground_x, ground_y, elapsed_ms - unit.mode_ms);
-        lean(listed, on_ground);
-    }
     set_phase(MainPhase::IngameWalls);
     // Walls / trees / roofs — same row-major sweep, per-cell one-pass
     // draw. All non-floor orientation types share the same iso
@@ -610,11 +579,14 @@ void list_world(DrawList& list, int screen_w,
         const auto left_slot = slot_of(left), right_slot = slot_of(right);
         return left_slot != right_slot ? left_slot < right_slot : left->x + left->y < right->x + right->y;
     });
+    const std::vector<const Unit*> on_floor = order;     // every unit by cell, for the floor pass
+    std::erase_if(order, [](const Unit* unit) { return lies_flat(*unit); });
     std::size_t next_unit = 0;
     const auto& upal0 = scene.act_pal.entries().empty() ? scene.pal : scene.act_pal;
-    auto draw_units_through = [&](std::pair<int, int> slot) {
-        for (; next_unit < order.size() && slot_of(order[next_unit]) <= slot; ++next_unit) {
-            const Unit& unit = *order[next_unit];
+    // 0x4dc7b0: each of `batch` in turn.
+    auto draw_units = [&](std::span<const Unit* const> batch) {
+        for (const Unit* entry : batch) {
+            const Unit& unit = *entry;
             // An object stands at game.exe's position, half a subtile before
             // its cell's (measured live: Lut Gholein's waypoint flames and braziers).
             const float back = unit.object ? 0.1f : 0.f;
@@ -652,15 +624,25 @@ void list_world(DrawList& list, int screen_w,
             // Objects too: the unit draw (FUN_004dc7b0) sends an object
             // (type 2, 0x4dc909) through the same FUN_00471ec0, whose
             // hover test (0x4720f6) and mode 7 don't look at the type.
-            const bool bright = unit.highlight || unit.ghostly;
-            const int unit_light = !light ? 0xff : bright ? std::clamp(light->unit_at(unit.x, unit.y) * 2, 0x40, 0xff) : light->unit_at(unit.x, unit.y);
-            const Tint* tint = light && light->coloured() ? &list.tints.emplace_back(Tint{ .corners = { light->unit_colour(unit.x, unit.y, unit_light) } }) : nullptr;
-            const auto& lpal = !light || tint ? upal0 : (*light->pal)[std::size_t(unit_light >> 3)];
+            // A faded unit isn't brightened (0x471358 on: only with FUN_004db360's 0).
+            // A composite asks a layer at a time (FUN_00470ec0): under the cursor, a see-through layer (an ethereal
+            // weapon's) is not brightened; the light carries on from layer to layer (rules::CursorLight).
+            const bool bright = (unit.highlight && unit.effect < 0) || unit.ghostly;
+            const int base_light = !light ? 0xff : light->unit_at(unit.x, unit.y);
             // A state's colour shift wins over the unit's own colour
             // (a monster's palshift / RandTransforms, an item's colormap).
             const auto* umap = unit.shift ? unit.shift : unit.cmap;
-            // 0x6072f0, 0x607480: the rows through both maps, whole and clipped.
-            const auto& upal = umap ? list.palettes.emplace_back(Scene::mapped(lpal, umap)) : lpal;
+            // The palette and tint at a light; 0x6072f0, 0x607480: the rows through both maps, whole and clipped.
+            const auto look_at = [&](int shade) -> std::pair<const d2d::palette::Palette*, const Tint*> {
+                const Tint* shade_tint = light && light->coloured() ? &list.tints.emplace_back(Tint{ .corners = { light->unit_colour(unit.x, unit.y, shade) } }) : nullptr;
+                const auto& lpal = !light || shade_tint ? upal0 : (*light->pal)[std::size_t(shade >> 3)];
+                return { umap ? &list.palettes.emplace_back(Scene::mapped(lpal, umap)) : &lpal, shade_tint };
+            };
+            const auto [unit_pal, tint] = look_at(bright ? d2d::rules::CursorLight{ base_light, true }.layer(false) : base_light);
+            const auto& upal = *unit_pal;
+            d2d::rules::CursorLight cursor{ base_light, true };
+            LayerLook hovered;
+            if (light && unit.highlight && !unit.ghostly) hovered = [&](bool see_through) { return look_at(cursor.layer(see_through)); };
             // Its overlays: PreDraw ones behind it, the rest in front
             // (FUN_00470390: AnimRate x 16 / 256 frames a tick).
             auto draw_overs = [&](bool pre) {   // 0x46e300
@@ -680,7 +662,7 @@ void list_world(DrawList& list, int screen_w,
             draw_overs(true);
             std::array<int, 4> bounds{};
             if (unit.missile) {
-                const auto cel = scene.missile_cels.find(unit.missile->name);
+                const auto cel = scene.missile_cels.find(unit.missile->cel_file);
                 if (cel == scene.missile_cels.end()) continue;
                 const auto& spr = cel->second;
                 const std::uint32_t dirs = spr.directions(), fpd = std::uint32_t(spr.frames_per_direction());
@@ -747,7 +729,7 @@ void list_world(DrawList& list, int screen_w,
                         if (copy.before != before) continue;
                         const auto older = (elapsed + 8 * frame_ms - std::uint32_t(copy.frames_back) * frame_ms) % std::max(frame_ms * 8, 1u);
                         list_composite(list, screen_w, *unit.anim, upal, copy.facing >= 0 ? int(game::missile_direction(copy.facing, 16)) : unit.dir, copy.frames_back ? older : elapsed,
-                                       anchor_x + copy.x, anchor_y + copy.y, -1, true, tint);
+                                       anchor_x + copy.x, anchor_y + copy.y, -1, true, tint, unit.effect);
                     }
                 };
                 if (!blank && unit.hit_flash) {
@@ -758,9 +740,9 @@ void list_world(DrawList& list, int screen_w,
                 }
                 if (!blank) draw_copies(true);
                 if (!blank && unit.spirit) list_composite(list, screen_w, *unit.anim, list.palettes.emplace_back(tinted(upal, 205, 230, 255)), unit.dir, elapsed, anchor_x, anchor_y, 4, true, tint);   // half, pale
-                else if (!blank) list_composite(list, screen_w, *unit.anim, upal, unit.dir, elapsed, anchor_x, anchor_y, -1, true, tint);
+                else if (!blank) list_composite(list, screen_w, *unit.anim, upal, unit.dir, elapsed, anchor_x, anchor_y, -1, true, tint, unit.effect, hovered);
                 if (!blank) draw_copies(false);
-                if (const auto cel = unit.ball ? scene.missile_cels.find(unit.ball->name) : scene.missile_cels.end(); unit.ball && cel != scene.missile_cels.end()) {
+                if (const auto cel = unit.ball ? scene.missile_cels.find(unit.ball->cel_file) : scene.missile_cels.end(); unit.ball && cel != scene.missile_cels.end()) {
                     const auto& spr = cel->second;
                     if (const int frames = std::min(unit.ball->anim_len, int(spr.frames_per_direction())); spr.directions() && frames > 0) {
                         const auto [off_x, off_y] = ball_place(*unit.anim, unit.dir, elapsed);
@@ -791,6 +773,48 @@ void list_world(DrawList& list, int screen_w,
             }
         }
     };
+    auto draw_units_through = [&](std::pair<int, int> slot) {
+        std::size_t end = next_unit;
+        while (end < order.size() && slot_of(order[end]) <= slot) ++end;
+        draw_units(std::span(order).subspan(next_unit, end - next_unit));
+        next_unit = end;
+    };
+    // A unit's shadow, on the ground under the walls and units (the floor pass FUN_004df510 → FUN_004dc7b0).
+    const auto cast_shadow = [&](const Unit& unit) {
+        if (!unit.anim || !unit.shadow) return;
+        const float back = unit.object ? 0.1f : 0.f;      // game.exe's position, as the unit's draw
+        const auto [ground_x, ground_y] = iso_point(unit.x - back, unit.y - back);
+        const auto cast = d2d::rules::motion_shadow(in_air(unit, elapsed_ms));
+        const int anchor_x = ground_x + cast.x, anchor_y = ground_y + cast.y;
+        if (anchor_x < -200 || anchor_x > screen_w + 200 || anchor_y < -100 || anchor_y > ui_height() + 300) return;
+        auto elapsed = unit.composite_elapsed ? *unit.composite_elapsed : std::uint32_t(float(elapsed_ms - unit.mode_ms) * unit.rate);
+        if (unit.hold && !unit.frames) elapsed = std::min(elapsed, std::uint32_t(std::max(int(unit.anim->cof.frames_per_direction()), 1) - 1) * unit.anim->ms_per_frame());
+        elapsed = object_elapsed(unit, elapsed);
+        elapsed = get_hit_elapsed(unit, elapsed);
+        if (past_cof(unit, elapsed)) return;
+        if (!camera.reaches(ground_x, ground_y)) return;
+        const auto listed = list.draws.size();
+        list_unit_shadow(list, *unit.anim, unit.dir, elapsed, pal, anchor_x, anchor_y);
+        if (camera.on()) {                            // at its own size (FUN_00471620: slot +0x68 not asked)
+            const auto feet = camera.unit(ground_x, ground_y);
+            lean(listed, Perspective::standing(list, ground_x, ground_y, { feet.x, feet.y }));
+        }
+        if (!g_blended_shadows && blends_as_3d(light))    // as the tile shadows
+            for (auto& draw : std::span(list.draws).subspan(listed)) draw.mix = Mix::opaque;
+    };
+    // FUN_004df510, a cell at a time: each unit's shadow, or a flat object itself (lies_flat), which has none.
+    for (const Unit* unit : on_floor) {
+        if (lies_flat(*unit)) draw_units(std::span(&unit, 1));
+        else cast_shadow(*unit);
+    }
+    for (const auto& unit : units) {                      // on the floor: units, items and walls stand in it
+        if (!unit.glow) continue;
+        const auto [ground_x, ground_y] = iso_point(unit.x, unit.y);
+        if (!camera.reaches(ground_x, ground_y)) continue;
+        const auto listed = list.draws.size();
+        list_glow(list, *unit.glow, ground_x, ground_y, elapsed_ms - unit.mode_ms);
+        lean(listed, on_ground);
+    }
     struct Roof { int cell_x, cell_y; const d2d::dt1::Tile* tile; const void* source; };
     std::vector<Roof> roofs;
     for (int dy = -kReach; dy <= kReach; ++dy) {
@@ -930,10 +954,16 @@ void list_outline(DrawList& list, const Scene::PlayerAnim& anim, int dir_want, s
 }
 
 void list_composite(DrawList& list, int screen_w, const Scene::PlayerAnim& anim, const d2d::palette::Palette& pal, int dir_want,
-                    std::uint32_t elapsed_ms, int anchor_x, int anchor_y, int trans, bool last_shown, const Tint* tint) {
+                    std::uint32_t elapsed_ms, int anchor_x, int anchor_y, int trans, bool last_shown, const Tint* tint, int unit_effect, const LayerLook& look) {
     bool listed = false;
     composite_frames(anim, dir_want, elapsed_ms, [&](const d2d::dcc::Frame& frame, const d2d::cof::Layer* layer) {
-        listed |= list_frame(list, screen_w, frame, pal, anchor_x, anchor_y, trans >= 0 ? trans : layer_trans(layer), tint);
+        const int effect = layer ? d2d::rules::layer_effect(unit_effect, anim.effect[layer->type]) : d2d::rules::kNoEffect;
+        const int mode = trans >= 0 ? trans : layer_trans(layer, effect);
+        if (!look) listed |= list_frame(list, screen_w, frame, pal, anchor_x, anchor_y, mode, tint);
+        else {
+            const auto [layer_pal, layer_tint] = look(effect >= 0 || (layer && layer->transparent));
+            listed |= list_frame(list, screen_w, frame, *layer_pal, anchor_x, anchor_y, mode, layer_tint);
+        }
     }, last_shown);
     // D2D_ANIM_LOG counts what reached the screen, not what loaded (the Tree of Inifuss loaded and drew nothing).
     if (listed && !anim.noted && !anim.kind.empty()) { anim.noted = true; Scene::note_drawn(anim.kind, anim.name); }

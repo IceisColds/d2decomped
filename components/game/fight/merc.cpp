@@ -119,7 +119,7 @@ auto Fight::merc_state_stats(d2d::rules::StatSum& sum) const -> void {
                     if (const int id = skill->aurastat[i]; id >= 0 && id != kLife && std::size_t(id) < sum.size())
                         sum[std::size_t(id)] += state_stat(*skill, state, i, merc_env(*actor));
         if (actor->merc)
-            for (const auto& aura : friendly_auras(actor->merc->unit.x, actor->merc->unit.y)) {
+            for (const auto& aura : friendly_auras(actor->merc->unit.x, actor->merc->unit.y, &*actor->merc)) {
                 std::vector<std::pair<int, int>> entries;
                 for (std::size_t i = 0; i < aura.skill->aurastat.size(); ++i)
                     if (const int id = aura.skill->aurastat[i]; id >= 0 && id != kLife && std::size_t(id) < sum.size())
@@ -141,13 +141,18 @@ auto Fight::merc_state_stats(d2d::rules::StatSum& sum) const -> void {
     }
 
 auto Fight::merc_holy_freeze_stats() const -> std::vector<std::pair<int, int>> {
-        const auto* skill = actor->merc ? game_data->skills.get(actor->merc_holy_freeze.skill) : nullptr;
+        if (!actor->merc) return {};
+        return holy_freeze_stats(actor->merc_holy_freeze, *actor->merc);
+    }
+
+auto Fight::holy_freeze_stats(const Hero::BossAura& list, const Monster& unit) const -> std::vector<std::pair<int, int>> {
+        const auto* skill = game_data->skills.get(list.skill);
         if (!skill) return {};
-        const d2d::rules::CalcEnv env{ [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, actor->merc_holy_freeze.monster_level, nullptr };
+        const d2d::rules::CalcEnv env{ [](int) { return 0; }, [](int) { return 0; }, [](int) { return 0; }, list.monster_level, nullptr };
         std::array<int, 6> values{};
         for (std::size_t i = 0; i < skill->aurastat.size() && i < values.size(); ++i)
-            values[i] = d2d::rules::eval_calc(game_data->skills, skill->aura_calc[i], env, skill->id, actor->merc_holy_freeze.level);
-        return d2d::rules::aura_list(skill->aurastat, values, chill_pct(*game_data, *actor->merc));   // FUN_0057af30: its coldeffect
+            values[i] = d2d::rules::eval_calc(game_data->skills, skill->aura_calc[i], env, skill->id, list.level);
+        return d2d::rules::aura_list(skill->aurastat, values, chill_pct(*game_data, unit));   // FUN_0057af30: its coldeffect
     }
 
 // The merc as a striker: its level's stats and its gear's, its hooks in their walk's order (FUN_005c0c30).
@@ -513,8 +518,6 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
             if (bin_id < game_data->mon_bin.size()) return int(game_data->mon_bin[bin_id]);
             return game_data->mon_bin.empty() ? int(bin_id) : -1;
         };
-        const bool archer = actor->merc_npc && actor->merc_npc->id == "roguehire";
-        const float reach = archer ? 6.f : kMeleeReach;
         if (actor->merc_seq && actor->merc->mode != "NU" && actor->merc->mode != "WL" && actor->merc->mode != "RN") {   // an SQ skill: a hit at each event-1 frame
             const auto frame_ms = sequence_step_ms(unit.rate_pct);
             const int reached = std::min(int((now_ms - unit.mode_ms) / frame_ms), int(actor->merc_seq->size()) - 1);
@@ -546,6 +549,12 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
                 else if (skill && spot_skill(*skill)) spot(*skill, now_ms, caster);
                 else if (skill && self_cast(*skill)) {                    // Frozen Armor: its state on the merc for auralen frames
                     const int length = d2d::rules::eval_calc(game_data->skills, skill->auralen, merc_calc_env(), skill->id, caster.level);
+                    // An item's state of its group (Chilling Armor) goes off (FUN_0056c740), as merc_add_state takes this one off.
+                    const int group = state_group(skill->aurastate);
+                    std::erase_if(actor->merc_self_states, [&](const SelfState& state) {
+                        const auto* other = game_data->skills.get(state.skill);
+                        return state.skill == skill->id || (group != 0 && other && state_group(other->aurastate) == group);
+                    });
                     actor->merc_buff = { skill->id, caster.level, length > 0 ? now_ms + std::uint32_t(length) * 40 : ~0u };
                 }
                 else {
@@ -581,20 +590,34 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
         }
         const auto* type_info = actor->merc->type >= 0 && std::size_t(actor->merc->type) < game_data->monsters.types.size()
                               ? &game_data->monsters.types[std::size_t(actor->merc->type)] : nullptr;
+        auto sub = [](float cells) { return int(std::floor(cells * 5)); };
+        auto centre = [](int subtile) { return (float(subtile) + 0.5f) / 5; };
+        const int size = actor->merc_npc->size_x > 0 ? actor->merc_npc->size_x : 1;
+        // The attack think's two tests on a foe: its gap (merc_gap) and in melee (FUN_00622c40). FUN_005e5050 runs at
+        // the foe while the gap is over 2 or it isn't in melee, so the run ends by the same two: a looser one (the
+        // cells between their centres) stopped a run the next think set off again, and the merc stood there.
+        // `range` is Inferno's reach (FUN_006416d0).
+        struct FoeReach { int gap = 0, range = 0; bool melee = false; };
+        const auto foe_reach = [&](const Monster& target) {
+            const int at_x = sub(unit.x), at_y = sub(unit.y), foe_x = sub(target.unit.x), foe_y = sub(target.unit.y);
+            const auto* target_type = target.type >= 0 && std::size_t(target.type) < game_data->monsters.types.size()
+                                    ? &game_data->monsters.types[std::size_t(target.type)] : nullptr;
+            const int target_size = target_type ? target_type->size : 0;
+            const int target_base = target_type ? target_type->base : -1;
+            const bool tentacle = target_base >= 0 && (target_base == bin_base(0x102) || target_base == bin_base(0x105));
+            const auto wall804 = [&](int wall_x, int wall_y) { return level->blocked(centre(wall_x), centre(wall_y), 0x804); };
+            const bool melee = type_info && d2d::rules::melee_reach(d2d::rules::unit_distance(foe_x - at_x, foe_y - at_y, type_info->size, target_size),
+                                                                    type_info->melee_rng, tentacle, 0,
+                                                                    [&] { return d2d::rules::sight_blocked(at_x, at_y, type_info->size, foe_x, foe_y, target_size, wall804); });
+            return FoeReach{ .gap = d2d::rules::merc_gap(at_x, at_y, size, foe_x, foe_y), .range = d2d::rules::unit_range(foe_x - at_x, foe_y - at_y, type_info->size, target_size), .melee = melee };
+        };
         if ((actor->merc->mode == "WL" || actor->merc->mode == "RN") && actor->merc_chase) {       // at a foe: in reach (or it's gone), think again
-            const bool gone = !valid_target() || !mode_live(monsters[std::size_t(actor->merc_target)]);
-            // In melee as the attack think below tests it (FUN_00622c40, merc-ai.md "The attack think"), as a pet's
-            // walk ends (pets.cpp). `reach`, wider, stopped it five subtiles off a foe that held its ground, and it
-            // set off again every tick without a step or a blow.
-            // ponytail: FUN_005ded00 stops the run MonStats2 +0xe off; that it's this distance isn't traced.
-            const auto near_enough = [&] {
-                const auto& foe = monsters[std::size_t(actor->merc_target)];
-                if (archer || !type_info || foe.type < 0 || std::size_t(foe.type) >= game_data->monsters.types.size())
-                    return std::hypot(foe.unit.x - unit.x, foe.unit.y - unit.y) <= reach;
-                const auto off = [](float own, float other) { return int(std::floor(other * 5)) - int(std::floor(own * 5)); };
-                return d2d::rules::unit_distance(off(unit.x, foe.unit.x), off(unit.y, foe.unit.y), type_info->size, game_data->monsters.types[std::size_t(foe.type)].size) <= type_info->melee_rng + 1;
-            };
-            if (gone || near_enough()) {
+            bool done = !valid_target() || !mode_live(monsters[std::size_t(actor->merc_target)]);
+            if (!done) {
+                const FoeReach reach = foe_reach(monsters[std::size_t(actor->merc_target)]);
+                done = reach.gap <= 2 && reach.melee;
+            }
+            if (done) {
                 set("NU");
                 actor->merc_chase = false;
                 actor->merc->next_act = now_ms;
@@ -609,7 +632,7 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
             // monster's curse on it (Decrepify), as on the player (update_fighters), and a boss's Holy Freeze list on it.
             int states_pct = 0;
             for (const auto& [id, value] : merc_holy_freeze_stats()) if (id == d2d::d2s::kVelocityPercent) states_pct += value;
-            for (const auto& aura : friendly_auras(unit.x, unit.y))
+            for (const auto& aura : friendly_auras(unit.x, unit.y, &*actor->merc))
                 for (std::size_t k = 0; k < aura.skill->aurastat.size(); ++k)
                     if (aura.skill->aurastat[k] == d2d::d2s::kVelocityPercent)
                         states_pct += d2d::rules::eval_calc(game_data->skills, aura.skill->aura_calc[k], aura.env, aura.skill->id, aura.level);
@@ -629,9 +652,7 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
             actor->merc->next_act = now_ms;                                      // a walk's end thinks at once (FUN_005a8030)
         }
         if (actor->merc->mode != "NU" || now_ms < actor->merc->next_act) return;
-        auto sub = [](float cells) { return int(std::floor(cells * 5)); };
-        auto centre = [](int subtile) { return (float(subtile) + 0.5f) / 5; };
-        const int merc_x = sub(unit.x), merc_y = sub(unit.y), size = actor->merc_npc->size_x > 0 ? actor->merc_npc->size_x : 1;
+        const int merc_x = sub(unit.x), merc_y = sub(unit.y);
         // The foe (FUN_005ddc30, second_target).
         int target_gap = 0x7fffffff;
         actor->merc_target = second_target(*game_data, *level, crowd, unit, size, monsters, town, target_gap);
@@ -675,21 +696,13 @@ auto Fight::merc_turn(std::uint32_t now_ms, float /* elapsed: a turn is a frame 
             const auto& target = monsters[std::size_t(actor->merc_target)];
             const int foe_x = sub(target.unit.x), foe_y = sub(target.unit.y), difficulty = std::clamp(actor->character.header.active_difficulty(), 0, 2);
             const auto* skill1 = skill_named(type_info->skill[0]);
-            const auto* target_type = target.type >= 0 && std::size_t(target.type) < game_data->monsters.types.size()
-                                    ? &game_data->monsters.types[std::size_t(target.type)] : nullptr;
-            const int target_size = target_type ? target_type->size : 0;
-            const int target_base = target_type ? target_type->base : -1;
-            const int watcher_base = bin_base(0x102);
-            const int tentacle_base = bin_base(0x105);
-            const bool tentacle = target_base >= 0 && (target_base == watcher_base || target_base == tentacle_base);
-            const auto wall804 = [&](int at_x, int at_y) { return level->blocked(centre(at_x), centre(at_y), 0x804); };
+            const FoeReach reach = foe_reach(target);
             d2d::rules::MercFightView fight_view{ .cls = actor->merc_npc->hc_idx, .level = actor->merc_st.level, .aip1 = type_info->diff[std::size_t(difficulty)].aip[0],
-                .gap = d2d::rules::merc_gap(merc_x, merc_y, size, foe_x, foe_y), .distance = target_gap + 1,
-                .melee = d2d::rules::melee_reach(d2d::rules::unit_distance(foe_x - merc_x, foe_y - merc_y, type_info->size, target_size),
-                                                 type_info->melee_rng, tentacle, 0,
-                                                 [&] { return d2d::rules::sight_blocked(merc_x, merc_y, type_info->size, foe_x, foe_y, target_size, wall804); }),
+                .gap = reach.gap, .distance = reach.range,
+                .melee = reach.melee,
                 .row = d2d::rules::hireling_row(game_data->rules, actor->character.header.expansion(), actor->character.header.merc_type, actor->merc_st.level), .ids = actor->merc_ids, .levels = actor->merc_levels,
-                .skill1 = skill1 ? skill1->id : -1, .sk1mode = monster_mode(type_info->sk_mode[0], 4) };
+                .skill1 = skill1 ? skill1->id : -1, .sk1mode = monster_mode(type_info->sk_mode[0], 4),
+                .owner_x = sub(actor->player.x), .owner_y = sub(actor->player.y) };
             for (std::size_t k = 0; k < actor->merc_ids.size(); ++k) {
                 const auto* skill = game_data->skills.get(actor->merc_ids[k]);
                 fight_view.aura[k] = skill && skill->aura;

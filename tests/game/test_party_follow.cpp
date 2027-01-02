@@ -8,6 +8,7 @@
 // dead one: left behind a wall it held the whole party on its screen.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <ds1.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

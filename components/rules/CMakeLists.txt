@@ -33,7 +33,10 @@ add_library(rules STATIC
     items/grail.cpp
     items/ground_expiry.cpp
     items/hand_pick.cpp
+    items/item_art.cpp
     items/item_events.cpp
+    items/layer_effect.cpp
+    items/layer_token.cpp
     items/materials.cpp
     items/player_trade.cpp
     items/replenish.cpp
@@ -67,6 +70,7 @@ add_library(rules STATIC
     ui/edit_box.cpp
     ui/hire_list.cpp
     ui/hud_glide.cpp
+    ui/ignore_list.cpp
     ui/merc_sheet.cpp
     ui/overlays.cpp
     ui/show_items.cpp

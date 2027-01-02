@@ -4,6 +4,7 @@
 // (Fight::melee_reach_to) and none landed. A Barbarian stood so in the Catacombs, among ten of them, till a new game.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

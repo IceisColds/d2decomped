@@ -5,6 +5,7 @@
 // Without War Cry he shouts and fights as he did.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <fighter.hpp>

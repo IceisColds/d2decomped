@@ -4,6 +4,7 @@
 // boss, or one of the council. Else it stays Concentration.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

@@ -5,6 +5,7 @@
 // her hands once the orb's broken.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

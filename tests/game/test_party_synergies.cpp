@@ -4,6 +4,7 @@
 // hero to hero, and asked the World's actor: a following Necromancer's Bone Spear had its Teeth's from the leader, none.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

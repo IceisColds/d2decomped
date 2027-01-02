@@ -51,8 +51,8 @@ file(GLOB_RECURSE d2d_test_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}
 # The oracle-mode tests: run alone they skip; ctest runs each through
 # tools/emu/oracle_test.py, game.exe's own code on the same cases (it skips
 # without the emu .venv or game.exe). A new one: its tools/emu recipe and name.
-set(d2d_oracle_tests armor_hit boss_level cold_length freeze_resume freeze_rules hammer_hit light_pierce missile_hit next_hit
-    sk_resist static_field umod_stats walk_velocity)
+set(d2d_oracle_tests armor_hit boss_level cold_length freeze_resume freeze_rules grim_ward_row hammer_hit light_pierce missile_hit
+    next_hit sk_resist static_field umod_stats walk_velocity)
 find_package(Python3 COMPONENTS Interpreter)
 set(d2d_cpp_tests "")
 foreach(test_source ${d2d_test_sources})
@@ -114,6 +114,9 @@ set_tests_properties(test_load_gold_missing_cases PROPERTIES SKIP_REGULAR_EXPRES
 # End-to-end: headless d2d driven over devctl (SDL dummy driver).
 # Python3_EXECUTABLE rather than `python3`: Windows installs it as python.exe.
 if (Python3_Interpreter_FOUND)
+    # The scripts' own socket helper, without d2d.
+    add_test(NAME test_devctl_client
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_devctl_client.py)
     add_test(NAME smoke_d2d
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/smoke_d2d.py $<TARGET_FILE:d2d>)
     add_test(NAME offline_party_disk
@@ -194,3 +197,6 @@ if (d2d_test_env)
         set_tests_properties(offline_party_disk smoke_d2d coop_d2d coop_lobby_d2d keyboard_bindings_d2d pad_identify_classic_d2d pad_identify_d2d pad_menus_d2d pad_controls_ux_d2d pad_portal_d2d pad_seed_d2d pad_skill_use_d2d pad_use_d2d renderer_d2d touch_controls_d2d touch_corpse_d2d ${d2d_quest_tests} PROPERTIES ENVIRONMENT "${d2d_test_env}")
     endif()
 endif()
+
+# With the game files, a skipped test fails.
+add_subdirectory(no_skips)

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace d2d::rules {
@@ -256,7 +257,8 @@ struct AndyQuest {
     // The talk with `npc` closed.
     void talk_closed(int npc);
     // The player went from level `from` to `dest`.
-    void enter(QuestBits& quest_bits, int from, int dest);
+    // True: every player in the game is marked. `player` leaves the paid list on the way out of town.
+    bool enter(QuestBits& quest_bits, int from, int dest, int player = 0);
     // Andariel died.
     bool killed(QuestBits& quest_bits);
     // A player in her level at her death: Cain, Akara and Kashya have news for them, unless they're done or
@@ -366,7 +368,7 @@ struct RadamentQuest {
     bool engaged(int level_id);
     // Radament died (FUN_00599020). The books to drop at him (one each for a
     // player due one without one, LAB_00598fa0); `took_part` (FUN_00598e20:
-    // the player's room is the killer's or next to it) also plays the
+    // the player's room is Radament's or next to it) also plays the
     // class's act2_complete_radament (voice 0x32).
     struct Kill { int books = 0; bool took_part = false; };
     Kill killed(QuestBits& quest_bits, QuestBits& game_bits, bool nearby, bool has_book);
@@ -381,9 +383,9 @@ struct RadamentQuest {
 // 3 Cain's read the scroll (or seen any part), 4 / 5 / 6 the amulet /
 // shaft / Cube shown, 10 the staff shown, 13 / 14 done here / by others,
 // 15 closed. Its log is its own (+0xe8, FUN_0059e630).
-// The record counts the parts it made (data+0x18..0x24) but nothing decides
-// on them (their one reader, by the Cube's count, zeroes it). Its chests give
-// a part to each player who wants one (World::operate).
+// The record counts the amulets, shafts and Cubes it has seen (data+0x24,
+// +0x18, +0x20); the log's "lost" state reads the counts, not the player's
+// pack. Its chests give a part to each player who wants one (World::operate).
 struct HoradricStaffQuest {
     static constexpr int kQuest = 10, kCain = monster_ids::kCainAct2;
     static constexpr int kScrollChest = 40, kShaftChest = 41, kCubeChest = 39;   // OperateFns (objects.txt 355, 356, 354)
@@ -393,6 +395,14 @@ struct HoradricStaffQuest {
     bool shaft_dropped = false;    // data+0x28: the shaft chest gave one
     bool cube_dropped = false;     // data+0x29: the Cube chest gave one
     bool staff_made = false;       // data+0x2a: transmuted (FUN_0059e5c0; the player's bit 11)
+    int amulets = 0, shafts = 0, cubes = 0;   // data+0x24, +0x18, +0x20
+
+    // A player joins with these parts (FUN_0059e850, FUN_0059e970).
+    void count(const Items& items);
+    // A part the altar or a chest dropped (FUN_0059a7e0, FUN_00599cf0, FUN_00599df0).
+    void dropped(std::string_view code);
+    // The staff transmuted (FUN_0059e5c0).
+    void made();
 
     void join(QuestBits& quest_bits, const Items& items, bool staff_placed);
     // What Cain has to say of what's carried (FUN_00599590): a part not
@@ -587,6 +597,7 @@ struct SevenTombsQuest {
     bool duriel_dead = false;  // data+1
     bool tyrael_talks = false; // data+0x18 2
     bool tyrael_portal = false;   // data+0xf
+    bool tyrael_done = false;     // data+0x3d: joined done (0x59d5a4), so he goes at his first think (FUN_0059df50)
     bool tyrael_gone = false;     // Tyrael has left the Lair (his NpcStationary think, FUN_005e73a0)
     bool jerhyn_pending = false, reward_pending = false, tyrael_pending = false;   // data+8, +10, +9
     bool staff_placed = false; // data+0xd: placed, the way down not open yet
@@ -624,13 +635,14 @@ struct SevenTombsQuest {
     };
     // The town's first lines after Tyrael, by the bit each sets.
     static constexpr std::array<std::pair<int, int>, 6> kTownLines{ { { 176, 6 }, { 175, 7 }, { 177, 8 }, { 202, 9 }, { 244, 10 }, { 178, 11 } } };
-    // `summoner_done`: the game's quest 13 bit 13 (Drognan stays quiet in block 1).
-    [[nodiscard]] std::vector<QuestMsg> talk(const QuestBits& quest_bits, int npc, bool summoner_done, int player) const;
+    // `arcane_done`: the game's quest 12 bit 13 (Drognan stays quiet in block 1).
+    [[nodiscard]] std::vector<QuestMsg> talk(const QuestBits& quest_bits, int npc, bool arcane_done, int player) const;
     [[nodiscard]] bool alert(const QuestBits& quest_bits, int npc) const;
     // What hearing `string` from `npc` does (FUN_0059cb20).
     struct Heard { bool town_portal = false, act3 = false, take_staff = false; };
     Heard said(QuestBits& quest_bits, QuestBits& game_bits, int npc, int string, bool in_lair, int player);
-    void talk_closed(QuestBits& quest_bits, int npc);
+    // The talk with `npc` closed. True: every player in the game is marked.
+    bool talk_closed(QuestBits& quest_bits, int npc);
     // Duriel died.
     void duriel_died(QuestBits& quest_bits, bool by_him);
     // The way down's timer (FUN_0059dd80): (Range - 75) / 20 ticks of
@@ -688,8 +700,8 @@ struct TaintedSunQuest {
     [[nodiscard]] int log_state(const QuestBits& quest_bits) const { return quest_log(quest_bits, kQuest, state, log, 4); }
     // The player went from level `from` to `dest`.
     bool enter(int from, int dest, int player);
-    // A quest-clock step (QuestClock).
-    void tick(QuestBits& quest_bits);
+    // A quest-clock step (QuestClock). True: every player in the game is marked.
+    bool tick(QuestBits& quest_bits);
     // The altar's room comes up: in the temple, dark if not yet; log 2 if none.
     void altar_seen();
     // What `npc` says (FUN_0059a270): blocks at 0x73a188 by the state
@@ -722,15 +734,18 @@ struct TaintedSunQuest {
     // bit 13, the 10-tick log timer.
     struct Use { bool refused = false, used = false, took_part = false; int amulets = 0; };
     Use use_altar(QuestBits& quest_bits, QuestBits& game_bits, bool has_amulet, bool has_staff);
-    // A player's share of the altar (the operator's, one in its room or
-    // their party's): bits 1 and 13, 14 off, unless done. True: bit 13.
+    // Another player's share of the altar (FUN_0059a680): bits 1 and 13,
+    // unless done or closed. True: bit 13.
     static bool credit(QuestBits& quest_bits) {
-        if (!quest::bit(quest_bits, kQuest, 0)) {
+        if (!quest::bit(quest_bits, kQuest, 0) && !quest::bit(quest_bits, kQuest, 15)) {
             quest::set(quest_bits, kQuest, 1);
             quest::set(quest_bits, kQuest, 13);
-            quest::set(quest_bits, kQuest, 14, false);
         }
         return quest::bit(quest_bits, kQuest, 13);
+    }
+    // After the shares (LAB_00599fe0): bit 14 to one neither done nor due.
+    static void missed(QuestBits& quest_bits) {
+        if (!quest::bit(quest_bits, kQuest, 0) && !quest::bit(quest_bits, kQuest, 1)) quest::set(quest_bits, kQuest, 14);
     }
     // Whether a player gets a Viper Amulet from it (LAB_0059a770).
     static bool wants_amulet(const QuestBits& quest_bits, bool has_amulet, bool has_staff) { return !has_amulet && !has_staff && !quest::bit(quest_bits, 10, 0); }
@@ -801,8 +816,8 @@ struct CainQuest {
     // going on runs the chain (+0xf0).
     enum class Said { none, decipher, ring };
     Said said(QuestBits& quest_bits, int npc, int string, bool bks, int player);
-    // The talk with `npc` closed.
-    void talk_closed(QuestBits& quest_bits, int npc);
+    // The talk with `npc` closed. True: every player in the game is marked.
+    bool talk_closed(QuestBits& quest_bits, int npc);
     // A Bark Scroll (bks / bkd, Items.txt quest 5: bound to this record)
     // into the player's inventory (event 4, FUN_00592e20): with +9, their
     // bits for the state (LAB_00592130). tools/emu/quest_item_events.py.
@@ -863,7 +878,7 @@ struct CainQuest {
     static constexpr int kCowKing = 0x27, kCowKingBit = 10;   // his SuperUniques row; the killer's bit
     // His killer's part (FUN_00593e70): false with the bit already or the last act of theirs not won.
     static bool cow_king_slain(QuestBits& quest_bits, bool expansion);
-    // The Cube's Cow Portal. `again`: d2d's own, the Cow King's death doesn't close it for good (deviations.md #40).
+    // The Cube's Cow Portal. `again`: d2d's own, the Cow King's death doesn't close it for good (deviations.md #41).
     [[nodiscard]] static bool cow_portal_opens(const QuestBits& quest_bits, bool opened, bool expansion, int level_id, bool again = false);
 };
 
@@ -903,7 +918,7 @@ struct TowerQuest {
     void join(const QuestBits& quest_bits);
     // The chain reached it (+0xf0, FUN_00595240). True: it passes on to
     // quest 3's (+0x10).
-    [[nodiscard]] bool chain() const { return state == 5; }
+    [[nodiscard]] bool chain() const { return state == 5 || !active; }
     // The quest log's state (+0xd 4).
     [[nodiscard]] int log_state(const QuestBits& quest_bits) const { return quest_log(quest_bits, kQuest, state, log, 4); }
     // A quest-clock step (QuestClock): the kill's timer sets the log to 13.
@@ -916,7 +931,8 @@ struct TowerQuest {
         return !quest::bit(quest_bits, kQuest, 0) || quest::bit(quest_bits, kQuest, 13) || quest::bit(quest_bits, kQuest, 14);
     }
     // The Moldy Tome read, then its message 127 heard.
-    void read_tome(QuestBits& quest_bits, int player);
+    // True: the log moved, so every player in the game is marked.
+    bool read_tome(QuestBits& quest_bits, int player);
     // What `npc` says about it (FUN_00594c50): blocks at 0x737ed8 by the
     // state (0x7382ac: -1, -1, 0, 1, 2, 3, -1).
     struct E { int npc, string; bool greet; };
@@ -1021,7 +1037,8 @@ struct ToolsQuest {
     // The talk with `npc` closed.
     void talk_closed(QuestBits& quest_bits, int npc);
     // The player left level `from`: out of town after Charsi gave it.
-    void enter(QuestBits& quest_bits, int from);
+    // True: every player in the game is marked.
+    bool enter(QuestBits& quest_bits, int from);
     // The stand operated (OperateFn 21, FUN_00591ac0). drop: the malus
     // falls from it (FUN_00559a30) and it's used (mode 2); refuse: "I
     // can't" (FUN_00553380) — too low a level, or it's off in this game
@@ -1038,6 +1055,8 @@ struct ToolsQuest {
 
 // The chain from `quest`: 1 → 2 → 4 → 3 → 6, 5 → 3.
 void chain(int quest, DenQuest& den, BurialQuest& burial, CainQuest& cain, TowerQuest& tower, ToolsQuest& tools, AndyQuest& andy);
+// Act 2's: Radament's 9 → the Seven Tombs' 14 → the Tainted Sun's 11 → the Arcane Sanctuary's 12, → 14 as it opens.
+void act2_chain(int quest, const RadamentQuest& radament, SevenTombsQuest& tombs, const TaintedSunQuest& tainted, ArcaneQuest& arcane);
 
 // The quest log (client side, QuestLog.cpp).
 // What the log says about a quest (FUN_004a1950): its record (0x7237a4 on,

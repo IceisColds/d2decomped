@@ -93,7 +93,7 @@ Item made_of(const World& world, Item base, const Word& word) {
         filler.identified = true;
         filler.location = place::kSocketed;
     }
-    if (!d2d::rules::make_runeword(world.game_data->rules, base)) base.socketed_items.clear();
+    if (!d2d::rules::make_runeword(world.game_data->rules, base, world.game_data->rules.ladder_runewords)) base.socketed_items.clear();
     return base;
 }
 

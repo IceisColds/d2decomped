@@ -27,6 +27,8 @@ using net::lan::Bytes;
 
 namespace {
 
+auto random_port() -> std::uint16_t { return std::uint16_t(46000 + std::random_device{}() % 2000); }
+
 // Polls the host and every client until `done` says so, or about 3 s pass.
 template <class Done>
 auto pump(net::lan::Host& host, const std::vector<net::lan::Client*>& clients, std::vector<net::lan::Host::Event>& host_events,
@@ -50,6 +52,7 @@ auto count(const std::vector<net::lan::Host::Event>& events, net::lan::Host::Eve
 
 }  // namespace
 
+// The LAN transport over loopback: join, commands, Views, the movie, saves, drops.
 int main() try {
     // 1. Frames: one byte at a time, all at once, and two frames glued together all read back the same.
     {
@@ -87,8 +90,13 @@ int main() try {
         assert(!net::lan::decode_hello(std::span(bytes).first(bytes.size() - 1)));
     }
     // 4. Loopback: three clients join, commands arrive in order, each gets its own view; a fourth is turned away.
-    const auto port = std::uint16_t(46000 + std::random_device{}() % 2000);
+    auto port = random_port();
     auto host = net::lan::Host::listen(port, "127.0.0.1");
+    for (int tries = 1; !host && tries < 20; ++tries) {   // in use, or reserved by Windows
+        std::fprintf(stderr, "%s\n", host.error().c_str());
+        port = random_port();
+        host = net::lan::Host::listen(port, "127.0.0.1");
+    }
     assert(host);
     std::vector<net::lan::Client> clients;
     for (const char* name : { "Red", "Blue", "Green" }) {
@@ -130,6 +138,26 @@ int main() try {
         return views == 3;
     });
     assert(views_arrived);
+    // S->C 0x61 (FUN_0053d940) to one client alone; an index outside 1..7 is not sent.
+    const int ending_to = host->clients().front();
+    const bool below_sent = host->send_movie(ending_to, 0), above_sent = host->send_movie(ending_to, 8);
+    assert(!below_sent && !above_sent);
+    const bool movie_sent = host->send_movie(ending_to, 7);
+    assert(movie_sent);
+    const auto movies = [&] {                       // each with the player whose client got it
+        std::vector<std::pair<int, int>> seen;
+        for (const auto& events : client_events) {
+            int player = -1;
+            for (const auto& event : events) {
+                if (event.type == net::lan::Client::Event::Type::Welcome) player = event.player;
+                if (event.type == net::lan::Client::Event::Type::Movie) seen.emplace_back(player, event.movie);
+            }
+        }
+        return seen;
+    };
+    const bool movie_arrived = pump(*host, all, host_events, client_events, [&] { return !movies().empty(); });
+    const std::vector<std::pair<int, int>> ending_alone{ { ending_to, 7 } };
+    assert(movie_arrived && movies() == ending_alone);
     for (const auto& events : client_events) {
         int player = -1;
         for (const auto& event : events) {

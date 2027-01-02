@@ -6,6 +6,7 @@
 
 #include <autopilot.hpp>
 #include <by_hand.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

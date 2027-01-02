@@ -4,6 +4,7 @@
 // back, and from level 24 a Necromancer shoots into a crowd that the others wait for, and blows up a corpse beside two.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <d2s_items.hpp>
 #include <fighter.hpp>

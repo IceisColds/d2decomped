@@ -6,6 +6,7 @@
 #include "world.hpp"
 
 #include "character.hpp"
+#include "character_store.hpp"
 #include "gamedata.hpp"
 #include "item_text.hpp"
 #include "level.hpp"

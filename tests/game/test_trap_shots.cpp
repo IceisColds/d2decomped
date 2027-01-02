@@ -6,6 +6,7 @@
 // (15) frames on: a shot every 30 frames, Wake of Fire's every 17. Needs the game data.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

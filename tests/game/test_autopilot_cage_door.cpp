@@ -6,6 +6,7 @@
 
 #include <ai.hpp>
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <fighter.hpp>
 #include <gamedata.hpp>

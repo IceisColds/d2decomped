@@ -5,6 +5,7 @@
 // gone to at all when the next level has its own: the Great Marsh's on some maps.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

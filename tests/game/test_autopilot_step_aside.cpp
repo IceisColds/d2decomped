@@ -4,6 +4,7 @@
 // it doesn't leave the level: a Barbarian who shouted twice outside Kurast stepped back into town, 250 times over.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

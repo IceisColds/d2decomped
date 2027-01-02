@@ -678,6 +678,10 @@ a new game's Den is dark again).
   function 23 (`FUN_004d4b80`) tops its life back to 500 below 100: they
   stay. The Den's ambient goes back to its own (0).
 
+`FUN_004d4b80` is verified against a model (2026-12-29):
+`tools/emu/missile_left_top_up.py` hooks the getter, the setter and the
+flight step, and diffs the log, EAX and the frame.
+
 d2d: `ClientSession::den_tick` / `den_ambient` (the View's `den_cleared`, the
 DenQuest state ≥ 4); the beams are client missiles drawn and lit like the
 World's.
@@ -732,8 +736,13 @@ timing oracle and regression cases.
 - **Stats:** each stat goes back to the class's CharStats base, with the
   difference moved to or from stat 4. Energy (`FUN_00570a80`) and
   vitality (`FUN_00570b60`) also change max mana, life and stamina by the
-  per-point quarters. Current values rise with them, or are cut down to
-  the new max.
+  per-point quarters. Current values rise with them; then a current
+  above its total max (`FUN_00625480`) is set to it (0x570b1b, 0x570c0b,
+  0x570c5e). A stat already at its base changes nothing (0x570a85,
+  0x570b69 return for 0), so a stamina potion's max + 0x100 (0x5bef4e)
+  stays. A stat point spent (`FUN_0054bd10` -> `FUN_00570d60`) runs the
+  same two with 1, so there it is cut. Oracle:
+  `tools/emu/stat_point_pools.py` (tests/test_stat_point_pools.cpp).
 
 d2d: `rules::respec`, `cmd::Respec` (0x38 kind 3), `open_respec_menu`.
 Quest menus now open after the quest speech, as game.exe builds them
@@ -831,6 +840,19 @@ Den's count. All six Act 1 records are in (quests-act1.md).
   the lines left-aligned at x 16 (0x724214), from y 270 (0x724210), 20
   apart, wrapped to 270 (FUN_00502970). Not drawn while a questlast replay
   plays (0x7bf2b3).
+- **The replay** (`FUN_004a27d0`, questlast let go): `FUN_004a1320` with the
+  message, EDX 1 (0x4a281a) and 0 opens the speech in the panel: x the
+  panel's, top 0x105 below the panel's (0x4a1356), its voice with it. With
+  `DAT_007bf236` 1 `FUN_0049d5a0` draws the rising lines and no dark box.
+  0x7bf2b3 is set, and the log's presses and releases do nothing.
+  `FUN_0049e7e0` keeps 0x4a27b0 as the speech's end: it clears 0x7bf2b3 and
+  itself, called when the speech is over (`FUN_004a0770`) or cut
+  (`FUN_004a08c0`), so the log answers again.
+- **What cuts it:** a press or a typed key after 100 ms, as any speech
+  (`FUN_004a1770`). The speech's handlers are registered after the log's, run
+  first (npc-menu.md) and end the message (`FUN_00420290`), so a press on
+  Close, or Esc, only cuts it; the next one shuts the log. A quest's news
+  doesn't move the pick meanwhile (0x4a2f4a).
 - **Clicks:** an icon is held only when it has text (+0x264), with
   cursor_button_click (Sounds.txt 4); let go on the same icon and it is
   picked and remembered for the tab (0x7bf2bd). Hit boxes 0x38 × 0x34 at
@@ -1043,7 +1065,7 @@ is the View's working-out of record 9's log at the pickup.
 | 0x5ba134 | a3q4 | 4 | 1 | Cain's with data +0xa | `GoldenBirdQuest::talk_closed` |
 | 0x5ba15c | a3q4 | 3 | 1 | Meshif's with data +0xb | `GoldenBirdQuest::talk_closed` |
 | 0x5ba73d | a3q4 | 3 | 1 | the bird picked up, neither bit 0 nor 1 (`FUN_005ba6a0`) | `GoldenBirdQuest::picked_up` |
-| 0x5ba75d | a3q4 | 1 | 1 | the figurine picked up | `GoldenBirdQuest::picked_up`; a save's corpse's at the join not sent (whether the joiner is on the list then isn't traced) |
+| 0x5ba75d | a3q4 | 1 | 1 | the figurine picked up | `GoldenBirdQuest::picked_up`; a save's corpse raises no event as it loads (d2s-save-write.md "Loading the corpse list") |
 | 0x5ba9d1 | a3q4 | 6 | 1 | the last quest item leaves, figurine made here, state under 4 (`LAB_005ba9a0`, +0xc4; data +0x15) | `GoldenBirdQuest::carrier_left` |
 | 0x5baa5a | a3q4 | 1 / 3 | 1 | a joiner brings the first back with data +0x15 (`FUN_005ba9e0`, +0xd8) | `GoldenBirdQuest::join_more` |
 | 0x5bac45 | a3q4 | 1 | 1 | its carrier's death at log 0 (`FUN_005bab60`) | `GoldenBirdQuest::killed` |
@@ -1167,8 +1189,7 @@ In a joined game the log is the host's (0x52 / 0x5d / 0x29, net-packets.md
 "Quests"), and d2d's own records don't act (`World::hosted_quests`).
 ponytail: a change in the View's log state stands in for each 0x5d (so a
 log change the server keeps to itself, Burial's 13 at the reward, also
-brings the button); the player's act is taken as Act 1's; the description
-stays up while questlast replays.
+brings the button); the player's act is taken as Act 1's.
 
 ## QUESTS.CPP helpers (second pass)
 

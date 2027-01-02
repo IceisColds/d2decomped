@@ -178,7 +178,7 @@ Sets rec+0xa = 1, rec+0xd = 6 and rec+0x10 = 3. Allocates data (0x1bc bytes, FUN
 | +0xa8 | FUN_005921b0 | talk closed |
 | +0xac | FUN_00596de0 | level change |
 | +0xb0 | FUN_00592e20 | event 4; if +9, runs LAB_00592130 over players |
-| +0xb8 | FUN_00592e60 | event 6 (never raised: stubs.md); if !data+0x4f and state < 6: state 3, then 592bd0 |
+| +0xb8 | FUN_00592e60 | event 6 (stubs.md: the slot's wrapper does not fire in 1.14d); traced (tools/emu/quest_a1_cain_event6_rewind.py): when byte data+0x4f is not 1 and the record state is at most 5, it sets the state to 3 through FUN_00544350 (record, EDX 3, a1q4.cpp line 0x501) and then runs the rewind pass FUN_00592bd0 on the record |
 | +0xc0 | FUN_00593e70 | monster death (Cow King) |
 | +0xc4 | FUN_00592c80 | quest item removed |
 | +0xc8 | LAB_00592cf0 | player leaves game |
@@ -385,8 +385,9 @@ while n < 5:
   argument +8), at its skill 0 and level 1. The row: lightning 1 to 6 (HitShift 8), do 1, Range 5, CollideType 3,
   CollideKill, CollideFriend, no SrcDamage and no ToHit, so it strikes whoever it touches. `FUN_0057c6c0`'s hostility
   check (0x57c6d5) takes nothing off the owner's side. Oracle: `tools/emu/cairn_sky.py` (`--mutation-check`);
-  d2d: `Fight::missile_tick`, `tests/game/test_cairn_sky.cpp`. Not ported: CollideFriend spends a sky missile on the
-  owner's side too (the owner, their merc, pets and party), unharmed.
+  d2d: `Fight::missile_tick`, `tests/game/test_cairn_sky.cpp`. CollideFriend also spends a sky missile on the
+  owner's side (the caster, their merc, pets and party: `FUN_005a8730` passes any unit, `CollideKill` ends it),
+  unharmed (`Fight::world`'s missiles). Not ported: `FUN_005ad730`'s avoid rolls (`FUN_0057dfb0`) on such a unit.
 
 Re-created on join by stone InitFn 6, **FUN_005935e0** (not a Ghidra function; read from the disassembly):
 
@@ -597,7 +598,7 @@ Mapping by state: 1 -> blk 0, 2 -> blk 1, 3 -> blk 2, 4 -> blk 3 (with scroll) o
   - state 1, bits 0 and 1 clear;
   - state 6, bit 13 set, bit 0 clear;
   - bit 1 set.
-- **Cain (0x109):** true if the guid is in list B, or if it isn't and bit 13 is set.
+- **Cain (0x109):** true if the guid is in list A (+0xb4, those who missed the rescue; 0x593064), read first; else true if it isn't in list B (+0x138, those who thanked him; 0x593080) and bit 13 is set.
 
 ### Cow King (bit 10)
 
@@ -614,7 +615,7 @@ Mapping by state: 1 -> blk 0, 2 -> blk 1, 3 -> blk 2, 4 -> blk 3 (with scroll) o
   - requires Diablo/Baal done and the player in level 1;
   - `FUN_0056d130(room, x, y, 0x27, 0, 0x3c, 0)`, then game flag (4, 11);
   - on failure: voice.
-- **Wirt's body** (obj 0x10c), FUN_00594630: the first time, the drop count is rand(seed, 0x14) (FUN_004bc500, +0x8c / +0x90), and obj+0xb8 = 'gld '. Each operate drops gold (FUN_00559a30 mode 2) until the count runs out.
+- **Wirt's body** (obj 0x10c), FUN_00594630: the first time, the drop count is rand(seed, 0x14) (FUN_004bc500, +0x8c / +0x90), and obj+0xb8 = 'gld '. Each run of the event drops a pile (FUN_00559a30 mode 2) and queues the next 10 frames on while the count lasts; a pile with no floor queues none (`tools/emu/quest_wirt_gold.py`).
 
 ### Helpers
 
@@ -961,6 +962,29 @@ Path: `FUN_005a6600` → `FUN_0055afa0` → `FUN_0055a6d0`.
 - Row layout of the .bin: 736-byte rows; name[32]; picks +0x20; group, level, q1..q4 u16 from +0x24; NoDrop +0x34; 10 × item[0x40] from +0x38; probs from +0x2b8.
 - The q-column order (Magic / Rare / Set / Unique) is **inferred**, not verified.
 - Source: tools/emu/.cache/data_global_excel_treasureclassex.bin.
+
+## Quests 3, 5 and 6 run as oracles
+
+`tools/emu/quest_act1_talk.py` and `quest_act1_events.py` run game.exe's
+own talk, balloon, log, chain, heard, level and operate functions of quests
+3, 5 and 6 (and quest 4's talk) on records their set-ups made. What they
+read that is easy to miss:
+
+- **rec+9 (closed by the first join)** gates quest 5's talk
+  (`FUN_00594c50`), its moves into the Tower and cellar 5 (`FUN_00595010`),
+  and quest 6's into the Catacombs (`FUN_00596010`). A closed record's
+  chain goes on at once (`FUN_00595240`, as `FUN_00591e40`).
+- **The Countess's balloon** (`FUN_005952c0`) is over every NPC asked but
+  Warriv and Gheed.
+- **Marks run over every player** (`FUN_005537d0`): quest 6 at Cain's 166
+  (`FUN_00595c60`) and at a level change, quest 5 at the Moldy Tome's 127
+  (`FUN_00594960`), quest 3 leaving town (`LAB_00591810`). Each only when
+  the state or the log moved; the malus stand (`FUN_00591ac0`) only as the
+  state goes to 4.
+- **Leaving town** takes the player off quest 6's paid list (`rec+0x1c`,
+  `FUN_00545310` from `FUN_00596010`), so the payee's lines end there; not
+  straight into the Catacombs (0x22..0x25) with the record open, whose
+  branch returns first.
 
 ## Quest log records (Act 1 quests 2, 4, 5)
 

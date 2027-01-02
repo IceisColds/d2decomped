@@ -392,6 +392,7 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
              }()
              + " character_panel=" + std::to_string(session.char_open)
              + " quests=" + std::to_string(session.quest_log.open)
+             + " quest_replay=" + std::to_string(session.quest_log.replaying())
              + " touch_page=" + std::to_string(session.touch_input.alternate)
              + " touch_last=" + (session.last_device == touch::LastDevice::Touch ? "1" : "0")
              + " touch_aiming=" + std::to_string(session.touch_input.aiming)
@@ -419,6 +420,7 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
              + " stash=" + (session.stash_open ? "1" : "0")
              + " cube=" + (session.cube_open ? "1" : "0")
              + " store=" + std::to_string(session.store.npc >= 0 ? session.store.vendor : -1) + " store_tab=" + std::to_string(session.store.tab)
+             + " store_mode=" + std::to_string(session.store.mode)
              + " gold=" + std::to_string(character.stats.get(d2d::d2s::kGold))
              + " statpts=" + std::to_string(character.stats.get(d2d::d2s::kStatPts))
              + " str=" + std::to_string(character.stats.get(d2d::d2s::kStr))
@@ -433,6 +435,13 @@ void register_game_verbs(d2d::devctl::Channel& channel, Window& win, Screen& scr
              + " picker=" + std::to_string(session.skillbar.picking) + " hover=" + std::to_string(session.hovered_npc) + " hireling=" + std::to_string(int(session.hireling.open)) + " help=" + std::to_string(int(session.help.open)) + " wset=" + std::to_string(character.header.weapon_set)
              + " extras=" + std::to_string(int(session.wasd_move)) + "," + std::to_string(int(session.world.autoloot_gold))   // some of D2D Options, as they run
              + "," + std::to_string(int(g_coloured_light)) + "," + std::to_string(int(g_hit_flash)) + "," + std::to_string(int(g_smooth_floors))
+             + " ladder=" + std::to_string(int(session.world.ladder_runewords))
+             + " choices=" + [&]() -> std::string {        // D2D Options' values, in extras::kChoices' order
+                   std::string list;
+                   for (const auto& now : session.game_menu.choice_now) list += (list.empty() ? "" : ",") + now;
+                   return list;
+               }()
+             + " view=" + std::to_string(g_view_width) + "x" + std::to_string(g_fb_height)
              + " gamemenu=" + std::to_string(session.game_menu.open ? session.game_menu.menu + 1 : 0) + ":" + std::to_string(session.game_menu.sel)
              + " mini=" + (session.mini.open ? "1" : "0") + " volume=" + std::to_string(audio.master_volume) + "," + std::to_string(audio.music_volume)
              + " charges=" + [&]() -> std::string {

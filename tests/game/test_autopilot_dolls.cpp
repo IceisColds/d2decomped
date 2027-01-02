@@ -4,6 +4,7 @@
 // when two of the blasts would take all its life; one who fights from close by, and one with life enough, fights on.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s_items.hpp>
 #include <fighter.hpp>
 #include <gamedata.hpp>

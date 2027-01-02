@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // test-links: game
 // The Cube's Cow Portal (FUN_00594140) for a hero who was there when the Cow King died (quest 4's bit 10): refused, as
-// game.exe has it, with cow_portal_again off; opened with it on (deviations.md #40), still once a game. Needs the
+// game.exe has it, with cow_portal_again off; opened with it on (deviations.md #41), still once a game. Needs the
 // 1.14d game data; SKIPs without it.
 
 #include <character.hpp>

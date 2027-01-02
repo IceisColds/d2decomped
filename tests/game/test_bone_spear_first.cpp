@@ -4,6 +4,7 @@
 // had one point in that, for a third of the damage.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <fighter.hpp>
 #include <gamedata.hpp>

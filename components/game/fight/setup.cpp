@@ -72,6 +72,9 @@ std::vector<int> dying_stop_groups(const GameData::MonSound& sounds) {
     return groups;
 }
 
+// A rejuvenation's share of a maximum (FUN_005beac0): FUN_00483360, the whole one at 100.
+std::int64_t potion_share(std::int64_t most, int pct) { return pct == 100 ? most : d2d::rules::mul_div(int(most), pct, 100); }
+
 }  // namespace
 
 // A skill start's cast overlay (FUN_004c6140, rules::cast_overlay_starts) on its caster's
@@ -230,6 +233,7 @@ auto Fight::new_game(int difficulty) -> void {
         actor->slow_until = 0;
         kept.clear();
         fought_at.clear();
+        away_on.clear();
         kept_missiles.clear();
         kept_pending.clear();
         spawning.next_monster_id = 1;
@@ -238,12 +242,18 @@ auto Fight::new_game(int difficulty) -> void {
         if (actor->merc) actor->merc->id = spawning.next_monster_id++;   // the save's merc, made as the player loads (merc_joins)
         missiles.clear();
         actor->regen.clear();
-        actor->merc_hurt = 0; actor->merc_poison_rate = actor->merc_poison_acc = 0; actor->merc_poison_until = 0; actor->merc_heal_rate = actor->merc_heal_acc = 0; actor->merc_heal_until = 0; actor->merc_potion_states = {};
+        actor->merc_hurt = 0; actor->merc_poison_rate = actor->merc_poison_acc = 0; actor->merc_poison_until = 0; actor->merc_heal_rate = 0; actor->merc_heal_until = 0; actor->merc_potion_states = {};
         actor->charges.clear();
         actor->self_states.clear();
+        actor->gear_states.clear();                          // its gear puts these on anew as it loads (gear_worn)
+        actor->gear_state_sources.clear();
+        actor->gear_auras.clear();
+        actor->gear_aura_events.clear();
+        actor->gear_aura_sources.clear();
         actor->host_states.clear();                          // a joined game's host's, gone with it
         actor->boost = {};
         actor->stamina_pot = {};
+        actor->frenzy_landed = actor->frenzy_aimed = false;   // a new unit's skill nodes
         actor->potion_states = {};
         actor->life_sent = {};                    // the join's update is forced (FUN_00539760)
         actor->pets.clear();
@@ -287,7 +297,7 @@ auto Fight::merc_seed() -> void {
 
 auto Fight::merc_joins(bool from_save) -> void {
         actor->merc_target = -1; actor->merc_chase = false;
-        actor->merc_hurt = 0; actor->merc_poison_rate = actor->merc_poison_acc = 0; actor->merc_poison_until = 0; actor->merc_heal_rate = actor->merc_heal_acc = 0; actor->merc_heal_until = 0; actor->merc_potion_states = {};
+        actor->merc_hurt = 0; actor->merc_poison_rate = actor->merc_poison_acc = 0; actor->merc_poison_until = 0; actor->merc_heal_rate = 0; actor->merc_heal_until = 0; actor->merc_potion_states = {};
         actor->merc_self_states = {}; actor->merc_blaze_subtile = { -1, -1 }; actor->merc_conviction = actor->merc_holy_freeze = {};   // a new unit: no boss's list
         actor->merc_growth = 0; actor->merc_mana = 0; actor->merc_aura = -1; actor->merc_skill = -1; actor->merc_seq = nullptr; actor->merc_buff = {}; actor->merc_cries.clear(); actor->merc_states_life = 0; actor->leap.reset(); actor->landing_held = false; actor->knock.reset();
         merc_level_stats();
@@ -384,17 +394,23 @@ auto Fight::feed_merc_item(const d2d::d2s::Item& item, std::uint32_t now_ms) -> 
         return true;
     }
 
+// The hireling drinks `code`: its pSpell 6 state, or its heal (FUN_005be3f0) or share (FUN_005beac0).
 auto Fight::merc_drinks(const std::string& code, std::uint32_t now_ms) -> void {
         if (code.empty() || !actor->merc) return;
         const auto& potion = game_data->rules.potions.at(code);
         if (const auto spell = game_data->state_spells.find(code); spell != game_data->state_spells.end()) merc_drink_state(spell->second, now_ms);
-        if (potion.percent) actor->merc->hit_points = std::min(merc_max_life(), actor->merc->hit_points + merc_max_life() * potion.life / 100);
+        if (potion.percent) {                          // FUN_005beac0, on its life in 256ths
+            const auto most = std::int64_t(merc_max_life()) << 8;
+            actor->merc->set_life_fine(int(std::min(most, actor->merc->life_fine() + potion_share(most, potion.life))));
+        }
         else if (potion.life > 0) {
             const int len = std::max(potion.ticks, 1);
-            const double amount = d2d::rules::potion_amount(potion.life, -1, true, int(merc_gear().sum[d2d::d2s::kVit]), actor->merc->seed) / 256.0;   // FUN_0062a5d0: a non-player's x2, on its seed
-            const double left = actor->merc_heal_until > now_ms ? actor->merc_heal_rate * double(actor->merc_heal_until - now_ms) : 0;
-            actor->merc_heal_until = std::max(actor->merc_heal_until, now_ms) + std::uint32_t(len) * 40;
-            actor->merc_heal_rate = (left + amount) / double(actor->merc_heal_until - now_ms);
+            const int amount = d2d::rules::potion_amount(potion.life, -1, true, int(merc_gear().sum[d2d::d2s::kVit]), actor->merc->seed);   // FUN_0062a5d0: a non-player's x2, on its seed
+            // FUN_005be3f0: whole 256ths a frame, toward zero, as the player's state.
+            const int left = actor->merc_heal_until > now_ms ? int((actor->merc_heal_until - now_ms) / 40) : 0;
+            const int rate = d2d::rules::potion_rate(int(std::lround(actor->merc_heal_rate * 40.0 * 256.0)), left, amount, len);
+            actor->merc_heal_until = now_ms + std::uint32_t(left + len) * 40;
+            actor->merc_heal_rate = rate / 256.0 / 40.0;
             // A non-player's potion state files its event 3 (FUN_005be3f0, 0x5be62b..0x5be659): its regeneration starts.
             if (actor->merc->hit_points > 0) actor->merc->stats.regen = d2d::rules::merc_life_regen(actor->merc_st.life);
         }
@@ -423,6 +439,7 @@ auto Fight::golem_share(std::int64_t healing) -> std::int64_t {
         return healing - taken;
     }
 
+// The player drinks `code`: FUN_005bef90 (a state), FUN_005beac0 (a share) or FUN_005be3f0 (a heal).
 auto Fight::potion(const std::string& code, std::uint32_t now_ms) -> void {
         using namespace d2d::d2s;
         if (code.empty()) return;
@@ -435,9 +452,10 @@ auto Fight::potion(const std::string& code, std::uint32_t now_ms) -> void {
         }
         if (potion.stamina) actor->stamina_pot = { potion.stamina, now_ms + std::uint32_t(std::max(potion.ticks, 1)) * 40 };
         if (potion.stamina) { cues.cue("item_potion_drink", now_ms, actor->player.x, actor->player.y); return; }
-        if (potion.percent) {
-            actor->character.stats.values[kLife] = std::min(actor->character.stats.values[kMaxLife], actor->character.stats.values[kLife] + golem_share(actor->character.stats.values[kMaxLife] * potion.life / 100));
-            actor->character.stats.values[kMana] = std::min(actor->character.stats.values[kMaxMana], actor->character.stats.values[kMana] + actor->character.stats.values[kMaxMana] * potion.mana / 100);
+        if (potion.percent) {                          // FUN_005beac0: its share of each maximum, the whole one at 100
+            auto& values = actor->character.stats.values;
+            values[kLife] = std::min(values[kMaxLife], values[kLife] + golem_share(potion_share(values[kMaxLife], potion.life)));
+            values[kMana] = std::min(values[kMaxMana], values[kMana] + potion_share(values[kMaxMana], potion.mana));
         } else {                                       // FUN_005be3f0: into the healthpot / manapot state, with what's left of it
             const bool life = potion.life > 0;
             const int stat = int(actor->character.stats.get(life ? kVit : kEne) + actor->character.panel.bonus[life ? kVit : kEne]);
@@ -615,11 +633,10 @@ auto Fight::apply_regen(std::uint32_t now_ms, std::uint32_t last_ms) -> void {
             actor->merc_poison_acc -= loss;
             actor->merc_hurt += loss;
         }
-        if (actor->merc && actor->merc->hit_points > 0 && last_ms < actor->merc_heal_until) {   // the merc's healthpot
-            actor->merc_heal_acc += actor->merc_heal_rate * double(std::min(now_ms, actor->merc_heal_until) - last_ms);
-            const int gain = int(actor->merc_heal_acc);
-            actor->merc_heal_acc -= gain;
-            actor->merc->hit_points = std::min(merc_max_life(), actor->merc->hit_points + gain);
+        if (actor->merc && actor->merc->hit_points > 0 && last_ms < actor->merc_heal_until) {   // the merc's healthpot: whole 256ths a frame
+            const auto frames = std::min(now_ms, actor->merc_heal_until) / 40 - last_ms / 40;
+            const auto gain = std::int64_t(std::lround(actor->merc_heal_rate * 40.0 * 256.0)) * frames;
+            actor->merc->set_life_fine(int(std::min(std::int64_t(merc_max_life()) << 8, actor->merc->life_fine() + gain)));
         }
         // The merc's own regeneration, a monster's unit event 3 once a frame
         // (FUN_005a6920: a merc is unit type 1, FUN_005417d0 files it in list 1):
@@ -738,9 +755,12 @@ auto Fight::monster_sounds(Monster& monster, std::uint32_t now_ms) -> void {
                 monster.hit_class = 0;
             }
             // Its skill's start (FUN_004c6140): cltstfunc 46 (FUN_004f0160, Baal
-            // Taunt's) plays the prgsound on it.
-            if (const auto* skill = monster.skill >= 0 ? game_data->skills.get(monster.skill) : nullptr; skill && skill->clt_st_func == 46 && skill->prg_sound > 0)
-                play(skill->prg_sound, now_ms);
+            // Taunt's) gates on cltmissilea (FUN_004f21b0) and passes EDX 0 (no unit handle).
+            // ponytail: play_cues still routes unit == 0 cues through play_world at (cue.x, cue.y),
+            // same as inferno_client_start below; full unplaced playback awaits a Cues::Cue flag.
+            if (const auto* skill = monster.skill >= 0 ? game_data->skills.get(monster.skill) : nullptr;
+                skill && skill->clt_st_func == 46 && skill->prg_sound > 0 && game_data->missiles.contains(skill->clt_missile_abc[0]))
+                cues.cue_on(0, skill->prg_sound, now_ms, monster.unit.x, monster.unit.y);
             // Dying (FUN_004cc410 with mode 0, before its DeathSound) and dead (FUN_004cc5b0's mode 0xc):
             // FUN_004cb2c0 lets go of its own sounds of its MonSounds row, still due or playing
             // (FUN_004ba790 flag 1 on each node of its list at unit +0x78).
@@ -832,7 +852,7 @@ auto Fight::gfx() const -> const GameData::Appearance& {
 // A disguised player's mode is its monster's AnimData record (FUN_00623f50 -> FUN_00645270 -> FUN_00620f00 keeps it at
 // unit +0x50): FUN_00624390 takes its frames from it (+0x48 = record +8 << 8) and FUN_00623f50 its speed (+0xc), so a
 // wolf's swing lasts the wolf's frames, its action frame the wolf's too. The disguise comes from the hero's own
-// states (Werewolf's wolf, Werebear's bear: a self cast's aurastate).
+// states (Werewolf's wolf, Werebear's bear: a self cast's aurastate) and its gear's (Trang-Oul's vampire).
 // Its weapon class is the unit's (FUN_0064f380 -> FUN_0064f060: rules::unit_weapon_class).
 // The draw names its COF by it too (FUN_0046e740 -> FUN_0064fa00: rules::draw_weapon_class), FUN_00504af0's look-byte
 // class being the char-select and roster previews'.
@@ -854,9 +874,10 @@ auto Fight::mode_of_cast(const d2d::rules::Skill& skill) const -> int {
 
 auto Fight::player_disguise(int mode) const -> std::optional<GameData::Disguise> {
         std::vector<std::string_view> held;
-        held.reserve(actor->self_states.size());
+        held.reserve(actor->self_states.size() + actor->gear_states.size());
         for (const auto& state : actor->self_states)
             if (const auto* skill = game_data->skills.get(state.skill)) held.emplace_back(skill->aurastate);
+        for (const auto name : gear_states(*actor, false)) held.push_back(name);
         return game_data->disguise_of(held, mode);
     }
 
@@ -873,6 +894,8 @@ auto Fight::shifted_rate(int from) const -> int {
         for (const auto& state : actor->self_states)
             if (const auto* skill = game_data->skills.get(state.skill))
                 if (const auto info = game_data->states.find(skill->aurastate); info != game_data->states.end()) melee_only = melee_only || info->second.melee_only;
+        for (const auto name : gear_states(*actor, false))
+            if (const auto info = game_data->states.find(std::string(name)); info != game_data->states.end()) melee_only = melee_only || info->second.melee_only;
         if (!melee_only) return 0;
         const auto worn = d2d::rules::worn_items(game_data->rules, actor->character.items);
         const int cls = actor->character.character_class;
@@ -1101,6 +1124,7 @@ auto Fight::die(std::uint32_t now_ms) -> void {
         return !skill ? std::string_view{} : target ? std::string_view(skill->auratarget) : std::string_view(skill->aurastate);
     };
     for (const auto& state : actor->self_states) add_state(skill_state(state.skill, false));
+    for (const auto name : gear_states(*actor, false)) add_state(name);
     for (const auto& charge : actor->charges) add_state(skill_state(charge.skill, false));
     add_state(skill_state(actor->aura, false));
     add_state(skill_state(actor->curses[0].skill, true));
@@ -1164,6 +1188,7 @@ auto Fight::end_player_states(const std::function<bool(std::string_view)>& ends)
             return !skill ? std::string_view{} : target ? std::string_view(skill->auratarget) : std::string_view(skill->aurastate);
         };
         std::erase_if(actor->self_states, [&](const SelfState& state) { return end(skill_state(state.skill, false)); });
+        std::erase_if(actor->gear_states, [&](const Hero::GearState& state) { return !state.merc && end(game_data->state_names[std::size_t(state.row)]); });
         std::erase_if(actor->charges, [&](const Charge& charge) { return end(skill_state(charge.skill, false)); });
         if (end(skill_state(actor->aura, false))) actor->aura = 0;
         if (end(skill_state(actor->curses[0].skill, true))) actor->curses[0] = {};

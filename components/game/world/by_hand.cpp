@@ -3,6 +3,7 @@
 
 #include "../world.hpp"
 
+#include <character_store.hpp>
 #include <log.hpp>
 #include <save_file.hpp>
 

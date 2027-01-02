@@ -9,6 +9,7 @@
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>
+#include <level_builder.hpp>
 #include <level_ids.hpp>
 #include <tile_pick.hpp>
 
@@ -65,7 +66,7 @@ int main() try {
             if (tile.layer != 1) continue;
             const auto file = std::size_t(std::ranges::find(list, tile.file) - list.begin());
             assert(file < list.size());
-            const auto tiles = town.dt1s[file].tiles();
+            const auto tiles = town.dt1s[file]->tiles();
             const auto& cell = town.picks[std::size_t(tile.y) * std::size_t(town.ds1.width()) + std::size_t(tile.x)];
             assert(std::ranges::any_of(cell, [&](const Level::Pick& pick) { return pick.layer == 1 && pick.tile == tiles.data() + tile.index; }));
             ++floors;

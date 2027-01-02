@@ -5,6 +5,7 @@
 // with rock between them goes round to where he has one.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <fighter.hpp>
 #include <gamedata.hpp>

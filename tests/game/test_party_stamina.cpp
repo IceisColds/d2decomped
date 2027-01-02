@@ -5,6 +5,7 @@
 // it doesn't leave them walking behind. A player who isn't runs dry as in
 // game.exe (World::stamina_frame: at 0 the run is a walk).
 
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

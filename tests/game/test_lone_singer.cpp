@@ -5,6 +5,7 @@
 
 #include <ai.hpp>
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>

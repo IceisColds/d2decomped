@@ -5,6 +5,7 @@
 // minutes isn't bought back with a party's last gold, but a hero alone has him back while he can pay twice over (affords_revival).
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

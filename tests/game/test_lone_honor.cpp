@@ -5,6 +5,7 @@
 // then the word. Nothing for another hero, in a party, for a flail, or for a weapon that can't be mended.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <gear.hpp>

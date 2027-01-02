@@ -5,6 +5,7 @@
 // endgame build learns; alone with skeletons it's for an act's boss too, and he starts with it there.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

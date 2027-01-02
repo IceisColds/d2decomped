@@ -165,7 +165,7 @@ void runewords(const game::World& world, const std::vector<Stock>& stock, CraftR
                 if (!rules::takes_socket(data.rules, rune, made)) break;
                 made.socketed_items.push_back(std::move(rune));
             }
-            if (rules::runeword_row(data.rules, made) != &word || !rules::make_runeword(data.rules, made)) continue;
+            if (rules::runeword_row(data.rules, made, data.rules.ladder_runewords) != &word || !rules::make_runeword(data.rules, made, data.rules.ladder_runewords)) continue;
             RuneBase choice;
             choice.label = (made.ethereal ? "Ethereal " : "") + base_name(data, made.code) + " / " + base->source;
             for (const auto& hero : world.players) {

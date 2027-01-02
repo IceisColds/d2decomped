@@ -50,8 +50,6 @@ auto World::act1_join() -> void {
         tower.join(quests());
         tools = {};
         tools.join(quests(), carries("hdm"));
-        // A save's corpse's Bark Scroll raises event 4 before this join, on the
-        // new record (state 0): LAB_00592130 marks nothing then (World::item_event).
         cain = {};
         cain.join(quests(), carries("bks"), carries("bkd"));
         chain(1);
@@ -81,12 +79,14 @@ auto World::cain_leaves_tristram() -> void {
 // The player went from level `from` to this one: each record's level-change hook (+0xac).
 auto World::act1_enter(const Level& from, const Level& into) -> void {
         if (from.id == d2d::rules::level_ids::kRogueEncampment && into.id != d2d::rules::DenQuest::kDen) den.left_town(quests());   // FUN_00590470
-        andy.enter(quests(), from.id, into.id);
+        if (andy.enter(quests(), from.id, into.id, actor->id)) each_in_game([&](Player&, int) { andy.mark(quests()); });   // FUN_00596010
         burial.enter(quests(), from.id, into.id, actor->id);
         if (tower.enter(quests(), from.id, into.id, actor->id)) each_in_game([&](Player&, int) { tower.mark(quests()); });
-        tools.enter(quests(), from.id);
+        if (tools.enter(quests(), from.id)) each_in_game([&](Player&, int) { tools.mark(quests()); });   // LAB_00591810
+        const int cain_was = cain.state;
         const bool cain_open = cain.state != 7;
         if (cain.enter(quests(), from.id, into.id, actor->id)) place_camp_cain();   // FUN_00596de0: into the camp, at the start object
+        if (cain_was > 5 && cain.state == 5) each_in_game([&](Player&, int) { cain.mark(quests()); });   // into Tristram, not freed yet (0x596e6a)
         if (cain_open && cain.state == 7) cain_leaves_tristram();   // FUN_00596ca0(0, 1): FUN_005928c0 over the monsters
         if (cain_open && cain.state == 7) each_in_game([&](Player& player, int) { cain.missed_it(quests(), player.id); });   // FUN_00592b10 over the players
     }
@@ -171,14 +171,17 @@ auto World::act1_talk_closed(int hc_idx) -> void {
         andy.talk_closed(hc_idx);
         burial.talk_closed(quests(), hc_idx);
         tools.talk_closed(quests(), hc_idx);
-        cain.talk_closed(quests(), hc_idx);
+        if (cain.talk_closed(quests(), hc_idx)) each_in_game([&](Player&, int) { cain.mark(quests()); });
     }
 
+// A quest message heard from `hc_idx`: each record's +0xcc hook.
 auto World::act1_said(int hc_idx, int message_string) -> void {
         if (tower.said(quests(), hc_idx, message_string, actor->id)) { d2d::log::info("The Forgotten Tower: done"); chain(5); }   // FUN_00594960
         if (andy.said(quests(), hc_idx, message_string, actor->id)) {
             d2d::log::info("Sisters to the Slaughter: done, Warriv's caravan goes east");
         }
+        if (hc_idx == d2d::rules::AndyQuest::kCain && message_string == 166)   // FUN_00595c60: every player marked (LAB_00595bd0)
+            each_in_game([&](Player&, int) { andy.mark(quests()); });
         const int tools_was = tools.state;
         if (tools.said(quests(), hc_idx, message_string, holding_malus())) {   // FUN_00544160: the malus goes
             class_cue("act1_complete_tools", now);   // Charsi's completion voice, unit event 0x24
@@ -278,7 +281,7 @@ auto World::act1_kill(const Fight::Kill& kill, std::uint32_t now_ms) -> void {
             each_player([](Player& player) { player.events.push_back(ev::QuestQuake{}); });
             andariel_died(kill, now_ms);
         }   // a pet's kill too, the player dead
-        if (kill.type == d2d::rules::monster_ids::kBloodRaven) blood_raven_died(now_ms);
+        if (kill.type == d2d::rules::monster_ids::kBloodRaven) blood_raven_died(kill, now_ms);
         if (kill.super == d2d::rules::TowerQuest::kCountess) countess_died(now_ms);
         if (kill.super == d2d::rules::CainQuest::kCowKing) cow_king_died(kill, now_ms);
     }

@@ -15,10 +15,11 @@
 #include "ui.hpp"
 
 #include <ai/units.hpp>
-#include <client_ask.hpp>
-#include <client_missiles.hpp>
+#include <client/ask.hpp>
+#include <client/missiles.hpp>
 #include <colour_text.hpp>
 #include <combat.hpp>
+#include <compcode.hpp>
 #include <cues.hpp>
 #include <d2gs/c2s.hpp>
 #include <d2s_items.hpp>
@@ -159,10 +160,11 @@ void ClientSession::net_start_leap(std::uint64_t unit_key, NetGame::Unit& unit, 
         std::ranges::transform(weapon_class, weapon_class.begin(), [](unsigned char letter) { return char(std::tolower(letter)); });
         rows = d2d::rules::sequence(skill.seqnum, weapon_class);
         if (rows.empty()) return;
-        // ponytail: at its weapon's plain speed; the host doesn't send another player's attack speed.
+        // Neither leap's row has UseAttackRate, so FUN_00623f50 rates them by the unit's stat 69 alone, which the
+        // client has: 100 (FUN_00460bf0) and its states' stat lists' (0xa8 / 0xaa). No attack speed is read.
         const auto& get_hit = scene->composite(unit.cls, d2d::game::kModeGH, look);
-        const int ticks = d2d::rules::attack_ticks(int(rows.size()), int(get_hit.speed ? get_hit.speed : 256), 0, 0,
-                                                   d2d::rules::sequence_sias(skill.use_attack_rate, skill.seqtrans));
+        const int rate = d2d::rules::other_rate_speed(int(get_hit.speed ? get_hit.speed : 256), 100 + unit.animation_stats().other_rate);
+        const int ticks = d2d::rules::attack_ticks(int(rows.size()), rate, 0, 0);
         row_ms = std::uint32_t(ticks) * 40 / std::uint32_t(rows.size());
         velocity = scene->run_velocity[std::size_t(std::clamp(unit.cls, 0, 6))];
     } else {
@@ -892,7 +894,9 @@ auto ClientSession::net_overlay() -> void {
                 if (unit.id == net_game->self_id) continue;
                 View::OtherPlayer other{ .cls = unit.cls, .name = unit.name, .id = unit.id };
                 auto worn = worn_items(unit);
-                other.gfx = scene->look_of(worn);
+                other.states = host_states(unit.states);
+                other.stacks = host_stacks(*scene, unit);
+                other.gfx = scene->look_of(worn, other.states, d2d::compcode::LookTarget::sprite, unit.cls);
                 const auto leap = net_leap_pose(unit_key, unit);   // first: over, it leaves the unit where it landed
                 other.unit.x = cell_x(unit.x);
                 other.unit.y = cell_y(unit.y);
@@ -931,7 +935,6 @@ auto ClientSession::net_overlay() -> void {
                     other.mode = row.mode;
                     other.unit.mode_ms = world_ms - mpf * row.frame - mpf / 2;
                 }
-                other.states = host_states(unit.states);
                 other.hostile = (unit.flags & 8) != 0;
                 other.dead = unit.mode == 8 || unit.mode == 9;
                 other.one_shots = unit.cast_overlays;

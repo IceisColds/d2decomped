@@ -76,7 +76,7 @@ env.pop("D2_MPQ_DIR", None)   # --data wins anyway; keep the env honest
 # --scale 2: every click below is in 800x600 game pixels, so the whole run
 # also checks window<->game coordinate conversion.
 proc = subprocess.Popen([d2d, "--headless", "--seed", "3", "--data", data, "--devctl", sock_path,
-                         "--start-screen", "charselect", "--scale", "2"], env=env)
+                         "--start-screen", "charselect", "--scale", "2", "--toggle", "ladder_runewords=off"], env=env)
 
 def cmd(line):
     # Replies end with a line starting "ok" (maybe "ok <payload>") or "err".
@@ -221,8 +221,19 @@ try:
                 p = l.split("\t")
                 if p[0].lower() == text:
                     return int(p[1]), int(p[2])
+        # A line runs on the release, and it's the line under the mouse then; a
+        # press on the box's title does nothing (FUN_004b73e0, FUN_004b72e0).
+        lines = cmd("menu").splitlines()
+        title_x, title_y = (int(value) for value in lines[0].split("\t")[1:])
+        time.sleep(0.1); frames(2)                              # past the menu's first 80 ms
+        cmd(f"click {title_x} {title_y}"); frames(6)
+        assert cmd("menu").splitlines() == lines, "a click on the menu's title changed it"
         x, y = menu_line("talk")
-        cmd(f"move {x} {y}"); frames(2); cmd(f"click {x} {y}"); frames(6)
+        cmd(f"click {x} {y} down"); frames(6)
+        assert cmd("menu").splitlines() == lines, "a line ran on the press"
+        cmd(f"click {title_x} {title_y} up"); frames(6)
+        assert cmd("menu").splitlines() == lines, "a release off every line ran one"
+        cmd(f"click {title_x} {title_y} down"); frames(3); cmd(f"click {x} {y} up"); frames(6)
         assert menu_line("introduction"), "talk submenu did not open"   # 4 lines, more with quest topics
         x, y = menu_line("introduction")
         cmd(f"move {x} {y}"); frames(2); cmd(f"click {x} {y}"); frames(6)
@@ -310,6 +321,25 @@ try:
         near("Akara")
         pick("trade")
         assert state()["store_tab"] == "3", "Akara's store didn't open on her misc tab (tab 3)"
+        # The mouse opens a tab with stock only (FUN_00491d20): not her empty armour.
+        cmd("click 120 75"); frames(4)
+        assert state()["store_tab"] == "3", "a click opened Akara's empty armour tab"
+        cmd("click 200 75"); frames(4)
+        assert state()["store_tab"] == "1", "a click didn't open Akara's weapons tab"
+        cmd("click 360 75"); frames(4)
+        assert state()["store_tab"] == "3", "a click didn't open Akara's misc tab again"
+        # A right-click turns Sell off and buys nothing; with Buy on it buys, and off the
+        # stock turns it off (FUN_00491ad0).
+        cmd("debug clearinv"); frames(2)
+        carried = int(state()["items"])
+        cmd("click 265 460"); frames(4)
+        assert state()["store_mode"] == "2", "the Sell button didn't toggle on"
+        cmd("rclick 110 137"); frames(4)                      # her first stock cell
+        assert state()["store_mode"] == "0" and int(state()["items"]) == carried, "a right-click with Sell on bought, or left it on"
+        cmd("click 212 460"); frames(4); cmd("rclick 110 137"); frames(4)
+        assert state()["store_mode"] == "1" and int(state()["items"]) == carried + 1, "a right-click with Buy on didn't buy, or turned it off"
+        cmd("rclick 90 440"); frames(4)
+        assert state()["store_mode"] == "0" and int(state()["items"]) == carried + 1, "a right-click off the stock left Buy on"
         # A pad in a store (a virtual SDL pad): the shoulders step the tabs,
         # the d-pad hops the cursor onto stock, X buys it, a held A sells your item.
         def press(button):
@@ -464,15 +494,16 @@ try:
         return kept() == want
     assert not {"wasd_move", "autoloot"} & want.keys(), want
     assert running() == "0,1,0,0,0", running()
+    assert state()["ladder"] == "0", state()        # --toggle's, which d2d.cfg's default doesn't undo
     cmd("key Escape"); frames()
     keys("Up", "Up", "Return", "Up", "Up", "Return")
-    assert state()["gamemenu"] == "6:6", state()
+    assert state()["gamemenu"] == "6:8", state()
     keys("Up", "Return")                            # the fork's own page, Party, comes last; and back
-    assert state()["gamemenu"] == "11:6", state()
+    assert state()["gamemenu"] == "13:5", state()
     keys("Return")
-    assert state()["gamemenu"] == "6:6", state()
-    keys("Up", "Up", "Return")
-    assert state()["gamemenu"] == "10:5", state()
+    assert state()["gamemenu"] == "6:8", state()
+    keys("Up", "Up", "Up", "Up", "Return")
+    assert state()["gamemenu"] == "10:6", state()
     cmd("screenshot d2d_options.png")
     keys("Down", "Return")
     assert wrote(wasd_move="1"), (kept(), want)
@@ -480,9 +511,9 @@ try:
     keys("Left")                                    # back off, as the later steps' keys want it
     assert wrote(wasd_move="0") and running() == "0,1,0,0,0", (kept(), running())
     keys("Up", "Return")                            # Previous, over the title: D2D Options again
-    assert state()["gamemenu"] == "6:6", state()
+    assert state()["gamemenu"] == "6:8", state()
     keys("Down", "Return")
-    assert state()["gamemenu"] == "7:6", state()
+    assert state()["gamemenu"] == "7:7", state()
     keys("Down", "Return")
     assert wrote(autoloot="0"), (kept(), want)
     assert running() == "0,0,0,0,0", running()
@@ -497,6 +528,31 @@ try:
     assert running() == "0,1,1,1,1", running()
     keys("Return")
     assert wrote(**dict.fromkeys(look, "0")) and running() == "0,1,0,0,0", (kept(), running())
+    # Window: Widescreen widens the world at once and its width can be pinned; each is kept alone. Window size is greyed
+    # (the dummy display has room for 1x alone; --scale 2 is above), so Down passes it.
+    def choices():                                  # touch_controls, fullscreen, scale, widescreen, view_width, scalemode, fps_cap, renderer, video
+        return state()["choices"].split(",")
+    first = choices()
+    assert state()["view"] == "800x600" and first[2:7] == ["2", "0", "0", "xbr", "0"], state()
+    keys("Down", "Return", "Up", "Up", "Return")
+    assert state()["gamemenu"] == "11:5", state()
+    keys("Down", "Down", "Return")
+    assert wrote(widescreen="1"), (kept(), want)
+    assert state()["view"] == "1066x600", state()
+    cmd("screenshot d2d_window_options.png")
+    keys("Down", "Right")
+    assert wrote(view_width="960") and state()["view"] == "960x600", (kept(), state()["view"])
+    keys("Left", "Up", "Return")
+    assert wrote(view_width="0", widescreen="0") and state()["view"] == "800x600", (kept(), state()["view"])
+    # Picture: the scaling and the frame cap, there and back.
+    keys("Up", "Up", "Return", "Up", "Return")
+    assert state()["gamemenu"] == "12:5", state()
+    keys("Down", "Right")
+    assert wrote(scalemode="pixelart"), (kept(), want)
+    keys("Left", "Down", "Right")
+    assert wrote(scalemode="xbr", fps_cap="30"), (kept(), want)
+    keys("Left")
+    assert wrote(fps_cap="0") and choices() == first, (kept(), choices())
     cmd("key Escape"); frames()
     assert state()["gamemenu"].startswith("0:"), state()
     cmd("key Escape"); frames()

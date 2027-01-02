@@ -6,6 +6,7 @@
 // the target most. One who misses the monster beside her for a while doesn't give up on it.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

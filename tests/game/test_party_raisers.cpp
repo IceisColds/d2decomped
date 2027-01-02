@@ -6,6 +6,7 @@
 // Throne, nor alone on an errand to clear a level, but for a Barbarian and a Druid.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

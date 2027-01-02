@@ -5,6 +5,7 @@
 // party has the kill's experience, Fade and Burst of Speed put each other out and leave Battle Orders. Needs the game data.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>

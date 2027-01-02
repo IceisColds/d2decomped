@@ -7,6 +7,7 @@
 // stays open till the follower has bought; one with enough doesn't.
 
 #include <autopilot.hpp>
+#include <character_store.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
 #include <level.hpp>

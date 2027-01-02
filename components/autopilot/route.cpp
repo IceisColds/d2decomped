@@ -2,6 +2,7 @@
 #include "route.hpp"
 
 #include <level.hpp>
+#include <level_builder.hpp>
 #include <level_ids.hpp>
 #include <object_ids.hpp>
 #include <outdoor_data.hpp>

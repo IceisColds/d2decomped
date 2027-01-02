@@ -4,6 +4,7 @@
 // used to end them. The same one again takes the place of the last.
 
 #include <ai.hpp>
+#include <character_store.hpp>
 #include <d2s.hpp>
 #include <gamedata.hpp>
 #include <gamedata_load.hpp>
