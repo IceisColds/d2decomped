@@ -546,6 +546,8 @@ auto World::nihlathak_leaves() -> void {
 // `frozen_kept`: Anya's home found talkers on the frozen one (FUN_005890b0 leaves her unit),
 // whichever level the scroll was heard on.
 auto World::act5_hide() -> void {
+        if (prison.anya == 2)
+            if (const Level* town = game_data->level(d2d::rules::level_ids::kHarrogath)) anya_home(*game_data, *town);
         for (std::size_t i = 0; i < level->npcs.size() && i < npc_states.size(); ++i) {
             const auto& npc = level->npcs[i];
             if (level->id == d2d::rules::level_ids::kHarrogath && npc.hc_idx == d2d::rules::act5_detail::kNihlathak) npc_states[i].hidden = prison.town_left;
