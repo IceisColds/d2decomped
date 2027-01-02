@@ -24,6 +24,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -487,8 +488,14 @@ bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep, int ob
         return Spot{ float(rooms[room].x) + float(rooms[room].width) / 2.f, float(rooms[room].y) + float(rooms[room].height) / 2.f };
     };
     const auto spawned = world.fight.spawning.levels.find(world.level);
+    // Left behind, a room's monsters are put away till somebody's back (Fight::put_away): nothing strikes them, and the
+    // Den was given up with 19 of them alive.
+    std::set<std::size_t> asleep;
+    if (sweep)
+        for (const auto& monster : world.fight.monsters)
+            if (monster.alive() && monster.away) asleep.insert(monster.away->room);
     const auto room_up = [&](std::size_t room) {
-        return sweep && spawned != world.fight.spawning.levels.end() && room < spawned->second.rooms_up.size() && spawned->second.rooms_up[room];
+        return sweep && !asleep.contains(room) && spawned != world.fight.spawning.levels.end() && room < spawned->second.rooms_up.size() && spawned->second.rooms_up[room];
     };
     float nearest = std::numeric_limits<float>::max();
     int next = -1;
@@ -496,7 +503,8 @@ bool Brain::explore(const Snapshot& snap, Decision& decision, bool sweep, int ob
         if (seen.rooms[room]) continue;
         const auto [room_x, room_y] = middle(room);
         const float off = std::hypot(room_x - snap.x, room_y - snap.y);
-        if (off <= 6.f || room_up(room)) { seen.rooms[room] = true; if (seen.target == int(room)) seen.target = -1; }
+        const bool there = off <= 6.f;
+        if (there || room_up(room)) { seen.rooms[room] = there; if (seen.target == int(room)) seen.target = -1; }
         else if (off < nearest) { nearest = off; next = int(room); }
     }
     if (seen.target < 0) {
