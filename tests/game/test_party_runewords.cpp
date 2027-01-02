@@ -198,6 +198,12 @@ int main() try {
     assert(d2d::autopilot::stealth_runes_short(world) > 0 && !objective());
     world.set_waypoint(waypoint_index(*data, d2d::rules::level_ids::kBlackMarsh));
     assert(objective());
+    // Another is on the way to her already: she's left to that one.
+    world.split_levels = true;
+    world.runner_id = barbarian.id;
+    assert(!objective());
+    world.split_levels = false;
+    world.runner_id = -1;
     give(barbarian, "r07");
     give(barbarian, "r05");
     assert(d2d::autopilot::stealth_runes_short(world) == 0 && !objective());

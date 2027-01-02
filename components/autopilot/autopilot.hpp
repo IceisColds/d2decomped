@@ -54,6 +54,8 @@ inline constexpr int kEndgameLevel = 24;
 inline constexpr float kPartyGoldReach = 3.f;
 [[nodiscard]] std::vector<SkillPlan> skill_plan(int character_class, bool endgame);
 [[nodiscard]] int next_skill_index(const Snapshot& snap, bool endgame);
+// A follower is off to the Countess on its own: she's left to it, and the game goes on till it's back.
+[[nodiscard]] bool runner_away(const d2d::game::World& world);
 // Skill points the endgame plan has no use for: what a reset would free.
 [[nodiscard]] int misspent_points(const Snapshot& snap);
 inline constexpr int kMisspent = 8;   // this many are worth a reset
@@ -249,6 +251,8 @@ private:
     [[nodiscard]] Errand socket_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] std::optional<Errand> shield_run(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand hell_run(const Snapshot& snap, const Errand& story);
+    bool plays_on_ = false;                                   // it would have left the game, but a runner's away
+    [[nodiscard]] Errand meanwhile(const Snapshot& snap, const Errand& story);
     [[nodiscard]] Errand muster(const Snapshot& snap, const Errand& story);
     // Whether the player stands on `level`; walks on towards it when not.
     [[nodiscard]] bool travel(const Snapshot& snap, Decision& decision, int level);

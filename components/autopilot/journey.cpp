@@ -749,11 +749,13 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
     }
     case Kind::next_difficulty:
         if (world.level->id == d2d::rules::level_ids::kWorldstoneChamber && lingers(snap)) return;       // Baal's
+        if (runner_away(world)) { plays_on_ = true; return; }
         decision.action = ClientAction::next_difficulty;
         status_.objective = "On to the next difficulty";
         phase_ = Phase::restart;
         return;
     case Kind::previous_difficulty:
+        if (runner_away(world)) { plays_on_ = true; return; }
         decision.action = ClientAction::previous_difficulty;
         farm_difficulty_ = snap.difficulty;
         status_.objective = "Gearing up a difficulty down";
@@ -761,6 +763,7 @@ void Brain::run(const Snapshot& snap, Decision& decision, const Errand& errand) 
         return;
     case Kind::none: case Kind::finished:
         if (lingers(snap)) return;
+        if (runner_away(world)) { plays_on_ = true; return; }
         // A target it couldn't get to is no run.
         if (status_.mode == Mode::farming && !given_up_.empty()) { restart(decision, "No way there: a new game"); return; }
         if (status_.mode == Mode::farming) ++status_.runs;

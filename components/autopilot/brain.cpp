@@ -424,6 +424,22 @@ bool wants_gold(const Snapshot& snap) {
 
 }  // namespace
 
+bool runner_away(const d2d::game::World& world) {
+    return world.split_levels && world.runner_id >= 0 && world.actor->id != world.runner_id;
+}
+
+// What a leader with nothing left to do but leave the game does while a runner's away: Baal, else any good ground.
+// Going for her too, it was there first in 20 of 21 games, and the new game it then asked for called the runner back.
+Errand Brain::meanwhile(const Snapshot& snap, const Errand& story) {
+    using Kind = Errand::Kind;
+    auto& world = *snap.world;
+    if (!runner_away(world)) plays_on_ = false;
+    if (!plays_on_ || (story.kind != Kind::none && story.kind != Kind::next_difficulty && story.kind != Kind::previous_difficulty)) return story;
+    const auto baal = farm_errand(world, "baal", slain_, cleared_);
+    const bool open = baal.kind != Kind::none && (world.level->id == baal.level || next_hop_to(world, graph_, baal.level, true).kind != Hop::Kind::none);
+    return open && !given_up_.contains(baal.label) ? baal : Errand{ .kind = Kind::level_up, .label = "Waiting for the runner" };
+}
+
 // d2d's own (game.exe has no offline party): Normal's Countess drops Tal and Eth. From level 17, when Stealth can be
 // worn, till Act 5, the party goes back for her from town while some are short, a new game each time; `story` once
 // it's done. Nightmare's drops Sol: for her too, once the leader's guard only waits for Insight's runes.
@@ -630,12 +646,15 @@ Errand Brain::next(const Snapshot& snap) {
         const auto run = farm_errand(world, status_.farm_target, slain_, cleared_);
         return skip(run) ? Errand{} : run;
     }
-    errand = socket_run(snap, errand);
-    if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none)
-        if (const auto shields = shield_run(snap, errand)) return *shields;
-    if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
-    if (errand.kind == Kind::next_difficulty)                    // the runes are in
-        if (const auto shields = shield_run(snap, errand)) return *shields;
+    if (runner_away(world)) rune_run_ = false;                   // no errand that takes a game of its own
+    else {
+        errand = socket_run(snap, errand);
+        if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none)
+            if (const auto shields = shield_run(snap, errand)) return *shields;
+        if (errand.kind != Kind::previous_difficulty && errand.kind != Kind::none) errand = rune_run(snap, errand);
+        if (errand.kind == Kind::next_difficulty)                // the runes are in
+            if (const auto shields = shield_run(snap, errand)) return *shields;
+    }
     if (errand.kind != Kind::none && errand.kind != Kind::previous_difficulty) errand = hell_run(snap, errand);
     if (errand.kind == Kind::none || errand.kind == Kind::previous_difficulty) return errand;
     errand = muster(snap, errand);
@@ -676,7 +695,7 @@ void Brain::field(const Snapshot& snap, Decision& decision) {
     using Kind = Errand::Kind;
     auto& world = *snap.world;
     const auto& lead = *world.actor;
-    const auto errand = next(snap);
+    const auto errand = meanwhile(snap, next(snap));
     if (errand.kind != errand_.kind || errand.label != errand_.label || errand.level != errand_.level || errand.object != errand_.object || errand.npc != errand_.npc) {
         stage_ = tries_ = wait_ = errand_ticks_ = 0;
         walker_.reset();

@@ -9,6 +9,7 @@
 #include <level.hpp>
 #include <level_ids.hpp>
 #include <protocol.hpp>
+#include <quests_act5.hpp>
 #include <world.hpp>
 
 #include <chrono>
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 // A finished trip must not interrupt field combat. Let the leader play on
 // until a normal town visit, with a deadline if that visit never comes.
@@ -43,6 +45,34 @@ int main() try {
         hero.panel = panel_stats(*data, hero.header, hero.items, hero.stats);
         return hero;
     };
+    // A leader done with Normal would be off to Nightmare, which calls the runner back. It fights on till the runner's home.
+    {
+        World camp(&*data, -1, -1);
+        auto veteran = create("Veteran");
+        veteran.stats.values[d2d::d2s::kLevel] = 38;
+        veteran.stats.values[d2d::d2s::kGoldBank] = 200000;
+        veteran.header.difficulty = { 0x80, 0x00, 0x00 };
+        d2d::rules::quest::set(veteran.header.quests[0], d2d::rules::EveQuest::kQuest, 0);
+        for (std::size_t index = 0; index < 39; ++index) veteran.header.waypoints[0].at(index >> 3) |= std::uint8_t(1 << (index & 7));
+        auto traveller = create("Traveller");
+        traveller.header.waypoints = veteran.header.waypoints;
+        traveller.stats.values[d2d::d2s::kLevel] = 30;
+        camp.enter(std::move(veteran));
+        auto& away = camp.join(std::move(traveller));
+        away.offline_follower = true;
+        d2d::autopilot::IndependentParty trip;
+        d2d::autopilot::Brain brain;
+        brain.set_enabled(true);
+        if (!trip.start_countess(camp, away.id)) throw std::runtime_error("traveller not sent");
+        for (std::uint32_t frame = 0; frame < 3000 && in_town(camp.level); ++frame) {
+            const auto now = 1000 + frame * kTickMs;
+            trip.prepare(camp, true, false, {});
+            trip.tick(camp, {}, now + kTickMs, now, true, &brain);
+            if (!trip.requested()) throw std::runtime_error("the leader called the runner back: " + trip.trip().reason);
+        }
+        std::printf("with a runner away: %s\n", brain.status().objective.c_str());
+        if (in_town(camp.level) || brain.status().objective != "The Throne of Destruction") throw std::runtime_error("the leader's own errand");
+    }
     World world(&*data, -1, -1);
     world.enter(create("One"));
     auto& runner = world.join(create("Two"));
