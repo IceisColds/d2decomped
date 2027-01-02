@@ -800,6 +800,32 @@ bool CountessTrip::prepare_town(TownMemory& town, const Snapshot& snap, Decision
     const bool portal = std::ranges::any_of(items, [&](const Item& item) {
         return packed(item) && (item.code == "tsc" || (item.code == "tbk" && item.quantity > 0));
     });
+    // A Barbarian can wear out a starter axe fighting to the tower while
+    // a better weapon sits unidentified in the pack. Check once, before
+    // making room. Cain is optional and only used when the service is free.
+    if (!weapon_checked_ && !snap.store_open && hero.character.character_class == d2d::d2s::kBarbarian
+        && !fills_both(world, hero) && std::ranges::none_of(items, [](const Item& item) {
+            return item.location == place::kEquipped && item.slot == d2d::d2s::body_location::kRightArm && item.camp_locked;
+        })) {
+        constexpr int quest = d2d::rules::CainQuest::kQuest;
+        const bool free = d2d::rules::quest::bit(world.quests(), quest, 0) || d2d::rules::quest::bit(world.quests(), quest, 1);
+        const auto* cain = find_npc(snap, who::kCampCain);
+        if (!asked_cain_ && free && cain && ticks <= kWalkTicks && std::ranges::any_of(items, [&](const Item& item) {
+                const auto* info = d2d::rules::info_of(world.game_data->rules, item);
+                return packed(item) && !item.identified && !item.camp_locked && !world.by_hand.has(item)
+                    && info && info->kind == 2 && !info->two_handed && !item.ethereal;
+            })) {
+            const auto state = town.walker.to(world, commands, cain->x, cain->y, 2.f);
+            if (state == Walker::State::walking) return true;
+            if (state == Walker::State::arrived) {
+                asked_cain_ = true;
+                commands.emplace_back(cmd::Identify{});
+                return true;
+            }
+        }
+        weapon_checked_ = true;
+        if (equip_upgrade(world, commands, true)) return true;
+    }
     const Chore next = free_cells(world) < 4 ? Chore::room
         : weapon_failing(world) || unarmed(world) ? Chore::repair
         : snap.life < snap.max_life || snap.mana * 2 < snap.max_mana ? Chore::heal

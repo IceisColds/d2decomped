@@ -94,7 +94,7 @@ void drink_ward(const Snapshot& snap, Decision& decision);
 // Try a working weapon already in the pack, keeping any displaced gear.
 [[nodiscard]] bool equip_spare(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Queue the best wearable bag upgrade, including storage for anything displaced.
-[[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
+[[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands, bool trip_weapon = false);
 // Whether `item` would be put on in place of what's worn now.
 [[nodiscard]] bool improves(const d2d::game::World& world, const d2d::d2s::Item& item);
 // How much, in points: 0 where it wouldn't.

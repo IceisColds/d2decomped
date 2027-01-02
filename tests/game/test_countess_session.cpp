@@ -147,6 +147,54 @@ bool play(const char* root, const char* patch, int seed) {
                     throw std::runtime_error("town preparation: " + trip.reason);
             }
         };
+        // A working starter axe used to keep a better weapon in the
+        // pack for the entire trip, even when the starter broke en route.
+        for (const bool marked : { false, true }) {
+            World camp(&*data, -1, -1);
+            auto home = create("Home");
+            d2d::rules::quest::set(home.header.quests[0], d2d::rules::CainQuest::kQuest, 0);
+            camp.enter(std::move(home));
+            auto fresh = new_character(*data, save::kBarbarian, "Scout", false, true, random);
+            d2d::rules::quest::set(fresh.header.quests[0], d2d::rules::CainQuest::kQuest, 0);
+            fresh.header.level = 36;
+            fresh.stats.values[save::kLevel] = 36;
+            fresh.stats.values[save::kExp] = data->exp_next.at(35);
+            fresh.header.waypoints[0][0] |= 1;
+            std::erase_if(fresh.items, [](const auto& item) { return item.location != save::item_location::kEquipped; });
+            const auto axe = std::ranges::find(fresh.items, save::body_location::kRightArm, &save::Item::slot);
+            if (axe == fresh.items.end()) throw std::runtime_error("missing starter axe");
+            axe->uid = 9101;
+            auto better = *axe;
+            better.uid = 9102;
+            better.location = save::item_location::kStored;
+            better.panel = save::item_panel::kInventory;
+            better.slot = better.column = better.row = 0;
+            better.quality = 4;
+            better.identified = false;
+            better.props.push_back({ .stat = save::kMaxDamage, .value = 20 });
+            fresh.items.push_back(better);
+            if (const auto error = store.save(fresh.header, fresh.stats, fresh.items); !error.empty()) throw std::runtime_error(error);
+            auto loaded = store.load("Scout", *data);
+            if (!loaded) throw std::runtime_error(loaded.error());
+            auto& scout = camp.join(std::move(*loaded));
+            scout.offline_follower = true;
+            if (marked) camp.by_hand.lock(9102, true);
+            IndependentParty test;
+            if (!test.start_countess(camp, scout.id)) throw std::runtime_error("select barbarian");
+            for (std::uint32_t now = 10000; now < 50000 && test.trip().stage == CountessTrip::Stage::prepare; now += kTickMs) {
+                test.prepare(camp, true, false, {});
+                test.tick(camp, {}, now + kTickMs, now, false);
+                if (test.trip().chore != CountessTrip::Chore::none || test.trip().finished()) break;
+            }
+            const auto& items = scout.character.items;
+            const auto worn = std::ranges::find_if(items, [](const auto& item) {
+                return item.location == save::item_location::kEquipped && item.slot == save::body_location::kRightArm;
+            });
+            if (scout.held || std::ranges::count(items, 9101u, &save::Item::uid) != 1
+                || std::ranges::count(items, 9102u, &save::Item::uid) != 1) throw std::runtime_error("lost trip weapon");
+            if (worn == items.end() || worn->uid != (marked ? 9101u : 9102u))
+                throw std::runtime_error("wrong trip weapon");
+        }
         // A broken ethereal weapon cannot be repaired. Use a working spare
         // from the pack and keep both marked weapons through the swap.
         {

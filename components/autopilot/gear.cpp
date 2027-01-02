@@ -1043,12 +1043,17 @@ bool equip_spare(const World& world, std::vector<d2d::game::Command>& commands) 
     return false;
 }
 
-bool equip_upgrade(const World& world, std::vector<d2d::game::Command>& commands) {
+bool equip_upgrade(const World& world, std::vector<d2d::game::Command>& commands, bool trip_weapon) {
     int best = -1;
     float best_gain = 1.f;
     const auto& items = world.actor->character.items;
     for (const auto& item : items) {
         if (item.location != place::kStored || item.panel != panel::kInventory) continue;
+        if (trip_weapon) {
+            const auto* info = info_of(world, item);
+            if (!info || info->kind != 2 || info->two_handed || item.ethereal || item.camp_locked || world.by_hand.has(item)
+                || (item.max_durability > 0 && item.durability * 5 <= item.max_durability)) continue;
+        }
         const float gain = gain_of(world, item);
         if (gain <= best_gain || waits_for_honor(world, item) || !goes_on(world, items, item.id)) continue;
         best_gain = gain;

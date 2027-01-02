@@ -29,6 +29,7 @@ private:
     int leg_started_ = 0, recall_ticks_ = 0;
     int entered_ = 0, area_ = -1, target_ = -1, attempts_ = 0;
     bool departed_ = false;
+    bool asked_cain_ = false, weapon_checked_ = false;
 };
 
 }  // namespace d2d::autopilot
