@@ -24,6 +24,6 @@ struct PartyPortrait {
     int cls = 0, life = 0;                 // life in percent, 0 only when dead
     std::string name, area;
 };
-[[nodiscard]] std::vector<PartyPortrait> party_portraits(const d2d::game::World& world);
+[[nodiscard]] std::vector<PartyPortrait> party_portraits(const d2d::game::World& world, const char* activity = "");
 
 }  // namespace d2d::client

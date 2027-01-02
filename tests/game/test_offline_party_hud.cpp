@@ -57,7 +57,12 @@ int main() try {
     world.split_levels = true;
     follower.on_level = &field;
     assert(d2d::client::party_portraits(world).front().area == "Black Marsh");
+    follower.id = world.runner_id = 2;
+    assert(d2d::client::party_portraits(world, "Hunting the Countess").front().area == "Nox - Hunting the Countess - Black Marsh");
     follower.on_level = world.level;
+    assert(d2d::client::party_portraits(world, "Making room").front().area == "Nox - Making room");
+    world.runner_id = 3;
+    assert(d2d::client::party_portraits(world, "Repairing").front().area.empty());
     assert(d2d::client::party_portraits(world).front().area.empty());
     world.split_levels = false;
 

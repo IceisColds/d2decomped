@@ -25,6 +25,28 @@ using d2d::d2s::Item;
 using Tower = d2d::rules::TowerQuest;
 }  // namespace
 
+const char* CountessTrip::activity() const {
+    switch (stage) {
+    case Stage::prepare:
+        switch (chore) {
+        case Chore::room: return "Making room";
+        case Chore::repair: return "Repairing";
+        case Chore::heal: return "Healing";
+        case Chore::potions: return "Buying potions";
+        case Chore::scroll: return "Buying a portal scroll";
+        case Chore::none: return "Getting ready";
+        }
+        break;
+    case Stage::waypoint: return "Walking to Black Marsh";
+    case Stage::tower: return "Hunting the Countess";
+    case Stage::gather: return "Picking up loot";
+    case Stage::recall: return "Coming home";
+    case Stage::deposit: return "Stashing loot";
+    case Stage::done: case Stage::stopped: return "";
+    }
+    return "";
+}
+
 void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Order>& orders) {
     if (finished() || !world.split_levels || world.runner_id != runner || !world.actor) return;
     auto* hero = world.player_by_id(runner);

@@ -699,8 +699,8 @@ void OfflineParty::draw(const Canvas& framebuffer, const ClientSession& session,
         if (slot) box(612, top + 4, 99, 32, member == nullptr);
         text(625, top + 12, !slot ? "Leader" : member ? "Bench" : "Join", !member);
     }
-    const char* hint = independent.trip().runner >= 0
-        ? (independent.requested() ? "Countess trip. I recalls the runner." : "Regroup in the same town.")
+    const std::string hint = independent.trip().runner >= 0
+        ? (independent.requested() ? std::string(independent.trip().activity()) + ". Press I to recall." : "Regroup in the same town.")
         : independent.requested() ? "Independent guards on. Press I to recall to town."
         : independent.active() ? "Waiting for everyone in the same town. I cancels recall."
         : "I: guards. 1-7: send follower to Countess (Galen 1, Ember 7).";

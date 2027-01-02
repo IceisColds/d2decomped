@@ -18,6 +18,7 @@ struct CountessTrip {
     int runner = -1, ticks = 0, deaths = 0, stashed = 0;
     bool killed = false;
     std::string reason;
+    [[nodiscard]] const char* activity() const;
     [[nodiscard]] bool finished() const { return stage == Stage::done || stage == Stage::stopped; }
     void tick(d2d::game::World& world, Brain& brain, bool recall, std::vector<d2d::game::Order>& orders);
 
