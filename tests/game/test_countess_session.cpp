@@ -189,6 +189,26 @@ bool play(const char* root, const char* patch, int seed) {
                         || (item.uid == 8002 && item.location == save::item_location::kEquipped));
                 }) != 2) throw std::runtime_error("spare weapon: " + test.trip().reason);
         }
+        // Without the charm bag a charm works in the pack: making room leaves it there.
+        {
+            World camp(&*data, -1, -1);
+            camp.enter(create("Holder"));
+            auto fresh = create("Charms");
+            std::erase_if(fresh.items, [](const auto& item) { return item.location != save::item_location::kEquipped; });
+            for (int count = 0; count < 40; ++count) fresh.items.push_back(d2d::test::bag_item(count < 20 ? "cm1" : "rin", count % 10, count / 10));
+            fresh.stats.values[save::kGold] = 50000;
+            auto& scout = camp.join(std::move(fresh));
+            scout.offline_follower = true;
+            IndependentParty test;
+            if (!test.start_countess(camp, scout.id)) throw std::runtime_error("select charms");
+            for (std::uint32_t now = 10000; now < 130000 && test.trip().stage == CountessTrip::Stage::prepare; now += kTickMs) {
+                test.prepare(camp, true, false, {});
+                test.tick(camp, {}, now + kTickMs, now, false);
+            }
+            if (test.trip().stage == CountessTrip::Stage::stopped || std::ranges::count_if(scout.character.items, [](const auto& item) {
+                    return item.code == "cm1" && item.panel == save::item_panel::kInventory;
+                }) != 20) throw std::runtime_error("charms moved: " + test.trip().reason);
+        }
         prepare(50000, -1);
         prepare(0, -1);
         using Chore = CountessTrip::Chore;

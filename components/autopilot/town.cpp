@@ -840,7 +840,8 @@ bool CountessTrip::prepare_town(TownMemory& town, const Snapshot& snap, Decision
         const auto stash = stash_spot(snap);
         for (const auto& item : items) {
             if (!stash || !packed(item) || item.row >= 4 || item.code == "box" || item.code == "tsc" || item.code == "tbk"
-                || (healing(item) && drinks <= 2)) continue;
+                || (healing(item) && drinks <= 2)
+                || (!charm_half(world) && d2d::rules::is_charm(world.game_data->rules, item))) continue;   // it works where it is
             const auto [column, row] = room_in(world, panel::kStash, item);
             if (column < 0) continue;
             if (snap.store_open) commands.emplace_back(cmd::CloseTrade{});
