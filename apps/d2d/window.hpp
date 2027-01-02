@@ -58,6 +58,7 @@ struct Window {
     std::unique_ptr<GpuScreen> gpu;                      // null: the CPU paints; else it owns `renderer`
 
     Upscale filter = Upscale::off;
+    bool globes = false;                                 // the frame has the bar's globes, which the filter leaves alone
     SDL_Texture* enlarged = nullptr;
     std::vector<std::uint8_t> previous, filtered;
     void discard_filter();

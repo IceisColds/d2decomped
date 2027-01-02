@@ -99,6 +99,21 @@ int main() try {
         for (const int workers : { 1, 4, 99 }) assert(filtered(picture, workers) == expected);
     }
 
+    // A round part kept plain, over the picture's edge too: doubled inside it, the filter's outside.
+    const auto picture = painted(33, 21, noise);
+    const auto sharp = doubled(picture), soft = filtered(picture, 4);
+    auto mixed = soft;
+    d2d::client::keep_plain(picture.bytes, 33, 21, 4, 10, 6, mixed);
+    for (int row = 0; row < 42; ++row)
+        for (int column = 0; column < 66; ++column) {
+            const int across = column / 2 - 4, down = row / 2 - 10;
+            const auto& wanted = across * across + down * down <= 36 ? sharp : soft;
+            for (int channel = 0; channel < 4; ++channel) {
+                const auto at = std::size_t((row * 66 + column) * 4 + channel);
+                assert(mixed[at] == wanted[at]);
+            }
+        }
+
     bool refused = false;
     try {
         Bytes made;

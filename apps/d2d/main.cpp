@@ -49,6 +49,7 @@
 #include "panels/controls.hpp"
 #include "panels/keyboard_view.hpp"
 #include "panels/pad_prompt.hpp"
+#include "panels/wide_hud.hpp"
 #include "platform.hpp"
 #include "render/canvas.hpp"
 #include "render/draw_list.hpp"
@@ -2681,6 +2682,7 @@ int run_windowed(std::vector<std::uint8_t>& framebuffer,
                     ++frames_compared;
                 }
             }
+            win.globes = std::exchange(g_globes_drawn, false);
             SDL_Texture* displayed = gpu_frame ? gpu_frame : win.upload(shown_frame(framebuffer), fb_width(framebuffer) * 4);
             SDL_RenderClear(win.renderer);
             SDL_RenderTexture(win.renderer, displayed, nullptr, nullptr);

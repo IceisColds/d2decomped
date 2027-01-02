@@ -148,4 +148,15 @@ void upscale(std::span<const std::uint8_t> source, int width, int height, std::v
     for (auto& band : bands) band.get();
 }
 
+void keep_plain(std::span<const std::uint8_t> source, int width, int height, int x, int y, int radius, std::vector<std::uint8_t>& output) {
+    const auto pitch = std::size_t(width) * kBytes;
+    for (int row = std::max(y - radius, 0); row <= std::min(y + radius, height - 1); ++row)
+        for (int column = std::max(x - radius, 0); column <= std::min(x + radius, width - 1); ++column) {
+            if ((column - x) * (column - x) + (row - y) * (row - y) > radius * radius) continue;
+            const auto* const pixel = source.data() + std::size_t(row) * pitch + std::size_t(column) * kBytes;
+            auto* const made = output.data() + (std::size_t(row) * pitch * 2 + std::size_t(column) * kBytes) * 2;
+            for (const std::size_t spot : { std::size_t{ 0 }, kBytes, pitch * 2, pitch * 2 + kBytes }) std::memcpy(made + spot, pixel, kBytes);
+        }
+}
+
 }  // namespace d2d::client

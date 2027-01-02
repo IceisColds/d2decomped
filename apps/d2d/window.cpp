@@ -49,6 +49,8 @@ SDL_Texture* Window::upload(const std::vector<std::uint8_t>& pixels, int pitch) 
             }
             if (previous != pixels) {
                 upscale(pixels, view_w, view_h, filtered);
+                if (globes)                                      // draw_hud's 80 x 80 fills, and their rims
+                    for (const int centre : { 69, view_w - 71 }) keep_plain(pixels, view_w, view_h, centre, view_h - 53, 42, filtered);
                 if (!SDL_UpdateTexture(enlarged, nullptr, filtered.data(), pitch * 2))
                     throw std::runtime_error(SDL_GetError());
                 previous = pixels;

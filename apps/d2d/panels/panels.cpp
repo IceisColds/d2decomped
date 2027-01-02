@@ -4,10 +4,10 @@
 
 #include "common.hpp"
 #include "items/items.hpp"
-#include "panels/hud_frame.hpp"
 #include "panels/pad_prompt.hpp"
 #include "panels/storage_close.hpp"
 #include "panels/tall_panels.hpp"
+#include "panels/wide_bar.hpp"
 #include "panels/wide_hud.hpp"
 #include "render/canvas.hpp"
 #include "render/draw_list.hpp"
@@ -440,7 +440,9 @@ void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Sta
     // The bar (rules::control_panel_cels): 800ctrlpnl7 at 800x600, Panel\CtrlPnl7 at 640x480.
     const auto cels = d2d::rules::control_panel_cels(g_ui_screen);
     const auto& bar_art = large_screen() ? scene.ctrl_panel : scene.ctrl_panel_small;
-    if (wide) draw_wide_frame(ends, edges, height);
+    static d2d::dc6::Frame wide_bar;                         // kept until the width changes
+    if (wide && int(wide_bar.width) != ends.width()) wide_bar = make_wide_bar(bar_art, scene.inv_panel, scene.pal, ends.width());
+    if (wide && wide_bar.width > 0) blit_sprite(ends, wide_bar, pal, 0, height - int(wide_bar.height));
     else if (int(bar_art.frames_per_direction()) >= cels.count)
         for (int i = 0; i < cels.count; ++i) at_bottom(bar_art, i, cels.x[std::size_t(i)], height);
     // What the globes, the stamina bar and their texts show (FUN_00496dd0:
@@ -470,6 +472,7 @@ void draw_hud(const Canvas& framebuffer, const Scene& scene, const d2d::d2s::Sta
     };
     fill(hud.poisoned ? 2 : 0, 0, 29, life_shown, stats.values[kMaxLife], hud.life_preview);
     fill(1, 1, edges.width - 0x6f, mana_shown, stats.values[kMaxMana], hud.mana_preview);
+    g_globes_drawn = true;
     at_bottom(scene.globe_glass, 0, 28, height - 5, true);
     at_bottom(scene.globe_glass, 1, edges.width - 0x6e, height - 9, true);
     auto str = [&](int id) -> std::string {
