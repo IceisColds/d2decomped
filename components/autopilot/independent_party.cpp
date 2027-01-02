@@ -46,9 +46,9 @@ void IndependentParty::prepare(World& world, bool local, bool hosting, std::func
         world.split_levels = hosting;
         return;
     }
-    // A recall while shopping needs one last runner turn to close the
-    // trade and record the result before the in-town party is folded up.
-    if (!requested_ && active() && (trip_.chore == CountessTrip::Chore::none || trip_.finished()) && d2d::game::in_town(world.level)
+    // After the first turn, finish the recall and close any open
+    // trade before folding the in-town party back together.
+    if (!requested_ && active() && (trip_.ticks == 0 || trip_.finished()) && d2d::game::in_town(world.level)
         && std::ranges::all_of(world.players, [&](const auto& seat) {
             return world.here(*seat) && !seat->ghost && !seat->body && seat->character.stats.get(d2d::d2s::kLife) > 0;
         })) {

@@ -196,6 +196,54 @@ bool play(const char* root, const char* patch, int seed) {
             prepare(50000, int(step));
         refuse([](Character& hero) { hero.header.waypoints[0] = {}; }, "waypoint");
     }
+    // Start from Dark Wood, the closest lit waypoint. Only a runner
+    // operating the Black Marsh lamp may light it (FUN_00584e30).
+    if (seed == 4660) {
+        const auto walk = [&](bool recall, bool die) {
+            World game(&*data, -1, -1);
+            game.enter(create("Home"));
+            auto& scout = game.join(create("Walker"));
+            scout.offline_follower = true;
+            const int marsh = waypoint_index(*data, ids::kBlackMarsh);
+            const int wood = waypoint_index(*data, ids::kDarkWood);
+            if (marsh < 0 || wood < 0) throw std::runtime_error("missing lamps");
+            auto& lamps = scout.character.header.waypoints[0];
+            lamps.at(marsh / 8) &= std::uint8_t(~(1 << (marsh % 8)));
+            lamps.at(wood / 8) |= std::uint8_t(1 << (wood % 8));
+            IndependentParty test;
+            if (!test.start_countess(game, scout.id)) throw std::runtime_error("select walker");
+            bool away = false, arrived = false;
+            for (int frame = 0; frame < 6000 && !test.trip().finished(); ++frame) {
+                test.prepare(game, true, false, {});
+                const auto now = std::uint32_t(50000 + kTickMs * frame);
+                test.tick(game, {}, now + kTickMs, now, false);
+                if (!game.here(scout) && !away) {
+                    if (!scout.on_level || scout.on_level->id != ids::kDarkWood) throw std::runtime_error("wrong starting waypoint");
+                    away = true;
+                    if (recall) test.request(false);
+                    if (die) {
+                        game.act_as(scout);
+                        game.swap_to(scout.on_level);
+                        scout.character.stats.values[save::kLife] = 0;
+                        game.fight.set_pmode(kModeDT, now);
+                        game.act_as(game.lead());
+                        game.swap_to(&data->town);
+                    }
+                }
+                if (scout.on_level && scout.on_level->id == ids::kBlackMarsh) arrived = true;
+                if (scout.character.header.waypoint(0, marsh)) {
+                    if (!arrived || recall || die) throw std::runtime_error("remote waypoint");
+                    if (test.trip().stage == CountessTrip::Stage::tower) return;
+                }
+            }
+            if (!away || (!recall && !die) || !test.trip().finished() || !game.here(scout)
+                || test.trip().deaths != int(die) || !scout.corpses.empty())
+                throw std::runtime_error("waypoint walk: " + test.trip().reason);
+        };
+        walk(false, false);
+        walk(true, false);
+        walk(false, true);
+    }
     const auto origin = leader.player.x;
     const auto start = std::chrono::steady_clock::now();
     bool apart = false, followed = false;

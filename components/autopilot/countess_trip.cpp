@@ -40,7 +40,7 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
     }
     const bool town = in_town(world.level);
     if (!town) departed_ = true;
-    if ((recall || ticks > 12000 || ticks - entered_ > 3000) && stage != Stage::deposit && stage != Stage::recall) {
+    if ((recall || ticks - leg_started_ > 12000 || ticks - entered_ > 3000) && stage != Stage::deposit && stage != Stage::recall) {
         stage = Stage::recall;
         reason = recall ? "recalled" : "route timeout";
     }
@@ -123,8 +123,8 @@ void CountessTrip::plan(World& world, Brain& brain, const Snapshot& snap, Decisi
         else if (hero.held) reason = "Put down the item on the cursor first.";
         else if (!hero.corpses.empty()) reason = "Recover the old corpse first.";
         else if (snap.level < minimum) reason = "Reach level " + std::to_string(minimum) + " first.";
-        else if (!waypoint_lit(world, ids::kBlackMarsh) || !waypoint_lit(world, area_))
-            reason = "Unlock the camp and Black Marsh waypoints.";
+        else if (!waypoint_lit(world, area_))
+            reason = "Unlock the Rogue Encampment waypoint first.";
         else if (prepare_town(brain.town_, snap, decision)) return;
         if (!reason.empty()) {
             if (snap.store_open) commands.emplace_back(cmd::CloseTrade{});
@@ -135,13 +135,58 @@ void CountessTrip::plan(World& world, Brain& brain, const Snapshot& snap, Decisi
         brain.errand_ = farm_errand(world, "countess", {}, {});
         if (brain.errand_.kind != Errand::Kind::kill) {
             stage = Stage::stopped;
-            reason = "no Countess target";
+            reason = "The Countess is unavailable in this act or quest state.";
             return;
         }
         brain.errand_.optional = true;
         brain.graph_.refresh(*world.game_data);
-        stage = Stage::tower;
+        stage = waypoint_lit(world, ids::kBlackMarsh) ? Stage::tower : Stage::waypoint;
         if (!snap.running) commands.emplace_back(cmd::Run{ true });
+        return;
+    }
+    if (stage == Stage::waypoint) {
+        if (waypoint_lit(world, ids::kBlackMarsh)) {
+            // The approach and hunt each have the ordinary deadline.
+            // Keep the tighter per-area limit even at the waypoint.
+            leg_started_ = ticks;
+            stage = Stage::tower;
+            return;
+        }
+        if (snap.in_town) {
+            if (departed_) { stage = Stage::stopped; reason = "Returned before reaching Black Marsh."; return; }
+            const auto route = way_to(world, brain.graph_, ids::kBlackMarsh);
+            if (route.empty()) {
+                stage = Stage::stopped;
+                reason = "No route to Black Marsh from this act.";
+                return;
+            }
+            if (route.front() != area_) {
+                const auto* lamp = find_operate(snap, d2d::rules::operate_fn::kWaypoint);
+                if (lamp && brain.to(snap, decision, lamp->x, lamp->y, 1.5f))
+                    commands.emplace_back(cmd::Waypoint{ lamp->index, route.front() });
+                return;
+            }
+        }
+        // Cross the outdoor maps without clearing every pack. Fight
+        // blockers and let the independent survival routine handle danger.
+        if (!snap.in_town && brain.fighter_.fight(world, brain.walker_, commands, 1.5f, -1)) return;
+        if (area_ == ids::kBlackMarsh) {
+            // The normal interaction lights this hero's waypoint. Wait for
+            // the header to confirm it before turning toward the tower.
+            if (!brain.light_waypoint(snap, decision)) {
+                reason = "Could not reach the Black Marsh waypoint.";
+                stage = Stage::recall;
+            }
+        } else {
+            // Skip optional detours to other lamps on this one-way walk.
+            brain.unlit_.insert(area_);
+            static_cast<void>(brain.travel(snap, decision, ids::kBlackMarsh));
+            if (!brain.given_up_.empty() || decision.action != ClientAction::none) {
+                decision.action = ClientAction::none;
+                reason = "The route to Black Marsh is blocked.";
+                stage = Stage::recall;
+            }
+        }
         return;
     }
     if (stage == Stage::tower) {
