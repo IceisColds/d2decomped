@@ -88,6 +88,18 @@ int main() try {
     assert(shore > 0 && shore < 600 && dying < 0);
     assert(champion > 1000 && champion < 1700 && hurt < 0);
 
+    // Two untouched champions must not consume the runner's entire 3000-tick area allowance.
+    world.split_levels = true;
+    world.runner_id = lyra.id;
+    lyra.offline_follower = true;
+    const int stalled = left_at(Boss::champion, false, 0), minion = left_at(Boss::minion, false, 0);
+    const int winning = left_at(Boss::champion, false, 20);
+    std::printf("runner champion %d minion %d winning %d\n", stalled, minion, winning);
+    assert(stalled > 0 && stalled < 600 && minion > 0 && minion < 600 && winning < 0);
+    lyra.offline_follower = false;
+    world.runner_id = -1;
+    world.split_levels = false;
+
     std::ranges::fill(open.walk, std::uint16_t(0));
     world.fight.monsters.clear();
     for (int member = 0; member < 6; ++member) {

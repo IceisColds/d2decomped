@@ -834,6 +834,12 @@ bool Fighter::fight(World& world, Walker& walker, std::vector<Command>& commands
         casts_ = 0;
         since_ = now_;
         since_life_ = monster.hit_points;
+    } else if (index != wanted && world.split_levels && lead.offline_follower && lead.id == world.runner_id
+               && now_ - since_ > kLongFightTicks && monster.hit_points >= since_life_) {
+        // Two untouched champions at the usual boss allowance exhaust a
+        // whole trip area. Keep fighting if any damage stuck, or if wanted.
+        leave(monster.id, 8 * kIgnoreTicks);
+        return true;
     } else if (index != wanted && now_ - since_ > (monster.boss == d2d::rules::Boss::none ? kLongFightTicks : kLongBossTicks)) {
         // Across lava or the void it's no danger from there, and has to fall twice as fast to be worth the time.
         const bool apart = !clear_line(*world.level, float(player.x), float(player.y), float(monster.unit.x), float(monster.unit.y), kWalkMask);
