@@ -72,7 +72,7 @@ bool supply_run(d2d::game::World& world);
 // swapped for them, so it's sold where it is. By its id, -1 none.
 [[nodiscard]] int spear_to_sell(const d2d::game::World& world);
 // Something in the acting hero's bags to sell, by its id, -1 nothing.
-[[nodiscard]] int bag_junk(const d2d::game::World& world);
+[[nodiscard]] int bag_junk(const d2d::game::World& world, bool trip = false);
 // Whether a hero of the party, the leader too, has under half the healing or (a caster) mana potions it needs.
 [[nodiscard]] bool party_short_of_potions(d2d::game::World& world);
 // Whether a follower within `reach` cells of the leader still has something to buy from the leader's open shop.
@@ -91,6 +91,8 @@ void drink_ward(const Snapshot& snap, Decision& decision);
 [[nodiscard]] float advisory_property(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::ItemProp& prop);
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::d2s::Item& item);
 [[nodiscard]] float gear_score(const d2d::game::World& world, const d2d::game::World::Player& hero, const d2d::d2s::Item& item);
+// Try a working weapon already in the pack, keeping any displaced gear.
+[[nodiscard]] bool equip_spare(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Queue the best wearable bag upgrade, including storage for anything displaced.
 [[nodiscard]] bool equip_upgrade(const d2d::game::World& world, std::vector<d2d::game::Command>& commands);
 // Whether `item` would be put on in place of what's worn now.

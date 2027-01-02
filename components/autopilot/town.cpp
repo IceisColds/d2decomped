@@ -4,6 +4,7 @@
 // once per shop and stays open until the shopping there is done.
 #include "autopilot.hpp"
 #include "charms.hpp"
+#include "countess_trip.hpp"
 #include "crafting.hpp"
 #include "gear.hpp"
 #include "mercenaries.hpp"
@@ -143,12 +144,12 @@ bool saves_for_arms(const Snapshot& snap) {
 // One Town Portal for whoever has none, once a few healing potions are bought: every shop with the one has the other.
 // The rest of the potions first left a poor hero nothing for it. It walked home each time, up to 50 times in 200
 // minutes, sold little for the time it took, and stayed poor. One, not a tome's fill: that's 500 gold and more.
-int portal_purchase(const Snapshot& snap) {
-    if (!snap.world || has_portal(*snap.world) || potion_count(snap, true) < potions_first(snap) || saves_for_arms(snap)) return -1;
+int portal_purchase(const Snapshot& snap, bool required = false, std::string_view code = "tsc") {
+    if (!snap.world || (!required && (has_portal(*snap.world) || potion_count(snap, true) < potions_first(snap) || saves_for_arms(snap)))) return -1;
     const auto& store = snap.world->actor->store;
     for (const auto& tab : store.tabs)
         for (const auto& good : tab)
-            if (good.code == "tsc" && d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced) <= wealth(snap)) return good.id;
+            if (good.code == code && d2d::rules::item_price(snap.game_data->rules, good, store.npc_id, false, store.header, store.reduced) <= wealth(snap)) return good.id;
     return -1;
 }
 
@@ -368,6 +369,16 @@ void trade(TownMemory& town, const Snapshot& snap, const Shop& shop, Status& sta
     next_shop(town);
 }
 
+enum class Visit { walking, missing, opened };
+
+Visit open_vendor(TownMemory& town, const Snapshot& snap, Decision& decision, int merchant, const Spot& spot, bool gamble) {
+    if (!walk_to(town, snap, decision, spot.first, spot.second)) return Visit::walking;
+    const auto* vendor = find_npc(snap, merchant);
+    if (!vendor) return Visit::missing;
+    decision.commands.emplace_back(cmd::OpenTrade{ vendor->index, gamble });
+    return Visit::opened;
+}
+
 bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     const auto shops = shops_of(snap.act);
     const auto* current = std::size_t(town.vendor) < shops.size() ? &shops[std::size_t(town.vendor)] : nullptr;
@@ -388,10 +399,9 @@ bool shopping(TownMemory& town, const Snapshot& snap, Status& status, Decision& 
         }
         status.objective = shop.smith ? "Smith" : "Shopping";
         if (!town.opened) {
-            if (!walk_to(town, snap, decision, spot->first, spot->second)) return true;
-            const auto* vendor = find_npc(snap, shop.npc);
-            if (!vendor) { next_shop(town); continue; }
-            decision.commands.emplace_back(cmd::OpenTrade{ vendor->index, town.gambling });
+            const auto visit = open_vendor(town, snap, decision, shop.npc, *spot, town.gambling);
+            if (visit == Visit::walking) return true;
+            if (visit == Visit::missing) { next_shop(town); continue; }
             town.opened = true;
             town.wait_ticks = 0;
             return true;
@@ -763,6 +773,124 @@ bool tidy_bags(const Snapshot& snap, Decision& decision) {
     return false;
 }
 
+static void visit_healer(TownMemory& town, const Snapshot& snap, Decision& decision, const Spot& spot) {
+    // The talk's own walk goes round what's between them (Akara's fire): called back to the near side each tick,
+    // an Amazon at 22 life of 89 was never healed and left town like that 900 times in one game.
+    if (town.heal_ticks % 25 != 0 && ++town.wait_ticks < kWalkTicks) {
+        ++town.heal_ticks;
+        return;
+    }
+    if (!walk_to(town, snap, decision, spot.first, spot.second)) return;
+    const auto* healer = find_npc(snap, healer_npc(snap.act));
+    if (town.heal_ticks++ % 25 == 0 && healer) decision.commands.emplace_back(cmd::Interact{ healer->index });
+}
+
+// A runner uses its own pack and purse. Do not start the party-wide visit:
+// it can share valuables, socket runes, outfit mercenaries and gamble.
+bool CountessTrip::prepare_town(TownMemory& town, const Snapshot& snap, Decision& decision) {
+    auto& world = *snap.world;
+    const auto& hero = *world.actor;
+    const auto& items = hero.character.items;
+    auto& commands = decision.commands;
+    const auto packed = [](const Item& item) { return item.location == place::kStored && item.panel == panel::kInventory; };
+    const auto healing = [](const Item& item) { return is_healing(item.code) || is_rejuv(item.code); };
+    const int drinks = int(std::ranges::count_if(items, [&](const Item& item) {
+        return (item.location == place::kBelt || packed(item)) && healing(item);
+    }));
+    const bool portal = std::ranges::any_of(items, [&](const Item& item) {
+        return packed(item) && (item.code == "tsc" || (item.code == "tbk" && item.quantity > 0));
+    });
+    const Chore next = free_cells(world) < 4 ? Chore::room
+        : weapon_failing(world) || unarmed(world) ? Chore::repair
+        : snap.life < snap.max_life || snap.mana * 2 < snap.max_mana ? Chore::heal
+        : drinks < 2 ? Chore::potions : !portal ? Chore::scroll : Chore::none;
+    if (next != chore) {
+        chore = next;
+        town.wait_ticks = town.moves = 0;
+        town.walker.reset();
+    }
+    const auto stop = [&](const char* message) { reason = message; return false; };
+    const bool spare = chore == Chore::repair && unarmed(world) && !weapon_failing(world);
+    const int merchant = chore == Chore::repair && !spare ? who::kCharsi : who::kAkara;
+    if (snap.store_open && (snap.store_hc_idx != merchant || chore == Chore::none || chore == Chore::heal)) {
+        commands.emplace_back(cmd::CloseTrade{});
+        return true;
+    }
+    if (chore == Chore::none) return false;
+    if (spare) {
+        // A broken ethereal weapon cannot be mended. Keep it and try
+        // the pack, including unidentified weapons, before refusing.
+        if (!snap.store_open && equip_spare(world, commands)) return true;
+        const auto unknown = std::ranges::find_if(items, [&](const Item& item) {
+            const auto* info = d2d::rules::info_of(world.game_data->rules, item);
+            return packed(item) && !item.identified && !item.camp_locked && info && info->kind == 2
+                && (item.max_durability <= 0 || item.durability > 0);
+        });
+        if (unknown == items.end()) return stop("No working spare fits. Equip a repairable weapon.");
+        for (const auto& item : items) {
+            if (!packed(item) || item.camp_locked || world.by_hand.has(item)) continue;
+            if (item.code == "isc" || (item.code == "ibk" && item.quantity > 0)) {
+                if (snap.store_open) commands.emplace_back(cmd::CloseTrade{});
+                else commands.emplace_back(cmd::IdentifyWith{ item.id, unknown->id });
+                return true;
+            }
+        }
+    }
+    if (chore == Chore::room) {
+        const auto stash = stash_spot(snap);
+        for (const auto& item : items) {
+            if (!stash || !packed(item) || item.row >= 4 || item.code == "box" || item.code == "tsc" || item.code == "tbk"
+                || (healing(item) && drinks <= 2)) continue;
+            const auto [column, row] = room_in(world, panel::kStash, item);
+            if (column < 0) continue;
+            if (snap.store_open) commands.emplace_back(cmd::CloseTrade{});
+            else if (walk_to(town, snap, decision, stash->first, stash->second)) {
+                // One order batch so recall cannot strand gear on the cursor.
+                commands.emplace_back(cmd::ToCursor{ item.id });
+                commands.emplace_back(cmd::ToGrid{ panel::kStash, column, row });
+            }
+            return true;
+        }
+    }
+    const auto spot = whereabouts(snap, merchant);
+    if (!spot || town.wait_ticks > kWalkTicks) return stop("Could not reach the town vendor.");
+    if (chore == Chore::heal) {
+        visit_healer(town, snap, decision, *spot);
+        return true;
+    }
+    if (!snap.store_open) {
+        if (open_vendor(town, snap, decision, merchant, *spot, false) == Visit::missing)
+            return stop("Could not find the town vendor.");
+        return true;
+    }
+    if (++town.moves > 60) return stop("The vendor could not finish the trade.");
+    if (chore == Chore::repair && !spare) {
+        const int worn = mend_want(world, hero.store, wealth(snap));
+        if (worn >= 0) { commands.emplace_back(cmd::Repair{ worn }); return true; }
+    }
+    if (chore == Chore::scroll || spare) {
+        const int scroll = portal_purchase(snap, true, spare ? "isc" : "tsc");
+        if (scroll >= 0) { commands.emplace_back(cmd::Buy{ scroll, false }); return true; }
+    }
+    if (chore == Chore::potions) {
+        if (const auto* drink = potion_for(snap, true)) {
+            for (const auto& tab : hero.store.tabs)
+                for (const auto& good : tab)
+                    if (good.id == drink->id && d2d::rules::item_price(snap.game_data->rules, good, hero.store.npc_id,
+                            false, hero.store.header, hero.store.reduced) <= wealth(snap)) {
+                        commands.emplace_back(cmd::Buy{ good.id, false });
+                        return true;
+                    }
+        }
+    }
+    const int junk = bag_junk(world, true);
+    if (junk >= 0) { commands.emplace_back(cmd::Sell{ junk }); return true; }
+    if (chore == Chore::room) return stop("No room in the bag or personal stash.");
+    if (spare) return stop("Not enough gold to identify a spare weapon.");
+    return stop(chore == Chore::repair ? "Not enough gold to repair the weapon."
+        : chore == Chore::potions ? "Not enough gold for healing potions." : "Not enough gold for a portal scroll.");
+}
+
 bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision& decision) {
     if (!town.in_visit) {
         reset_town(town);
@@ -778,15 +906,7 @@ bool tick_town(TownMemory& town, const Snapshot& snap, Status& status, Decision&
         const auto spot = whereabouts(snap, healer_npc(snap.act));
         if (hurt && spot && town.wait_ticks < kWalkTicks && town.heal_ticks < 75) {
             status.objective = "Healer";
-            // The talk's own walk goes round what's between them (Akara's fire): called back to the near side each tick,
-            // an Amazon at 22 life of 89 was never healed and left town like that 900 times in one game.
-            if (town.heal_ticks % 25 != 0 && ++town.wait_ticks < kWalkTicks) {
-                ++town.heal_ticks;
-                return false;
-            }
-            if (!walk_to(town, snap, decision, spot->first, spot->second)) return false;
-            const auto* healer = find_npc(snap, healer_npc(snap.act));
-            if (town.heal_ticks++ % 25 == 0 && healer) decision.commands.emplace_back(cmd::Interact{ healer->index });
+            visit_healer(town, snap, decision, *spot);
             return false;
         }
         town.healed = true;

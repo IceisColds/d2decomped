@@ -93,19 +93,107 @@ bool play(const char* root, const char* patch, int seed) {
             runner.character = std::move(original);
         };
         refuse([](Character& hero) { hero.stats.values[save::kLevel] = 1; }, "level");
-        refuse([](Character& hero) {
-            for (auto& item : hero.items)
-                if (item.location == save::item_location::kEquipped) { item.max_durability = 10; item.durability = 0; }
-        }, "weapon");
-        refuse([](Character& hero) {
-            std::erase_if(hero.items, [](const auto& item) { return is_healing(item.code) || is_rejuv(item.code); });
-        }, "potion");
-        refuse([](Character& hero) {
-            std::erase_if(hero.items, [](const auto& item) { return item.code == "tsc" || item.code == "tbk"; });
-        }, "portal");
-        refuse([](Character& hero) {
-            for (int count = 0; count < 40; ++count) hero.items.push_back(d2d::test::bag_item("hp1", count % 10, count / 10));
-        }, "space");
+        // A missing supply is an errand now. Start with nothing usable and
+        // fill the pack with marked rings. Only the runner's gold can pay.
+        const auto prepare = [&](int gold, int cancel) {
+            World camp(&*data, -1, -1);
+            camp.enter(create("Lead"));
+            auto fresh = create("Scout");
+            std::erase_if(fresh.items, [](const auto& item) { return item.location != save::item_location::kEquipped; });
+            for (auto& item : fresh.items) {
+                item.max_durability = 20;
+                item.durability = 0;
+            }
+            fresh.stats.values[save::kGold] = gold;
+            fresh.stats.values[save::kGoldBank] = 0;
+            for (int count = 0; count < 40; ++count) {
+                auto ring = d2d::test::bag_item("rin", count % 10, count / 10);
+                ring.uid = 7000 + count;
+                camp.by_hand.gear.insert(ring.uid);
+                fresh.items.push_back(std::move(ring));
+            }
+            auto& scout = camp.join(std::move(fresh));
+            scout.offline_follower = true;
+            scout.character.stats.values[save::kLife] /= 2;
+            IndependentParty test;
+            if (!test.start_countess(camp, scout.id)) throw std::runtime_error("select scout");
+            bool cancelled = false;
+            for (int frame = 0; frame < 3000; ++frame) {
+                test.prepare(camp, true, false, {});
+                const auto now = std::uint32_t(10000 + frame * kTickMs);
+                test.tick(camp, {}, now + kTickMs, now, false);
+                const auto& trip = test.trip();
+                if (trip.finished() || trip.stage != CountessTrip::Stage::prepare) break;
+                if (!cancelled && cancel >= 0 && int(trip.chore) == cancel) {
+                    test.request(false);
+                    cancelled = true;
+                }
+            }
+            const auto& trip = test.trip();
+            if (scout.held || std::ranges::count_if(scout.character.items, [&](const auto& item) {
+                    return item.code == "rin" && camp.by_hand.has(item);
+                }) != 40) throw std::runtime_error("lost marked gear");
+            if (cancel >= 0) {
+                if (!cancelled || !trip.finished() || trip.reason != "recalled" || !camp.here(scout))
+                    throw std::runtime_error("recall in camp");
+            } else if (!gold) {
+                if (!trip.finished() || trip.reason.find("gold") == std::string::npos)
+                    throw std::runtime_error("missing gold reason: " + trip.reason);
+            } else {
+                camp.act_as(scout);
+                const auto check = snapshot_from(camp);
+                if (trip.stage != CountessTrip::Stage::tower || weapon_failing(camp) || unarmed(camp)
+                    || potion_count(check, true) < 2 || !has_portal(camp) || free_cells(camp) < 4 || check.life < check.max_life)
+                    throw std::runtime_error("town preparation: " + trip.reason);
+            }
+        };
+        // A broken ethereal weapon cannot be repaired. Use a working spare
+        // from the pack and keep both marked weapons through the swap.
+        {
+            World camp(&*data, -1, -1);
+            camp.enter(create("Leader"));
+            auto fresh = create("Spare");
+            auto& pack = fresh.items;
+            const auto weapon = std::ranges::find(pack, save::body_location::kRightArm, &save::Item::slot);
+            if (weapon == pack.end()) throw std::runtime_error("no starter weapon");
+            auto spare = *weapon;
+            weapon->ethereal = true;
+            weapon->uid = 8001;
+            weapon->max_durability = 20;
+            weapon->durability = 0;
+            fresh.stats.values[save::kGold] = 1000;
+            spare.identified = false;
+            spare.quality = 4;
+            spare.uid = 8002;
+            spare.id = 8002;
+            spare.slot = 0;
+            spare.location = save::item_location::kStored;
+            spare.panel = save::item_panel::kInventory;
+            spare.column = 6;
+            spare.row = 0;
+            spare.max_durability = spare.durability = 20;
+            pack.push_back(std::move(spare));
+            camp.by_hand.gear.insert(8001);
+            camp.by_hand.gear.insert(8002);
+            auto& scout = camp.join(std::move(fresh));
+            scout.offline_follower = true;
+            IndependentParty test;
+            if (!test.start_countess(camp, scout.id)) throw std::runtime_error("select spare");
+            for (std::uint32_t now = 10000; now < 30000 && test.trip().stage == CountessTrip::Stage::prepare; now += kTickMs) {
+                test.prepare(camp, true, false, {});
+                test.tick(camp, {}, now + kTickMs, now, false);
+            }
+            if (test.trip().stage != CountessTrip::Stage::tower || scout.held ||
+                std::ranges::count_if(scout.character.items, [&](const auto& item) {
+                    return camp.by_hand.has(item) && ((item.uid == 8001 && item.location == save::item_location::kStored)
+                        || (item.uid == 8002 && item.location == save::item_location::kEquipped));
+                }) != 2) throw std::runtime_error("spare weapon: " + test.trip().reason);
+        }
+        prepare(50000, -1);
+        prepare(0, -1);
+        using Chore = CountessTrip::Chore;
+        for (const auto step : { Chore::room, Chore::repair, Chore::heal, Chore::potions, Chore::scroll })
+            prepare(50000, int(step));
         refuse([](Character& hero) { hero.header.waypoints[0] = {}; }, "waypoint");
     }
     const auto origin = leader.player.x;

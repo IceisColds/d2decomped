@@ -561,9 +561,14 @@ int spear_to_sell(const World& world) {
     return spare && info && info->kind == 2 && !keepsake(*held) && !world.by_hand.has(*held) && !is_type(world, *held, "jave") && !improves(world, *spare) && gear_score(world, *spare) > gear_score(world, *held) ? held->id : -1;
 }
 
-int bag_junk(const World& world) {
-    for (const auto& item : world.actor->character.items)
-        if (item.location == place::kStored && item.panel == panel::kInventory && fate_of(world, item) == ItemFate::sell) return item.id;
+int bag_junk(const World& world, bool trip) {
+    for (const auto& item : world.actor->character.items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory) continue;
+        if (trip && (world.by_hand.has(item) || item.camp_locked || keepsake(item) || item.runeword || item.sockets
+            || is_type(world, item, "rune") || is_type(world, item, "gem") || is_healing(item.code) || is_rejuv(item.code)
+            || item.code == "tsc" || item.code == "tbk" || prize_base(world, item))) continue;
+        if (fate_of(world, item) == ItemFate::sell) return item.id;
+    }
     return -1;
 }
 
@@ -1026,6 +1031,17 @@ bool goes_on(const World& world, std::vector<Item> items, int id, std::vector<d2
 }
 
 }  // namespace
+
+bool equip_spare(const World& world, std::vector<d2d::game::Command>& commands) {
+    const auto& items = world.actor->character.items;
+    for (const auto& item : items) {
+        if (item.location != place::kStored || item.panel != panel::kInventory || item.camp_locked
+            || (item.max_durability > 0 && item.durability * 5 <= item.max_durability)) continue;
+        const auto* info = info_of(world, item);
+        if (info && info->kind == 2 && goes_on(world, items, item.id, &commands)) return true;
+    }
+    return false;
+}
 
 bool equip_upgrade(const World& world, std::vector<d2d::game::Command>& commands) {
     int best = -1;
