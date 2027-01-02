@@ -62,7 +62,7 @@ void CountessTrip::tick(World& world, Brain& brain, bool recall, std::vector<Ord
     }
     const bool town = in_town(world.level);
     if (!town) departed_ = true;
-    if ((recall || ticks - leg_started_ > 12000 || ticks - entered_ > 3000) && stage != Stage::deposit && stage != Stage::recall) {
+    if ((recall || ticks - leg_started_ > 12000 || ticks - entered_ > 6000) && stage != Stage::deposit && stage != Stage::recall) {
         stage = Stage::recall;
         reason = recall ? "recalled" : "route timeout";
     }

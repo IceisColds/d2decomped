@@ -88,7 +88,7 @@ int main() try {
     assert(shore > 0 && shore < 600 && dying < 0);
     assert(champion > 1000 && champion < 1700 && hurt < 0);
 
-    // Two untouched champions must not consume the runner's entire 3000-tick area allowance.
+    // Two untouched champions must not take up half the runner's time in an area (6000 ticks).
     world.split_levels = true;
     world.runner_id = lyra.id;
     lyra.offline_follower = true;
